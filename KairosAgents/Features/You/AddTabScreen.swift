@@ -9,6 +9,15 @@ struct AddTabScreen: View {
     private var tabs: [StoreItem] { store.items.filter { $0.kind == .tab } }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsAddTabScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Add a tab", subtitle: "Tabs live in Jump to. Hold the tab bar to reach them, or drag one onto the bar.") {
             SettingsGroup("Your tabs") {
                 let mine = tabs.filter { $0.added }

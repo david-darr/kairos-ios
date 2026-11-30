@@ -150,6 +150,15 @@ struct ToolStoreScreen: View {
     @State private var buildTab = false
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsStoreScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Tool Store", subtitle: "Find skills, connect tools and add tabs.") {
             addMenu
         } content: {

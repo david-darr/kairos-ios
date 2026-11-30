@@ -237,13 +237,21 @@ struct AccountAvatar: View {
 
 // MARK: - The page
 
-/// A pushed settings page: a back button and title on top, then grouped content.
+extension EnvironmentValues {
+    /// Set by a page drawn from the paired desktop's answers, so it never carries the sample mark (debug pictures
+    /// of live pages are drawn unpaired).
+    @Entry var youShowsLive = false
+}
+
+/// A pushed settings page: a back button and title on top, then grouped content. Unpaired, every page says it is
+/// sample data.
 struct SettingsPage<Content: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
     var trailing: Trailing
     var content: Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.youShowsLive) private var showsLive
 
     init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -265,6 +273,9 @@ struct SettingsPage<Content: View, Trailing: View>: View {
                             .font(KFont.ui(15, relativeTo: .subheadline))
                             .foregroundStyle(Palette.inkDim)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !showsLive && !YouAccessLive.isPaired {
+                        YouSampleMark()
                     }
                 }
                 .padding(.horizontal, 4)
@@ -289,6 +300,28 @@ struct SettingsPage<Content: View, Trailing: View>: View {
         }
         .overlay(alignment: .bottom) { YouToastHost() }
         .kScreen()
+    }
+}
+
+/// The mark on every settings page while the phone is not paired: what it shows is made up.
+struct YouSampleMark: View {
+    /// A page that mixes real phone controls with sample ones says exactly which are which.
+    var text = "Sample data. Pair your desktop to see and change your own."
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 12, weight: .semibold))
+            Text(text)
+                .font(KFont.ui(13, .medium, relativeTo: .footnote))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Palette.goldText)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Palette.gold.opacity(0.14), in: Capsule())
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

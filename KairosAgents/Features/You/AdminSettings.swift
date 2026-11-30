@@ -99,6 +99,15 @@ struct UsersScreen: View {
     @State private var adding = false
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsUsersScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Users", subtitle: "Admin. Who can open this Kairos, and what they may do.") {
             SettingsGroup("People", footer: "This computer lets a member run things on the desktop itself. Admins always can.") {
                 ForEach(Array(sample.users.enumerated()), id: \.element.id) { index, user in
@@ -245,6 +254,15 @@ struct LogsScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsLogsScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Logs", subtitle: "Admin. What your desktop wrote down.") {
             SettingsGroup {
                 PickRow(title: "Log", selection: $file, options: ["Backend", "Errors", "Desktop"]) { name in
@@ -312,7 +330,16 @@ struct RunsScreen: View {
     private var shown: [AdminRun] { runs.filter { filter == "Every run" || $0.outcome == filter } }
 
     var body: some View {
-        SettingsPage("Runs", subtitle: "Admin. The last 100 runs of tasks and bots.") {
+        if YouAccessLive.isPaired {
+            YouSettingsRunsScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
+        SettingsPage("Runs", subtitle: "The last 100 runs of tasks and bots.") {
             YouChipPicker(items: ["Every run", "Failed", "Stopped", "Finished"], selection: $filter) { $0 }
             SettingsGroup {
                 if shown.isEmpty { EmptyRow(text: "No \(filter.lowercased()) runs.") }
@@ -366,6 +393,15 @@ struct SandboxScreen: View {
     @State private var discarding: ChangeSet?
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsSandboxScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Sandbox changes", subtitle: "Admin. File changes a chat made in a sandbox, waiting for you.") {
             if sets.isEmpty {
                 EmptyRow(text: "No sandbox changes waiting.").kCard(radius: 22)
@@ -445,7 +481,16 @@ struct CheckpointsScreen: View {
     @State private var confirming: Checkpoint?
 
     var body: some View {
-        SettingsPage("File checkpoints", subtitle: "Admin. Each turn saves the vault and working files it touched, so you can put them back.") {
+        if YouAccessLive.isPaired {
+            YouSettingsCheckpointsScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
+        SettingsPage("File checkpoints", subtitle: "Each turn saves the vault and working files it touched, so you can put them back.") {
             ForEach(checkpoints) { point in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -503,7 +548,16 @@ struct HooksScreen: View {
     @Bindable private var sample = AdminSample.shared
 
     var body: some View {
-        SettingsPage("Hooks", subtitle: "Admin. Small actions that run when something happens.") {
+        if YouAccessLive.isPaired {
+            YouSettingsHooksScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
+        SettingsPage("Hooks", subtitle: "Small actions that run when something happens. Each account has its own.") {
             Button {
                 Haptics.tap()
                 withAnimation(Motion.snappy) { sample.paused.toggle() }
@@ -563,6 +617,15 @@ struct HookDetailScreen: View {
     private var index: Int? { sample.hooks.firstIndex { $0.id == hookID } }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsHooksScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage(index.map { sample.hooks[$0].name } ?? "Hook", subtitle: index.map { "\(sample.hooks[$0].event) · \(sample.hooks[$0].action)" }) {
             if let index {
                 let hook = sample.hooks[index]
@@ -636,6 +699,16 @@ struct HookEditScreen: View {
     ]
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsDesktopPage(title: "Add a hook", rowTitle: "Add or edit hooks on your desktop",
+                                   reason: "A hook posts to an address or runs a command, so it is set up in Kairos on your desktop, where the exact step is confirmed before it is saved.")
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage(hookID == "new" ? "Add a hook" : "Edit hook") {
             if hookID == "new" {
                 VStack(alignment: .leading, spacing: 8) {
@@ -737,6 +810,15 @@ struct SystemScreen: View {
     @State private var wipeStep = 0
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsSystemScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Backups and system", subtitle: "Admin. The state of your desktop, and copies of everything.") {
             SettingsGroup("Diagnostics") {
                 ValueRow(title: "Vault", value: "Documents/Vault")

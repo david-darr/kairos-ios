@@ -17,6 +17,16 @@ struct AddedTabScreen: View {
     private var item: StoreItem? { store.items.first { $0.kind == .tab && $0.name == title } }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsDesktopPage(title: title, rowTitle: "Open it on your desktop",
+                                   reason: "Your tabs run inside Kairos on your desktop, so they open there.")
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         ZStack {
             if turnedOff {
                 VStack(spacing: 12) {

@@ -109,7 +109,7 @@ struct SearchView: View {
         }
 
         // Settings
-        for entry in YouIndex.all {
+        for entry in YouIndex.all where YouIndex.shown(entry, paired: YouAccessLive.isPaired, admin: YouAccessLive.isAdmin) {
             hits.append(Hit(id: "s-\(entry.id)", section: "Settings", title: entry.title, detail: "Settings", symbol: entry.symbol, keywords: entry.keywords, stays: true) {
                 you.pendingRoute = entry.route
                 router.sheet = .you
