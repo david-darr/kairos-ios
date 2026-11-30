@@ -867,7 +867,7 @@ final class YouSettingsLive {
         default: word = status.isEmpty ? "Not known" : status.capitalized; tone = .muted
         }
         var about = dto.blurb?.string ?? dto.description?.string ?? ""
-        if let reason = dto.reason?.string, !reason.isEmpty { about = about.isEmpty ? reason : about + " " + reason }
+        if let reason = dto.reason?.string, !reason.isEmpty, reason.lowercased() != word.lowercased() { about = about.isEmpty ? reason : about + " " + reason }
         return YouSettingsTab(id: dto.slug, name: dto.name?.string ?? dto.slug, about: about,
                               userTab: dto.kind?.string == "user", status: word, tone: tone, on: status == "on")
     }

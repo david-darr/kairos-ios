@@ -24,16 +24,20 @@ struct YouSettingsDesktopPage: View {
 /// A card of plain text lines (a diff, a log), in a fixed-width font.
 private struct YouSettingsMonoBlock: View {
     let text: String
+    /// Log lines wrap so nothing hides off the edge; a diff keeps its lines and scrolls sideways.
+    var wraps = false
 
     var body: some View {
-        ScrollView(.horizontal) {
+        ScrollView(wraps ? [] : .horizontal) {
             Text(text)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Palette.inkDim)
-                .fixedSize(horizontal: true, vertical: true)
+                .fixedSize(horizontal: !wraps, vertical: true)
+                .frame(maxWidth: wraps ? .infinity : nil, alignment: .leading)
                 .textSelection(.enabled)
                 .padding(12)
         }
+        .scrollDisabled(wraps)
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -130,7 +134,8 @@ struct YouSettingsIntegrationsScreen: View {
                         }
                     }
                     if live.skippedIntegrations > 0 {
-                        EmptyRow(text: "\(live.skippedIntegrations) more could not be read here. See them in Kairos on your desktop.")
+                        EmptyRow(text: live.skippedIntegrations == 1 ? "1 more could not be read here. See it in Kairos on your desktop."
+                                 : "\(live.skippedIntegrations) more could not be read here. See them in Kairos on your desktop.")
                     }
                 }
                 .arrives(0)
@@ -535,7 +540,7 @@ struct YouSettingsLogsScreen: View {
                         if live.logLines.isEmpty {
                             EmptyRow(text: live.logExists ? "No lines match." : "Nothing has been written to this log yet.")
                         } else {
-                            YouSettingsMonoBlock(text: live.logLines.suffix(120).map(\.text).joined(separator: "\n"))
+                            YouSettingsMonoBlock(text: live.logLines.suffix(120).map(\.text).joined(separator: "\n"), wraps: true)
                                 .padding(.top, 12)
                         }
                         ActionRow(title: "Read again", symbol: "arrow.clockwise") {
