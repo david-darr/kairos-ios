@@ -193,7 +193,7 @@ nonisolated enum YouSettingsChecks {
     @MainActor private static func checkpoints() throws -> String {
         let live = YouSettingsLive()
         live.apply(.checkpoints, .success(data(YouSettingsSamples.checkpoints)))
-        try expect(live.checkpoints.count == 1 && live.checkpoints[0].detail.contains("2 files")
+        try expect(live.checkpoints.count == 1 && live.checkpoints[0].detail.contains("4 files")
                    && live.checkpoints[0].detail.contains("1 restored") && live.checkpoints[0].detail.contains("in shop-site"), "checkpoints")
         try expect(!live.checkpoints[0].detail.contains("example"), "no whole path")
         live.applyCheckpoint("cp1", .success(data(YouSettingsSamples.checkpointDetail)))

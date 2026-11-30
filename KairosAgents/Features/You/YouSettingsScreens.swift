@@ -937,6 +937,18 @@ struct YouSettingsStoreScreen: View {
     @State private var query = ""
     @State private var ask: YouSettingsAsk?
 
+    init() {}
+
+    /// Debug pictures only: open with a confirm up.
+    fileprivate init(ask: YouSettingsAsk?) {
+        _ask = State(initialValue: ask)
+    }
+
+    fileprivate static func addonOffAsk(_ addon: YouSettingsAddon) -> YouSettingsAsk {
+        YouSettingsAsk(change: .addonOff(id: addon.id, name: addon.name), title: "Turn \(addon.name) off?",
+                       detail: "Its tools and skills stop until it is turned on again on your desktop.", confirm: "Turn off")
+    }
+
     var body: some View {
         SettingsPage("Tool Store", subtitle: "Your skills, tools, tabs and add-ons on your desktop.") {
             SearchField(prompt: "Search skills, tools and tabs", text: $query)
@@ -985,8 +997,7 @@ struct YouSettingsStoreScreen: View {
                                        tone: addon.installed && addon.enabled ? .ok : .muted) {
                         if addon.installed && addon.enabled && YouSettingsLive.isAdmin {
                             YouSettingsChangeButton(change: .addonOff(id: addon.id, name: addon.name), title: "Turn off", working: "Turning off...") {
-                                ask = YouSettingsAsk(change: .addonOff(id: addon.id, name: addon.name), title: "Turn \(addon.name) off?",
-                                                     detail: "Its tools and skills stop until it is turned on again on your desktop.", confirm: "Turn off")
+                                ask = Self.addonOffAsk(addon)
                             }
                         }
                     }
@@ -1135,6 +1146,13 @@ enum YouSettingsDebug {
             YouSettingsLive.debugAdmin = true; live.debugFill()
             return AnyView(YouSettingsImagesScreen(limit: 100, ask: YouSettingsImagesScreen.limitAsk(100, current: live.images?.limit ?? 0)))
         case "live-integrations-admin": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsIntegrationsScreen())
+        // The list failed, so the More group (with the admin-only Image generation row) is in view.
+        case "live-integrations-admin-more":
+            YouSettingsLive.debugAdmin = true; live.debugFill(failing: [.integrations])
+            return AnyView(YouSettingsIntegrationsScreen())
+        case "live-store-addon-confirm":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            return AnyView(YouSettingsStoreScreen(ask: live.addons.first { $0.installed && $0.enabled }.map(YouSettingsStoreScreen.addonOffAsk)))
         default: return nil
         }
     }

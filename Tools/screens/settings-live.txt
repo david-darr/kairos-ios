@@ -51,3 +51,5 @@ live-images-limit-confirm -kDebugView you.live-images-limit-confirm
 live-images-member -kDebugView you.live-images-member
 look-light -kDebugView you.look -kAppearance light
 live-hooks-pause-confirm-light -kDebugView you.live-hooks-pause-confirm -kAppearance light
+live-integrations-admin-more -kDebugView you.live-integrations-admin-more
+live-store-addon-confirm -kDebugView you.live-store-addon-confirm

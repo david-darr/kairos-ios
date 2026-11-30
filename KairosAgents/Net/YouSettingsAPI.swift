@@ -673,7 +673,8 @@ nonisolated enum YouSettingsSamples {
     [
       {"id": "cp1", "created": 1793000000, "finished": 1793000060, "source": "Chat: Parts order", "status": "changed",
        "overlap": false, "roots": [{"path": "C:\\Users\\example\\Projects\\shop-site", "skipped": [],
-         "changes": [{"path": "index.html", "before": "aa", "after": "bb"}, {"path": "shop.css", "before": "cc", "after": "dd", "restored_at": 1793000500}]}]},
+         "changes": [{"path": "index.html", "before": "aa", "after": "bb"}, {"path": "shop.css", "before": "cc", "after": "dd", "restored_at": 1793000500},
+                     {"path": "about.html", "before": "ee", "after": "ff"}, {"path": "notes.txt", "before": null, "after": "gg"}]}]},
       {"id": "cp2", "created": 1793001000, "source": "Task: Tidy", "status": "unchanged", "roots": []}
     ]
     """#
