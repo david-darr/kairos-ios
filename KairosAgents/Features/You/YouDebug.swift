@@ -8,7 +8,7 @@ enum YouDebug {
         YouHomeDebug.view, AccountDebug.view, ModelsDebug.view, VoiceDebug.view,
         NotifyDebug.view, ChannelsDebug.view, VaultPhoneDebug.view, AccessDebug.view,
         IntegrationsDebug.view, LookDebug.view, BotsSettingsDebug.view, AdminDebug.view,
-        StoreDebug.view,
+        StoreDebug.view, YouSettingsDebug.view,
     ]
 
     static func view(_ name: String) -> AnyView? {

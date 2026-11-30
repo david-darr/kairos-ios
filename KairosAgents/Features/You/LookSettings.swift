@@ -158,23 +158,32 @@ final class LookSample {
 
 struct LookScreen: View {
     var start: LookBackground? = nil
+    /// Debug pictures only: draw the paired page while unpaired.
+    var previewPaired = false
     @Environment(AppModel.self) private var app
     @Bindable private var look = LookSample.shared
     @State private var confirmReset = false
     @State private var photo: PhotosPickerItem?
     @State private var artQuery = ""
 
+    /// Paired, only what is real on this phone stays: the look and the icon. The desktop keeps its look per window.
+    private var paired: Bool { previewPaired || YouAccessLive.isPaired }
+
     var body: some View {
-        SettingsPage("Appearance", subtitle: "The look on this phone, and how your backgrounds and Kip look.") {
-            Button { confirmReset = true } label: {
-                Text("Reset").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 16).frame(height: 44)
+        SettingsPage("Appearance", subtitle: paired ? "The look and icon on this phone." : "The look on this phone, and how your backgrounds and Kip look.") {
+            if !paired {
+                Button { confirmReset = true } label: {
+                    Text("Reset").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 16).frame(height: 44)
+                }
+                .buttonStyle(PressStyle())
+                .kGlass(Capsule(), interactive: true)
             }
-            .buttonStyle(PressStyle())
-            .kGlass(Capsule(), interactive: true)
         } content: {
-            LookPreview()
-                .arrives(0)
+            if !paired {
+                LookPreview()
+                    .arrives(0)
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The look").padding(.leading, 6)
@@ -183,19 +192,27 @@ struct LookScreen: View {
                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 8)
             }
 
-            backgroundPicker
-            styleOptions
+            if paired {
+                SettingsGroup("Your desktop's look") {
+                    YouSettingsDesktopRow(title: "Background, colour, Kip and chat style",
+                                          reason: "Each desktop window keeps its own look, so these are set in Kairos on your desktop, in Appearance.",
+                                          symbol: "paintpalette")
+                }
+            } else {
+                backgroundPicker
+                styleOptions
 
-            if look.background.takesEffects {
-                effectGroup
-                scenesGroup
-            }
+                if look.background.takesEffects {
+                    effectGroup
+                    scenesGroup
+                }
 
-            kipGroup
+                kipGroup
 
-            SettingsGroup("Chats", footer: "These set how chats look on your desktop. The phone always uses bubbles.") {
-                PickRow(title: "Chat style", detail: "Terminal shows monospace prompt lines", selection: $look.chatStyle, options: ["Standard", "Terminal"]) { $0 }
-                PickRow(title: "Chat messages", detail: "Plain sits on the backdrop", selection: $look.chatMessages, options: ["Plain", "Cards"]) { $0 }
+                SettingsGroup("Chats", footer: "These set how chats look on your desktop. The phone always uses bubbles.") {
+                    PickRow(title: "Chat style", detail: "Terminal shows monospace prompt lines", selection: $look.chatStyle, options: ["Standard", "Terminal"]) { $0 }
+                    PickRow(title: "Chat messages", detail: "Plain sits on the backdrop", selection: $look.chatMessages, options: ["Plain", "Cards"]) { $0 }
+                }
             }
 
             iconGroup
@@ -854,9 +871,13 @@ final class LayoutSample {
 struct LayoutScreen: View {
     @Environment(AppRouter.self) private var router
     @Bindable private var layout = LayoutSample.shared
+    /// Debug pictures only: draw the paired page while unpaired.
+    var previewPaired = false
+
+    private var paired: Bool { previewPaired || YouAccessLive.isPaired }
 
     var body: some View {
-        SettingsPage("Layout", subtitle: "What sits on the tab bar and on Home. Every change saves at once.") {
+        SettingsPage("Layout", subtitle: paired ? "What sits on the tab bar on this phone. Every change saves at once." : "What sits on the tab bar and on Home. Every change saves at once.") {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The tab bar").padding(.leading, 6)
                 barPreview
@@ -871,6 +892,20 @@ struct LayoutScreen: View {
                 }
             }
 
+            if paired {
+                SettingsGroup("Your desktop's layout") {
+                    YouSettingsDesktopRow(title: "Home, the pinned strip and the sidebar",
+                                          reason: "Each desktop window keeps its own layout, so it is arranged in Kairos on your desktop, in Layout.",
+                                          symbol: "square.grid.2x2")
+                }
+            } else {
+                sampleLayout
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sampleLayout: some View {
             SettingsGroup("Home", footer: "Hidden parts come back any time. Tab cards start hidden.") {
                 ForEach(Array(layout.home.enumerated()), id: \.element.id) { index, part in
                     LayoutMoveRow(title: part.title, detail: part.detail,
@@ -918,7 +953,6 @@ struct LayoutScreen: View {
                     YouStore.shared.say("Sidebar is back to the start")
                 }
             }
-        }
     }
 
     private var unpinned: [SidebarTab] {
@@ -1071,6 +1105,8 @@ enum LookDebug {
         case "look-animated": return AnyView(LookScreen(start: .animated))
         case "look-image": return AnyView(LookScreen(start: .image))
         case "layout": return AnyView(LayoutScreen())
+        case "look-paired": return AnyView(LookScreen(previewPaired: true).environment(\.youShowsLive, true))
+        case "layout-paired": return AnyView(LayoutScreen(previewPaired: true).environment(\.youShowsLive, true))
         default: return nil
         }
     }

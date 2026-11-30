@@ -20,6 +20,15 @@ struct VaultSettingsScreen: View {
     private let folder = "C:\\Users\\Sam\\Documents\\Shop Vault"
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsVaultScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Vault", subtitle: "The folder of notes your bots read and write, on your desktop.") {
             SettingsGroup("Vault folder", footer: "The folder can only be changed on the desktop, in Settings > Vault.") {
                 VStack(alignment: .leading, spacing: 6) {
@@ -210,6 +219,15 @@ struct PhoneLineScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsPhoneScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Phone line", subtitle: "Call a bot from your own mobile, and let your bots call or text you.") {
             SettingsGroup("Your phone number", footer: "It runs through your own Twilio or Telnyx account and number, so you pay them directly. Kairos never buys a number or signs up for anything.") {
                 PickRow(title: "Provider", symbol: "antenna.radiowaves.left.and.right", selection: Binding(get: { form.provider }, set: { value in

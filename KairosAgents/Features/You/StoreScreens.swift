@@ -24,6 +24,15 @@ struct StoreItemScreen: View {
     private var item: StoreItem? { store.item(itemID) }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsStoreScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage(item.map(title) ?? "Gone", subtitle: item.map(subtitle)) {
             if let item {
                 header(item)
@@ -859,6 +868,16 @@ struct BuildTabScreen: View {
     @State private var starting = false
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsDesktopPage(title: "Build a tab", rowTitle: "Build it on your desktop",
+                                   reason: "A tab runs its own code, so it is built and its files approved in Kairos on your desktop.")
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Build a tab", subtitle: "Describe it, and Kairos builds it in a new chat. You approve its files before it turns on.") {
             SettingsGroup {
                 FieldRow(title: "Tab name", text: $name, prompt: "Stock count")

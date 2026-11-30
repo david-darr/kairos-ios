@@ -264,6 +264,15 @@ struct IntegrationsScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsIntegrationsScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Integrations", subtitle: "Calendars, contacts, services and tool servers your chats can use.") {
             addMenu
         } content: {
@@ -399,6 +408,15 @@ struct IntegrationDetailScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsIntegrationsScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         if let item = store.item(integrationID) {
             page(item)
         } else {
@@ -607,6 +625,16 @@ struct AddIntegrationScreen: View {
     private var submitLabel: String { resolved.syncs ? "Add and sync" : "Add" }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsDesktopPage(title: "Add an integration", rowTitle: "Add it on your desktop",
+                                   reason: "Adding one asks for its address and key, and keys are only typed on your desktop, in Settings, Integrations.")
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage(title, subtitle: subtitle) {
             SettingsGroup(footer: footer) {
                 fields
@@ -750,6 +778,15 @@ struct MCPCatalogScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsCatalogScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("MCP catalog", subtitle: "\(store.catalog.count) known tool servers. The ones without a sign-in come first.") {
             SearchField(prompt: "Search servers", text: $query)
                 .arrives(0)
@@ -846,6 +883,15 @@ struct GoogleScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsGoogleScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Integrations and Google", subtitle: "Google accounts your bots can use for Gmail, Calendar and Drive.") {
             if store.googleAccounts.isEmpty {
                 SettingsGroup {
@@ -1098,6 +1144,15 @@ struct ImageGenerationScreen: View {
     }
 
     var body: some View {
+        if YouAccessLive.isPaired {
+            YouSettingsImagesScreen()
+        } else {
+            sampleBody
+        }
+    }
+
+    @ViewBuilder
+    private var sampleBody: some View {
         SettingsPage("Image generation", subtitle: "Your own image key, so designs can make new pictures.") {
             SettingsGroup {
                 StatusRow(title: configured ? "Connected" : "Not connected", detail: statusLine, symbol: "photo",
