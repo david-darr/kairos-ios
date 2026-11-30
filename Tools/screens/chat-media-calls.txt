@@ -1,0 +1,12 @@
+# Photos and videos in a chat, and calls: one line per picture (name, then launch arguments).
+media-checks -kDebugView chat.media-checks
+media-composer -kDebugView chat.media-composer
+media-composer-light -kDebugView chat.media-composer -kAppearance light
+media-sent -kDebugView chat.media-sent
+media-sent-light -kDebugView chat.media-sent -kAppearance light
+media-model -kDebugView chat.media-model
+call-checks -kDebugView native.call-checks
+call-connecting -kDebugView native.call-connecting
+call-live -kDebugView native.call-live
+call-failed -kDebugView native.call-failed
+call-pretend -kDebugView native.call

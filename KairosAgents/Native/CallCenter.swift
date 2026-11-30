@@ -17,6 +17,8 @@ enum CallAudioBridge {
     static var paused: () -> Void = {}
     /// The call was muted or unmuted (the call screen's key or CallKit's own).
     static var muted: (_ muted: Bool) -> Void = { _ in }
+    /// A call started now gets a real voice (a desktop is paired). False: the pretend call on sample data.
+    static var hasVoice: () -> Bool = { false }
 }
 
 /// Calls with bots: PushKit rings on a locked phone, CallKit's native screens, the audio session, mute and speaker.
@@ -40,7 +42,20 @@ final class CallCenter {
         var chatID: String?
         /// CallKit knows this call. A ring answered from a notification link is the app's alone.
         var viaCallKit = false
+        /// The call is really open: CallKit was told it connected and its Live Activity began.
+        var opened = false
     }
+
+    /// A call that could not connect or could not go on: the call screen stays up and says why, with Try again.
+    struct Failure: Equatable {
+        let bot: Bot
+        let chatID: String?
+        let message: String
+    }
+
+    static let cannotStartLine = "This iPhone could not start the call. End any other call, then try again."
+    static let notTakenLine = "Your desktop did not take the call. Check that Kairos is open on it, then try again."
+    static let tooLateLine = "The ring ran out before your desktop got the answer."
 
     /// An answer on its way to the desktop. Hanging up before it is confirmed sends a decline instead.
     private struct PendingAnswer {
@@ -61,6 +76,8 @@ final class CallCenter {
     /// A call screen is on screen, wherever it was opened from.
     var screenVisible = false
     private(set) var voipToken: String?
+    /// The last call that failed, until the person closes its screen or calls again.
+    private(set) var failure: Failure?
 
     /// A call runs and no call screen shows: the minimize pill floats at the top.
     var minimized: Bool { session != nil && !screenVisible && !showingCall }
@@ -75,6 +92,14 @@ final class CallCenter {
     @ObservationIgnored private var answering: [UUID: PendingAnswer] = [:]
     /// Rings already over on this phone, until they expire: a repeat push for one is ended at once.
     @ObservationIgnored private var finishedRings: [UUID: Date] = [:]
+
+    private init() {
+        // The route can change under a call (the system call screen's speaker key, headphones): the key follows it.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated { CallCenter.shared.routeChanged(raw) }
+        }
+    }
 
     /// CallKit is not on the simulator; there the call screen still works, drawn by the app alone.
     static var usesCallKit: Bool {
@@ -267,14 +292,16 @@ final class CallCenter {
     // MARK: Calling a bot (from a chat, the widget or Search)
 
     /// `present` asks the shell to show the call screen; a call screen that is already up passes false.
-    func startCall(with bot: Bot, present: Bool = true) {
+    /// `chatID` is the bot's conversation the call was started from: the call and its summary belong to it.
+    func startCall(with bot: Bot, present: Bool = true, chatID: String? = nil) {
         if let session, session.bot.id == bot.id {
             if present { showingCall = true }
             return
         }
         if session != nil { endCall() }
+        failure = nil
         let uuid = UUID()
-        session = Session(uuid: uuid, bot: bot, viaCallKit: Self.usesCallKit)
+        session = Session(uuid: uuid, bot: bot, chatID: chatID, viaCallKit: Self.usesCallKit)
         muted = false
         if present { showingCall = true }
         // Asking without the usage string in Info.plist ends the app, so the app-only build skips it.
@@ -287,11 +314,16 @@ final class CallCenter {
             action.contactIdentifier = bot.name
             controller.request(CXTransaction(action: action)) { error in
                 guard error != nil else { return }
-                Task { @MainActor in CallCenter.shared.finish(uuid) }
+                Task { @MainActor in CallCenter.shared.finish(uuid, failure: CallCenter.cannotStartLine) }
             }
         } else {
             connected(uuid)
         }
+    }
+
+    /// The person closed a failed call's screen.
+    func clearFailure() {
+        failure = nil
     }
 
     /// Open the call for a ring the person answered from a notification instead of the call screen.
@@ -307,7 +339,8 @@ final class CallCenter {
             return
         }
         if session != nil { endCall() }
-        session = Session(uuid: uuid, bot: SampleData.bot(botID), ringID: ringID)
+        failure = nil
+        session = Session(uuid: uuid, bot: Self.linkBot(botID, paired: PushBridge.isPaired(), live: PushBridge.liveBot), ringID: ringID)
         showingCall = true
         sendAnswer(uuid, ringID: ringID, until: Date().addingTimeInterval(60)) { [weak self] in self?.connected(uuid) }
     }
@@ -334,18 +367,40 @@ final class CallCenter {
         }
     }
 
-    /// The call's voice ends the call: the desktop ended it (`failed` false), or it cannot go on (`failed` true).
-    func endFromCall(failed: Bool) {
+    /// The call's voice ends the call: the desktop ended it (`failure` nil), or it cannot go on (`failure` says why).
+    func endFromCall(failure message: String?) {
         guard let session else { return }
         if session.viaCallKit {
-            provider?.reportCall(with: session.uuid, endedAt: nil, reason: failed ? .failed : .remoteEnded)
+            provider?.reportCall(with: session.uuid, endedAt: nil, reason: message == nil ? .remoteEnded : .failed)
         }
-        finish(session.uuid)
+        finish(session.uuid, failure: message)
+    }
+
+    /// The call's voice is open (the desktop took the call, the microphone listens): now it is connected.
+    func voiceOpened(_ uuid: UUID) {
+        markOpened(uuid)
     }
 
     func toggleSpeaker() {
         speaker.toggle()
+        applySpeakerRoute()
+    }
+
+    /// Put the call's sound where the speaker key says. Called again whenever the call's audio (re)starts, since
+    /// starting the engine or a new route resets it.
+    func applySpeakerRoute() {
+        guard session != nil else { return }
         try? AVAudioSession.sharedInstance().overrideOutputAudioPort(speaker ? .speaker : .none)
+    }
+
+    /// The route changed under an open call (the system call screen's speaker key, headphones in or out): the
+    /// speaker key shows where the sound really goes now.
+    private func routeChanged(_ raw: UInt?) {
+        guard session?.opened == true, let raw, let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+              reason == .override || reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard !outputs.isEmpty else { return }
+        speaker = outputs.contains { $0.portType == .builtInSpeaker }
     }
 
     // MARK: What CallKit tells us (on the main queue)
@@ -363,9 +418,9 @@ final class CallCenter {
         showingCall = true
         action.fulfill()
         sendAnswer(uuid, ringID: ring.id, until: ring.expiresAt) { [weak self] in
-            guard let self, let session = self.session, session.uuid == uuid else { return }
+            guard let self, self.session?.uuid == uuid else { return }
             self.session?.connectedAt = .now
-            LiveActivities.shared.startCall(bot: session.bot, ringID: ring.id)
+            self.markOpened(uuid)
         }
     }
 
@@ -389,19 +444,25 @@ final class CallCenter {
                 onSent()
             case .sent(let botID, let botName, let chatID):
                 if let chatID, !chatID.isEmpty { session?.chatID = chatID }
-                if let botID, Self.isPlainID(botID), botID != session?.bot.id {
+                // The desktop names the bot that rang: its own name and face, here and on CallKit's screens.
+                if let botID, Self.isPlainID(botID) {
                     let name = botName.map { String($0.prefix(60)) }.flatMap { $0.isEmpty ? nil : $0 } ?? session?.bot.name ?? "A bot"
-                    session?.bot = Self.callerBot(id: botID, name: name, paired: true)
+                    let bot = Self.callerBot(id: botID, name: name, paired: true)
+                    if bot != session?.bot {
+                        session?.bot = bot
+                        if viaCallKit { provider?.reportCall(with: uuid, updated: Self.callUpdate(name: bot.name)) }
+                    }
                 }
                 onSent()
             case .ended(let status):
                 // "expired" here means the person answered but it reached the desktop too late: a failure.
-                let reason: CXCallEndedReason = status == "expired" ? .failed : Self.endedReason(status)
+                let late = status == "expired"
+                let reason: CXCallEndedReason = late ? .failed : Self.endedReason(status)
                 if viaCallKit { provider?.reportCall(with: uuid, endedAt: nil, reason: reason) }
-                finish(uuid)
+                finish(uuid, failure: late ? Self.tooLateLine : nil)
             case .failed:
                 if viaCallKit { provider?.reportCall(with: uuid, endedAt: nil, reason: .failed) }
-                finish(uuid)
+                finish(uuid, failure: Self.notTakenLine)
             }
         }
         answering[uuid] = PendingAnswer(token: token, task: task, ringID: ringID, deadline: deadline)
@@ -423,6 +484,10 @@ final class CallCenter {
         configureAudio()
         provider?.reportOutgoingCall(with: action.callUUID, startedConnectingAt: .now)
         action.fulfill()
+        // CallKit shows the handle until it is told a name: the system call screen and Recents say the bot's.
+        if let session, session.uuid == action.callUUID {
+            provider?.reportCall(with: action.callUUID, updated: Self.callUpdate(name: session.bot.name))
+        }
         connected(action.callUUID)
     }
 
@@ -442,7 +507,7 @@ final class CallCenter {
 
     fileprivate func audioActivated() {
         guard let session else { return }
-        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(speaker ? .speaker : .none)
+        applySpeakerRoute()
         let call = CallAudioStart(callID: session.uuid, ringID: session.ringID, ownsAudioSession: false)
         Task { await CallAudioBridge.start(call) }
     }
@@ -459,11 +524,13 @@ final class CallCenter {
 
     // MARK: Pieces
 
+    /// The call may begin: dialed (a call from the phone), or the desktop has the answer (a ring from a link).
+    /// A pretend call is open at once; a real one once its voice is (`voiceOpened`), so CallKit, Recents and the
+    /// Live Activity never show a call as connected that the desktop never took.
     private func connected(_ uuid: UUID) {
         guard session?.uuid == uuid else { return }
         session?.connectedAt = .now
-        if session?.viaCallKit == true { provider?.reportOutgoingCall(with: uuid, connectedAt: .now) }
-        if let session { LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString) }
+        if !CallAudioBridge.hasVoice() { markOpened(uuid) }
         // Without CallKit (the simulator, a ring answered from a link) no didActivate comes: the voice starts here
         // and looks after the audio session itself.
         if let session, !session.viaCallKit {
@@ -472,24 +539,57 @@ final class CallCenter {
         }
     }
 
+    /// Tell CallKit an outgoing call connected and start its Live Activity, once.
+    private func markOpened(_ uuid: UUID) {
+        guard let session, session.uuid == uuid, !session.opened else { return }
+        self.session?.opened = true
+        if session.viaCallKit, session.ringID == nil { provider?.reportOutgoingCall(with: uuid, connectedAt: .now) }
+        LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString)
+    }
+
+    private static func callUpdate(name: String) -> CXCallUpdate {
+        let update = CXCallUpdate()
+        update.localizedCallerName = name
+        update.hasVideo = false
+        update.supportsHolding = false
+        update.supportsGrouping = false
+        update.supportsUngrouping = false
+        update.supportsDTMF = false
+        return update
+    }
+
+    /// The bot a ring link names. Paired: the desktop's own bot (its name and face), never a sample one; one this
+    /// phone does not know yet waits for the desktop's answer to name it. Not paired: the sample bot.
+    static func linkBot(_ id: String, paired: Bool, live: (String) -> Bot?) -> Bot {
+        guard paired else { return SampleData.bot(id) }
+        return live(id) ?? Bot(id: id, name: "A bot", role: "", colorHex: Palette.botGold, status: .online)
+    }
+
     private func setMuted(_ value: Bool) {
         muted = value
         CallAudioBridge.muted(value)
         LiveActivities.shared.updateCall(muted: value)
     }
 
-    private func finish(_ uuid: UUID) {
+    /// The call is over on this phone. With `failure` the call screen stays (or comes up) and says why.
+    private func finish(_ uuid: UUID, failure message: String? = nil) {
         // Hung up before the desktop confirmed the answer: tell it no, so it records a decline, not a miss.
         if let pending = answering.removeValue(forKey: uuid) {
             pending.task.cancel()
             sendDecline(pending.ringID, until: pending.deadline)
         }
-        guard session?.uuid == uuid else { return }
+        guard let ended = session, ended.uuid == uuid else { return }
         session = nil
-        showingCall = false
         muted = false
+        if let message {
+            failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message)
+            // No call screen up (the call was minimized): bring one up to say so.
+            if !screenVisible { showingCall = true }
+        } else {
+            showingCall = false
+        }
         Task { await CallAudioBridge.stop() }
-        LiveActivities.shared.endCall()
+        LiveActivities.shared.endCall(failed: message != nil)
     }
 
     private func configureAudio() {

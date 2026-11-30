@@ -29,6 +29,12 @@ enum NativeDebug {
         case "settings": return AnyView(NotificationSettingsScreen())
         case "call": return AnyView(CallView(bot: SampleData.kip))
         case "call-pill": return AnyView(CallPillPage())
+        #if DEBUG
+        case "call-connecting": return AnyView(CallStatePage(state: CallChecks.connecting))
+        case "call-live": return AnyView(CallStatePage(state: CallChecks.listening, level: 0.55))
+        case "call-failed": return AnyView(CallStatePage(state: CallChecks.failed))
+        case "call-checks": return AnyView(ChecksPage(title: "Calls: what the screen shows, and the call itself", run: CallChecks.run))
+        #endif
         default: return nil
         }
     }

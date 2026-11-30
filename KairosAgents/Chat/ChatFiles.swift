@@ -216,6 +216,8 @@ struct FileViewer: View {
     let load: (ChatFile) async throws -> Data
     /// The chat these files belong to while the phone is paired (real thumbnails below); nil keeps the drawn cards.
     var thumbChat: String? = nil
+    /// Shown full screen (a photo or video from the conversation): a Close button, since there is no sheet to pull down.
+    var close: (() -> Void)? = nil
 
     @State private var copied = false
     @State private var shareURL: URL?
@@ -230,6 +232,9 @@ struct FileViewer: View {
                     .foregroundStyle(Palette.inkDim)
                     .contentTransition(.numericText())
                 HStack(spacing: 4) {
+                    if let close {
+                        GlassIconButton(symbol: "xmark", label: "Close") { close() }
+                    }
                     Spacer()
                     Button(action: copy) {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
@@ -252,7 +257,7 @@ struct FileViewer: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Palette.ink)
             }
-            .padding(.top, 28)
+            .padding(.top, close == nil ? 28 : 6)
             .padding(.horizontal, 12)
 
             HStack(spacing: 10) {

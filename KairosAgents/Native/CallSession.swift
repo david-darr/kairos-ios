@@ -148,7 +148,6 @@ final class CallSession {
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     @ObservationIgnored private var transcribeTask: Task<Void, Never>?
     @ObservationIgnored private var flushTimer: Task<Void, Never>?
-    @ObservationIgnored private var endingTask: Task<Void, Never>?
     @ObservationIgnored private var chores: [UUID: Task<Void, Never>] = [:]
 
     /// The longest a sent turn may be (call_routes.py: Turn.text).
@@ -187,8 +186,6 @@ final class CallSession {
     func stop() {
         guard callID != nil else { return }
         teardown()
-        endingTask?.cancel()
-        endingTask = nil
         callID = nil
         info = nil
         phase = .idle
@@ -340,12 +337,15 @@ final class CallSession {
                 try await audio.start()
                 // CallKit may have taken the audio while it started (didDeactivate suspends it right after).
                 audioRunning = audioAllowed
+                // Starting the engine (voice processing on) resets where the sound goes: the speaker key again.
+                CallCenter.shared.applySpeakerRoute()
             }
             guard current(mine) else { return }
             audio.setSmartTurn(smartTurn)
             active = true
             openedAt = Date()
             lastActivity = Date()
+            CallCenter.shared.voiceOpened(info.callID)
             watchTask = Task { await self.watch(mine) }
             listen()
             if opening {
@@ -391,6 +391,7 @@ final class CallSession {
                 // CallKit took the audio again while it started: its didDeactivate already suspended the engine.
                 guard self.current(mine), self.audioAllowed else { return }
                 self.audioRunning = true
+                CallCenter.shared.applySpeakerRoute()
                 if self.line == "Paused. Another call has the audio." { self.line = nil }
                 self.listen()
                 self.scheduleFlush()
@@ -402,18 +403,15 @@ final class CallSession {
 
     // MARK: Ending
 
-    /// The call cannot go on: say why in one line, stop everything, then end the call after a moment.
+    /// The call cannot go on: stop everything and end the call now, saying why. The call screen stays up with that
+    /// line and Try again (CallCenter keeps the failure), so nothing is left ringing or holding the audio meanwhile.
     private func fail(_ message: String) {
-        guard let id = callID, phase != .ending else { return }
+        guard callID != nil, phase != .ending else { return }
         teardown()
         line = message
         level = 0
         phase = .ending
-        endingTask = Task {
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, self.callID == id else { return }
-            CallCenter.shared.endFromCall(failed: true)
-        }
+        CallCenter.shared.endFromCall(failure: message)
     }
 
     /// A transcription or a turn failed: say so in the error line. Three in a row and the call cannot go on.
@@ -445,7 +443,7 @@ final class CallSession {
     /// The desktop ended the call (or no longer has it).
     private func endedByDesktop() {
         recordEnded = true
-        CallCenter.shared.endFromCall(failed: false)
+        CallCenter.shared.endFromCall(failure: nil)
     }
 
     /// The call hangs up from this side (idle too long, or the bot asked to end it).
@@ -644,6 +642,7 @@ final class CallSession {
         case .resumed:
             guard audioAllowed else { return }
             audioRunning = true
+            CallCenter.shared.applySpeakerRoute()
             if line == "Paused. Another call has the audio." { line = nil }
             listen()
             scheduleFlush()

@@ -500,8 +500,12 @@ final class SampleBackend: ChatBackend {
 
     // MARK: Files
 
-    func upload(_ file: OutgoingFile) async throws -> String {
-        try? await Task.sleep(for: .seconds(0.4))
+    func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+        // The sample desktop takes a file in about a second, in steps, so the progress ring moves.
+        for step in 1...6 {
+            try await Task.sleep(for: .milliseconds(150))
+            progress(Double(step) / 6)
+        }
         return "sample-" + UUID().uuidString
     }
 

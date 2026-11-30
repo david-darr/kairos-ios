@@ -29,6 +29,14 @@ enum ChatDebug {
         case "connection-none":
             return AnyView(ConnectionScreen(connection: Connection(preview: .sample)))
 
+        #if DEBUG
+        // Photos and videos in a chat, and their checks.
+        case "media-composer": return AnyView(MediaDebugBotChat(sent: false))
+        case "media-sent": return AnyView(MediaDebugBotChat(sent: true))
+        case "media-model": return AnyView(MediaDebugModelChat())
+        case "media-checks": return AnyView(ChecksPage(title: "Photos, videos and files in a chat", run: ChatMediaChecks.run))
+        #endif
+
         default: return nil
         }
     }

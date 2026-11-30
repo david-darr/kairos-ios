@@ -501,93 +501,248 @@ struct QueueStrip: View {
 
 // MARK: - Attachments
 
-/// Files picked for the next message, inside the composer.
+/// Photos, videos and files picked for the next message, in the composer: a picture of each, its upload as a ring,
+/// a way to try a failed one again, and a cross to take it out.
 struct StagedStrip: View {
     let items: [StagedAttachment]
+    /// Picked items still being made ready (a video copying out of Photos).
+    var preparing = 0
     let remove: (StagedAttachment) -> Void
+    let retry: (StagedAttachment) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 ForEach(items) { item in
-                    HStack(spacing: 8) {
-                        thumbnail(item)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(item.file.name)
-                                .font(KFont.ui(13, .medium, relativeTo: .footnote))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Text(item.phase == .uploading ? "Uploading" : (item.file.size.map(ChatFile.sizeText) ?? item.file.ext))
-                                .font(KFont.ui(11.5, relativeTo: .caption2))
-                                .foregroundStyle(Palette.inkFaint)
-                        }
-                        .frame(maxWidth: 120, alignment: .leading)
-                        Button { remove(item) } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Palette.inkDim)
-                                .frame(width: 30, height: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Remove \(item.file.name)")
+                    chip(item)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+                if preparing > 0 {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.ink.opacity(0.08))
+                        ProgressView().tint(Palette.inkDim)
                     }
-                    .padding(.leading, 6)
-                    .frame(height: 46)
-                    .background(Palette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 64, height: 64)
+                    .padding(.top, 10)
+                    .padding(.trailing, 10)
+                    .accessibilityLabel(preparing == 1 ? "Getting 1 item ready" : "Getting \(preparing) items ready")
                 }
             }
+            .padding(.horizontal, 2)
         }
         .scrollIndicators(.hidden)
+        .animation(Motion.snappy, value: items.map(\.id))
     }
 
-    @ViewBuilder
-    private func thumbnail(_ item: StagedAttachment) -> some View {
-        ZStack {
-            if let data = item.file.local, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Palette.surface2
-                Text(item.file.ext.isEmpty ? "FILE" : String(item.file.ext.prefix(4)))
-                    .font(KFont.ui(9.5, .semibold, relativeTo: .caption2))
-                    .foregroundStyle(Palette.inkDim)
+    private func chip(_ item: StagedAttachment) -> some View {
+        Button {
+            if item.isFailed {
+                Haptics.tap()
+                retry(item)
             }
-            if item.phase == .uploading {
-                Color.black.opacity(0.35)
-                ProgressView().controlSize(.small).tint(.white)
+        } label: {
+            tile(item)
+        }
+        .buttonStyle(PressStyle(scale: 0.95))
+        .disabled(!item.isFailed)
+        .accessibilityLabel(StagedStrip.spoken(item))
+        .accessibilityHint(item.isFailed ? "Tap to upload it again" : "")
+        .overlay(alignment: .topTrailing) {
+            Button {
+                Haptics.tap()
+                remove(item)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 22, height: 22)
+                    .background(Palette.surfaceRaised, in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle(scale: 0.88))
+            .offset(x: 12, y: -12)
+            .accessibilityLabel("Remove \(item.file.name)")
+        }
+        .padding(.top, 10)
+        .padding(.trailing, 10)
+    }
+
+    private func tile(_ item: StagedAttachment) -> some View {
+        ZStack {
+            if let picture = StagedStrip.picture(item.file) {
+                Image(uiImage: picture).resizable().scaledToFill()
+            } else {
+                Palette.paper
+                VStack(spacing: 3) {
+                    Text(item.file.ext.isEmpty ? "FILE" : String(item.file.ext.prefix(4)))
+                        .font(KFont.ui(10.5, .semibold, relativeTo: .caption2))
+                        .foregroundStyle(Palette.cream)
+                        .padding(.horizontal, 6)
+                        .frame(height: 18)
+                        .background(Palette.night.opacity(0.75), in: Capsule())
+                    Text(item.file.name)
+                        .font(KFont.ui(9.5, .medium, relativeTo: .caption2))
+                        .foregroundStyle(Palette.night)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 4)
+                }
+            }
+            if item.file.kind == .video, item.phase == .ready {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Color.black.opacity(0.5), in: Circle())
+            }
+            switch item.phase {
+            case .uploading:
+                Color.black.opacity(0.4)
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, item.progress))
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(Motion.snappy, value: item.progress)
+                }
+                .frame(width: 26, height: 26)
+            case .failed:
+                Color.black.opacity(0.55)
+                VStack(spacing: 2) {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .bold))
+                    Text("Retry").font(KFont.ui(10.5, .semibold, relativeTo: .caption2))
+                }
+                .foregroundStyle(.white)
+            case .ready:
+                EmptyView()
             }
         }
-        .frame(width: 34, height: 34)
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(item.isFailed ? Palette.danger : Palette.line, lineWidth: item.isFailed ? 1.5 : 1)
+        )
+    }
+
+    /// The picture a chip shows: the photo itself, or a video's first moment.
+    static func picture(_ file: ChatFile) -> UIImage? {
+        if file.kind == .image, let data = file.local { return UIImage(data: data) }
+        if let poster = file.poster { return UIImage(data: poster) }
+        return nil
+    }
+
+    /// "Photo 1, uploading, 40 percent".
+    static func spoken(_ item: StagedAttachment) -> String {
+        switch item.phase {
+        case .uploading: return "\(item.file.name), uploading, \(Int((item.progress * 100).rounded())) percent"
+        case .ready: return "\(item.file.name), ready to send"
+        case .failed(let why): return "\(item.file.name) did not upload. \(why)"
+        }
     }
 }
 
-/// Files sent with one of the person's messages, as small tiles under the bubble.
-struct SentFiles: View {
+/// Files sent with a message: pictures and videos as tiles (up to four, then how many more), other files as chips
+/// with their size, as the desktop's chat shows them. Tap one to open it full screen.
+struct SentMedia: View {
     let files: [ChatFile]
+    let load: (ChatFile) async throws -> Data
+    /// The chat these files belong to while the phone is paired (real thumbnails); nil keeps the drawn cards.
+    var thumbChat: String? = nil
+    /// The person's own message sits on the right, a bot's on the left.
+    var mine = true
     let open: (ChatFile) -> Void
 
+    private var media: [ChatFile] { files.filter { $0.kind == .image || $0.kind == .video } }
+    private var others: [ChatFile] { files.filter { $0.kind != .image && $0.kind != .video } }
+
     var body: some View {
+        VStack(alignment: mine ? .trailing : .leading, spacing: 6) {
+            if !media.isEmpty { grid }
+            if !others.isEmpty { chips }
+        }
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+
+    @ViewBuilder
+    private var grid: some View {
+        let shown = Array(media.prefix(4))
+        let hidden = media.count - shown.count
+        switch shown.count {
+        case 1:
+            tile(shown[0], width: 228, height: 178, more: 0)
+        case 2:
+            HStack(spacing: 4) {
+                ForEach(shown) { tile($0, width: 140, height: 140, more: 0) }
+            }
+        default:
+            let columns = [GridItem(.fixed(122), spacing: 4), GridItem(.fixed(122), spacing: 4)]
+            LazyVGrid(columns: columns, alignment: mine ? .trailing : .leading, spacing: 4) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { offset, file in
+                    tile(file, width: 122, height: 122, more: offset == shown.count - 1 ? hidden : 0)
+                }
+            }
+            .frame(width: 248)
+        }
+    }
+
+    private func tile(_ file: ChatFile, width: CGFloat, height: CGFloat, more: Int) -> some View {
+        Button { open(file) } label: {
+            ZStack {
+                if file.kind == .video, let poster = file.poster, let image = UIImage(data: poster) {
+                    Color(hex: 0xF4F1EC)
+                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Color.black.opacity(0.45), in: Circle())
+                } else {
+                    FileArt(file: file, load: load, thumbChat: thumbChat)
+                }
+                if more > 0 {
+                    Color.black.opacity(0.5)
+                    Text("+\(more)")
+                        .font(KFont.ui(22, .semibold, relativeTo: .title3))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .accessibilityLabel(more > 0 ? "\(file.name) and \(more) more. Open" : (file.kind == .video ? "Play \(file.name)" : "Open \(file.name)"))
+    }
+
+    private var chips: some View {
         HStack(spacing: 6) {
-            ForEach(files) { file in
+            ForEach(others) { file in
                 Button { open(file) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: file.kind == .image ? "photo" : "doc")
+                        Image(systemName: "doc")
                             .font(.system(size: 12, weight: .medium))
                         Text(file.name).font(KFont.ui(12.5, relativeTo: .caption)).lineLimit(1)
+                        if let size = file.size {
+                            Text(ChatFile.sizeText(size)).font(KFont.ui(11.5, relativeTo: .caption2)).foregroundStyle(Palette.inkFaint)
+                        }
                     }
                     .foregroundStyle(Palette.inkDim)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 30)
                     .background(Palette.ink.opacity(0.08), in: Capsule())
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("Open \(file.name)")
             }
         }
-        .frame(maxWidth: 310, alignment: .trailing)
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: 310, alignment: mine ? .trailing : .leading)
     }
 }
 

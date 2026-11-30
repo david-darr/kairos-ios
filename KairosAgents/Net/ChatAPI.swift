@@ -618,8 +618,9 @@ extension APIClient {
     // MARK: Files
 
     /// POST /api/chat/attachments (25 MB at most). The id goes in the next message's `attachment_ids`.
-    func chatUpload(_ file: OutgoingFile) async throws -> ChatUploadDTO {
-        try await upload("/api/chat/attachments", file: file)
+    /// `progress` hears how much of the file has gone, 0 to 1.
+    func chatUpload(_ file: OutgoingFile, progress: (@Sendable (Double) -> Void)? = nil) async throws -> ChatUploadDTO {
+        try await upload("/api/chat/attachments", file: file, progress: progress)
     }
 
     func chatFiles(sessionId: String) async throws -> [ChatFileDTO] {

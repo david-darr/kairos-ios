@@ -57,6 +57,8 @@ nonisolated struct ChatFile: Identifiable, Hashable, Sendable {
     var size: Int?
     /// Bytes already on the phone (a staged attachment, a sample).
     var local: Data?
+    /// A still of a video picked on this phone, for its chip and its tile in the conversation.
+    var poster: Data? = nil
     /// Sample files are drawn, not loaded.
     var sampleLook: ChatDocument.Look?
     var sampleDetails: [String] = []
@@ -168,6 +170,13 @@ nonisolated struct StagedAttachment: Identifiable, Hashable, Sendable {
     /// The desktop's id for it, once uploaded.
     var remoteID: String?
     var phase: Phase
+    /// How much of it has gone up, 0 to 1, while it uploads.
+    var progress: Double = 0
+
+    var isFailed: Bool {
+        if case .failed = phase { return true }
+        return false
+    }
 }
 
 nonisolated struct SourceLink: Identifiable, Hashable, Sendable {

@@ -82,6 +82,21 @@ nonisolated struct OutgoingFile: Hashable, Sendable {
     var data: Data
 }
 
+/// Tells how much of an upload has gone. URLSession calls it on its own queue; it only passes the fraction on.
+nonisolated final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+
+    init(_ report: @escaping @Sendable (Double) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        report(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
+    }
+}
+
 /// Talks to one desktop: builds the address, signs every request with the phone's token,
 /// sends and reads JSON, and turns every failure into an `APIError`.
 final class APIClient {
@@ -89,6 +104,8 @@ final class APIClient {
     private let token: String?
     private let session: URLSession
     private let streamSession: URLSession
+    /// Files going to the desktop: a 25 MB video on a slow line can take several minutes.
+    private let uploadSession: URLSession
 
     init(base: URL, token: String?) {
         self.base = base
@@ -107,6 +124,13 @@ final class APIClient {
         stream.httpCookieStorage = nil
         stream.httpShouldSetCookies = false
         streamSession = URLSession(configuration: stream)
+        let uploads = URLSessionConfiguration.ephemeral
+        uploads.timeoutIntervalForRequest = 60
+        uploads.timeoutIntervalForResource = 15 * 60
+        uploads.waitsForConnectivity = false
+        uploads.httpCookieStorage = nil
+        uploads.httpShouldSetCookies = false
+        uploadSession = URLSession(configuration: uploads)
     }
 
     /// Turn what the person typed ("desk.example.com", "https://desk.example.com/") into a base address.
@@ -157,9 +181,14 @@ final class APIClient {
 
     /// Send a request and hand back the answer's bytes, or throw an `APIError`.
     func send(_ request: URLRequest) async throws -> Data {
+        try await exchange { try await self.session.data(for: request) }
+    }
+
+    /// Run one exchange with the desktop and hand back the answer's bytes, every failure as an `APIError`.
+    private func exchange(_ work: () async throws -> (Data, URLResponse)) async throws -> Data {
         let answer: (Data, URLResponse)
         do {
-            answer = try await session.data(for: request)
+            answer = try await work()
         } catch let error as URLError {
             if error.code == .cancelled { throw CancellationError() }
             throw APIError.from(error)
@@ -249,12 +278,12 @@ final class APIClient {
         return try await send(request)
     }
 
-    /// Send one file as a form upload under the field name `file`.
-    func upload<T: Decodable>(_ path: String, file: OutgoingFile) async throws -> T {
+    /// Send one file as a form upload under the field name `file`. `progress` hears how much has gone, 0 to 1.
+    func upload<T: Decodable>(_ path: String, file: OutgoingFile, progress: (@Sendable (Double) -> Void)? = nil) async throws -> T {
         var request = try urlRequest("POST", path)
         let boundary = "kairos-" + UUID().uuidString
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 180
+        request.timeoutInterval = 60
         let safeName = file.name.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
         var body = Data()
         body.append(Data("--\(boundary)\r\n".utf8))
@@ -262,8 +291,9 @@ final class APIClient {
         body.append(Data("Content-Type: \(file.mimeType)\r\n\r\n".utf8))
         body.append(file.data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        request.httpBody = body
-        return try decode(try await send(request))
+        let sending = request, form = body
+        let watcher = progress.map { UploadProgress($0) }
+        return try decode(try await exchange { try await self.uploadSession.upload(for: sending, from: form, delegate: watcher) })
     }
 
     /// Open a server-sent event stream. The caller reads its lines until it ends or throws.

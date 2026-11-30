@@ -657,8 +657,8 @@ final class LiveBackend: ChatBackend {
 
     // MARK: Files
 
-    func upload(_ file: OutgoingFile) async throws -> String {
-        try await desk { client in try await client.chatUpload(file).id }
+    func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+        try await desk { client in try await client.chatUpload(file, progress: progress).id }
     }
 
     func fileData(chatID: String, file: ChatFile) async throws -> Data {

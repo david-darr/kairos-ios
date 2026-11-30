@@ -51,7 +51,8 @@ protocol ChatBackend: AnyObject {
     func respond(_ request: PendingRequest, answers: [String: QuestionAnswer], skip: Bool) async throws
 
     // Files
-    func upload(_ file: OutgoingFile) async throws -> String
+    /// Stage one file on the desktop for the next message, telling `progress` how much has gone (0 to 1). Answers its id.
+    func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String
     func fileData(chatID: String, file: ChatFile) async throws -> Data
 
     // Bot conversations

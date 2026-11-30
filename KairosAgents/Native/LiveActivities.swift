@@ -23,6 +23,12 @@ final class LiveActivities {
     func start() {
         guard Bundle.main.object(forInfoDictionaryKey: "NSSupportsLiveActivities") as? Bool == true else { return }
         for activity in Activity<KairosActivityAttributes>.activities {
+            // A call never outlives the app (CallKit ends it with the app), so a call's activity found at launch is
+            // left over: it goes now instead of sitting on the Lock Screen for hours.
+            if activity.attributes.kind == .call {
+                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+                continue
+            }
             running[activity.attributes.id] = activity.content.state
             watchToken(activity)
         }
@@ -121,6 +127,8 @@ final class LiveActivities {
     // MARK: Calls
 
     func startCall(bot: Bot, ringID: String) {
+        // One call at a time: a call that ended without its own end (another call replaced it) leaves now.
+        if let current = callActivityID, current != ringID { endCall(failed: true) }
         // An answered ring whose bot the desktop has not named yet has no id. Its link must never read as "kip"
         // (that is Kip): "_" is no bot, so a tap shows the running call, and after it ends opens no one.
         let link = NativeLink.call(bot.id.isEmpty ? "_" : bot.id).url.absoluteString
@@ -136,13 +144,21 @@ final class LiveActivities {
         update(id, state)
     }
 
-    func endCall() {
-        guard let id = callActivityID, var state = running[id] else { return }
+    /// The call ended. A call that ended well shows Call ended for a minute; one that failed leaves at once (the
+    /// call screen says why). Every call activity goes, not only the one this launch started, so none is left behind.
+    func endCall(failed: Bool = false) {
+        let tracked = callActivityID
         callActivityID = nil
-        state.phase = .done
-        guard let activity = activity(id) else { return }
-        running[id] = nil
-        Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(60))) }
+        for activity in Activity<KairosActivityAttributes>.activities where activity.attributes.kind == .call {
+            let id = activity.attributes.id
+            var state = running[id] ?? activity.content.state
+            running[id] = nil
+            tokenTasks[id]?.cancel()
+            tokenTasks[id] = nil
+            state.phase = .done
+            let policy: ActivityUIDismissalPolicy = failed || id != tracked ? .immediate : .after(Date().addingTimeInterval(60))
+            Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: policy) }
+        }
     }
 
     // MARK: Pieces

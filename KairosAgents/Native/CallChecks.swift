@@ -1,0 +1,162 @@
+#if DEBUG
+import SwiftUI
+
+// Debug only: the call screen in one state at a time, and the checks that stand in for unit tests of the call:
+// what the screen shows at each step, the bot a ring names, and the call center's own start, mute, speaker, end
+// and failure (the pretend call, which needs no desktop). Audio cannot be proven here; that needs a real phone.
+
+/// The call screen drawn in one state, with its keys inert.
+struct CallStatePage: View {
+    let state: CallScreenState
+    var level: Double? = nil
+
+    var body: some View {
+        CallScreen(bot: SampleData.kip, state: state, muted: false, speaker: true, level: level,
+                   minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
+    }
+}
+
+enum CallChecks {
+    /// Each picture is the real derivation from a moment of a real call.
+    static var connecting: CallScreenState {
+        CallScreenState.derive(hasSession: true, realCall: true, voiceLive: true, voiceEnding: false, onHold: false,
+                               voiceStatus: "Connecting", voiceLine: nil, voiceOpenedAt: nil, connectedAt: Date(), failure: nil)
+    }
+
+    static var listening: CallScreenState {
+        CallScreenState.derive(hasSession: true, realCall: true, voiceLive: true, voiceEnding: false, onHold: false,
+                               voiceStatus: "Listening", voiceLine: nil, voiceOpenedAt: Date().addingTimeInterval(-83),
+                               connectedAt: Date().addingTimeInterval(-90), failure: nil)
+    }
+
+    static var failed: CallScreenState {
+        CallScreenState.derive(hasSession: false, realCall: true, voiceLive: false, voiceEnding: false, onHold: false,
+                               voiceStatus: nil, voiceLine: nil, voiceOpenedAt: nil, connectedAt: nil,
+                               failure: CallCenter.notTakenLine)
+    }
+
+    static func screen(hasSession: Bool = true, real: Bool = true, live: Bool = false, ending: Bool = false, hold: Bool = false,
+                       status: String? = nil, line: String? = nil, opened: Date? = nil, connected: Date? = nil,
+                       failure: String? = nil) -> CallScreenState {
+        CallScreenState.derive(hasSession: hasSession, realCall: real, voiceLive: live, voiceEnding: ending, onHold: hold,
+                               voiceStatus: status, voiceLine: line, voiceOpenedAt: opened, connectedAt: connected, failure: failure)
+    }
+
+    static func run() async -> [CheckOutcome] {
+        let now = Date()
+        return await runChecks([
+            ("screen.pretend-calling", {
+                let state = screen(real: false)
+                try expect(state.stage == .calling && state.headline == "Calling…", "\(state)")
+                return "Calling… until it connects"
+            }),
+            ("screen.pretend-connected", {
+                let state = screen(real: false, connected: now)
+                try expect(state.stage == .live && state.openedAt == now, "\(state)")
+                return "the timer runs from the connect"
+            }),
+            ("screen.real-waits-for-voice", {
+                let state = screen(connected: now)
+                try expect(state.stage == .calling && state.openedAt == nil, "a real call showed connected before its voice: \(state)")
+                return "dialed is not connected"
+            }),
+            ("screen.connecting", {
+                let state = screen(live: true, status: "Connecting", connected: now)
+                try expect(state.stage == .connecting && state.headline == "Connecting" && state.openedAt == nil, "\(state)")
+                return "Connecting while the desktop gets ready"
+            }),
+            ("screen.listening", {
+                let state = screen(live: true, status: "Listening", opened: now, connected: now)
+                try expect(state.stage == .live && state.status == "Listening" && state.openedAt == now, "\(state)")
+                return "live, the timer from the open microphone"
+            }),
+            ("screen.on-hold", {
+                let state = screen(live: true, hold: true, status: "On hold", opened: now)
+                try expect(state.stage == .onHold && state.status == "On hold", "\(state)")
+                return "On hold keeps the timer"
+            }),
+            ("screen.voice-failed", {
+                let state = screen(live: true, ending: true, line: "Lost the connection to your desktop.")
+                try expect(state.stage == .failed && state.headline == "Call failed" && state.line == "Lost the connection to your desktop.", "\(state)")
+                return state.line ?? ""
+            }),
+            ("screen.failed-after-end", {
+                let state = screen(hasSession: false, failure: CallCenter.notTakenLine)
+                try expect(state.stage == .failed && state.line == CallCenter.notTakenLine, "\(state)")
+                return "the failure stays on screen"
+            }),
+            ("screen.ended", {
+                let state = screen(hasSession: false)
+                try expect(state.stage == .ended && state.line == nil, "\(state)")
+                return "a call that ended well just closes"
+            }),
+            ("ring.link-bot-paired", {
+                let real = Bot(id: "bot_7", name: "Juniper", role: "", colorHex: Palette.botGold, status: .online)
+                let known = CallCenter.linkBot("bot_7", paired: true) { $0 == "bot_7" ? real : nil }
+                try expect(known == real, "got \(known.name)")
+                let unknown = CallCenter.linkBot("bot_9", paired: true) { _ in nil }
+                try expect(unknown.id == "bot_9" && unknown.name == "A bot" && !unknown.isKip, "an unknown bot became \(unknown.name)")
+                return "the desktop's bot, never a sample one"
+            }),
+            ("ring.link-bot-sample", {
+                try expect(CallCenter.linkBot("kip", paired: false) { _ in nil }.isKip, "not Kip")
+                return "not paired, the sample bot"
+            }),
+            ("ring.same-id", {
+                try expect(CallCenter.uuid(for: "abc") == CallCenter.uuid(for: "abc") && CallCenter.uuid(for: "abc") != CallCenter.uuid(for: "abd"),
+                           "ids drift")
+                try expect(CallSession.isRingID(String(repeating: "a1", count: 16)) && !CallSession.isRingID(String(repeating: "A1", count: 16)), "ring id test")
+                return "one ring, one call id"
+            }),
+            ("call.pretend-flow", {
+                let calls = CallCenter.shared
+                let wasVisible = calls.screenVisible
+                calls.screenVisible = true
+                defer { calls.screenVisible = wasVisible }
+                calls.startCall(with: SampleData.kip, present: false, chatID: "thread-1")
+                guard let session = calls.session else { throw CheckFailed("no call") }
+                try expect(session.chatID == "thread-1", "the call lost its conversation")
+                if !CallCenter.usesCallKit {
+                    try expect(session.connectedAt != nil && session.opened, "the pretend call never connected")
+                    calls.toggleMute()
+                    try expect(calls.muted, "mute did nothing")
+                    calls.toggleMute()
+                    let speaker = calls.speaker
+                    calls.toggleSpeaker()
+                    try expect(calls.speaker != speaker, "speaker did nothing")
+                    calls.toggleSpeaker()
+                }
+                calls.endCall()
+                try expect(await waitUntil { calls.session == nil }, "the call never ended")
+                try expect(calls.failure == nil && !calls.muted, "an ended call left state behind")
+                return "start, mute, speaker, end"
+            }),
+            ("call.failure-stays", {
+                let calls = CallCenter.shared
+                let wasVisible = calls.screenVisible
+                calls.screenVisible = true
+                defer { calls.screenVisible = wasVisible }
+                calls.startCall(with: SampleData.kip, present: false)
+                calls.endFromCall(failure: CallCenter.notTakenLine)
+                try expect(calls.session == nil, "the failed call is still running")
+                try expect(calls.failure == CallCenter.Failure(bot: SampleData.kip, chatID: nil, message: CallCenter.notTakenLine), "no failure kept")
+                calls.startCall(with: SampleData.kip, present: false)
+                try expect(calls.failure == nil, "calling again kept the old failure")
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                calls.endFromCall(failure: nil)
+                calls.clearFailure()
+                calls.showingCall = false
+                return "failed, said why, cleared by Try again"
+            }),
+            ("call.ended-by-desktop", {
+                let calls = CallCenter.shared
+                calls.startCall(with: SampleData.kip, present: false)
+                calls.endFromCall(failure: nil)
+                try expect(calls.session == nil && calls.failure == nil && !calls.showingCall, "the end left something behind")
+                return "the other side ending closes cleanly"
+            }),
+        ])
+    }
+}
+#endif

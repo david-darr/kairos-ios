@@ -265,7 +265,12 @@ private struct NativeLinksModifier: ViewModifier {
                 if let link = links.pending { links.pending = nil; follow(link) }
             }
             .fullScreenCover(isPresented: $calls.showingCall) {
-                if let session = calls.session { CallView(bot: session.bot) }
+                // The running call, or the one that just failed (its screen says why, with Try again).
+                if let session = calls.session {
+                    CallView(bot: session.bot, chatID: session.chatID)
+                } else if let failure = calls.failure {
+                    CallView(bot: failure.bot, chatID: failure.chatID)
+                }
             }
             .sheet(isPresented: $links.showSettings) {
                 NavigationStack { NotificationSettingsScreen() }

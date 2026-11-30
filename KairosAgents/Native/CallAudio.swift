@@ -446,7 +446,9 @@ nonisolated final class CallAudio: @unchecked Sendable {
         guard !running else { return }
         if ownsSession {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+            // No .defaultToSpeaker: with it the speaker key could never send the sound back to the earpiece. Where the
+            // sound goes is the call center's speaker key, put back after every start (CallCenter.applySpeakerRoute).
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
             try session.setActive(true)
         }
         if !built {

@@ -36,9 +36,16 @@ private struct BotChatScreen: View {
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
     @State private var showTools = false
+    /// What the + sheet asked for; it runs once the sheet has gone.
+    @State private var toolChoice: ToolsSheet.Action?
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showFiles = false
+    @State private var preparing = 0
     @State private var showModel = false
     @State private var modelAfterLoad = false
-    @State private var viewer: ViewerStart?
+    /// A photo, video or file from the conversation, open full screen.
+    @State private var mediaViewer: ViewerStart?
     /// The design open in the full-screen cover. Held here, not by a card, so it stays open when the turn ends.
     @State private var openDesign: ChatThumbOpen?
     @FocusState private var typing: Bool
@@ -74,19 +81,24 @@ private struct BotChatScreen: View {
                 .navigationTransition(.zoom(sourceID: "face", in: faceSpace))
         }
         .fullScreenCover(isPresented: $showCall) {
-            CallView(bot: bot)
+            // A call from this conversation belongs to it: its summary comes back here.
+            CallView(bot: bot, chatID: chat.isSample ? nil : chat.threadID)
         }
-        .sheet(isPresented: $showTools) {
-            ToolsSheet()
+        .sheet(isPresented: $showTools, onDismiss: runToolChoice) {
+            ToolsSheet(onAction: { toolChoice = $0 })
+        }
+        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, preparing: $preparing,
+                          add: { chat.attach($0) }, refuse: { chrome.say($0) })
+        .fullScreenCover(item: $mediaViewer) { start in
+            let files = chat.files
+            if !files.isEmpty {
+                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
+                           thumbChat: chat.isSample ? nil : chat.threadID, close: { mediaViewer = nil })
+                    .background(Palette.ground.ignoresSafeArea())
+            }
         }
         .sheet(isPresented: $showModel) {
             BotModelSheet(chat: chat)
-        }
-        .sheet(item: $viewer) { start in
-            let files = chat.files
-            if !files.isEmpty {
-                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData).kSheet()
-            }
         }
         .fullScreenCover(item: $openDesign) { design in
             ChatThumbDesignCover(designID: design.id)
@@ -192,14 +204,18 @@ private struct BotChatScreen: View {
         switch entry.kind {
         case .mine:
             VStack(alignment: .trailing, spacing: 6) {
+                if !entry.files.isEmpty {
+                    SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID) { openMedia($0) }
+                }
                 if !entry.text.isEmpty { MessageBubble(message: ChatMessage(kind: .mine(entry.text))) }
-                if !entry.files.isEmpty { SentFiles(files: entry.files) { open($0) } }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .theirs:
             VStack(alignment: .leading, spacing: 6) {
                 if !entry.text.isEmpty { MessageBubble(message: ChatMessage(kind: .theirs(entry.text))) }
-                if !entry.files.isEmpty { SentFiles(files: entry.files) { open($0) } }
+                if !entry.files.isEmpty {
+                    SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
+                }
                 let designs = chat.designCards(for: entry)
                 if let key = chat.threadID, !designs.isEmpty { ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
                 if entry.failed {
@@ -235,9 +251,26 @@ private struct BotChatScreen: View {
         }
     }
 
-    private func open(_ file: ChatFile) {
+    /// A photo, video or file from a message, full screen.
+    private func openMedia(_ file: ChatFile) {
         let index = chat.files.firstIndex(where: { $0.id == file.id }) ?? 0
-        viewer = ViewerStart(id: index)
+        mediaViewer = ViewerStart(id: index)
+    }
+
+    /// The + sheet's choice, once the sheet is gone (a picker cannot open over a closing sheet).
+    private func runToolChoice() {
+        guard let choice = toolChoice else { return }
+        toolChoice = nil
+        switch choice {
+        case .photos: showPhotos = true
+        case .camera: showCamera = true
+        case .files: showFiles = true
+        case .starter(let words):
+            draft = words
+            typing = true
+        case .compact, .summary:
+            break
+        }
     }
 
     // MARK: Header
@@ -296,6 +329,12 @@ private struct BotChatScreen: View {
                     edit: { chat.editQueued($0) },
                     remove: { chat.removeQueued($0) })
             }
+            if !chat.staged.isEmpty || preparing > 0 {
+                StagedStrip(items: chat.staged, preparing: preparing,
+                            remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
+                            retry: { chat.tray.retry($0) })
+                    .padding(.horizontal, 16)
+            }
             if chat.phase == .loaded {
                 HStack {
                     Button { showModel = true } label: {
@@ -318,7 +357,9 @@ private struct BotChatScreen: View {
     }
 
     private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var showsStop: Bool { !hasText && chat.isBusy }
+    /// Words or picked files: something to send.
+    private var hasContent: Bool { hasText || !chat.staged.isEmpty }
+    private var showsStop: Bool { !hasContent && chat.isBusy }
 
     private var composer: some View {
         GlassEffectContainer(spacing: 10) {
@@ -335,14 +376,14 @@ private struct BotChatScreen: View {
                         if showsStop {
                             Haptics.thud()
                             chat.interrupt()
-                        } else if hasText {
+                        } else if hasContent {
                             send()
                         } else {
                             typing = true
                         }
                     } label: {
-                        let filled = hasText || showsStop
-                        Image(systemName: showsStop ? "stop.fill" : (hasText ? "arrow.up" : "mic"))
+                        let filled = hasContent || showsStop
+                        Image(systemName: showsStop ? "stop.fill" : (hasContent ? "arrow.up" : "mic"))
                             .font(.system(size: 15, weight: .bold))
                             .contentTransition(.symbolEffect(.replace))
                             .foregroundStyle(filled ? Palette.onGold : Palette.inkDim)
@@ -351,7 +392,7 @@ private struct BotChatScreen: View {
                             .frame(width: 36, height: 46)
                     }
                     .buttonStyle(PressStyle(scale: 0.88))
-                    .accessibilityLabel(showsStop ? "Stop the reply" : (hasText ? (chat.isBusy ? "Add to the queue" : "Send") : "Dictate"))
+                    .accessibilityLabel(showsStop ? "Stop the reply" : (hasContent ? (chat.isBusy ? "Add to the queue" : "Send") : "Dictate"))
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 6)
@@ -363,11 +404,12 @@ private struct BotChatScreen: View {
         .padding(.bottom, 8)
         .animation(Motion.snappy, value: draft.isEmpty)
         .animation(Motion.snappy, value: showsStop)
+        .animation(Motion.snappy, value: chat.staged.isEmpty)
     }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !chat.staged.isEmpty else { return }
         Haptics.tap()
         draft = ""
         withAnimation(Motion.bouncy) { chat.send(text) }

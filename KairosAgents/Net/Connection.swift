@@ -390,6 +390,8 @@ final class Connection {
         CallAudioBridge.stop = { CallSession.shared.stop() }
         CallAudioBridge.paused = { CallSession.shared.audioPaused() }
         CallAudioBridge.muted = { muted in CallSession.shared.setMuted(muted) }
+        // The same test CallSession.start makes: paired and not a debug picture, the call gets a real voice.
+        CallAudioBridge.hasVoice = { !Connection.isDebugViewLaunch && Connection.shared.isPaired }
     }
 
     private func rememberPushTokens(apns: String, voip: String?) async {

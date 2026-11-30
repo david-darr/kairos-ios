@@ -5,6 +5,7 @@ import UIKit
 struct ToolsSheet: View {
     nonisolated enum Action: Hashable, Sendable {
         case photos
+        case camera
         case files
         /// Put these words in the composer, ready to finish.
         case starter(String)
@@ -39,7 +40,10 @@ struct ToolsSheet: View {
         FittedSheet(estimate: 660) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    bigTile("photo.on.rectangle", "Photos", "From your library", .photos)
+                    bigTile("photo.on.rectangle", "Photos", "Photos and videos", .photos)
+                    if CameraPicker.available {
+                        bigTile("camera", "Camera", "Take one now", .camera)
+                    }
                     bigTile("folder", "Files", "From this iPhone", .files)
                 }
                 .padding(.horizontal, 18)

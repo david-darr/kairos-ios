@@ -8,6 +8,10 @@ struct ModelChatView: View {
     let chatID: String?
     /// A new chat made from a project's page joins that project at its first message.
     var projectID: String? = nil
+    #if DEBUG
+    /// Debug pictures: a chat already in a given state.
+    var debugState: ModelChatState? = nil
+    #endif
 
     @State private var chat: ModelChatState?
 
@@ -21,6 +25,12 @@ struct ModelChatView: View {
         }
         .onAppear {
             guard chat == nil else { return }
+            #if DEBUG
+            if let debugState {
+                chat = debugState
+                return
+            }
+            #endif
             if chatID == nil, let projectID {
                 chat = ChatStore.shared.newModelChat(inProject: projectID)
             } else {
@@ -39,7 +49,15 @@ private struct ModelChatScreen: View {
     @State private var draft = ""
     @State private var showModel = false
     @State private var showTools = false
+    /// What the + sheet asked for; it runs once the sheet has gone.
+    @State private var toolChoice: ToolsSheet.Action?
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showFiles = false
+    @State private var preparing = 0
     @State private var viewer: ViewerStart?
+    /// A photo, video or file the person sent, open full screen.
+    @State private var mediaViewer: ViewerStart?
     /// The design open in the full-screen cover. Held here, not by a card, so it stays open when the turn ends.
     @State private var openDesign: ChatThumbOpen?
     @State private var showDetails = false
@@ -93,8 +111,18 @@ private struct ModelChatScreen: View {
         } message: {
             Text("The model will act on your desktop without asking, also after reading outside content. You can switch back at any time.")
         }
-        .sheet(isPresented: $showTools) {
-            ToolsSheet()
+        .sheet(isPresented: $showTools, onDismiss: runToolChoice) {
+            ToolsSheet(onAction: { toolChoice = $0 })
+        }
+        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, preparing: $preparing,
+                          add: { chat.attach($0) }, refuse: { chrome.say($0) })
+        .fullScreenCover(item: $mediaViewer) { start in
+            let files = chat.files
+            if !files.isEmpty {
+                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
+                           thumbChat: chat.thumbKey, close: { mediaViewer = nil })
+                    .background(Palette.ground.ignoresSafeArea())
+            }
         }
         .sheet(item: $viewer) { start in
             let files = chat.files
@@ -254,9 +282,12 @@ private struct ModelChatScreen: View {
         switch entry.role {
         case .user:
             VStack(alignment: .trailing, spacing: 6) {
-                UserLine(text: entry.text)
                 if !entry.files.isEmpty {
-                    SentFiles(files: entry.files) { open($0) }
+                    SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.thumbKey) { openMedia($0) }
+                }
+                // A message of files alone has no words to show.
+                if !(entry.text == "(attachment)" && !entry.files.isEmpty) {
+                    UserLine(text: entry.text)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -320,6 +351,27 @@ private struct ModelChatScreen: View {
         viewer = ViewerStart(id: index)
     }
 
+    private func openMedia(_ file: ChatFile) {
+        let index = chat.files.firstIndex(where: { $0.id == file.id }) ?? 0
+        mediaViewer = ViewerStart(id: index)
+    }
+
+    /// The + sheet's choice, once the sheet is gone (a picker cannot open over a closing sheet).
+    private func runToolChoice() {
+        guard let choice = toolChoice else { return }
+        toolChoice = nil
+        switch choice {
+        case .photos: showPhotos = true
+        case .camera: showCamera = true
+        case .files: showFiles = true
+        case .starter(let words):
+            draft = words
+            typing = true
+        case .compact, .summary:
+            break
+        }
+    }
+
     // MARK: Composer
 
     private var bottom: some View {
@@ -335,11 +387,17 @@ private struct ModelChatScreen: View {
         }
     }
 
-    private var hasDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.staged.isEmpty }
     private var showsStop: Bool { chat.isBusy && !hasDraft && chat.run?.isRunning == true }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !chat.staged.isEmpty || preparing > 0 {
+                StagedStrip(items: chat.staged, preparing: preparing,
+                            remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
+                            retry: { chat.tray.retry($0) })
+                    .padding(.trailing, 8)
+            }
             TextField("Reply", text: $draft, axis: .vertical)
                 .font(KFont.ui(16.5))
                 .foregroundStyle(Palette.ink)
@@ -354,7 +412,7 @@ private struct ModelChatScreen: View {
                         .frame(width: 34, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Add files and tools")
+                .accessibilityLabel("Add photos, files and tools")
                 Button { showModel = true } label: { Chip(text: chat.settings.chip) }
                     .accessibilityLabel("Model: \(chat.settings.chip)")
                 Button {
@@ -391,11 +449,12 @@ private struct ModelChatScreen: View {
         .padding(.bottom, 8)
         .animation(Motion.snappy, value: chat.settings.approval)
         .animation(Motion.snappy, value: showsStop)
+        .animation(Motion.snappy, value: chat.staged.isEmpty)
     }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
+        guard !text.isEmpty || !chat.staged.isEmpty else {
             typing = true
             return
         }

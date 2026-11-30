@@ -508,7 +508,8 @@ final class ModelChatState {
     private(set) var phase: Phase = .idle
     private(set) var queue: [QueuedMessage] = []
     private(set) var queuePaused = false
-    private(set) var staged: [StagedAttachment] = []
+    /// Photos, videos and files picked for the next message, each uploading as soon as it is picked.
+    let tray: AttachmentTray
     /// The message was sent and the desktop has not said "started" yet.
     private(set) var sending = false
     /// One plain line to show as a toast, then clear.
@@ -529,8 +530,12 @@ final class ModelChatState {
         self.store = store
         self.id = id
         settings = store.isSample ? SampleBackend.settings : ChatSettings()
+        tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
         if id == nil { phase = .loaded }
+        tray.onNotice = { [weak self] words in self?.notice = words }
     }
+
+    var staged: [StagedAttachment] { tray.items }
 
     var isSample: Bool { store.isSample }
     var run: RunState? { id.flatMap { store.runs[$0] } }
@@ -614,14 +619,11 @@ final class ModelChatState {
     /// Send now, or wait in the queue when a reply is running.
     func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ready = staged.filter { $0.phase == .ready }
-        guard !trimmed.isEmpty || !ready.isEmpty else { return }
-        if staged.contains(where: { $0.phase == .uploading }) {
-            notice = "Wait for the files to finish uploading."
+        guard !trimmed.isEmpty || !tray.isEmpty else { return }
+        guard let ready = tray.takeForSend() else {
             restoredDraft = text
             return
         }
-        staged = []
         if isBusy {
             queue.append(QueuedMessage(id: UUID().uuidString, text: trimmed, attachments: ready))
             return
@@ -644,7 +646,7 @@ final class ModelChatState {
                     id = made
                     chatID = made
                     store.adopt(self, id: made)
-                    if title == "New chat" { title = String(text.prefix(48)) }
+                    if title == "New chat" { title = String((text.isEmpty ? attachments.first?.file.name ?? title : text).prefix(48)) }
                     if settings.modelID != nil, !isSample { settings = (try? await store.source.saveSettings(chatID: made, settings: settings)) ?? settings }
                     if let projectID {
                         do {
@@ -915,36 +917,9 @@ final class ModelChatState {
         return cardsPlaced[entry.id] ?? []
     }
 
-    /// Stage a file from the photo library or Files and upload it to the desktop.
-    func attach(name: String, data: Data) {
-        guard staged.count < 10 else {
-            notice = "A message can carry up to 10 files."
-            return
-        }
-        guard data.count <= 25 * 1024 * 1024 else {
-            notice = "\(name) is larger than 25 MB, which is the most a chat takes."
-            return
-        }
-        let kind = ChatFile.kind(forName: name)
-        let localID = "staged-" + UUID().uuidString
-        let file = ChatFile(id: localID, name: name, kind: kind, size: data.count, local: kind == .image ? data : nil)
-        staged.append(StagedAttachment(id: localID, file: file, remoteID: nil, phase: .uploading))
-        Task {
-            do {
-                let remote = try await store.source.upload(OutgoingFile(name: name, mimeType: ChatFile.mimeType(forName: name), data: data))
-                if let index = staged.firstIndex(where: { $0.id == localID }) {
-                    staged[index].remoteID = remote
-                    staged[index].phase = .ready
-                }
-            } catch {
-                staged.removeAll { $0.id == localID }
-                notice = "\(name) could not be attached. " + error.plainWords
-            }
-        }
-    }
-
-    func removeStaged(_ item: StagedAttachment) {
-        staged.removeAll { $0.id == item.id }
+    /// Stage a photo, video or file from this iPhone; it uploads to the desktop at once.
+    func attach(_ media: PreparedMedia) {
+        tray.add(media)
     }
 }
 
@@ -965,7 +940,8 @@ final class BotChatState {
     private(set) var queue: [QueuedMessage] = []
     private(set) var queuePaused = false
     private(set) var cardRequests: [PendingRequest] = []
-    private(set) var staged: [StagedAttachment] = []
+    /// Photos, videos and files picked for the next message, each uploading as soon as it is picked.
+    let tray: AttachmentTray
     private(set) var sending = false
     private(set) var modelLine: String?
     /// This conversation's model, read when the model drawer first opens. nil until then.
@@ -986,7 +962,11 @@ final class BotChatState {
         self.store = store
         self.botID = botID
         bot = store.bot(botID)
+        tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
+        tray.onNotice = { [weak self] words in self?.notice = words }
     }
+
+    var staged: [StagedAttachment] { tray.items }
 
     var isSample: Bool { store.isSample }
     var run: RunState? { threadID.flatMap { store.runs[$0] } }
@@ -1129,14 +1109,11 @@ final class BotChatState {
 
     func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ready = staged.filter { $0.phase == .ready }
-        guard !trimmed.isEmpty || !ready.isEmpty, let threadID else { return }
-        if staged.contains(where: { $0.phase == .uploading }) {
-            notice = "Wait for the files to finish uploading."
+        guard !trimmed.isEmpty || !tray.isEmpty, let threadID else { return }
+        guard let ready = tray.takeForSend() else {
             restoredDraft = text
             return
         }
-        staged = []
         let sendID = UUID().uuidString
         let wasBusy = isBusy
         let localID = "local-" + sendID
@@ -1334,35 +1311,9 @@ final class BotChatState {
         return try await store.source.fileData(chatID: threadID, file: file)
     }
 
-    func attach(name: String, data: Data) {
-        guard staged.count < 10 else {
-            notice = "A message can carry up to 10 files."
-            return
-        }
-        guard data.count <= 25 * 1024 * 1024 else {
-            notice = "\(name) is larger than 25 MB, which is the most a chat takes."
-            return
-        }
-        let kind = ChatFile.kind(forName: name)
-        let localID = "staged-" + UUID().uuidString
-        let file = ChatFile(id: localID, name: name, kind: kind, size: data.count, local: kind == .image ? data : nil)
-        staged.append(StagedAttachment(id: localID, file: file, remoteID: nil, phase: .uploading))
-        Task {
-            do {
-                let remote = try await store.source.upload(OutgoingFile(name: name, mimeType: ChatFile.mimeType(forName: name), data: data))
-                if let index = staged.firstIndex(where: { $0.id == localID }) {
-                    staged[index].remoteID = remote
-                    staged[index].phase = .ready
-                }
-            } catch {
-                staged.removeAll { $0.id == localID }
-                notice = "\(name) could not be attached. " + error.plainWords
-            }
-        }
-    }
-
-    func removeStaged(_ item: StagedAttachment) {
-        staged.removeAll { $0.id == item.id }
+    /// Stage a photo, video or file from this iPhone; it uploads to the desktop at once.
+    func attach(_ media: PreparedMedia) {
+        tray.add(media)
     }
 }
 
