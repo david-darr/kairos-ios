@@ -569,55 +569,92 @@ struct StagedStrip: View {
         .padding(.trailing, 10)
     }
 
+    /// What one chip draws, top to bottom of the stack. Kept apart from the drawing so it can be checked.
+    nonisolated enum TileLayer: Hashable, Sendable {
+        /// The photo, or a video's first moment.
+        case picture
+        /// A file's type ("PDF") on a paper card.
+        case badge
+        /// A file's name under its type.
+        case name
+        case playBadge
+        case progressRing
+        /// "Retry" on a solid pill. It replaces a file's name, so no words ever sit on other words.
+        case retry
+    }
+
+    nonisolated static func layers(_ item: StagedAttachment, hasPicture: Bool) -> [TileLayer] {
+        var layers: [TileLayer] = []
+        if hasPicture {
+            layers.append(.picture)
+        } else {
+            layers.append(.badge)
+            if !item.isFailed { layers.append(.name) }
+        }
+        switch item.phase {
+        case .uploading: layers.append(.progressRing)
+        case .ready: if item.file.kind == .video { layers.append(.playBadge) }
+        case .failed: layers.append(.retry)
+        }
+        return layers
+    }
+
     private func tile(_ item: StagedAttachment) -> some View {
-        ZStack {
-            if let picture = StagedStrip.picture(item.file) {
+        let picture = StagedStrip.picture(item.file)
+        let layers = StagedStrip.layers(item, hasPicture: picture != nil)
+        return ZStack {
+            if let picture {
                 Image(uiImage: picture).resizable().scaledToFill()
             } else {
                 Palette.paper
-                VStack(spacing: 3) {
+            }
+            if picture != nil, item.phase == .uploading { Color.black.opacity(0.4) }
+            if picture != nil, item.isFailed { Color.black.opacity(0.35) }
+            VStack(spacing: 4) {
+                if layers.contains(.badge) {
                     Text(item.file.ext.isEmpty ? "FILE" : String(item.file.ext.prefix(4)))
                         .font(KFont.ui(10.5, .semibold, relativeTo: .caption2))
                         .foregroundStyle(Palette.cream)
                         .padding(.horizontal, 6)
                         .frame(height: 18)
                         .background(Palette.night.opacity(0.75), in: Capsule())
+                }
+                if layers.contains(.name) {
                     Text(item.file.name)
                         .font(KFont.ui(9.5, .medium, relativeTo: .caption2))
                         .foregroundStyle(Palette.night)
-                        .lineLimit(2)
+                        .lineLimit(layers.contains(.progressRing) ? 1 : 2)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 4)
                 }
-            }
-            if item.file.kind == .video, item.phase == .ready {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 10, weight: .bold))
+                if layers.contains(.progressRing) {
+                    ZStack {
+                        Circle().stroke((picture == nil ? Palette.night : Color.white).opacity(0.3), lineWidth: 3)
+                        Circle()
+                            .trim(from: 0, to: max(0.04, item.progress))
+                            .stroke(picture == nil ? Palette.night : Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(Motion.snappy, value: item.progress)
+                    }
+                    .frame(width: picture == nil ? 18 : 26, height: picture == nil ? 18 : 26)
+                }
+                if layers.contains(.retry) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .bold))
+                        Text("Retry").font(KFont.ui(11, .semibold, relativeTo: .caption2))
+                    }
                     .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(Color.black.opacity(0.5), in: Circle())
-            }
-            switch item.phase {
-            case .uploading:
-                Color.black.opacity(0.4)
-                ZStack {
-                    Circle().stroke(Color.white.opacity(0.3), lineWidth: 3)
-                    Circle()
-                        .trim(from: 0, to: max(0.04, item.progress))
-                        .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(Motion.snappy, value: item.progress)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(Palette.danger, in: Capsule())
                 }
-                .frame(width: 26, height: 26)
-            case .failed:
-                Color.black.opacity(0.55)
-                VStack(spacing: 2) {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .bold))
-                    Text("Retry").font(KFont.ui(10.5, .semibold, relativeTo: .caption2))
+                if layers.contains(.playBadge) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Color.black.opacity(0.5), in: Circle())
                 }
-                .foregroundStyle(.white)
-            case .ready:
-                EmptyView()
             }
         }
         .frame(width: 64, height: 64)

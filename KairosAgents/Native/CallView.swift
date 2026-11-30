@@ -112,9 +112,9 @@ struct CallView: View {
                 dismiss()
             })
             .onAppear {
-                calls.screenVisible = true
-                // A failed call's screen says why; it never dials again by itself.
-                if failure == nil { calls.startCall(with: bot, present: false, chatID: chatID) }
+                // The screen brought up for a failure says why and never dials by itself. Any other call screen
+                // dials, even with an old failure for this bot that no screen showed.
+                if calls.callScreenAppeared(for: bot.id) { calls.startCall(with: bot, present: false, chatID: chatID) }
             }
             .onDisappear { calls.screenVisible = false }
             .onChange(of: calls.session == nil) {

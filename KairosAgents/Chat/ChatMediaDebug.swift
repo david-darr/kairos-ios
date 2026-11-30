@@ -14,10 +14,15 @@ nonisolated struct CheckOutcome: Identifiable, Sendable {
     let detail: String
 }
 
-/// A list of checks, failures first, like the decoders' list.
+/// A list of checks, failures first, like the decoders' list. A long list is shown a page at a time, so each
+/// screenshot holds every row of its page; the header always counts the whole list.
 struct ChecksPage: View {
     let title: String
+    /// Which page of rows this shows, from 1.
+    var page = 1
     let run: () async -> [CheckOutcome]
+    /// Rows a page holds: as many as fit on one iPhone screen with two-line details.
+    static let perPage = 9
     @State private var outcomes: [CheckOutcome] = []
     @State private var done = false
 
@@ -33,13 +38,13 @@ struct ChecksPage: View {
                         Text(done ? "\(outcomes.count - failed.count) of \(outcomes.count) pass" : "Running")
                             .font(KFont.ui(20, .semibold, relativeTo: .title3))
                             .foregroundStyle(Palette.ink)
-                        Text(title)
+                        Text(done ? "\(title) · page \(page) of \(ChecksPage.pages(outcomes.count))" : title)
                             .font(KFont.ui(13.5, relativeTo: .footnote))
                             .foregroundStyle(Palette.inkFaint)
                     }
                 }
                 .padding(.top, 6)
-                ForEach(failed + outcomes.filter(\.passed)) { outcome in
+                ForEach(ChecksPage.rows(failed + outcomes.filter(\.passed), page: page)) { outcome in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: outcome.passed ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .font(.system(size: 12))
@@ -70,6 +75,17 @@ struct ChecksPage: View {
             outcomes = await run()
             done = true
         }
+    }
+}
+
+extension ChecksPage {
+    static func pages(_ count: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
+
+    /// The rows of one page, from 1.
+    static func rows(_ all: [CheckOutcome], page: Int) -> [CheckOutcome] {
+        let start = (max(1, page) - 1) * perPage
+        guard start < all.count else { return [] }
+        return Array(all[start..<min(all.count, start + perPage)])
     }
 }
 
@@ -191,9 +207,12 @@ enum ChatMediaChecks {
     final class FakeDesk {
         var failNext = false
         var held = false
+        /// Each upload's progress callback, in order, so a check can send a late tick.
+        var progressHooks: [@Sendable (Double) -> Void] = []
         private var waiting: [CheckedContinuation<Void, Never>] = []
 
         func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+            progressHooks.append(progress)
             progress(0.5)
             if held { await withCheckedContinuation { waiting.append($0) } }
             if failNext {
@@ -373,6 +392,147 @@ enum ChatMediaChecks {
                 try expect(tray.items[0].file.local != nil && tray.items[0].file.poster == Data([1, 2]), "video lost its bytes")
                 try expect(tray.items[1].file.local == nil, "a document kept its bytes in the transcript")
                 return "videos play before the desktop has them"
+            }),
+            // Review fixes: each would have failed before them.
+            ("H-1 names.photos-unique", {
+                let one = MediaNames.fresh("Photo"), two = MediaNames.fresh("Photo")
+                try expect(one != two && one.hasPrefix("Photo-") && two.hasPrefix("Photo-"), "\(one) and \(two)")
+                guard case .ready(let media) = MediaPrep.picture(encoded(.jpeg, width: 8, height: 8), name: one) else { throw CheckFailed("refused") }
+                try expect(media.name == one + ".jpg", "became \(media.name)")
+                return "\(one).jpg, never Photo.jpg twice"
+            }),
+            ("H-1 tray.same-name-renamed", {
+                let tray = AttachmentTray(upload: FakeDesk().upload)
+                tray.knownNames = { ["Invoice.pdf"] }
+                tray.add(PreparedMedia(name: "Photo.jpg", data: Data(count: 10), kind: .image))
+                tray.add(PreparedMedia(name: "Photo.jpg", data: Data(count: 10), kind: .image))
+                tray.add(PreparedMedia(name: "Invoice.pdf", data: Data(count: 10), kind: .pdf))
+                let names = tray.items.map(\.file.name)
+                try expect(names == ["Photo.jpg", "Photo 2.jpg", "Invoice 2.pdf"], "named \(names)")
+                try expect(await waitUntil { !tray.isUploading }, "never up")
+                _ = tray.takeForSend()
+                tray.add(PreparedMedia(name: "photo.JPG", data: Data(count: 10), kind: .image))
+                try expect(tray.items.first?.file.name == "photo 3.JPG", "a later message reused \(tray.items.first?.file.name ?? "")")
+                return "Photo.jpg, Photo 2.jpg, Invoice 2.pdf, then photo 3.JPG"
+            }),
+            ("H-2 store.refused-send-keeps-files", {
+                // The sample desktop refuses a send to a chat it does not have, as the desktop refuses a picture
+                // for a model that does not take pictures.
+                let chat = ChatStore.shared.modelChat("check-refused-" + UUID().uuidString)
+                chat.tray.debugInsert(ChatMediaSamples.item("Shop front.jpg", kind: .image, data: ChatMediaSamples.photo, phase: .ready, progress: 1))
+                chat.send("Here is the shop")
+                try expect(chat.staged.isEmpty, "the files stayed in the composer while sending")
+                try expect(await waitUntil { !chat.staged.isEmpty }, "the refused send threw the files away")
+                try expect(chat.staged.first?.remoteID == "sample-Shop front.jpg" && chat.staged.first?.phase == .ready,
+                           "the file came back as \(String(describing: chat.staged.first?.phase))")
+                try expect(chat.restoredDraft == "Here is the shop", "the words were lost")
+                return "words and files back in the composer, still uploaded"
+            }),
+            ("H-2 tray.restore", {
+                let tray = AttachmentTray(upload: FakeDesk().upload)
+                tray.add(PreparedMedia(name: "a.pdf", data: Data(count: 10), kind: .pdf))
+                try expect(await waitUntil { !tray.isUploading }, "never up")
+                guard let taken = tray.takeForSend() else { throw CheckFailed("not taken") }
+                tray.add(PreparedMedia(name: "b.pdf", data: Data(count: 10), kind: .pdf))
+                tray.restore(taken)
+                try expect(tray.items.map(\.file.name) == ["a.pdf", "b.pdf"], "order \(tray.items.map(\.file.name))")
+                tray.restore(taken)
+                try expect(tray.items.count == 2, "restored twice")
+                return "back in front of what was picked since, once"
+            }),
+            ("H-3 chip.failed-file-readable", {
+                let failed = ChatMediaSamples.composer[2]
+                let layers = StagedStrip.layers(failed, hasPicture: false)
+                try expect(layers.contains(.retry) && !layers.contains(.name), "Retry drawn over the name: \(layers)")
+                let photo = StagedStrip.layers(ChatMediaSamples.composer[0], hasPicture: true)
+                try expect(photo == [.picture], "a ready photo drew \(photo)")
+                return "a failed file shows its type and Retry, never Retry on its name"
+            }),
+            ("M-1 store.waits-for-preparing", {
+                let chat = ChatStore.shared.modelChat("check-preparing-" + UUID().uuidString)
+                chat.tray.beginPreparing(1)
+                defer { chat.tray.endPreparing() }
+                try expect(!chat.tray.isEmpty, "a video getting ready counted as nothing picked")
+                chat.send("here's the shop")
+                try expect(chat.entries.isEmpty, "the message went without the video still getting ready")
+                try expect(chat.restoredDraft == "here's the shop", "the words were not kept")
+                try expect(chat.notice == "Wait for the photos and videos to finish getting ready.", "said \(chat.notice ?? "nothing")")
+                return chat.notice ?? ""
+            }),
+            ("M-1 tray.room-counts-preparing", {
+                let tray = AttachmentTray(upload: FakeDesk().upload)
+                tray.beginPreparing(AttachmentRules.maxFiles)
+                try expect(tray.room == 0 && tray.fullRefusal != nil, "room \(tray.room)")
+                return "items getting ready take their place in the message"
+            }),
+            ("M-4 line.files-alone", {
+                var reloaded = TranscriptEntry(id: "u", role: .user, text: "", time: nil)
+                reloaded.files = [ChatFile(id: "f", name: "Photo.jpg", kind: .image)]
+                try expect(reloaded.userWords == nil, "a reloaded files-only message drew an empty line")
+                var local = reloaded
+                local.text = "(attachment)"
+                try expect(local.userWords == nil, "the placeholder showed")
+                local.text = "Here it is"
+                try expect(local.userWords == "Here it is", "words lost")
+                return "no empty line under files, after a reload too"
+            }),
+            ("M-5 video.too-big-not-copied", {
+                let big = FileManager.default.temporaryDirectory.appendingPathComponent("check-big-\(UUID().uuidString).mov")
+                try expect(FileManager.default.createFile(atPath: big.path, contents: Data(count: AttachmentRules.fileLimit + 1)), "no test file")
+                defer { try? FileManager.default.removeItem(at: big) }
+                let before = (try? FileManager.default.contentsOfDirectory(atPath: MediaPrep.folder.path).count) ?? 0
+                let movie = try PickedMovie.take(big)
+                let after = (try? FileManager.default.contentsOfDirectory(atPath: MediaPrep.folder.path).count) ?? 0
+                try expect(movie.url == nil && movie.size == AttachmentRules.fileLimit + 1 && after == before, "copied it")
+                return AttachmentRules.videoTooLarge("This video", size: movie.size)
+            }),
+            ("M-5 video.leftovers-cleared", {
+                try FileManager.default.createDirectory(at: MediaPrep.folder, withIntermediateDirectories: true)
+                let left = MediaPrep.folder.appendingPathComponent("left.mov")
+                FileManager.default.createFile(atPath: left.path, contents: Data(count: 10))
+                MediaPrep.clearLeftovers()
+                try expect(!FileManager.default.fileExists(atPath: left.path), "a video from an earlier launch stayed")
+                return "picked-media is emptied once a launch"
+            }),
+            ("M-6 header.pill-on-solid-ground", {
+                // The bot chat's header: 4 top, a 72 pt face, 5, the 26 pt name pill, 8 bottom.
+                let height: CGFloat = 4 + 72 + 5 + 26 + 8
+                let pillBottom = height - 8
+                let cover = HeaderFade.cover(at: pillBottom, height: height)
+                try expect(cover == 1, "the pill's lower edge sits on \(Int(cover * 100)) percent ground")
+                try expect(HeaderFade.cover(at: height, height: height) == 0, "the fade never ends")
+                return "solid ground under the pill; it fades in the last \(Int(HeaderFade.fade)) pt"
+            }),
+            ("L-1 files.svg-and-gif", {
+                try expect(MediaPrep.sendKind(forName: "Logo.svg") == .other, "an SVG went as a picture")
+                let gif = Data("GIF89a".utf8) + Data(count: AttachmentRules.imageLimit)
+                guard case .refused(let words) = MediaPrep.picture(gif, name: "Spin") else { throw CheckFailed("a big GIF was flattened") }
+                try expect(words.contains("Moving pictures can be up to 10 MB"), "said \(words)")
+                guard case .ready(let small) = MediaPrep.picture(Data("GIF89a......".utf8), name: "Spin") else { throw CheckFailed("refused") }
+                try expect(small.name == "Spin.gif", "became \(small.name)")
+                return "SVG goes as a file; a GIF is never redrawn"
+            }),
+            ("L-4 tray.late-tick-ignored", {
+                let desk = FakeDesk()
+                desk.failNext = true
+                let tray = AttachmentTray(upload: desk.upload)
+                tray.add(PreparedMedia(name: "v.mov", data: Data(count: 20), kind: .video))
+                try expect(await waitUntil { tray.hasFailed }, "never failed")
+                desk.held = true
+                tray.retry(tray.items[0])
+                try expect(await waitUntil { tray.items.first?.progress == 0.5 }, "retry never moved")
+                desk.progressHooks.first?(0.9)
+                try? await Task.sleep(for: .milliseconds(80))
+                let ring = tray.items.first?.progress ?? -1
+                desk.letGo()
+                try expect(ring == 0.5, "a tick from the failed attempt moved the ring to \(ring)")
+                return "only the running attempt moves the ring"
+            }),
+            ("L-5 picker.one-toast", {
+                let words = ChatMediaPickers.summary(["A message can carry up to 4 pictures.", "A message can carry up to 4 pictures."])
+                try expect(words == "2 items were not added. A message can carry up to 4 pictures.", "said \(words ?? "nothing")")
+                try expect(ChatMediaPickers.summary([]) == nil, "spoke for nothing")
+                return words ?? ""
             }),
         ])
     }

@@ -533,6 +533,7 @@ final class ModelChatState {
         tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
         if id == nil { phase = .loaded }
         tray.onNotice = { [weak self] words in self?.notice = words }
+        tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
     }
 
     var staged: [StagedAttachment] { tray.items }
@@ -669,6 +670,8 @@ final class ModelChatState {
                 sending = false
                 entries.removeAll { $0.id == mine.id }
                 restoredDraft = text
+                // The files are already on the desktop: they go back in the composer, ready to send again.
+                tray.restore(attachments)
                 notice = error.plainWords
             }
         }
@@ -724,6 +727,7 @@ final class ModelChatState {
     func editQueued(_ item: QueuedMessage) {
         removeQueued(item)
         restoredDraft = item.text
+        tray.restore(item.attachments)
     }
 
     /// Send the last question again, after a reply that failed or was stopped.
@@ -916,11 +920,6 @@ final class ModelChatState {
         }
         return cardsPlaced[entry.id] ?? []
     }
-
-    /// Stage a photo, video or file from this iPhone; it uploads to the desktop at once.
-    func attach(_ media: PreparedMedia) {
-        tray.add(media)
-    }
 }
 
 // MARK: - One bot conversation
@@ -964,6 +963,7 @@ final class BotChatState {
         bot = store.bot(botID)
         tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
         tray.onNotice = { [weak self] words in self?.notice = words }
+        tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
     }
 
     var staged: [StagedAttachment] { tray.items }
@@ -1140,6 +1140,8 @@ final class BotChatState {
                 entries.removeAll { $0.id == localID }
                 queue.removeAll { $0.id == localID }
                 restoredDraft = text
+                // The files are already on the desktop: they go back in the composer, ready to send again.
+                tray.restore(ready)
                 notice = error.plainWords
             }
         }
@@ -1309,11 +1311,6 @@ final class BotChatState {
         if let local = file.local { return local }
         guard let threadID else { throw ChatFailure("This file is not on the desktop yet.") }
         return try await store.source.fileData(chatID: threadID, file: file)
-    }
-
-    /// Stage a photo, video or file from this iPhone; it uploads to the desktop at once.
-    func attach(_ media: PreparedMedia) {
-        tray.add(media)
     }
 }
 

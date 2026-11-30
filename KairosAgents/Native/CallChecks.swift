@@ -156,6 +156,48 @@ enum CallChecks {
                 try expect(calls.session == nil && calls.failure == nil && !calls.showingCall, "the end left something behind")
                 return "the other side ending closes cleanly"
             }),
+            // Review fixes: each would have failed before them.
+            ("M-2 call.unseen-failure-does-not-block", {
+                let calls = CallCenter.shared
+                let wait = CallCenter.failureScreenWait
+                CallCenter.failureScreenWait = .milliseconds(150)
+                defer { CallCenter.failureScreenWait = wait }
+                calls.screenVisible = false
+                calls.startCall(with: SampleData.kip, present: false)
+                calls.endFromCall(failure: CallCenter.notTakenLine)
+                try expect(calls.showingCall && calls.failure != nil, "no screen was asked for the failure")
+                // No screen could come up (another full-screen view was showing).
+                try expect(await waitUntil { !calls.showingCall }, "the request for a screen was left behind")
+                try expect(calls.failure == nil, "the old failure was kept")
+                let dials = calls.callScreenAppeared(for: SampleData.kip.id)
+                calls.screenVisible = false
+                try expect(dials, "the call button showed an old failure instead of calling")
+                return "a failure no screen showed is dropped; the next call button calls"
+            }),
+            ("M-2 call.failure-screen-says-why", {
+                let calls = CallCenter.shared
+                calls.screenVisible = false
+                calls.startCall(with: SampleData.kip, present: false)
+                calls.endFromCall(failure: CallCenter.notTakenLine)
+                let dials = calls.callScreenAppeared(for: SampleData.kip.id)
+                let kept = calls.failure?.message
+                calls.clearFailure()
+                calls.showingCall = false
+                calls.screenVisible = false
+                try expect(!dials && kept == CallCenter.notTakenLine, "the screen brought up to say why dialed again")
+                return "the screen asked for the failure shows it, and does not dial"
+            }),
+            ("M-3 call.speaker-resets", {
+                let calls = CallCenter.shared
+                if calls.speaker { calls.toggleSpeaker() }
+                try expect(!calls.speaker, "could not set the earpiece")
+                calls.startCall(with: SampleData.kip, present: false)
+                let started = calls.speaker
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                try expect(started == CallCenter.speakerAtStart, "the next call started on the last call's route")
+                return "every call starts on the speaker"
+            }),
         ])
     }
 }

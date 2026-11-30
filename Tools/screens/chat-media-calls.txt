@@ -1,12 +1,24 @@
 # Photos and videos in a chat, and calls: one line per picture (name, then launch arguments).
+# The checks pages are split so each picture holds every row of its page.
 media-checks -kDebugView chat.media-checks
+media-checks-2 -kDebugView chat.media-checks-2
+media-checks-3 -kDebugView chat.media-checks-3
+media-checks-4 -kDebugView chat.media-checks-4
 media-composer -kDebugView chat.media-composer
 media-composer-light -kDebugView chat.media-composer -kAppearance light
 media-sent -kDebugView chat.media-sent
 media-sent-light -kDebugView chat.media-sent -kAppearance light
 media-model -kDebugView chat.media-model
 call-checks -kDebugView native.call-checks
+call-checks-2 -kDebugView native.call-checks-2
 call-connecting -kDebugView native.call-connecting
 call-live -kDebugView native.call-live
 call-failed -kDebugView native.call-failed
 call-pretend -kDebugView native.call
+# Other screens with a HeaderFade header, to see the shorter fade still looks right.
+fade-room -kDebugView bots.room
+fade-inbox -kDebugView bots.inbox
+fade-files -kDebugView library.files-section
+fade-connection-light -kDebugView chat.connection -kAppearance light
+fade-make -kDebugView make.root
+fade-desktop -kDebugView desktop.home

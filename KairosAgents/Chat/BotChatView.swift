@@ -41,7 +41,6 @@ private struct BotChatScreen: View {
     @State private var showPhotos = false
     @State private var showCamera = false
     @State private var showFiles = false
-    @State private var preparing = 0
     @State private var showModel = false
     @State private var modelAfterLoad = false
     /// A photo, video or file from the conversation, open full screen.
@@ -87,8 +86,8 @@ private struct BotChatScreen: View {
         .sheet(isPresented: $showTools, onDismiss: runToolChoice) {
             ToolsSheet(onAction: { toolChoice = $0 })
         }
-        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, preparing: $preparing,
-                          add: { chat.attach($0) }, refuse: { chrome.say($0) })
+        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: chat.tray,
+                          refuse: { chrome.say($0) })
         .fullScreenCover(item: $mediaViewer) { start in
             let files = chat.files
             if !files.isEmpty {
@@ -262,9 +261,13 @@ private struct BotChatScreen: View {
         guard let choice = toolChoice else { return }
         toolChoice = nil
         switch choice {
-        case .photos: showPhotos = true
-        case .camera: showCamera = true
-        case .files: showFiles = true
+        case .photos, .camera, .files:
+            // A message already carrying all it can take says so, instead of opening a picker it cannot use.
+            if let full = chat.tray.fullRefusal {
+                chrome.say(full)
+                return
+            }
+            if choice == .photos { showPhotos = true } else if choice == .camera { showCamera = true } else { showFiles = true }
         case .starter(let words):
             draft = words
             typing = true
@@ -329,8 +332,8 @@ private struct BotChatScreen: View {
                     edit: { chat.editQueued($0) },
                     remove: { chat.removeQueued($0) })
             }
-            if !chat.staged.isEmpty || preparing > 0 {
-                StagedStrip(items: chat.staged, preparing: preparing,
+            if !chat.tray.isEmpty {
+                StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
                             remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
                             retry: { chat.tray.retry($0) })
                     .padding(.horizontal, 16)
@@ -357,8 +360,8 @@ private struct BotChatScreen: View {
     }
 
     private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// Words or picked files: something to send.
-    private var hasContent: Bool { hasText || !chat.staged.isEmpty }
+    /// Words or picked files (also ones still being made ready, which the send waits for): something to send.
+    private var hasContent: Bool { hasText || !chat.tray.isEmpty }
     private var showsStop: Bool { !hasContent && chat.isBusy }
 
     private var composer: some View {
@@ -409,7 +412,7 @@ private struct BotChatScreen: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !chat.staged.isEmpty else { return }
+        guard !text.isEmpty || !chat.tray.isEmpty else { return }
         Haptics.tap()
         draft = ""
         withAnimation(Motion.bouncy) { chat.send(text) }

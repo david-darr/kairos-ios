@@ -70,7 +70,10 @@ final class CallCenter {
     /// Rings reported to CallKit and not yet answered, by call id.
     private(set) var rings: [UUID: Ring] = [:]
     private(set) var muted = false
-    private(set) var speaker = true
+    /// Every call starts on the speaker: the call screen is held away from the ear. Only this call's own route
+    /// changes (headphones, the system's speaker key) move it, and the next call starts on the speaker again.
+    static let speakerAtStart = true
+    private(set) var speaker = CallCenter.speakerAtStart
     /// Asks the shell to show the call screen (from a ring, a link or the minimize pill).
     var showingCall = false
     /// A call screen is on screen, wherever it was opened from.
@@ -78,6 +81,9 @@ final class CallCenter {
     private(set) var voipToken: String?
     /// The last call that failed, until the person closes its screen or calls again.
     private(set) var failure: Failure?
+    /// How long a failure waits for a call screen to come up and say it. A screen cannot always come up (another
+    /// full-screen view or sheet is showing); then the failure is dropped, so it never takes over a later call.
+    static var failureScreenWait: Duration = .seconds(3)
 
     /// A call runs and no call screen shows: the minimize pill floats at the top.
     var minimized: Bool { session != nil && !screenVisible && !showingCall }
@@ -90,6 +96,9 @@ final class CallCenter {
     @ObservationIgnored private var watchers: [UUID: Task<Void, Never>] = [:]
     /// For each answered ring: the answer on its way to the desktop.
     @ObservationIgnored private var answering: [UUID: PendingAnswer] = [:]
+    /// The call screen was asked to come up for `failure` (the call failed with none showing) and has not yet.
+    @ObservationIgnored private var failureAwaitsScreen = false
+    @ObservationIgnored private var failureWait: Task<Void, Never>?
     /// Rings already over on this phone, until they expire: a repeat push for one is ended at once.
     @ObservationIgnored private var finishedRings: [UUID: Date] = [:]
 
@@ -299,10 +308,11 @@ final class CallCenter {
             return
         }
         if session != nil { endCall() }
-        failure = nil
+        dropFailure()
         let uuid = UUID()
         session = Session(uuid: uuid, bot: bot, chatID: chatID, viaCallKit: Self.usesCallKit)
         muted = false
+        speaker = Self.speakerAtStart
         if present { showingCall = true }
         // Asking without the usage string in Info.plist ends the app, so the app-only build skips it.
         if Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil {
@@ -323,7 +333,28 @@ final class CallCenter {
 
     /// The person closed a failed call's screen.
     func clearFailure() {
+        dropFailure()
+    }
+
+    private func dropFailure() {
         failure = nil
+        failureAwaitsScreen = false
+        failureWait?.cancel()
+        failureWait = nil
+    }
+
+    /// A call screen for `botID` came up. Answers whether it should dial: it should, unless it is the screen asked
+    /// for this bot's failure just now, which says why instead. A failure nobody saw in time is old news and
+    /// never stops a new call.
+    func callScreenAppeared(for botID: String) -> Bool {
+        screenVisible = true
+        if session == nil, let failure, failure.bot.id == botID, failureAwaitsScreen {
+            failureAwaitsScreen = false
+            failureWait?.cancel()
+            failureWait = nil
+            return false
+        }
+        return true
     }
 
     /// Open the call for a ring the person answered from a notification instead of the call screen.
@@ -339,8 +370,10 @@ final class CallCenter {
             return
         }
         if session != nil { endCall() }
-        failure = nil
+        dropFailure()
         session = Session(uuid: uuid, bot: Self.linkBot(botID, paired: PushBridge.isPaired(), live: PushBridge.liveBot), ringID: ringID)
+        muted = false
+        speaker = Self.speakerAtStart
         showingCall = true
         sendAnswer(uuid, ringID: ringID, until: Date().addingTimeInterval(60)) { [weak self] in self?.connected(uuid) }
     }
@@ -413,8 +446,11 @@ final class CallCenter {
         let uuid = action.callUUID
         guard let ring = dropRing(uuid) else { action.fail(); return }
         configureAudio()
+        // A new call: an earlier failure is over, and the speaker starts where every call starts.
+        dropFailure()
         session = Session(uuid: uuid, bot: ring.bot, ringID: ring.id, viaCallKit: true)
         muted = false
+        speaker = Self.speakerAtStart
         showingCall = true
         action.fulfill()
         sendAnswer(uuid, ringID: ring.id, until: ring.expiresAt) { [weak self] in
@@ -582,9 +618,21 @@ final class CallCenter {
         session = nil
         muted = false
         if let message {
+            dropFailure()
             failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message)
-            // No call screen up (the call was minimized): bring one up to say so.
-            if !screenVisible { showingCall = true }
+            // No call screen up (the call was minimized): bring one up to say so. If none comes up in time (the
+            // shell cannot present over another full-screen view), the failure is dropped, not left behind.
+            if !screenVisible {
+                failureAwaitsScreen = true
+                showingCall = true
+                let wait = Self.failureScreenWait
+                failureWait = Task { [weak self] in
+                    try? await Task.sleep(for: wait)
+                    guard !Task.isCancelled, let self, self.failureAwaitsScreen, !self.screenVisible else { return }
+                    self.dropFailure()
+                    if self.session == nil { self.showingCall = false }
+                }
+            }
         } else {
             showingCall = false
         }

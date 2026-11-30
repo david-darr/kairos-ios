@@ -34,7 +34,10 @@ enum ChatDebug {
         case "media-composer": return AnyView(MediaDebugBotChat(sent: false))
         case "media-sent": return AnyView(MediaDebugBotChat(sent: true))
         case "media-model": return AnyView(MediaDebugModelChat())
-        case "media-checks": return AnyView(ChecksPage(title: "Photos, videos and files in a chat", run: ChatMediaChecks.run))
+        case "media-checks": return AnyView(ChecksPage(title: "Chat media", run: ChatMediaChecks.run))
+        case "media-checks-2": return AnyView(ChecksPage(title: "Chat media", page: 2, run: ChatMediaChecks.run))
+        case "media-checks-3": return AnyView(ChecksPage(title: "Chat media", page: 3, run: ChatMediaChecks.run))
+        case "media-checks-4": return AnyView(ChecksPage(title: "Chat media", page: 4, run: ChatMediaChecks.run))
         #endif
 
         default: return nil

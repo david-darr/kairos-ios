@@ -33,7 +33,8 @@ enum NativeDebug {
         case "call-connecting": return AnyView(CallStatePage(state: CallChecks.connecting))
         case "call-live": return AnyView(CallStatePage(state: CallChecks.listening, level: 0.55))
         case "call-failed": return AnyView(CallStatePage(state: CallChecks.failed))
-        case "call-checks": return AnyView(ChecksPage(title: "Calls: what the screen shows, and the call itself", run: CallChecks.run))
+        case "call-checks": return AnyView(ChecksPage(title: "Calls", run: CallChecks.run))
+        case "call-checks-2": return AnyView(ChecksPage(title: "Calls", page: 2, run: CallChecks.run))
         #endif
         default: return nil
         }

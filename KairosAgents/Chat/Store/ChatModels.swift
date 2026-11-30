@@ -124,6 +124,7 @@ nonisolated struct ChatFile: Identifiable, Hashable, Sendable {
         case "gif": return "image/gif"
         case "webp": return "image/webp"
         case "heic": return "image/heic"
+        case "svg": return "image/svg+xml"
         case "pdf": return "application/pdf"
         case "txt", "md", "log": return "text/plain"
         case "csv": return "text/csv"
@@ -197,6 +198,18 @@ nonisolated struct StepLine: Identifiable, Hashable, Sendable {
 }
 
 /// One thing in a model chat's transcript.
+extension TranscriptEntry {
+    /// The words a person's message shows under its files. None for a message of files alone, whether its text
+    /// is the phone's own placeholder ("(attachment)") or the empty text the desktop gives back once the chat
+    /// reloads (TranscriptParsing), and none for an empty message: an empty bubble is never drawn.
+    nonisolated var userWords: String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        if trimmed == "(attachment)" && !files.isEmpty { return nil }
+        return text
+    }
+}
+
 nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     nonisolated enum Role: Hashable, Sendable {
         case user

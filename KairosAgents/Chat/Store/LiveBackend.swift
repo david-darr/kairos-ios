@@ -657,8 +657,15 @@ final class LiveBackend: ChatBackend {
 
     // MARK: Files
 
+    /// An upload that times out on a weak line says so on its own chip; it does not mark the whole desktop offline
+    /// (other requests do that when the desktop really is gone). A refused token still signs the phone out.
     func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
-        try await desk { client in try await client.chatUpload(file, progress: progress).id }
+        do {
+            return try await client().chatUpload(file, progress: progress).id
+        } catch {
+            if (error as? APIError) == .unauthorized { connection.note(error) }
+            throw error
+        }
     }
 
     func fileData(chatID: String, file: ChatFile) async throws -> Data {

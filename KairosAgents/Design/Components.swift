@@ -311,13 +311,33 @@ extension EnvironmentValues {
 /// What sits behind a floating header. It repeats the screen's own ground, glow included, so the
 /// header looks like open ground while what scrolls under it fades away instead of running through
 /// the title. No blur.
+///
+/// The ground is solid over everything in the header and fades out only over its last `fade` points.
+/// Clear glass (a name pill, a round button) shows what is behind it, so it must sit on solid ground:
+/// a header keeps at least `fade` points of bottom padding under its last pill.
 struct HeaderFade: View {
+    /// How far, in points, the ground fades out at the header's bottom edge.
+    static let fade: CGFloat = 6
+
     @Environment(\.groundGlow) private var glowAt
+
+    /// Where the solid ground ends, in points from the top of a header `height` tall.
+    static func solidEnd(height: CGFloat) -> CGFloat {
+        max(0, height - fade)
+    }
+
+    /// How much ground covers the point `y` points down a header `height` tall: 1 is solid, 0 is clear.
+    static func cover(at y: CGFloat, height: CGFloat) -> CGFloat {
+        let start = solidEnd(height: height)
+        guard y > start else { return 1 }
+        return max(0, 1 - (y - start) / max(height - start, 1))
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             let screen = UIScreen.main.bounds.size
+            let solid = frame.height > 0 ? Self.solidEnd(height: frame.height) / frame.height : 0
             ZStack {
                 Palette.ground
                 RadialGradient(
@@ -333,7 +353,7 @@ struct HeaderFade: View {
                 LinearGradient(
                     stops: [
                         .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.74),
+                        .init(color: .black, location: solid),
                         .init(color: .clear, location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
