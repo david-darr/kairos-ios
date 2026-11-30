@@ -28,21 +28,30 @@ private struct YouSettingsMonoBlock: View {
     var wraps = false
 
     var body: some View {
-        ScrollView(wraps ? [] : .horizontal) {
-            Text(text)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(Palette.inkDim)
-                .fixedSize(horizontal: !wraps, vertical: true)
-                .frame(maxWidth: wraps ? .infinity : nil, alignment: .leading)
-                .textSelection(.enabled)
-                .padding(12)
+        Group {
+            if wraps {
+                lines
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView(.horizontal) {
+                    lines.fixedSize(horizontal: true, vertical: true)
+                }
+                .scrollIndicators(.hidden)
+            }
         }
-        .scrollDisabled(wraps)
-        .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
+    }
+
+    private var lines: some View {
+        Text(text)
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(Palette.inkDim)
+            .textSelection(.enabled)
+            .padding(12)
     }
 }
 
