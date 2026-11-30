@@ -1004,7 +1004,8 @@ struct SearchLiveView: View {
 
     private var settingHits: [SearchLiveHit] {
         let you = YouStore.shared
-        return YouIndex.all.map { entry -> SearchLiveHit in
+        // A paired member never finds an admin-only page (YouIndex.adminOnly).
+        return YouIndex.all.filter { YouIndex.shown($0, paired: YouAccessLive.isPaired, admin: YouAccessLive.isAdmin) }.map { entry -> SearchLiveHit in
             SearchLiveHit(id: "s-\(entry.id)", title: entry.title, detail: "Settings", symbol: entry.symbol, keywords: entry.keywords, stays: true) {
                 you.pendingRoute = entry.route
                 router.sheet = .you

@@ -22,7 +22,43 @@ nonisolated enum YouSettingsChecks {
         DecodeCheck("yousettings.m1-hooks-undo") { try MainActor.assumeIsolated { try hookUndo() } },
         DecodeCheck("yousettings.m2-sandbox-desktop") { try MainActor.assumeIsolated { try sandboxDesktop() } },
         DecodeCheck("yousettings.m3-members") { try MainActor.assumeIsolated { try members() } },
+        // Fails on b91c509: a stale list let the phone note a hook (or pause) the desktop had already switched off.
+        DecodeCheck("yousettings.stale-switch-off") { try MainActor.assumeIsolated { try staleSwitchOff() } },
     ]
+
+    /// The phone notes a switch-off as its own only when the fresh read just before sending shows it was still on.
+    @MainActor private static func staleSwitchOff() throws -> String {
+        let off = YouSettingsChange.hookEnabled(id: "h2", name: "Block deletes", on: false)
+        try expect(YouSettingsLive.switchesHooksOff(off) && YouSettingsLive.switchesHooksOff(.hooksPaused(true))
+                   && !YouSettingsLive.switchesHooksOff(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "re-read first")
+
+        // The phone's list says on; the desktop had already turned it off. The fresh read shows that, so nothing is
+        // sent or noted, and the phone can never turn it on.
+        let live = YouSettingsLive()
+        live.apply(.hooks, .success(data(YouSettingsSamples.hooks)))
+        live.apply(.hooks, .success(data(YouSettingsSamples.hooksGuardOff)))
+        let refused = live.willSend(off)
+        try expect(refused == "Block deletes is already off on your desktop, so nothing was sent.", "refused off")
+        try expect(live.hookUndo.turnedOff.isEmpty && !live.allowed(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "never on")
+
+        // Gone from the desktop: refused too.
+        try expect(live.willSend(.hookEnabled(id: "gone", name: "Gone", on: false)) != nil, "gone")
+
+        // Already paused on the desktop while a command hook is on: not noted, so Resume stays on the desktop.
+        let pausing = YouSettingsLive()
+        let paused = YouSettingsSamples.hooks.replacingOccurrences(of: #""paused": false"#, with: #""paused": true"#)
+        pausing.apply(.hooks, .success(data(paused)))
+        try expect(pausing.willSend(.hooksPaused(true)) != nil && !pausing.hookUndo.paused
+                   && !pausing.allowed(.hooksPaused(false)), "desktop's own pause")
+
+        // Still on in the fresh read: noted, and it can be turned back on after.
+        let fresh = YouSettingsLive()
+        fresh.apply(.hooks, .success(data(YouSettingsSamples.hooks)))
+        try expect(fresh.willSend(off) == nil, "sent")
+        fresh.apply(.hooks, .success(data(YouSettingsSamples.hooksGuardOff)))
+        try expect(fresh.allowed(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "own switch-off undoes")
+        return "already off or paused: nothing sent or noted; still on: noted and undoable"
+    }
 
     private static func data(_ text: String) -> Data { Data(text.utf8) }
     private static let offline = APIError.offline("Your desktop did not answer. Check that Kairos is open and remote access is on.")

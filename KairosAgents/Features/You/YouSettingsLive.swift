@@ -518,20 +518,35 @@ final class YouSettingsLive {
         }
     }
 
-    /// Before a switch-off is sent, note it, so a lost answer never leaves it one-way. A read that shows it did not
-    /// happen drops the note again (`pruneUndo`).
-    func willSend(_ change: YouSettingsChange) {
+    /// Whether a change switches hooks off, so the hooks are read again just before it is sent.
+    nonisolated static func switchesHooksOff(_ change: YouSettingsChange) -> Bool {
+        switch change {
+        case .hookEnabled(_, _, false), .hooksPaused(true): true
+        default: false
+        }
+    }
+
+    /// Run on a fresh read, just before a switch-off is sent. If the desktop shows it is already off (or paused), it was
+    /// not this phone's doing: nothing is sent or noted, and the sentence to show comes back. Otherwise it is noted
+    /// before the request goes out, so a lost answer never leaves it one-way; a read that shows it did not happen drops
+    /// the note again (`pruneUndo`). So the phone only ever turns on what it turned off itself.
+    @discardableResult
+    func willSend(_ change: YouSettingsChange) -> String? {
         var undo = hookUndo
         switch change {
-        case .hookEnabled(let id, _, false):
-            guard let hook = hooks.first(where: { $0.id == id }), hook.isCommand else { return }
+        case .hookEnabled(let id, let name, false):
+            guard let hook = hooks.first(where: { $0.id == id }) else { return "\(name) is no longer on your desktop, so nothing was sent." }
+            guard hook.enabled else { return "\(name) is already off on your desktop, so nothing was sent." }
+            guard hook.isCommand else { return nil }
             undo.turnedOff[id] = hook.fingerprint
         case .hooksPaused(true):
+            guard hooksPaused == false else { return "Hooks are already paused on your desktop, so nothing was sent." }
             undo.paused = true
         default:
-            return
+            return nil
         }
         setUndo(undo)
+        return nil
     }
 
     /// Keep only what is still switched off as this phone left it.
@@ -1082,7 +1097,22 @@ final class YouSettingsLive {
         let account = liveAccount
         busy.insert(key)
         notice[change.part] = nil
-        willSend(change)
+        if Self.switchesHooksOff(change) {
+            // Read the hooks again first, so a list that went stale never makes the phone note a hook (or a pause) as
+            // its own when the desktop had already switched it off.
+            await read(.hooks)
+            guard stillLive(account) else { busy.remove(key); return }
+            guard loads[.hooks] == .loaded else {
+                busy.remove(key)
+                notice[.hooks] = "Your hooks could not be read again, so nothing was sent."
+                return
+            }
+            if let refused = willSend(change) {
+                busy.remove(key)
+                notice[.hooks] = refused
+                return
+            }
+        }
         let answer: Result<Data, Error>
         do {
             answer = .success(try await liveClient().youSettingsData(try change.request()))
