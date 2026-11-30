@@ -1,7 +1,7 @@
 # Coverage: You
 
 The You area: the You sheet, every Settings panel, the Tool Store, added tabs, Search, the welcome and the tour.
-Checklist: the feature inventory, section 5 (Settings, accounts and the phone shell), section 2.1 (the app shell), and the Tool Store parts of section 2.7. Everything runs on sample data.
+Checklist: the feature inventory, section 5 (Settings, accounts and the phone shell), section 2.1 (the app shell), and the Tool Store parts of section 2.7. Unpaired, everything runs on sample data and every settings page carries the "Sample data" mark. Paired, every page reads the desktop: see "While paired" at the end.
 Where a feature lives is written as Screen > group. "Desktop only" means a control that acts on the Windows desktop itself; it is left out or explained in one sentence, never drawn disabled.
 
 ## Settings window and navigation (5, 2.1)
@@ -207,3 +207,24 @@ Where a feature lives is written as Screen > group. "Desktop only" means a contr
 - Custom tab host: AddedTabScreen (native header and menu: reload, details, turn off, remove; the tab's own sample HTML in a web view, in both looks, no network)
 - Add a tab: AddTabScreen (your tabs, prebuilt, build your own, install)
 - Added tabs in Jump to: the shell's Jump to panel (shell team)
+
+## While paired
+Live layers: YouAccessLive (Account, Accounts, Permissions, Agent tools, Computer use, Remote access, Forge), YouVoiceLive (Models, Voice, Bot call voice, Reach me), YouBotsLive (Bots pages, Channels), YouSettingsLive (everything below). Checks: `you.settings-checks` runs YouSettingsChecks against stubbed answers.
+- Integrations: list with status, Sync now (calendars, contacts, feeds), Remove with confirm. Adding one is desktop only (keys).
+- MCP catalog: known servers and which are added. Adding a server is desktop only (sign-in in the desktop browser; local commands).
+- Google: accounts, default, problems, Disconnect with confirm. Adding or reconnecting is desktop only (Google sign-in).
+- Image generation (admin): provider, model, server host, made today, daily limit with Save, Test, Remove. The key is desktop only.
+- Vault: the folder's last name only, Sync now with counts. Choosing a folder is desktop only (native picker).
+- Phone line: on or off (turn off), PIN asked (turn on when a PIN is saved), who answers, calls to other people (turn off), recent calls, do-not-call list with Block a number. Keys, PIN and numbers are desktop only.
+- Users: desktop only; the desktop refuses /api/auth/* to a phone.
+- Logs (admin): file, level, time, search, the last 120 lines with secrets masked, Read again. Follow is not on the phone.
+- Runs: outcome filter and the last 100 runs. Steps are on the desktop.
+- Sandbox changes (admin): change sets, files, the diff, Apply and Discard with confirm.
+- File checkpoints: turns that changed files, Review, Restore the files that can be, with confirm.
+- Hooks: Pause all, Resume (only when no command hook is on), each hook's state and runs, Turn off, Turn on and Test (not for command hooks), Delete with confirm. Adding and editing are desktop only.
+- Backups and system (admin): diagnostics. Backup, restore, export, import and wipe are desktop only (refused to a phone).
+- Tool Store: skills, tool servers, tabs (Turn off for your own, admin), add-ons (Turn off, admin), the saved community catalog, search. Installing and sharing are desktop only (scan review).
+- Add a tab: your tabs and the prebuilt ones with their state. Building, installing and turning on are desktop only. An added tab opens on the desktop.
+- Appearance: the look and the app icon (this phone). The desktop's background, colour, Kip and chat style are desktop only (kept per desktop window).
+- Layout: the tab bar and its shortcut (this phone). The desktop's Home, pinned strip and sidebar are desktop only (kept per desktop window).
+- Shortcuts, Help: the same reference on both.
