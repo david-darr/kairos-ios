@@ -500,8 +500,8 @@ enum ChatMediaChecks {
                 let pillBottom = height - 8
                 let cover = HeaderFade.cover(at: pillBottom, height: height)
                 try expect(cover == 1, "the pill's lower edge sits on \(Int(cover * 100)) percent ground")
-                try expect(HeaderFade.cover(at: height, height: height) == 0, "the fade never ends")
-                return "solid ground under the pill; it fades in the last \(Int(HeaderFade.fade)) pt"
+                try expect(HeaderFade.cover(at: height + HeaderFade.tail, height: height) == 0, "the fade never ends")
+                return "solid ground under the pill; it fades from the last \(Int(HeaderFade.fade)) pt to \(Int(HeaderFade.tail)) pt below"
             }),
             ("L-1 files.svg-and-gif", {
                 try expect(MediaPrep.sendKind(forName: "Logo.svg") == .other, "an SVG went as a picture")

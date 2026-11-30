@@ -554,10 +554,11 @@ struct StagedStrip: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Palette.ink)
+                    // Solid in both looks: it sits on photos and on a file's paper card alike.
+                    .foregroundStyle(Palette.cream)
                     .frame(width: 22, height: 22)
-                    .background(Palette.surfaceRaised, in: Circle())
-                    .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1))
+                    .background(Palette.night.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.cream.opacity(0.7), lineWidth: 1))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

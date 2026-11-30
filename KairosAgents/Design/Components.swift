@@ -312,12 +312,17 @@ extension EnvironmentValues {
 /// header looks like open ground while what scrolls under it fades away instead of running through
 /// the title. No blur.
 ///
-/// The ground is solid over everything in the header and fades out only over its last `fade` points.
-/// Clear glass (a name pill, a round button) shows what is behind it, so it must sit on solid ground:
-/// a header keeps at least `fade` points of bottom padding under its last pill.
+/// The ground is solid over everything in the header but its last `fade` points, where it eases to half, then
+/// it fades out over `tail` points below the header. Clear glass (a name pill, a round button) shows what is
+/// behind it, so it must sit on solid ground: a header keeps at least `fade` points of bottom padding under its
+/// last pill. The tail keeps the edge soft without letting anything run under the header's own glass.
 struct HeaderFade: View {
-    /// How far, in points, the ground fades out at the header's bottom edge.
+    /// How far, in points, the ground eases off at the header's bottom edge.
     static let fade: CGFloat = 6
+    /// How far, in points, the fade reaches below the header.
+    static let tail: CGFloat = 14
+    /// How much ground is left at the header's bottom edge.
+    static let edge: CGFloat = 0.5
 
     @Environment(\.groundGlow) private var glowAt
 
@@ -326,25 +331,29 @@ struct HeaderFade: View {
         max(0, height - fade)
     }
 
-    /// How much ground covers the point `y` points down a header `height` tall: 1 is solid, 0 is clear.
+    /// How much ground covers the point `y` points down a header `height` tall (below it too): 1 is solid,
+    /// 0 is clear.
     static func cover(at y: CGFloat, height: CGFloat) -> CGFloat {
         let start = solidEnd(height: height)
-        guard y > start else { return 1 }
-        return max(0, 1 - (y - start) / max(height - start, 1))
+        if y <= start { return 1 }
+        if y <= height { return 1 - (1 - edge) * (y - start) / max(height - start, 1) }
+        return max(0, edge * (1 - (y - height) / tail))
     }
 
     var body: some View {
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             let screen = UIScreen.main.bounds.size
-            let solid = frame.height > 0 ? Self.solidEnd(height: frame.height) / frame.height : 0
+            let total = frame.height + Self.tail
+            let solid = Self.solidEnd(height: frame.height) / total
+            let bottom = frame.height / total
             ZStack {
                 Palette.ground
                 RadialGradient(
                     colors: [Palette.glow, Palette.glow.opacity(0)],
                     center: UnitPoint(
                         x: (glowAt.x * screen.width - frame.minX) / max(frame.width, 1),
-                        y: (glowAt.y * screen.height - frame.minY) / max(frame.height, 1)),
+                        y: (glowAt.y * screen.height - frame.minY) / max(total, 1)),
                     startRadius: 0,
                     endRadius: 520
                 )
@@ -354,11 +363,14 @@ struct HeaderFade: View {
                     stops: [
                         .init(color: .black, location: 0),
                         .init(color: .black, location: solid),
+                        .init(color: .black.opacity(Self.edge), location: bottom),
                         .init(color: .clear, location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
             }
+            // Taller than the header by the tail; a GeometryReader lays it out from its top, so it reaches below.
+            .frame(width: frame.width, height: total)
         }
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
