@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Log lines and sandbox diffs as shown: `youAccessMasked`, plus the `name: value` form of a config file
+/// ("password": "x", api_key: x), so a key in a changed config or .env file is never drawn. Display only.
+nonisolated func youSettingsMasked(_ text: String) -> String {
+    var out = youAccessMasked(text)
+    let pattern = #"((?:token|key|secret|password|passwd)["']?\s*:\s*)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s,}\n]+)"#
+    if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+        out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1••••")
+    }
+    return out
+}
+
 /// Where one desktop read stands, for one plain sentence on screen.
 nonisolated enum YouSettingsLoad: Equatable, Sendable {
     case idle, loading, loaded
@@ -131,6 +142,8 @@ nonisolated struct YouSettingsCheckpointFile: Identifiable, Hashable, Sendable {
     var path: String
     /// restored, available, at_before or changed_since.
     var state: String
+    /// The turn made this file: restoring it deletes it.
+    var added = false
     var id: String { root + "|" + path }
 }
 
@@ -157,6 +170,28 @@ nonisolated struct YouSettingsHook: Identifiable, Hashable, Sendable {
     var isCommand: Bool
     var lastRun: String
     var runs: [YouSettingsHookRun]
+    /// The event's id ("tool.before"), its action, and which tools it watches ("" for every tool).
+    var eventID = ""
+    var action = ""
+    var toolPattern = ""
+    /// Which agent and source it listens to, kept only so a hook changed on the desktop is noticed.
+    var scope = ""
+
+    /// A command hook on "Before a tool runs" can stop a tool call: it is a guard, and turning it off lets those
+    /// calls go ahead unchecked.
+    var isGuard: Bool { isCommand && eventID == "tool.before" }
+
+    /// What the hook is, apart from its name and on/off switch. A hook the phone turned off may be turned back on
+    /// from the phone only while this is unchanged; one changed on the desktop since is turned on there.
+    var fingerprint: String { [eventID, action, toolPattern, scope].joined(separator: "|") }
+}
+
+/// What this phone switched off itself, so it can always switch it back on: the command hooks it turned off (id to
+/// fingerprint) and whether it paused every hook. Kept per desktop account. Nothing here is a secret.
+nonisolated struct YouSettingsHookUndo: Codable, Hashable, Sendable {
+    var turnedOff: [String: String] = [:]
+    var paused = false
+    var isEmpty: Bool { turnedOff.isEmpty && !paused }
 }
 
 nonisolated struct YouSettingsSkill: Identifiable, Hashable, Sendable {
@@ -207,7 +242,6 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
     case phonePinOn
     case phoneOthersOff
     case phoneBlock(String)
-    case sandboxApply(String)
     case sandboxDiscard(String)
     case checkpointRestore(id: String, files: [YouSettingsRestoreFile])
     case hookEnabled(id: String, name: String, on: Bool)
@@ -226,7 +260,7 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
         case .vaultSync: .vault
         case .phoneOff, .phonePinOn, .phoneOthersOff: .phoneLine
         case .phoneBlock: .phoneCalls
-        case .sandboxApply, .sandboxDiscard: .sandbox
+        case .sandboxDiscard: .sandbox
         case .checkpointRestore: .checkpoints
         case .hookEnabled, .hookTest, .hookDelete, .hooksPaused: .hooks
         case .tabOff: .tabs
@@ -248,7 +282,7 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
         case .phonePinOn: "phone:pin"
         case .phoneOthersOff: "phone:others"
         case .phoneBlock: "phone:block"
-        case .sandboxApply(let id), .sandboxDiscard(let id): "sandbox:" + id
+        case .sandboxDiscard(let id): "sandbox:" + id
         case .checkpointRestore(let id, _): "checkpoint:" + id
         case .hookEnabled(let id, _, _): "hook:switch:" + id
         case .hookTest(let id, _): "hook:test:" + id
@@ -289,9 +323,6 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
         case .phoneBlock(let typed):
             let number = try YouSettingsWire.phoneNumber(typed)
             return YouSettingsRequest(method: "POST", path: "/api/phone/blocked", json: ["number": number, "blocked": true])
-        case .sandboxApply(let id):
-            let safe = try YouSettingsWire.segment(id)
-            return YouSettingsRequest(method: "POST", path: "/api/sandbox/changes/" + safe + "/apply")
         case .sandboxDiscard(let id):
             let safe = try YouSettingsWire.segment(id)
             return YouSettingsRequest(method: "DELETE", path: "/api/sandbox/changes/" + safe)
@@ -334,7 +365,6 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
         case .phonePinOn: "The PIN was not turned on."
         case .phoneOthersOff: "Calls to other people were not turned off."
         case .phoneBlock: "The number was not blocked."
-        case .sandboxApply: "The changes were not applied."
         case .sandboxDiscard: "The changes were not discarded."
         case .checkpointRestore: "Nothing was restored."
         case .hookEnabled(_, let name, let on): "\(name) was not turned \(on ? "on" : "off")."
@@ -362,6 +392,16 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
         default: false
         }
     }
+
+    /// One of every change the phone can send, for the checks. Applying sandbox changes is not among them: it
+    /// writes code into Kairos itself, so it is done only on the desktop.
+    static let examples: [YouSettingsChange] = [
+        .syncIntegration(id: "a1", name: "A"), .removeIntegration(id: "a1", name: "A"), .disconnectGoogle(id: "g1", email: "a@example.com"),
+        .imageLimit(5), .imageTest, .imageRemove, .vaultSync, .phoneOff, .phonePinOn, .phoneOthersOff, .phoneBlock("+15551234567"),
+        .sandboxDiscard("sb1"), .checkpointRestore(id: "cp1", files: [YouSettingsRestoreFile(root: "r", path: "p")]),
+        .hookEnabled(id: "h1", name: "H", on: false), .hookEnabled(id: "h1", name: "H", on: true), .hookTest(id: "h1", name: "H"),
+        .hookDelete(id: "h1", name: "H"), .hooksPaused(true), .hooksPaused(false), .tabOff(slug: "t", name: "T"), .addonOff(id: "a", name: "A"),
+    ]
 }
 
 // MARK: - The store
@@ -371,7 +411,7 @@ nonisolated enum YouSettingsChange: Hashable, Sendable {
 /// desktop sends is shown, and only the changes in `YouSettingsChange` are sent.
 @Observable
 final class YouSettingsLive {
-    static let shared = YouSettingsLive()
+    static let shared = YouSettingsLive(quiet: false)
 
     private(set) var loads: [YouSettingsPart: YouSettingsLoad] = [:]
     /// One plain sentence per part after a change that did not go through.
@@ -414,21 +454,34 @@ final class YouSettingsLive {
     private(set) var tabs: [YouSettingsTab] = []
     private(set) var community: [YouSettingsCommunityItem] = []
     private(set) var communityStale = false
+    /// False when the desktop has no saved community catalog at all (it was never opened there).
+    private(set) var communitySaved = true
+    /// What this phone switched off itself and may switch back on (see YouSettingsHookUndo).
+    private(set) var hookUndo = YouSettingsHookUndo()
 
     @ObservationIgnored private var liveAccount = "sample"
     @ObservationIgnored private var reads: [YouSettingsPart: Int] = [:]
+    /// A store made by the checks: no toast, no haptics, nothing kept on the phone.
+    @ObservationIgnored private let quiet: Bool
 
     /// The parts only an admin may read (require_admin on the desktop).
     static let adminParts: Set<YouSettingsPart> = [.images, .diagnostics, .logFiles, .logs, .sandbox]
 
-    /// Made directly only by the checks; the app uses `shared`.
-    init() {}
+    /// Made directly only by the checks (quiet); the app uses `shared`.
+    init(quiet: Bool = true) { self.quiet = quiet }
 
     // MARK: The connection
 
     static var isPaired: Bool { YouAccessLive.isPaired }
-    static var isAdmin: Bool { YouAccessLive.isAdmin }
+    static var isAdmin: Bool { YouAccessLive.isAdmin || (debugAdmin && !YouAccessLive.isPaired) }
     static var connectionKey: String { YouAccessLive.connectionKey }
+    /// Debug pictures only: draw the admin-only buttons while unpaired. It never counts while paired.
+    static var debugAdmin = false
+
+    /// Restoring files needs this computer's permission on the desktop (admins always have it).
+    static var canRestore: Bool { restoreAllowed(admin: isAdmin, machineAccess: YouAccessLive.shared.flags?.machineAccess) }
+
+    nonisolated static func restoreAllowed(admin: Bool, machineAccess: Bool?) -> Bool { admin || machineAccess == true }
 
     private func stillLive(_ account: String) -> Bool {
         Self.isPaired && liveAccount == account && YouAccessLive.accountKey == account
@@ -440,6 +493,55 @@ final class YouSettingsLive {
         guard key != liveAccount else { return }
         reset()
         liveAccount = key
+        loadUndo()
+    }
+
+    // MARK: Undo kept on the phone
+
+    private var undoKey: String? { quiet || liveAccount == "sample" ? nil : "you.settings.hookUndo." + liveAccount }
+
+    private func loadUndo() {
+        hookUndo = YouSettingsHookUndo()
+        guard let key = undoKey, let data = UserDefaults.standard.data(forKey: key),
+              let kept = try? JSONDecoder().decode(YouSettingsHookUndo.self, from: data) else { return }
+        hookUndo = kept
+    }
+
+    private func setUndo(_ undo: YouSettingsHookUndo) {
+        guard undo != hookUndo else { return }
+        hookUndo = undo
+        guard let key = undoKey else { return }
+        if undo.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else if let data = try? JSONEncoder().encode(undo) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    /// Before a switch-off is sent, note it, so a lost answer never leaves it one-way. A read that shows it did not
+    /// happen drops the note again (`pruneUndo`).
+    func willSend(_ change: YouSettingsChange) {
+        var undo = hookUndo
+        switch change {
+        case .hookEnabled(let id, _, false):
+            guard let hook = hooks.first(where: { $0.id == id }), hook.isCommand else { return }
+            undo.turnedOff[id] = hook.fingerprint
+        case .hooksPaused(true):
+            undo.paused = true
+        default:
+            return
+        }
+        setUndo(undo)
+    }
+
+    /// Keep only what is still switched off as this phone left it.
+    private func pruneUndo() {
+        var undo = hookUndo
+        if hooksPaused != true { undo.paused = false }
+        undo.turnedOff = undo.turnedOff.filter { id, mark in
+            hooks.first(where: { $0.id == id }).map { !$0.enabled && $0.fingerprint == mark } ?? false
+        }
+        setUndo(undo)
     }
 
     private func reset() {
@@ -453,7 +555,8 @@ final class YouSettingsLive {
         runOutcome = ""; runs = []
         sandbox = []; sandboxDiffs = [:]; checkpoints = []; checkpointFiles = [:]; detailLoads = [:]
         hooks = []; hooksPaused = nil; hookResult = [:]
-        skills = []; addons = []; tabs = []; community = []; communityStale = false
+        skills = []; addons = []; tabs = []; community = []; communityStale = false; communitySaved = true
+        hookUndo = YouSettingsHookUndo()
         reads = [:]
     }
 
@@ -503,14 +606,15 @@ final class YouSettingsLive {
         }
     }
 
-    /// Read one part. An older read never replaces a newer one, and a cancelled read changes nothing.
-    func read(_ part: YouSettingsPart) async {
+    /// Read one part. An older read never replaces a newer one, and a cancelled read changes nothing. `fresh` (a new
+    /// filter) hides the old rows while the new ones are read, so they never sit under the new filter's label.
+    func read(_ part: YouSettingsPart, fresh: Bool = false) async {
         followConnection()
         guard Self.isPaired else { return }
         let account = liveAccount
         let mine = (reads[part] ?? 0) + 1
         reads[part] = mine
-        if loads[part] != .loaded { loads[part] = .loading }
+        if fresh || loads[part] != .loaded { loads[part] = .loading }
         let request = readRequest(part)
         do {
             let data = try await liveClient().youSettingsData(request)
@@ -532,6 +636,8 @@ final class YouSettingsLive {
         case .failure(let error):
             if Self.adminParts.contains(part), case .server(status: 403, _)? = error as? APIError {
                 loads[part] = .adminOnly
+                // Nothing read for an admin is kept for a member.
+                if part == .images { images = nil; imageTestResult = nil }
                 return
             }
             loads[part] = .failed(Self.failure(part) + " " + error.plainWords)
@@ -610,6 +716,7 @@ final class YouSettingsLive {
             let read = try KJSON.decode(YouSettingsHooksDTO.self, from: data)
             hooks = read.hooks.map { Self.hook($0, events: read.events) }
             hooksPaused = read.paused?.bool
+            pruneUndo()
         case .skills:
             skills = try KJSON.decode(YouSettingsList<YouSettingsSkillDTO>.self, from: data).items.map {
                 YouSettingsSkill(id: $0.slug, about: $0.description?.string ?? "", problem: $0.error?.string)
@@ -625,6 +732,7 @@ final class YouSettingsLive {
             let read = try KJSON.decode(YouSettingsCommunityDTO.self, from: data)
             community = read.items.map(Self.communityItem)
             communityStale = read.stale?.bool ?? false
+            communitySaved = read.cached?.bool != false
         }
     }
 
@@ -768,7 +876,7 @@ final class YouSettingsLive {
     /// Log lines, newest last, with what looks secret masked. Long lines are cut.
     nonisolated static func lines(_ dto: YouSettingsLogsDTO) -> [YouSettingsLogLine] {
         dto.entries.enumerated().map { index, entry in
-            let text = youAccessMasked(entry.text?.string ?? "")
+            let text = youSettingsMasked(entry.text?.string ?? "")
             return YouSettingsLogLine(id: index, level: entry.level?.string ?? "INFO",
                                       text: text.count > 600 ? String(text.prefix(600)) + "…" : text)
         }
@@ -814,7 +922,8 @@ final class YouSettingsLive {
         dto.roots.flatMap { root in
             root.changes.map { change in
                 YouSettingsCheckpointFile(root: root.path, folder: YouAccessWire.lastFolder(root.path) ?? "A folder", path: change.path,
-                                          state: change.restoreState?.string ?? (change.restoredAt?.isNull == false && change.restoredAt != nil ? "restored" : "changed_since"))
+                                          state: change.restoreState?.string ?? (change.restoredAt?.isNull == false && change.restoredAt != nil ? "restored" : "changed_since"),
+                                          added: change.before == nil || change.before?.isNull == true || change.before?.string == "")
             }
         }
     }
@@ -839,9 +948,11 @@ final class YouSettingsLive {
                                       word: word.0, tone: word.1)
         }
         let last = YouAccessWire.time(dto.lastRunAt).map { "last ran " + YouAccessLive.day($0) } ?? "not run yet"
+        let scope = (dto.agentId?.string ?? "") + "/" + (dto.source?.string ?? "")
         return YouSettingsHook(id: dto.id, name: dto.name?.string ?? "A hook", enabled: dto.enabled?.bool ?? false,
                                event: events[eventID] ?? (eventID.isEmpty ? "An event" : eventID), does: does,
-                               isCommand: action == "command" || action.isEmpty, lastRun: last, runs: Array(runs))
+                               isCommand: action == "command" || action.isEmpty, lastRun: last, runs: Array(runs),
+                               eventID: eventID, action: action, toolPattern: dto.toolPattern?.string ?? "", scope: scope)
     }
 
     nonisolated static func outcomeWord(_ outcome: String?) -> (String, YouSettingsTone) {
@@ -920,7 +1031,8 @@ final class YouSettingsLive {
                 return
             }
             let text = read.diff?.string ?? ""
-            sandboxDiffs[id] = text.isEmpty ? "No text changes (binary files only)." : String(text.prefix(20_000))
+            // A change to a config or .env file can hold a key: masked like log lines.
+            sandboxDiffs[id] = text.isEmpty ? "No text changes (binary files only)." : youSettingsMasked(String(text.prefix(20_000)))
             detailLoads["sandbox:" + id] = .loaded
         case .failure(let error):
             detailLoads["sandbox:" + id] = .failed("The changes could not be read. " + error.plainWords)
@@ -970,17 +1082,19 @@ final class YouSettingsLive {
         let account = liveAccount
         busy.insert(key)
         notice[change.part] = nil
+        willSend(change)
         let answer: Result<Data, Error>
         do {
             answer = .success(try await liveClient().youSettingsData(try change.request()))
         } catch {
             answer = .failure(error)
         }
+        // Freed first, so a pairing that ended (and came back as the same account) never leaves the button stuck.
+        busy.remove(key)
         guard stillLive(account) else { return }
         if case .failure(let error) = answer, !(error is YouSettingsNotSent) { Connection.shared.note(error) }
         guard stillLive(account) else { return }
         applyChange(change, answer)
-        busy.remove(key)
         await read(change.part)
         if case .checkpointRestore(let id, _) = change { await readCheckpoint(id) }
     }
@@ -989,22 +1103,65 @@ final class YouSettingsLive {
     func allowed(_ change: YouSettingsChange) -> Bool {
         switch change {
         case .hookEnabled(let id, _, let on):
-            // A command hook runs a program on the desktop: the phone may turn it off, never on.
+            // A command hook runs a program on the desktop: the phone turns one on only if it turned it off itself.
             guard on else { return true }
-            return hooks.first(where: { $0.id == id }).map { !$0.isCommand } ?? false
+            guard let hook = hooks.first(where: { $0.id == id }) else { return false }
+            return !hook.isCommand || canTurnBackOn(hook)
         case .hookTest(let id, _):
             return hooks.first(where: { $0.id == id }).map { !$0.isCommand } ?? false
         case .hooksPaused(let paused):
             return paused || canResumeHooks
         case .phonePinOn:
             return phoneLine?.pinSet == true
+        case .checkpointRestore:
+            return quiet || Self.canRestore
         default:
             return true
         }
     }
 
-    /// Resuming would start command hooks again, which is done on the desktop.
-    var canResumeHooks: Bool { !hooks.contains { $0.enabled && $0.isCommand } }
+    /// Resuming starts command hooks again: only when none is on, or when this phone made the pause itself.
+    var canResumeHooks: Bool { hookUndo.paused || !hooks.contains { $0.enabled && $0.isCommand } }
+
+    /// A command hook this phone turned off, unchanged since: the phone may turn it back on.
+    func canTurnBackOn(_ hook: YouSettingsHook) -> Bool {
+        !hook.enabled && hook.isCommand && hookUndo.turnedOff[hook.id] == hook.fingerprint
+    }
+
+    /// What Pause all stops guarding, for its confirm.
+    func pauseWords() -> String {
+        let guards = hooks.filter { $0.enabled && $0.isGuard }.map(\.name)
+        let undo = "You can resume them from this phone."
+        guard let last = guards.last else { return "Every hook stops until they are resumed. " + undo }
+        let names = guards.count == 1 ? last : guards.dropLast().joined(separator: ", ") + " and " + last
+        return "\(names) \(guards.count == 1 ? "stops" : "stop") checking tool calls before they run, so those calls go ahead unchecked. "
+            + "Every other hook stops too. " + undo
+    }
+
+    /// What turning one hook off stops, for its confirm.
+    nonisolated static func offWords(_ hook: YouSettingsHook) -> String {
+        let undo = "You can turn it back on from this phone."
+        if hook.isGuard {
+            let what = hook.toolPattern.isEmpty ? "every tool call" : "\(hook.toolPattern) tool calls"
+            return "It stops checking \(what) before they run, so they go ahead unchecked. " + undo
+        }
+        return "It stops running until it is turned on again. " + undo
+    }
+
+    /// What Restore does, for its confirm: files the turn added are deleted.
+    nonisolated static func restoreWords(_ files: [YouSettingsCheckpointFile]) -> String {
+        let added = files.filter(\.added).count
+        let back = files.count - added
+        var words: [String] = []
+        if back > 0 {
+            words.append(back == 1 ? "1 file on your desktop goes back to how it was before this turn."
+                         : "\(back) files on your desktop go back to how they were before this turn.")
+        }
+        if added > 0 {
+            words.append(added == 1 ? "1 file this turn added is deleted." : "\(added) files this turn added are deleted.")
+        }
+        return words.joined(separator: " ")
+    }
 
     /// Show what a change's answer says. Also run by the checks with stubbed answers.
     func applyChange(_ change: YouSettingsChange, _ answer: Result<Data, Error>) {
@@ -1033,6 +1190,7 @@ final class YouSettingsLive {
 
     private func say(_ text: String) {
         lastSaid = text
+        guard !quiet else { return }
         Haptics.success()
         YouStore.shared.say(text)
     }
@@ -1056,7 +1214,7 @@ final class YouSettingsLive {
         switch change {
         case .removeIntegration(let id, _): integrations.removeAll { $0.id == id }
         case .disconnectGoogle(let id, _): googleAccounts.removeAll { $0.id == id }
-        case .sandboxDiscard(let id), .sandboxApply(let id): sandbox.removeAll { $0.id == id }
+        case .sandboxDiscard(let id): sandbox.removeAll { $0.id == id }
         case .hookDelete(let id, _): hooks.removeAll { $0.id == id }
         default: break
         }
@@ -1075,7 +1233,6 @@ final class YouSettingsLive {
         case .phonePinOn: "Incoming calls ask for the PIN."
         case .phoneOthersOff: "Bots no longer call other people."
         case .phoneBlock: "Bots will not call that number."
-        case .sandboxApply: "The changes are applied. Nothing was committed."
         case .sandboxDiscard: "The changes are discarded."
         case .checkpointRestore(_, let files): files.count == 1 ? "1 file is restored." : "\(files.count) files are restored."
         case .hookEnabled(_, let name, let on): "\(name) is \(on ? "on" : "off")."
@@ -1092,7 +1249,7 @@ final class YouSettingsLive {
         case .syncIntegration(_, let name):
             let read = try KJSON.decode(YouSettingsSyncedDTO.self, from: data)
             if let count = YouSettingsWire.count(read.count) { return "\(name) synced: \(count == 1 ? "1 item" : "\(count) items")." }
-        case .removeIntegration, .disconnectGoogle, .sandboxApply, .sandboxDiscard, .hookDelete:
+        case .removeIntegration, .disconnectGoogle, .sandboxDiscard, .hookDelete:
             settleGone(change)
             if case .disconnectGoogle = change, let read = try? KJSON.decode(YouSettingsGoogleDTO.self, from: data) { showGoogle(read) }
         case .imageLimit, .imageRemove:
@@ -1160,6 +1317,17 @@ final class YouSettingsLive {
         }
         applyCheckpoint("cp1", .success(Data(YouSettingsSamples.checkpointDetail.utf8)))
         applySandboxDiff("sb1", .success(Data(YouSettingsSamples.sandboxDiff.utf8)))
+    }
+
+    /// Debug pictures only: show what this phone switched off itself, as if it had paused hooks and turned some off.
+    func debugUndo(off ids: [String], paused: Bool) {
+        guard !Self.isPaired else { return }
+        if paused { hooksPaused = true }
+        for id in ids { if let index = hooks.firstIndex(where: { $0.id == id }) { hooks[index].enabled = false } }
+        var undo = YouSettingsHookUndo()
+        undo.paused = paused
+        for id in ids { if let hook = hooks.first(where: { $0.id == id }) { undo.turnedOff[id] = hook.fingerprint } }
+        hookUndo = undo
     }
 }
 

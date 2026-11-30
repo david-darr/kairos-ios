@@ -305,11 +305,14 @@ struct SettingsPage<Content: View, Trailing: View>: View {
 
 /// The mark on every settings page while the phone is not paired: what it shows is made up.
 struct YouSampleMark: View {
+    /// A page that mixes real phone controls with sample ones says exactly which are which.
+    var text = "Sample data. Pair your desktop to see and change your own."
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "info.circle")
                 .font(.system(size: 12, weight: .semibold))
-            Text("Sample data. Pair your desktop to see and change your own.")
+            Text(text)
                 .font(KFont.ui(13, .medium, relativeTo: .footnote))
                 .fixedSize(horizontal: false, vertical: true)
         }

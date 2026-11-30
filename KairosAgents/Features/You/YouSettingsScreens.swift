@@ -97,6 +97,7 @@ private struct YouSettingsAsk: Identifiable {
     let title: String
     let detail: String
     let confirm: String
+    var danger = true
     var id: String { change.key }
 }
 
@@ -104,7 +105,7 @@ private extension View {
     /// The confirm sheet for one change; Confirm sends it.
     func youSettingsConfirm(_ ask: Binding<YouSettingsAsk?>) -> some View {
         sheet(item: ask) { item in
-            ConfirmSheet(title: item.title, detail: item.detail, confirm: item.confirm) {
+            ConfirmSheet(title: item.title, detail: item.detail, confirm: item.confirm, danger: item.danger) {
                 Task { await YouSettingsLive.shared.perform(item.change) }
             }
         }
@@ -160,7 +161,10 @@ struct YouSettingsIntegrationsScreen: View {
             SettingsGroup("More") {
                 YouNavRow(title: "MCP catalog", detail: "Known tool servers and which are added", symbol: "square.grid.2x2", to: .mcpCatalog)
                 YouNavRow(title: "Google accounts", detail: "Gmail, Calendar and Drive", symbol: "person.crop.circle", to: .google)
-                YouNavRow(title: "Image generation", detail: "Your own image key for designs", symbol: "photo", to: .images)
+                // Image generation is admin only on the desktop, so a member never sees a page they cannot use.
+                if YouSettingsLive.isAdmin {
+                    YouNavRow(title: "Image generation", detail: "Your own image key for designs", symbol: "photo", to: .images)
+                }
             }
             .arrives(2)
         }
@@ -203,7 +207,7 @@ struct YouSettingsGoogleScreen: View {
     @State private var ask: YouSettingsAsk?
 
     var body: some View {
-        SettingsPage("Integrations and Google", subtitle: "Google accounts your bots can use for Gmail, Calendar and Drive.") {
+        SettingsPage("Google", subtitle: "Google accounts your bots can use for Gmail, Calendar and Drive.") {
             YouSettingsLoadLine(part: .google, loading: "Reading your Google accounts from your desktop.")
             YouSettingsNoticeLine(part: .google)
             if live.ready(.google) {
@@ -212,8 +216,8 @@ struct YouSettingsGoogleScreen: View {
                         EmptyRow(text: live.googleConfigured == false ? "Google is not set up on your desktop yet." : "No Google account is connected.")
                     }
                     ForEach(live.googleAccounts) { account in
-                        YouSettingsItemRow(title: account.email, detail: account.problem ?? account.uses,
-                                           status: account.problem != nil ? "Sign in again" : account.isDefault ? "Default" : nil,
+                        YouSettingsItemRow(title: account.email, detail: account.problem.map(Self.problemWords) ?? account.uses,
+                                           status: account.problem != nil ? "Needs sign-in" : account.isDefault ? "Default" : nil,
                                            tone: account.problem != nil ? .warn : .ok) {
                             YouSettingsChangeButton(change: .disconnectGoogle(id: account.id, email: account.email), title: "Disconnect",
                                                     working: "Disconnecting...", danger: true) {
@@ -238,6 +242,12 @@ struct YouSettingsGoogleScreen: View {
         .task(id: YouSettingsLive.connectionKey) { await live.read(.google) }
         .youSettingsConfirm($ask)
     }
+
+    /// The desktop's problem, and where it is fixed. Reconnecting opens Google's sign-in, which is on the desktop.
+    private static func problemWords(_ problem: String) -> String {
+        let fix = "Reconnect it on your desktop, in Settings, Integrations."
+        return problem.lowercased().contains("sign in") ? fix : problem + " " + fix
+    }
 }
 
 struct YouSettingsImagesScreen: View {
@@ -245,6 +255,25 @@ struct YouSettingsImagesScreen: View {
     @State private var limit = 0
     @State private var edited = false
     @State private var ask: YouSettingsAsk?
+
+    init() {}
+
+    /// Debug pictures only: open with the limit edited and its confirm up.
+    fileprivate init(limit: Int, ask: YouSettingsAsk?) {
+        _limit = State(initialValue: limit)
+        _edited = State(initialValue: true)
+        _ask = State(initialValue: ask)
+    }
+
+    /// A limit that lets designs spend more (higher, or 0 for no limit) is confirmed first; a lower one is sent at once.
+    fileprivate static func limitAsk(_ value: Int, current: Int) -> YouSettingsAsk? {
+        guard value == 0 || value > current else { return nil }
+        return YouSettingsAsk(change: .imageLimit(value),
+                              title: value == 0 ? "Turn the daily limit off?" : "Raise the daily limit to \(value) images?",
+                              detail: value == 0 ? "Designs can make as many pictures as they ask for. Each one is billed to your own image key."
+                                  : "Designs can make up to \(value) pictures a day, each billed to your own image key.",
+                              confirm: value == 0 ? "Turn the limit off" : "Raise the limit", danger: false)
+    }
 
     var body: some View {
         SettingsPage("Image generation", subtitle: "Admin. Your own image key, so designs can make new pictures.") {
@@ -264,9 +293,13 @@ struct YouSettingsImagesScreen: View {
                             if edited && limit != images.limit {
                                 YouSettingsChangeButton(change: .imageLimit(limit), title: "Save limit", working: "Saving...", prominent: true) {
                                     let value = limit
-                                    Task {
-                                        await live.perform(.imageLimit(value))
-                                        edited = false
+                                    if let confirm = Self.limitAsk(value, current: images.limit) {
+                                        ask = confirm
+                                    } else {
+                                        Task {
+                                            await live.perform(.imageLimit(value))
+                                            edited = false
+                                        }
                                     }
                                 }
                             }
@@ -293,14 +326,18 @@ struct YouSettingsImagesScreen: View {
                     .arrives(0)
                 }
             }
-            SettingsGroup {
-                YouSettingsDesktopRow(title: images?.configured == true ? "Change the key or server" : "Add an image key",
-                                      reason: "Keys are only typed on your desktop, in Settings, Image generation.", symbol: "key")
+            // Only once the desktop has answered an admin: a member is never offered a key they cannot add.
+            if live.ready(.images), let images {
+                SettingsGroup {
+                    YouSettingsDesktopRow(title: images.configured ? "Change the key or server" : "Add an image key",
+                                          reason: "Keys are only typed on your desktop, in Settings, Image generation.", symbol: "key")
+                }
+                .arrives(1)
             }
-            .arrives(1)
         }
         .environment(\.youShowsLive, true)
         .task(id: YouSettingsLive.connectionKey) { await live.read(.images) }
+        .onChange(of: live.images?.limit) { _, _ in edited = false }
         .youSettingsConfirm($ask)
     }
 
@@ -409,7 +446,8 @@ struct YouSettingsPhoneScreen: View {
         .arrives(1)
 
         SettingsGroup("Who answers") {
-            ValueRow(title: "Bot", value: botName(line.botID))
+            let bot = botName(line.botID)
+            ValueRow(title: "Bot", detail: bot.detail, value: bot.value)
         }
         .arrives(2)
 
@@ -459,11 +497,12 @@ struct YouSettingsPhoneScreen: View {
         }
     }
 
-    private func botName(_ id: String?) -> String {
-        guard let id, !id.isEmpty else { return "Kairos picks" }
+    /// The bot's name when this phone has read your bots; otherwise it says where the choice was made.
+    private func botName(_ id: String?) -> (value: String, detail: String?) {
+        guard let id, !id.isEmpty else { return ("Kairos picks", nil) }
         let chats = ChatStore.shared
-        if !chats.isSample, let bot = chats.bots.first(where: { $0.id == id }) { return bot.name }
-        return "A bot"
+        if !chats.isSample, let bot = chats.bots.first(where: { $0.id == id }) { return (bot.name, nil) }
+        return ("Picked on your desktop", "Its name shows here once your bots are read.")
     }
 }
 
@@ -579,7 +618,7 @@ struct YouSettingsLogsScreen: View {
     private func set(_ key: WritableKeyPath<YouSettingsLogFilter, String>, _ value: String) {
         guard live.logFilter[keyPath: key] != value else { return }
         live.logFilter[keyPath: key] = value
-        Task { await live.read(.logs) }
+        Task { await live.read(.logs, fresh: true) }
     }
 }
 
@@ -588,11 +627,11 @@ struct YouSettingsRunsScreen: View {
     private static let outcomes = ["", "failed", "stopped", "finished"]
 
     var body: some View {
-        SettingsPage("Runs", subtitle: "Admin. The last 100 runs of tasks and bots.") {
+        SettingsPage("Runs", subtitle: "The last 100 runs of tasks and bots.") {
             YouChipPicker(items: Self.outcomes, selection: Binding(get: { live.runOutcome }, set: { value in
                 guard value != live.runOutcome else { return }
                 live.runOutcome = value
-                Task { await live.read(.runs) }
+                Task { await live.read(.runs, fresh: true) }
             })) { $0.isEmpty ? "Every run" : $0.capitalized }
             .arrives(0)
 
@@ -619,6 +658,13 @@ struct YouSettingsSandboxScreen: View {
     @State private var open: Set<String> = []
     @State private var ask: YouSettingsAsk?
 
+    init() {}
+
+    /// Debug pictures only: open with these change sets shown.
+    fileprivate init(open: Set<String>) {
+        _open = State(initialValue: open)
+    }
+
     var body: some View {
         SettingsPage("Sandbox changes", subtitle: "Admin. File changes a chat made in a sandbox, waiting for you.") {
             YouSettingsLoadLine(part: .sandbox, loading: "Reading the sandbox changes from your desktop.")
@@ -631,13 +677,6 @@ struct YouSettingsSandboxScreen: View {
                     SettingsGroup(footer: change.applicable ? nil : "Too large to keep for applying. Read only.") {
                         YouSettingsItemRow(title: "Change set \(change.id)", detail: change.when + "\n" + change.files.joined(separator: "\n")) {
                             YouPillButton(title: open.contains(change.id) ? "Hide changes" : "Show changes") { toggle(change.id) }
-                            if change.applicable {
-                                YouSettingsChangeButton(change: .sandboxApply(change.id), title: "Apply", working: "Applying...", prominent: true) {
-                                    ask = YouSettingsAsk(change: .sandboxApply(change.id), title: "Apply these changes?",
-                                                         detail: "\(change.files.count) file(s) are written into the Kairos folder on your desktop. Nothing is committed.",
-                                                         confirm: "Apply changes")
-                                }
-                            }
                             YouSettingsChangeButton(change: .sandboxDiscard(change.id), title: "Discard", working: "Discarding...", danger: true) {
                                 ask = YouSettingsAsk(change: .sandboxDiscard(change.id), title: "Discard these changes?",
                                                      detail: "The sandbox copy is thrown away. The Kairos folder is not touched.", confirm: "Discard")
@@ -648,6 +687,12 @@ struct YouSettingsSandboxScreen: View {
                     .arrives(index)
                 }
             }
+            SettingsGroup(footer: "Lines that look like a key or password are hidden in the changes shown here.") {
+                YouSettingsDesktopRow(title: "Apply changes",
+                                      reason: "Applying writes code into Kairos itself, so a paired phone cannot do it. Apply them on your desktop, in Settings, Sandbox changes.",
+                                      symbol: "lock")
+            }
+            .arrives(live.sandbox.count + 1)
         }
         .environment(\.youShowsLive, true)
         .task(id: YouSettingsLive.connectionKey) { await live.read(.sandbox) }
@@ -678,6 +723,20 @@ struct YouSettingsCheckpointsScreen: View {
     @State private var open: Set<String> = []
     @State private var ask: YouSettingsAsk?
 
+    init() {}
+
+    /// Debug pictures only: open with these checkpoints shown, and a confirm up.
+    fileprivate init(open: Set<String>, ask: YouSettingsAsk? = nil) {
+        _open = State(initialValue: open)
+        _ask = State(initialValue: ask)
+    }
+
+    /// The confirm for restoring these files. It says which files are deleted: the ones the turn added.
+    fileprivate static func restoreAsk(_ id: String, _ files: [YouSettingsCheckpointFile]) -> YouSettingsAsk {
+        YouSettingsAsk(change: .checkpointRestore(id: id, files: files.map { YouSettingsRestoreFile(root: $0.root, path: $0.path) }),
+                       title: "Restore these files?", detail: YouSettingsLive.restoreWords(files), confirm: "Restore files")
+    }
+
     var body: some View {
         SettingsPage("File checkpoints", subtitle: "Each turn saves the vault and working files it touched, so you can put them back.") {
             YouSettingsLoadLine(part: .checkpoints, loading: "Reading the checkpoints from your desktop.")
@@ -698,7 +757,13 @@ struct YouSettingsCheckpointsScreen: View {
             }
         }
         .environment(\.youShowsLive, true)
-        .task(id: YouSettingsLive.connectionKey) { await live.read(.checkpoints) }
+        .task(id: YouSettingsLive.connectionKey) {
+            // Restoring needs this computer's permission: a member's grant is read so Restore shows only if they have it.
+            if YouSettingsLive.isPaired && !YouSettingsLive.isAdmin && YouAccessLive.shared.flags == nil {
+                await YouAccessLive.shared.read(.account)
+            }
+            await live.read(.checkpoints)
+        }
         .youSettingsConfirm($ask)
     }
 
@@ -706,19 +771,23 @@ struct YouSettingsCheckpointsScreen: View {
     private func files(_ event: YouSettingsCheckpoint) -> some View {
         if let files = live.checkpointFiles[event.id] {
             ForEach(files) { file in
-                ValueRow(title: file.path, detail: file.folder, value: Self.stateWord(file.state))
+                ValueRow(title: file.path, detail: file.added ? file.folder + " · added by this turn" : file.folder,
+                         value: Self.stateWord(file.state))
             }
-            let ready = files.filter { $0.state == "available" }.map { YouSettingsRestoreFile(root: $0.root, path: $0.path) }
+            let ready = files.filter { $0.state == "available" }
             if ready.isEmpty {
                 EmptyRow(text: "Nothing left to restore.")
+            } else if !YouSettingsLive.canRestore {
+                YouSettingsDesktopRow(title: "Restore on your desktop",
+                                      reason: "Restoring writes files with this computer's permission, which this account does not have. An admin can give it in Users on your desktop.",
+                                      symbol: "lock")
             } else {
+                let restore = Self.restoreAsk(event.id, ready)
                 RowButtons {
-                    YouSettingsChangeButton(change: .checkpointRestore(id: event.id, files: ready),
+                    YouSettingsChangeButton(change: restore.change,
                                             title: ready.count == 1 ? "Restore 1 file" : "Restore \(ready.count) files",
                                             working: "Restoring...", danger: true) {
-                        ask = YouSettingsAsk(change: .checkpointRestore(id: event.id, files: ready), title: "Restore these files?",
-                                             detail: "\(ready.count) file(s) on your desktop go back to how they were before this turn.",
-                                             confirm: "Restore files")
+                        ask = restore
                     }
                 }
             }
@@ -751,16 +820,31 @@ struct YouSettingsHooksScreen: View {
     @State private var open: Set<String> = []
     @State private var ask: YouSettingsAsk?
 
+    init() {}
+
+    /// Debug pictures only: open with a confirm up.
+    fileprivate init(ask: YouSettingsAsk?) {
+        _ask = State(initialValue: ask)
+    }
+
+    /// Pausing stops every guard: the confirm names the ones that check tool calls.
+    fileprivate static func pauseAsk() -> YouSettingsAsk {
+        YouSettingsAsk(change: .hooksPaused(true), title: "Pause every hook?", detail: YouSettingsLive.shared.pauseWords(), confirm: "Pause all")
+    }
+
+    fileprivate static func offAsk(_ hook: YouSettingsHook) -> YouSettingsAsk {
+        YouSettingsAsk(change: .hookEnabled(id: hook.id, name: hook.name, on: false), title: "Turn \(hook.name) off?",
+                       detail: YouSettingsLive.offWords(hook), confirm: "Turn off")
+    }
+
     var body: some View {
-        SettingsPage("Hooks", subtitle: "Admin. Small actions that run when something happens.") {
+        SettingsPage("Hooks", subtitle: "Small actions that run when something happens. Each account has its own.") {
             YouSettingsLoadLine(part: .hooks, loading: "Reading your hooks from your desktop.")
             YouSettingsNoticeLine(part: .hooks)
             if live.ready(.hooks) {
                 SettingsGroup {
                     if live.hooksPaused == true {
-                        YouSettingsItemRow(title: "All hooks are paused", detail: live.canResumeHooks ? "Nothing runs until you resume them."
-                                           : "A command hook is on, so hooks are resumed on your desktop.",
-                                           status: "Paused", tone: .warn) {
+                        YouSettingsItemRow(title: "All hooks are paused", detail: pausedWords, status: "Paused", tone: .warn) {
                             if live.canResumeHooks {
                                 YouSettingsChangeButton(change: .hooksPaused(false), title: "Resume all", working: "Resuming...", prominent: true) {
                                     Task { await live.perform(.hooksPaused(false)) }
@@ -770,14 +854,14 @@ struct YouSettingsHooksScreen: View {
                     } else {
                         YouSettingsItemRow(title: "Hooks are running", detail: "Pause stops every hook at once.", status: "On", tone: .ok) {
                             YouSettingsChangeButton(change: .hooksPaused(true), title: "Pause all", working: "Pausing...") {
-                                Task { await live.perform(.hooksPaused(true)) }
+                                ask = Self.pauseAsk()
                             }
                         }
                     }
                 }
                 .arrives(0)
 
-                SettingsGroup("Your hooks", footer: "A command hook runs a program on your desktop, so it is turned on and tested there.") {
+                SettingsGroup("Your hooks", footer: "A command hook runs a program on your desktop, so it is turned on and tested there. One this phone turned off can be turned back on here.") {
                     if live.hooks.isEmpty { EmptyRow(text: "No hooks yet.") }
                     ForEach(live.hooks) { hook in
                         hookRow(hook)
@@ -797,18 +881,27 @@ struct YouSettingsHooksScreen: View {
         .youSettingsConfirm($ask)
     }
 
+    private var pausedWords: String {
+        if !live.canResumeHooks { return "A command hook is on, so hooks are resumed on your desktop." }
+        return live.hookUndo.paused ? "This phone paused them, so it can resume them." : "Nothing runs until you resume them."
+    }
+
     @ViewBuilder
     private func hookRow(_ hook: YouSettingsHook) -> some View {
+        let backOn = live.canTurnBackOn(hook)
         YouSettingsItemRow(title: hook.name, detail: "\(hook.event) · \(hook.does.lowercased()) · \(hook.lastRun)"
+                           + (backOn ? "\nTurned off from this phone." : "")
                            + (live.hookResult[hook.id].map { "\n" + $0 } ?? ""),
                            status: hook.enabled ? (hook.runs.first?.word ?? "On") : "Off",
                            tone: hook.enabled ? (hook.runs.first?.tone ?? .ok) : .muted) {
             if hook.enabled {
-                YouSettingsChangeButton(change: .hookEnabled(id: hook.id, name: hook.name, on: false), title: "Turn off", working: "Turning off...") {
-                    Task { await live.perform(.hookEnabled(id: hook.id, name: hook.name, on: false)) }
+                YouSettingsChangeButton(change: .hookEnabled(id: hook.id, name: hook.name, on: false), title: "Turn off", working: "Turning off...",
+                                        danger: hook.isGuard) {
+                    ask = Self.offAsk(hook)
                 }
-            } else if !hook.isCommand {
-                YouSettingsChangeButton(change: .hookEnabled(id: hook.id, name: hook.name, on: true), title: "Turn on", working: "Turning on...") {
+            } else if !hook.isCommand || backOn {
+                YouSettingsChangeButton(change: .hookEnabled(id: hook.id, name: hook.name, on: true), title: backOn ? "Turn back on" : "Turn on",
+                                        working: "Turning on...", prominent: backOn) {
                     Task { await live.perform(.hookEnabled(id: hook.id, name: hook.name, on: true)) }
                 }
             }
@@ -903,7 +996,10 @@ struct YouSettingsStoreScreen: View {
 
             section(.community, "Community", loading: "Reading the community catalog.", count: community.count,
                     footer: live.communityStale ? "This is the saved catalog. Refresh it on your desktop." : nil) {
-                if community.isEmpty { EmptyRow(text: query.isEmpty ? "The saved catalog is empty." : "Nothing matches.") }
+                if community.isEmpty {
+                    EmptyRow(text: !query.isEmpty ? "Nothing matches."
+                             : live.communitySaved ? "The saved catalog is empty." : "No catalog is saved yet. Open the Tool Store on your desktop once.")
+                }
                 ForEach(community) { item in
                     YouSettingsItemRow(title: item.name, detail: item.about, status: item.status, tone: item.tone)
                 }
@@ -1013,6 +1109,32 @@ enum YouSettingsDebug {
         case "live-hooks-failed": live.debugFill(failing: [.hooks]); return AnyView(YouSettingsHooksScreen())
         case "live-store": live.debugFill(); return AnyView(YouSettingsStoreScreen())
         case "live-add-tab": live.debugFill(); return AnyView(YouSettingsAddTabScreen())
+        // Drawn as an admin, so the admin-only buttons and confirms are pictured too.
+        case "live-store-admin": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsStoreScreen())
+        case "live-sandbox-open": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsSandboxScreen(open: ["sb1"]))
+        case "live-checkpoints-open":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            return AnyView(YouSettingsCheckpointsScreen(open: ["cp1"]))
+        case "live-checkpoints-member":
+            live.debugFill()
+            return AnyView(YouSettingsCheckpointsScreen(open: ["cp1"]))
+        case "live-checkpoints-confirm":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            let ready = (live.checkpointFiles["cp1"] ?? []).filter { $0.state == "available" }
+            return AnyView(YouSettingsCheckpointsScreen(open: ["cp1"], ask: YouSettingsCheckpointsScreen.restoreAsk("cp1", ready)))
+        case "live-hooks-pause-confirm":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            return AnyView(YouSettingsHooksScreen(ask: YouSettingsHooksScreen.pauseAsk()))
+        case "live-hooks-off-confirm":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            return AnyView(YouSettingsHooksScreen(ask: live.hooks.first { $0.isGuard }.map(YouSettingsHooksScreen.offAsk)))
+        case "live-hooks-undo":
+            YouSettingsLive.debugAdmin = true; live.debugFill(); live.debugUndo(off: ["h2"], paused: true)
+            return AnyView(YouSettingsHooksScreen())
+        case "live-images-limit-confirm":
+            YouSettingsLive.debugAdmin = true; live.debugFill()
+            return AnyView(YouSettingsImagesScreen(limit: 100, ask: YouSettingsImagesScreen.limitAsk(100, current: live.images?.limit ?? 0)))
+        case "live-integrations-admin": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsIntegrationsScreen())
         default: return nil
         }
     }

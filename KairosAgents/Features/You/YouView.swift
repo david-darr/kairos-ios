@@ -93,6 +93,15 @@ nonisolated enum YouIndex {
         YouEntry(title: "Help and the tour", symbol: "questionmark.circle", route: .help, keywords: "welcome tour help version updates"),
     ]
 
+    /// Pages only an admin can use on the desktop (require_admin there). A paired member never sees them in the
+    /// list or in search, so no row leads to a page that only says "Only an admin account can see this".
+    static let adminOnly: Set<YouRoute> = [.images, .users, .logs, .sandbox, .system]
+
+    /// Whether this entry is shown: unpaired (sample data) and admins see every one.
+    static func shown(_ entry: YouEntry, paired: Bool, admin: Bool) -> Bool {
+        !paired || admin || !adminOnly.contains(entry.route)
+    }
+
     static func search(_ query: String) -> [YouEntry] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return [] }
@@ -131,13 +140,13 @@ struct YouHome: View {
                 } else {
                     SettingsGroup {
                         YouNavRow(title: "Your account", detail: paired ? "Who this phone is paired as" : "Colour, PIN, password and two-step sign-in", symbol: "person.crop.circle", to: .account)
-                        YouNavRow(title: "Your desktop", detail: paired ? Connection.shared.statusLine : "Connected on sample data", symbol: "desktopcomputer", to: .connection)
+                        YouNavRow(title: "Your desktop", detail: paired ? Connection.shared.statusLine : "Not paired. Showing sample data", symbol: "desktopcomputer", to: .connection)
                     }
                     .arrives(3)
 
                     ForEach(Array(YouIndex.groups.enumerated()), id: \.offset) { index, group in
                         SettingsGroup(group.title) {
-                            ForEach(group.entries) { entry in
+                            ForEach(group.entries.filter { YouIndex.shown($0, paired: paired, admin: YouAccessLive.isAdmin) }) { entry in
                                 YouNavRow(title: entry.title, symbol: entry.symbol, value: value(for: entry.route), to: entry.route)
                             }
                         }
@@ -255,9 +264,13 @@ struct YouHome: View {
             Text(account.name)
                 .font(KFont.display(36))
                 .foregroundStyle(Palette.ink)
-            Text(paired ? "\(account.role) · this phone is paired as this account" : "\(account.role) · on your desktop")
+            Text(paired ? "\(account.role) · this phone is paired as this account" : "Sample account · not paired")
                 .font(KFont.ui(14.5, relativeTo: .subheadline))
                 .foregroundStyle(Palette.inkFaint)
+            if !paired {
+                // The same gold mark every settings page carries while unpaired.
+                YouSampleMark()
+            }
         }
         .frame(maxWidth: .infinity)
         .animation(Motion.bouncy, value: store.currentID)
@@ -377,7 +390,7 @@ struct YouHome: View {
     }
 
     private var results: some View {
-        let hits = YouIndex.search(query)
+        let hits = YouIndex.search(query).filter { YouIndex.shown($0, paired: paired, admin: YouAccessLive.isAdmin) }
         return Group {
             if hits.isEmpty {
                 Text("No setting matches \"\(query)\".")

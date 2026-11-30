@@ -18,6 +18,10 @@ nonisolated enum YouSettingsChecks {
         DecodeCheck("yousettings.hooks") { try MainActor.assumeIsolated { try hooks() } },
         DecodeCheck("yousettings.store") { try MainActor.assumeIsolated { try store() } },
         DecodeCheck("yousettings.guards") { guards() },
+        // One check per medium review finding; each failed on the code before the fix pass.
+        DecodeCheck("yousettings.m1-hooks-undo") { try MainActor.assumeIsolated { try hookUndo() } },
+        DecodeCheck("yousettings.m2-sandbox-desktop") { try MainActor.assumeIsolated { try sandboxDesktop() } },
+        DecodeCheck("yousettings.m3-members") { try MainActor.assumeIsolated { try members() } },
     ]
 
     private static func data(_ text: String) -> Data { Data(text.utf8) }
@@ -174,15 +178,16 @@ nonisolated enum YouSettingsChecks {
         try expect(live.sandbox[0].files == ["modified: static/js/app.js", "added: docs/notes.md"], "files")
         live.applySandboxDiff("sb1", .success(data(YouSettingsSamples.sandboxDiff)))
         try expect(live.sandboxDiffs["sb1"]?.contains("+new") == true, "diff")
-        let apply = YouSettingsChange.sandboxApply("sb1")
-        try expect(try apply.request().path == "/api/sandbox/changes/sb1/apply", "apply path")
-        live.applyChange(apply, .success(data(#"{"applied": 2}"#)))
-        try expect(live.sandbox.map(\.id) == ["sb2"], "applied")
-        live.applyChange(.sandboxApply("sb2"), .failure(APIError.server(status: 409, detail: "A file changed since the run.")))
-        try expect(live.notice[.sandbox] == "The changes were not applied. A file changed since the run.", "refused apply")
+        let discard = YouSettingsChange.sandboxDiscard("sb1")
+        let request = try discard.request()
+        try expect(request.method == "DELETE" && request.path == "/api/sandbox/changes/sb1", "discard request")
+        live.applyChange(discard, .success(data(YouSettingsSamples.ok)))
+        try expect(live.sandbox.map(\.id) == ["sb2"], "discarded")
+        live.applyChange(.sandboxDiscard("sb2"), .failure(APIError.server(status: 409, detail: "Busy.")))
+        try expect(live.notice[.sandbox] == "The changes were not discarded. Busy.", "refused discard")
         live.applyChange(.sandboxDiscard("sb2"), .failure(APIError.server(status: 404, detail: "")))
         try expect(live.sandbox.isEmpty, "404 discard")
-        return "2 sets, diff, apply, refused, 404 discard"
+        return "2 sets, diff, discard, refused, 404 discard"
     }
 
     @MainActor private static func checkpoints() throws -> String {
@@ -193,13 +198,14 @@ nonisolated enum YouSettingsChecks {
         try expect(!live.checkpoints[0].detail.contains("example"), "no whole path")
         live.applyCheckpoint("cp1", .success(data(YouSettingsSamples.checkpointDetail)))
         let files = live.checkpointFiles["cp1"] ?? []
-        try expect(files.count == 3 && files[0].state == "available" && files[0].folder == "shop-site", "detail")
+        try expect(files.count == 4 && files[0].state == "available" && files[0].folder == "shop-site", "detail")
+        try expect(!files[0].added && files[3].added, "added file")
         let ready = files.filter { $0.state == "available" }.map { YouSettingsRestoreFile(root: $0.root, path: $0.path) }
         let restore = YouSettingsChange.checkpointRestore(id: "cp1", files: ready)
-        try expect(try restore.request().bodyText == #"{"files":[{"path":"index.html","root":"C:\\Users\\example\\Projects\\shop-site"}]}"#, "restore body")
+        try expect(try restore.request().bodyText == #"{"files":[{"path":"index.html","root":"C:\\Users\\example\\Projects\\shop-site"},{"path":"notes.txt","root":"C:\\Users\\example\\Projects\\shop-site"}]}"#, "restore body")
         try expect((try? YouSettingsChange.checkpointRestore(id: "cp1", files: []).request()) == nil, "nothing to restore")
-        live.applyChange(restore, .success(data(#"{"restored": [{"path": "index.html"}]}"#)))
-        try expect(live.checkpointFiles["cp1"] == nil && live.lastSaid == "1 file is restored.", "restored")
+        live.applyChange(restore, .success(data(#"{"restored": [{"path": "index.html"}, {"path": "notes.txt"}]}"#)))
+        try expect(live.checkpointFiles["cp1"] == nil && live.lastSaid == "2 files are restored.", "restored")
         live.applyChange(restore, .failure(APIError.server(status: 409, detail: "Nothing was restored. index.html changed.")))
         try expect(live.notice[.checkpoints]?.hasPrefix("Nothing was restored.") == true, "conflict")
         return "1 changed, folder names only, detail, restore body, conflict"
@@ -250,6 +256,85 @@ nonisolated enum YouSettingsChecks {
         live.applyChange(addonOff, .failure(APIError.server(status: 403, detail: "")))
         try expect(live.notice[.addons]?.hasPrefix("Blender was not turned off.") == true, "refused addon")
         return "skills, add-ons, tabs, community, tab off, refused"
+    }
+
+    /// M1: a switch-off from the phone is confirmed with what stops being guarded, and the phone can always undo it.
+    @MainActor private static func hookUndo() throws -> String {
+        let live = YouSettingsLive()
+        live.apply(.hooks, .success(data(YouSettingsSamples.hooks)))
+        guard let guardHook = live.hooks.first(where: { $0.id == "h2" }) else { throw SampleMismatch("no guard") }
+        try expect(guardHook.isGuard && !live.hooks[0].isGuard, "guard flag")
+        let pause = live.pauseWords()
+        try expect(pause.hasPrefix("Block deletes stops checking tool calls") && pause.contains("resume them from this phone"), "pause words")
+        let offWords = YouSettingsLive.offWords(guardHook)
+        try expect(offWords.contains("Bash tool calls") && offWords.contains("unchecked"), "off words")
+
+        // Turned off from the phone: it can be turned back on from the phone.
+        live.willSend(.hookEnabled(id: "h2", name: "Block deletes", on: false))
+        live.apply(.hooks, .success(data(YouSettingsSamples.hooksGuardOff)))
+        try expect(live.hooks[1].enabled == false && live.canTurnBackOn(live.hooks[1]), "turn back on")
+        try expect(live.allowed(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "allowed back on")
+        let on = try YouSettingsChange.hookEnabled(id: "h2", name: "Block deletes", on: true).request()
+        try expect(on.method == "PATCH" && on.bodyText == #"{"enabled":true}"#, "on body")
+
+        // A command hook the phone did not turn off stays desktop-only.
+        let other = YouSettingsLive()
+        other.apply(.hooks, .success(data(YouSettingsSamples.hooksGuardOff)))
+        try expect(!other.allowed(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "never on unless the phone turned it off")
+
+        // Changed on the desktop since: turned on there.
+        let changed = YouSettingsSamples.hooksGuardOff.replacingOccurrences(of: #""tool_pattern": "Bash""#, with: #""tool_pattern": "Write""#)
+        live.apply(.hooks, .success(data(changed)))
+        try expect(!live.allowed(.hookEnabled(id: "h2", name: "Block deletes", on: true)), "changed since")
+
+        // Paused from the phone while a command hook is on: the phone can resume.
+        let pausing = YouSettingsLive()
+        pausing.apply(.hooks, .success(data(YouSettingsSamples.hooks)))
+        try expect(!pausing.allowed(.hooksPaused(false)), "resume not offered before")
+        pausing.willSend(.hooksPaused(true))
+        let paused = YouSettingsSamples.hooks.replacingOccurrences(of: #""paused": false"#, with: #""paused": true"#)
+        pausing.apply(.hooks, .success(data(paused)))
+        try expect(pausing.hooksPaused == true && pausing.canResumeHooks && pausing.allowed(.hooksPaused(false)), "resume own pause")
+        // Resumed somewhere else: the note is dropped.
+        pausing.apply(.hooks, .success(data(YouSettingsSamples.hooks)))
+        try expect(!pausing.hookUndo.paused, "note dropped")
+        return "pause and off say what stops, own switch-offs undo, others stay desktop-only"
+    }
+
+    /// M2: applying sandbox changes is desktop-only, and diffs are masked like log lines.
+    @MainActor private static func sandboxDesktop() throws -> String {
+        for change in YouSettingsChange.examples {
+            let request = try change.request()
+            try expect(!(request.method == "POST" && request.path.hasPrefix("/api/sandbox/")), "a sandbox change is applied from the phone")
+        }
+        let live = YouSettingsLive()
+        live.applySandboxDiff("sb1", .success(data(YouSettingsSamples.sandboxDiff)))
+        let diff = live.sandboxDiffs["sb1"] ?? ""
+        try expect(!diff.contains("madeupvalue") && !diff.contains("notreal") && diff.contains("api_key: ••••"), "diff masked")
+        return "\(YouSettingsChange.examples.count) changes, none applies; diff masked"
+    }
+
+    /// M3: admin-only pages are hidden from members, Restore needs the computer permission, and its confirm says
+    /// added files are deleted.
+    @MainActor private static func members() throws -> String {
+        let hidden = YouIndex.all.filter { !YouIndex.shown($0, paired: true, admin: false) }.map(\.title).sorted()
+        try expect(hidden == ["Backups and system", "Image generation", "Logs", "Sandbox changes", "Users"], "hidden for members: \(hidden)")
+        try expect(YouIndex.all.allSatisfy { YouIndex.shown($0, paired: true, admin: true) && YouIndex.shown($0, paired: false, admin: false) },
+                   "admin and sample")
+        try expect(!YouSettingsLive.restoreAllowed(admin: false, machineAccess: false), "member without permission")
+        try expect(!YouSettingsLive.restoreAllowed(admin: false, machineAccess: nil), "permission not known")
+        try expect(YouSettingsLive.restoreAllowed(admin: false, machineAccess: true) && YouSettingsLive.restoreAllowed(admin: true, machineAccess: nil),
+                   "member with permission, admin")
+        let live = YouSettingsLive()
+        live.applyCheckpoint("cp1", .success(data(YouSettingsSamples.checkpointDetail)))
+        let ready = (live.checkpointFiles["cp1"] ?? []).filter { $0.state == "available" }
+        try expect(YouSettingsLive.restoreWords(ready)
+                   == "1 file on your desktop goes back to how it was before this turn. 1 file this turn added is deleted.", "restore words")
+        // The member image page keeps nothing from an admin read, so no key row is drawn.
+        live.apply(.images, .success(data(YouSettingsSamples.images)))
+        live.apply(.images, .failure(APIError.server(status: 403, detail: "")))
+        try expect(live.images == nil && live.load(.images) == .adminOnly, "member images")
+        return "5 pages hidden, restore permission, added files deleted, no member key row"
     }
 
     private static func guards() -> String {

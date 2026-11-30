@@ -181,6 +181,8 @@ struct LookScreen: View {
             }
         } content: {
             if !paired {
+                // The page's own mark is off: the look and the app icon are real on this phone.
+                YouSampleMark(text: "Night, Light and the app icon are real on this phone. Backgrounds, Kip and chat style are sample data until you pair your desktop.")
                 LookPreview()
                     .arrives(0)
             }
@@ -219,6 +221,7 @@ struct LookScreen: View {
 
             NoteText(text: "The usage notch floats at the edge of the Windows desktop app. Turn it on there, in Appearance.", symbol: "info.circle")
         }
+        .environment(\.youShowsLive, true)
         .confirmationDialog("Reset appearance?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) {
                 withAnimation(Motion.sheet) { look.reset() }
@@ -878,6 +881,10 @@ struct LayoutScreen: View {
 
     var body: some View {
         SettingsPage("Layout", subtitle: paired ? "What sits on the tab bar on this phone. Every change saves at once." : "What sits on the tab bar and on Home. Every change saves at once.") {
+            if !paired {
+                // The page's own mark is off: the tab bar and its shortcut are real on this phone.
+                YouSampleMark(text: "The tab bar and its shortcut are real on this phone. Home, the pinned strip and the sidebar are sample data until you pair your desktop.")
+            }
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The tab bar").padding(.leading, 6)
                 barPreview
@@ -902,6 +909,7 @@ struct LayoutScreen: View {
                 sampleLayout
             }
         }
+        .environment(\.youShowsLive, true)
     }
 
     @ViewBuilder

@@ -892,7 +892,7 @@ struct GoogleScreen: View {
 
     @ViewBuilder
     private var sampleBody: some View {
-        SettingsPage("Integrations and Google", subtitle: "Google accounts your bots can use for Gmail, Calendar and Drive.") {
+        SettingsPage("Google", subtitle: "Google accounts your bots can use for Gmail, Calendar and Drive.") {
             if store.googleAccounts.isEmpty {
                 SettingsGroup {
                     EmptyRow(text: "No Google account is connected.")

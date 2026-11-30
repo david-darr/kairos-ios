@@ -9,7 +9,6 @@ integrations-google -kDebugView you.integrations-google
 live-google -kDebugView you.live-google
 integrations-images -kDebugView you.integrations-images
 live-images -kDebugView you.live-images
-live-images-member -kDebugView you.live-images-member
 vault -kDebugView you.vault
 live-vault -kDebugView you.live-vault
 phone -kDebugView you.phone
@@ -38,3 +37,17 @@ live-integrations-light -kDebugView you.live-integrations -kAppearance light
 live-hooks-light -kDebugView you.live-hooks -kAppearance light
 live-store-light -kDebugView you.live-store -kAppearance light
 vault-light -kDebugView you.vault -kAppearance light
+# Fix pass: admin-only buttons and confirms (drawn with admin on), member views, and the retaken member page.
+live-store-admin -kDebugView you.live-store-admin
+live-integrations-admin -kDebugView you.live-integrations-admin
+live-sandbox-open -kDebugView you.live-sandbox-open
+live-checkpoints-open -kDebugView you.live-checkpoints-open
+live-checkpoints-member -kDebugView you.live-checkpoints-member
+live-checkpoints-confirm -kDebugView you.live-checkpoints-confirm
+live-hooks-pause-confirm -kDebugView you.live-hooks-pause-confirm
+live-hooks-off-confirm -kDebugView you.live-hooks-off-confirm
+live-hooks-undo -kDebugView you.live-hooks-undo
+live-images-limit-confirm -kDebugView you.live-images-limit-confirm
+live-images-member -kDebugView you.live-images-member
+look-light -kDebugView you.look -kAppearance light
+live-hooks-pause-confirm-light -kDebugView you.live-hooks-pause-confirm -kAppearance light

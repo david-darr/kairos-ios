@@ -339,7 +339,7 @@ struct RunsScreen: View {
 
     @ViewBuilder
     private var sampleBody: some View {
-        SettingsPage("Runs", subtitle: "Admin. The last 100 runs of tasks and bots.") {
+        SettingsPage("Runs", subtitle: "The last 100 runs of tasks and bots.") {
             YouChipPicker(items: ["Every run", "Failed", "Stopped", "Finished"], selection: $filter) { $0 }
             SettingsGroup {
                 if shown.isEmpty { EmptyRow(text: "No \(filter.lowercased()) runs.") }
@@ -490,7 +490,7 @@ struct CheckpointsScreen: View {
 
     @ViewBuilder
     private var sampleBody: some View {
-        SettingsPage("File checkpoints", subtitle: "Admin. Each turn saves the vault and working files it touched, so you can put them back.") {
+        SettingsPage("File checkpoints", subtitle: "Each turn saves the vault and working files it touched, so you can put them back.") {
             ForEach(checkpoints) { point in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -557,7 +557,7 @@ struct HooksScreen: View {
 
     @ViewBuilder
     private var sampleBody: some View {
-        SettingsPage("Hooks", subtitle: "Admin. Small actions that run when something happens.") {
+        SettingsPage("Hooks", subtitle: "Small actions that run when something happens. Each account has its own.") {
             Button {
                 Haptics.tap()
                 withAnimation(Motion.snappy) { sample.paused.toggle() }

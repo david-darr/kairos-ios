@@ -292,6 +292,8 @@ nonisolated struct YouSettingsFileChangeDTO: Decodable, Sendable {
     var path: String
     var status: JSONValue?
     var restoredAt: JSONValue?
+    /// The file's object before the turn: null when the turn added the file.
+    var before: JSONValue?
     /// Detail only: restored, available, at_before or changed_since.
     var restoreState: JSONValue?
 }
@@ -371,10 +373,11 @@ nonisolated struct YouSettingsHookDTO: Decodable, Sendable {
     var action: JSONValue?
     var source: JSONValue?
     var agentId: JSONValue?
+    var toolPattern: JSONValue?
     var lastRunAt: JSONValue?
     var log: [YouSettingsHookRunDTO] = []
 
-    private enum Keys: String, CodingKey { case id, name, enabled, event, action, source, agentId, lastRunAt }
+    private enum Keys: String, CodingKey { case id, name, enabled, event, action, source, agentId, toolPattern, lastRunAt }
 
     init(from decoder: Decoder) throws {
         let keyed = try decoder.container(keyedBy: Keys.self)
@@ -385,6 +388,7 @@ nonisolated struct YouSettingsHookDTO: Decodable, Sendable {
         action = try? keyed.decodeIfPresent(JSONValue.self, forKey: .action)
         source = try? keyed.decodeIfPresent(JSONValue.self, forKey: .source)
         agentId = try? keyed.decodeIfPresent(JSONValue.self, forKey: .agentId)
+        toolPattern = try? keyed.decodeIfPresent(JSONValue.self, forKey: .toolPattern)
         lastRunAt = try? keyed.decodeIfPresent(JSONValue.self, forKey: .lastRunAt)
         let any = try decoder.container(keyedBy: YouSettingsKey.self)
         log = YouSettingsDecode.list(any, "log", as: YouSettingsHookRunDTO.self).items
@@ -463,11 +467,14 @@ nonisolated struct YouSettingsCommunityItemDTO: Decodable, Sendable {
 nonisolated struct YouSettingsCommunityDTO: Decodable, Sendable {
     var items: [YouSettingsCommunityItemDTO] = []
     var stale: JSONValue?
+    /// false (with "items": null) when no catalog has ever been saved on the desktop.
+    var cached: JSONValue?
 
     init(from decoder: Decoder) throws {
         let keyed = try decoder.container(keyedBy: YouSettingsKey.self)
         items = YouSettingsDecode.list(keyed, "items", as: YouSettingsCommunityItemDTO.self).items
         stale = YouSettingsDecode.value(keyed, "stale")
+        cached = YouSettingsDecode.value(keyed, "cached")
     }
 }
 
@@ -658,7 +665,9 @@ nonisolated enum YouSettingsSamples {
     ]
     """#
 
-    static let sandboxDiff = #"{"id": "sb1", "diff": "--- a/static/js/app.js\n+++ b/static/js/app.js\n@@ -1 +1 @@\n-old\n+new"}"#
+    static let sandboxDiff = #"""
+    {"id": "sb1", "diff": "--- a/static/js/app.js\n+++ b/static/js/app.js\n@@ -1 +1 @@\n-old\n+new\n--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,2 @@\n name: shop\n+api_key: madeupvalue\n+SECRET=notreal"}
+    """#
 
     static let checkpoints = #"""
     [
@@ -672,9 +681,10 @@ nonisolated enum YouSettingsSamples {
     static let checkpointDetail = #"""
     {"id": "cp1", "created": 1793000000, "source": "Chat: Parts order", "status": "changed",
      "roots": [{"path": "C:\\Users\\example\\Projects\\shop-site",
-       "changes": [{"path": "index.html", "restore_state": "available", "diff": "-a\n+b"},
-                   {"path": "shop.css", "restore_state": "restored", "restored_at": 1793000500},
-                   {"path": "about.html", "restore_state": "changed_since"}]}]}
+       "changes": [{"path": "index.html", "before": "aa", "restore_state": "available", "diff": "-a\n+b"},
+                   {"path": "shop.css", "before": "cc", "restore_state": "restored", "restored_at": 1793000500},
+                   {"path": "about.html", "before": "ee", "restore_state": "changed_since"},
+                   {"path": "notes.txt", "before": null, "restore_state": "available"}]}]}
     """#
 
     static let hooks = #"""
@@ -690,6 +700,10 @@ nonisolated enum YouSettingsSamples {
      "events": {"tool.before": "Before a tool runs", "agent.inbox": "An agent sent a report or a question",
                 "card.review": "A card's result is ready for review"}}
     """#
+
+    /// The same hooks after "Block deletes" (a command hook guarding Bash) was turned off.
+    static let hooksGuardOff = hooks.replacingOccurrences(of: #""name": "Block deletes", "enabled": true"#,
+                                                          with: #""name": "Block deletes", "enabled": false"#)
 
     static let hookOff = #"""
     {"id": "h1", "name": "Post reports", "enabled": false, "event": "agent.inbox", "action": "webhook", "log": []}

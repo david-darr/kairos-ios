@@ -7,7 +7,7 @@ Where a feature lives is written as Screen > group. "Desktop only" means a contr
 ## Settings window and navigation (5, 2.1)
 - Grouped navigation: You (YouView) > General, Models and voice, Connections, Bots, Your data, Access, Administration
 - Settings search: You > Search settings (titles and keywords; "No setting matches" state)
-- Access-aware navigation: not on the phone yet: sample data is an admin; member hiding needs the account's role from the desktop
+- Access-aware navigation: paired as a member, the admin-only pages (Image generation, Users, Logs, Sandbox changes, Backups and system) are left out of the You list and settings search; unpaired, the sample account is an admin and sees all
 - Page headers and scope caption: every page is SettingsPage (title, one-line subtitle; admin pages say "Admin")
 - Subpage navigation, phone Back, swipe back: NavigationStack inside the You sheet; back button and edge swipe
 - Floating window, close, minimize, move, resize, keep reachable, minimized state: desktop only (window chrome)
@@ -213,15 +213,15 @@ Live layers: YouAccessLive (Account, Accounts, Permissions, Agent tools, Compute
 - Integrations: list with status, Sync now (calendars, contacts, feeds), Remove with confirm. Adding one is desktop only (keys).
 - MCP catalog: known servers and which are added. Adding a server is desktop only (sign-in in the desktop browser; local commands).
 - Google: accounts, default, problems, Disconnect with confirm. Adding or reconnecting is desktop only (Google sign-in).
-- Image generation (admin): provider, model, server host, made today, daily limit with Save, Test, Remove. The key is desktop only.
+- Image generation (admin): provider, model, server host, made today, daily limit with Save (a higher limit, or 0 for none, is confirmed first), Test, Remove. The key is desktop only.
 - Vault: the folder's last name only, Sync now with counts. Choosing a folder is desktop only (native picker).
 - Phone line: on or off (turn off), PIN asked (turn on when a PIN is saved), who answers, calls to other people (turn off), recent calls, do-not-call list with Block a number. Keys, PIN and numbers are desktop only.
 - Users: desktop only; the desktop refuses /api/auth/* to a phone.
 - Logs (admin): file, level, time, search, the last 120 lines with secrets masked, Read again. Follow is not on the phone.
 - Runs: outcome filter and the last 100 runs. Steps are on the desktop.
-- Sandbox changes (admin): change sets, files, the diff, Apply and Discard with confirm.
-- File checkpoints: turns that changed files, Review, Restore the files that can be, with confirm.
-- Hooks: Pause all, Resume (only when no command hook is on), each hook's state and runs, Turn off, Turn on and Test (not for command hooks), Delete with confirm. Adding and editing are desktop only.
+- Sandbox changes (admin): change sets, files, the diff (secrets masked), Discard with confirm. Apply is desktop only: it writes code into Kairos itself.
+- File checkpoints: turns that changed files, Review, Restore the files that can be, with a confirm that says added files are deleted. Restore shows only for an admin or a member with this computer's permission.
+- Hooks: Pause all and Turn off with a confirm that names what stops being guarded; Resume when no command hook is on or this phone made the pause; Turn on and Test (not for command hooks), Turn back on for a command hook this phone turned off and nobody changed since; each hook's state and runs; Delete with confirm. Adding and editing are desktop only.
 - Backups and system (admin): diagnostics. Backup, restore, export, import and wipe are desktop only (refused to a phone).
 - Tool Store: skills, tool servers, tabs (Turn off for your own, admin), add-ons (Turn off, admin), the saved community catalog, search. Installing and sharing are desktop only (scan review).
 - Add a tab: your tabs and the prebuilt ones with their state. Building, installing and turning on are desktop only. An added tab opens on the desktop.
