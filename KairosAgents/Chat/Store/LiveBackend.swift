@@ -391,16 +391,22 @@ final class LiveBackend: ChatBackend {
         }
     }
 
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String) async throws -> String? {
+    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer {
         try await desk { client in
             let ids = attachments.compactMap(\.remoteID)
+            let answer: ChatStartDTO
             do {
-                return try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID).turnId
+                answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
+                                                    approvalId: approvalID, origin: origin.rawValue)
             } catch let error as APIError where error.isOffline {
-                // The answer may have been lost on the way back. The same request id never starts a second turn.
+                // The answer may have been lost on the way back. The same request id never starts a second turn,
+                // and is never read again as words (the desktop answers a resend with what it answered first).
                 try? await Task.sleep(for: .seconds(1.2))
-                return try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID).turnId
+                answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
+                                                    approvalId: approvalID, origin: origin.rawValue)
             }
+            return ApprovalTextAnswer(turnID: answer.turnId, control: ApprovalTextControl(answer.textControl))
         }
     }
 

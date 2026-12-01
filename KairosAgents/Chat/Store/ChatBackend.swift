@@ -23,8 +23,11 @@ protocol ChatBackend: AnyObject {
     func openModelChat(_ id: String) async throws -> ModelChatSnapshot
     /// Makes a new chat on the desktop and answers its id.
     func createModelChat() async throws -> String
-    /// Starts a turn. The same `requestID` sent twice starts it once. Answers the turn's id.
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String) async throws -> String?
+    /// Starts a turn. The same `requestID` sent twice starts it once. Answers the turn's id, and what a command
+    /// typed in words did. `approvalID` names the card a draft was begun under (words answering it, step 2 of
+    /// specs/phone-api.md's text controls); `origin` says whether the words were typed or dictated unread.
+    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer
     func stop(chatID: String, turnID: String?) async throws
     func renameChat(_ id: String, title: String) async throws
     func starChat(_ id: String, starred: Bool) async throws

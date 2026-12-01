@@ -54,6 +54,9 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var displayOnly: Bool?
     var kind: String?
     var botCreated: JSONValue?
+    /// A line written by a command typed in words (`kind` "text_control"): the change itself, as an object.
+    /// The typed command's own message carries `true` here.
+    var textControl: JSONValue?
 }
 
 /// `context_state` on a session and GET /api/sessions/{id}/context (core/token_usage.py: context_state).
@@ -214,9 +217,11 @@ nonisolated struct ChatRunChangesDTO: Decodable, Hashable, Sendable {
     var providerDetail: String?
     var hasWaitingSince = false
     var waitingSince: Double?
+    /// A command typed in words: what it did (services/chat_live.py: text_control_turn).
+    var textControl: ChatTextControlDTO?
 
     private enum CodingKeys: String, CodingKey {
-        case status, stopping, permission, error, runId, providerDetail, waitingSince
+        case status, stopping, permission, error, runId, providerDetail, waitingSince, textControl
     }
 
     init() {}
@@ -234,6 +239,7 @@ nonisolated struct ChatRunChangesDTO: Decodable, Hashable, Sendable {
         providerDetail = try container.decodeIfPresent(String.self, forKey: .providerDetail)
         hasWaitingSince = container.contains(.waitingSince)
         waitingSince = try container.decodeIfPresent(Double.self, forKey: .waitingSince)
+        textControl = try? container.decodeIfPresent(ChatTextControlDTO.self, forKey: .textControl)
     }
 }
 
@@ -321,11 +327,30 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
 /// POST /api/chat/live (routes/chat_routes.py: start_live_chat). A bot's conversation also answers
 /// `queued`, `queueId`, `reason` and `messageId`.
 nonisolated struct ChatStartDTO: Decodable, Hashable, Sendable {
+    /// Missing when the words answered an approval card instead of starting a turn.
     var turnId: String?
     var queued: Bool?
     var queueId: String?
     var reason: String?
     var messageId: String?
+    /// A command typed in words: an approval answered, or the permission or model changed.
+    var textControl: ChatTextControlDTO?
+}
+
+/// `text_control` (services/chat_text_controls.py): what a command typed in words did.
+nonisolated struct ChatTextControlDTO: Decodable, Hashable, Sendable {
+    /// "approval", "permission" or "model".
+    var kind: String?
+    /// An approval's outcome: "allow", "deny", "not_an_answer", "stale", "gone" or "ambiguous".
+    var outcome: String?
+    var line: String?
+    var waitingId: String?
+    /// "auto" when the words asked to raise to Full access, which only a button confirms.
+    var confirm: String?
+    var confirmSeconds: Double?
+    var changed: Bool?
+    var mode: String?
+    var previous: String?
 }
 
 /// POST /api/chat/live/stop.
@@ -551,14 +576,27 @@ extension APIClient {
     // MARK: Turns
 
     /// POST /api/chat/live: start a server-owned turn. The same `requestId` sent twice starts it once.
-    func chatStart(sessionId: String, message: String, attachmentIds: [String], requestId: String) async throws -> ChatStartDTO {
-        try await post("/api/chat/live", json: [
+    /// `approvalId` names the card the person's draft was begun under (only for words answering it);
+    /// `origin` says how the words came.
+    func chatStart(sessionId: String, message: String, attachmentIds: [String], requestId: String,
+                   approvalId: String? = nil, origin: String = "typed") async throws -> ChatStartDTO {
+        try await post("/api/chat/live", json: APIClient.chatStartBody(
+            sessionId: sessionId, message: message, attachmentIds: attachmentIds, requestId: requestId,
+            approvalId: approvalId, origin: origin))
+    }
+
+    nonisolated static func chatStartBody(sessionId: String, message: String, attachmentIds: [String], requestId: String,
+                              approvalId: String?, origin: String) -> [String: Any] {
+        var body: [String: Any] = [
             "session_id": sessionId,
             "message": message,
             "attachment_ids": attachmentIds,
             "references": [[String: Any]](),
             "request_id": requestId,
-        ])
+            "origin": origin,
+        ]
+        if let approvalId { body["approval_id"] = approvalId }
+        return body
     }
 
     /// POST /api/chat/live/stop. Naming the turn means a late Stop never ends the next one.

@@ -238,6 +238,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var caption: String?
     /// Designs the reply links, drawn as cards while paired.
     var designs: [ChatThumbRef] = []
+    /// A line a command typed in words wrote (a permission or model change): drawn as a quiet line, not a reply.
+    var control: ApprovalTextControl?
 
     var isUser: Bool { role == .user }
     var isAssistant: Bool { role == .assistant }
@@ -328,6 +330,8 @@ nonisolated struct RunState: Hashable, Sendable {
     var provider = ""
     var providerDetail: String?
     var revision = 0
+    /// What a command typed in words did, when this turn is one (it starts and ends at once).
+    var control: ApprovalTextControl?
 
     var isRunning: Bool { status == .processing }
 }
@@ -342,6 +346,7 @@ nonisolated struct RunChange: Hashable, Sendable {
     var error: String?
     var providerDetailChanged = false
     var providerDetail: String?
+    var textControl: ApprovalTextControl?
 }
 
 /// A message typed while a reply runs, waiting its turn.
@@ -351,6 +356,8 @@ nonisolated struct QueuedMessage: Identifiable, Hashable, Sendable {
     var attachments: [StagedAttachment] = []
     /// A bot's queue is kept by the desktop; this is its state there ("pending", "interrupted").
     var state = "pending"
+    /// How the words came: dictated words stay dictated when they leave the queue.
+    var origin: ApprovalTextOrigin = .typed
 }
 
 /// Work going on behind a chat.

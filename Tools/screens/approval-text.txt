@@ -1,0 +1,10 @@
+# Answering an approval in words, and permission or model changes typed in words: one line per picture.
+approval-checks -kDebugView chat.approval-checks
+approval-checks-2 -kDebugView chat.approval-checks-2
+approval-checks-3 -kDebugView chat.approval-checks-3
+approval-checks-4 -kDebugView chat.approval-checks-4
+approval-hold -kDebugView chat.approval-hold
+approval-offer -kDebugView chat.approval-offer
+approval-offer-light -kDebugView chat.approval-offer -kAppearance light
+approval-offer-ended -kDebugView chat.approval-offer-ended
+decoders -kDebugView chat.decoders

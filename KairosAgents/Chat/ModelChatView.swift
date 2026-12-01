@@ -46,7 +46,15 @@ private struct ModelChatScreen: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ""
+    @Environment(\.scenePhase) private var scenePhase
+    /// The tab this chat is pushed on. Other tabs stay alive, hidden, so a chat on one of them is not seen.
+    @Environment(\.kHostTab) private var hostTab
+    /// This screen is up (it may be under a sheet, or the app may be in the background).
+    @State private var onScreen = false
+    /// The approval card itself is in the visible part of the conversation (not scrolled away, not under the keyboard).
+    @State private var cardInView = false
+    /// The composer's selection, so a whole-text replacement is known to be one the person made.
+    @State private var selection: TextSelection?
     @State private var showModel = false
     @State private var showTools = false
     /// What the + sheet asked for; it runs once the sheet has gone.
@@ -83,6 +91,11 @@ private struct ModelChatScreen: View {
                 proxy.scrollTo("end", anchor: .bottom)
             }
             .onChange(of: transcript.count) {
+                withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            // A card that arrives is brought into view; its second starts only once it is actually on screen.
+            .onChange(of: chat.request?.id) {
+                guard chat.request != nil else { return }
                 withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
@@ -140,6 +153,18 @@ private struct ModelChatScreen: View {
         .onChange(of: ChatThumbAccount.key) { openDesign = nil }
         .task { await chat.load() }
         .readsWhileOpen(chat)
+        // The one-second rule for answering a card in words counts from when the person can see the card.
+        .onAppear {
+            onScreen = true
+            chat.screenChanged(open: true, visible: canSeeChat)
+        }
+        .onDisappear {
+            onScreen = false
+            chat.screenChanged(open: false, visible: false)
+        }
+        .onChange(of: chat.composer.fills) { selection = nil }
+        .onChange(of: canSeeChat) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
+        .onChange(of: chat.waitingCard) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onAppear {
             switch router.debugScreen {
             case "modelsheet": router.debugScreen = nil; showModel = true
@@ -155,10 +180,42 @@ private struct ModelChatScreen: View {
         }
         .onChange(of: chat.restoredDraft) {
             guard let text = chat.restoredDraft else { return }
-            draft = text
+            // Words the app puts back can never answer a card.
+            chat.fill(text)
             chat.restoredDraft = nil
         }
         .onChange(of: store.generation) { dismiss() }
+    }
+
+    /// The person can see this chat: the app in front, the screen up, and no sheet or cover over it.
+    private var canSeeChat: Bool {
+        let covered = showModel || showDetails || showTools || confirmFull || showPhotos || showCamera || showFiles
+            || viewer != nil || mediaViewer != nil || openDesign != nil
+        // The app's own presentations over the whole shell: Search or You, Jump to, a call, notification
+        // settings, the notification ask.
+        let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
+            || NativeLinks.shared.showSettings || PairedAsk.shared.showing
+        return ApprovalTextVisibility.canSee(open: onScreen, active: scenePhase == .active, chatCovered: covered,
+                                             shellCovered: shellCovered, cardInView: cardInView,
+                                             tabShown: hostTab.map { router.tab == $0 } ?? true)
+    }
+
+    /// The composer's words. What the person types goes through `typed`, which records the card a draft begins under.
+    private var draftBinding: Binding<String> {
+        Binding(get: { chat.composer.text }, set: { chat.typed($0) })
+    }
+
+    /// The composer's selection. Selecting all of the words, then typing or pasting, starts a fresh draft.
+    private var selectionBinding: Binding<TextSelection?> {
+        Binding(get: { selection }, set: { new in
+            selection = new
+            let text = chat.composer.text
+            var all = false
+            if let new, case .selection(let range) = new.indices {
+                all = ApprovalTextSelection.isWhole(range, of: text)
+            }
+            chat.selectionChanged(coversAll: all)
+        })
     }
 
     // MARK: Header
@@ -254,6 +311,14 @@ private struct ModelChatScreen: View {
                         onChoice: { chat.answer(request, choice: $0) },
                         onRespond: { chat.respond(request, answers: $0, skip: $1) })
                         .id(request.id)
+                        // Measured on the card's top band, so a card taller than the space above the keyboard counts.
+                        .overlay(alignment: .top) {
+                            Color.clear
+                                .frame(height: ApprovalTextVisibility.anchorHeight)
+                                .onScrollVisibilityChange(threshold: ApprovalTextVisibility.anchorThreshold) { cardInView = $0 }
+                                .allowsHitTesting(false)
+                        }
+                        .onDisappear { cardInView = false }
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -304,7 +369,16 @@ private struct ModelChatScreen: View {
         }
     }
 
+    @ViewBuilder
     private func reply(_ entry: TranscriptEntry) -> some View {
+        if let control = entry.control {
+            ApprovalTextLine(entry: entry, control: control, chat: chat)
+        } else {
+            answer(entry)
+        }
+    }
+
+    private func answer(_ entry: TranscriptEntry) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let caption = entry.caption {
                 Text(caption)
@@ -368,7 +442,7 @@ private struct ModelChatScreen: View {
             }
             if choice == .photos { showPhotos = true } else if choice == .camera { showCamera = true } else { showFiles = true }
         case .starter(let words):
-            draft = words
+            chat.fill(words)
             typing = true
         case .compact, .summary:
             break
@@ -391,8 +465,11 @@ private struct ModelChatScreen: View {
     }
 
     /// Words or picked files (also ones still being made ready, which the send waits for).
-    private var hasDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
-    private var showsStop: Bool { chat.isBusy && !hasDraft && chat.run?.isRunning == true }
+    private var hasDraft: Bool { !chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
+    private var buttons: (stop: Bool, stopBeside: Bool) {
+        ApprovalTextRule.buttons(running: chat.isBusy && chat.run?.isRunning == true, hasDraft: hasDraft, waiting: chat.waitingCard)
+    }
+    private var showsStop: Bool { buttons.stop }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -402,7 +479,7 @@ private struct ModelChatScreen: View {
                             retry: { chat.tray.retry($0) })
                     .padding(.trailing, 8)
             }
-            TextField("Reply", text: $draft, axis: .vertical)
+            TextField("Reply", text: draftBinding, selection: selectionBinding, axis: .vertical)
                 .font(KFont.ui(16.5))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1...6)
@@ -417,7 +494,7 @@ private struct ModelChatScreen: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Add photos, files and tools")
-                Button { showModel = true } label: { Chip(text: chat.settings.chip) }
+                Button { showModel = true } label: { Chip(text: chat.settings.chip).lineLimit(1) }
                     .accessibilityLabel("Model: \(chat.settings.chip)")
                 Button {
                     Haptics.select()
@@ -428,6 +505,21 @@ private struct ModelChatScreen: View {
                 }
                 .accessibilityLabel("Approval: \(chat.settings.approval)")
                 Spacer(minLength: 0)
+                if buttons.stopBeside {
+                    // Words held under a card keep Send; Stop stays one tap away.
+                    Button(action: stop) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .frame(width: 36, height: 36)
+                            .background(Palette.ink.opacity(0.12), in: Circle())
+                            .opacity(chat.isStopping ? 0.5 : 1)
+                            .frame(width: 40, height: 44)
+                    }
+                    .disabled(chat.isStopping)
+                    .accessibilityLabel("Stop the reply")
+                    .transition(.scale.combined(with: .opacity))
+                }
                 Button(action: showsStop ? stop : send) {
                     Image(systemName: showsStop ? "stop.fill" : "arrow.up")
                         .font(.system(size: 15, weight: .bold))
@@ -438,8 +530,8 @@ private struct ModelChatScreen: View {
                         .opacity(chat.isStopping ? 0.5 : 1)
                         .frame(width: 44, height: 44)
                 }
-                .disabled(chat.isStopping)
-                .accessibilityLabel(showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"))
+                .disabled(chat.isStopping || chat.answeringInWords)
+                .accessibilityLabel(ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard))
             }
             .buttonStyle(PressStyle(scale: 0.93))
         }
@@ -457,14 +549,14 @@ private struct ModelChatScreen: View {
     }
 
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.tray.isEmpty else {
             typing = true
             return
         }
         Haptics.tap()
-        draft = ""
-        withAnimation(Motion.bouncy) { chat.send(text) }
+        // The store decides: send, queue, answer the card the draft began under, or hold the words.
+        withAnimation(Motion.bouncy) { chat.sendComposer() }
     }
 
     /// The approval chip steps through what the desktop allows; full access asks first.
@@ -487,4 +579,59 @@ private struct ModelChatScreen: View {
         Haptics.thud()
         chat.stop()
     }
+}
+
+/// A line a command typed in words wrote ("Permission set to Supervised.", "Model changed to ..."), drawn quietly.
+/// A line asking to raise to Full access carries "Switch to Full access" while its offer lasts on this phone, then
+/// "Offer ended. Use the permission control." (specs/phone-api.md, text controls step 5).
+struct ApprovalTextLine: View {
+    let entry: TranscriptEntry
+    let control: ApprovalTextControl
+    let chat: ModelChatState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: control.kind == "model" ? "cpu" : "lock.shield")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.inkFaint)
+                Text(entry.text.isEmpty ? control.line : entry.text)
+                    .font(KFont.ui(14.5, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if control.asksFullAccess {
+                // Redrawn each second, so the button leaves when its time is up even if nothing else changes.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    if chat.offerIsLive(entry) {
+                        Button {
+                            Haptics.thud()
+                            chat.acceptOffer(entry)
+                        } label: {
+                            Text("Switch to Full access")
+                                .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
+                                .foregroundStyle(Palette.onGold)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(Palette.gold, in: Capsule())
+                        }
+                        .buttonStyle(PressStyle(scale: 0.95))
+                        .accessibilityHint("Lets tools in this chat run without asking")
+                    } else {
+                        Text(chat.offerAccepted && chat.permissionMode == "auto" ? "Switched to Full access." : ApprovalTextOffer.endedLine)
+                            .font(KFont.ui(13, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                }
+                .padding(.leading, 21)
+            }
+        }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension EnvironmentValues {
+    /// The tab a pushed screen lives on (set by the shell's tab roots). nil outside the shell (debug pictures).
+    @Entry var kHostTab: AppTab? = nil
 }
