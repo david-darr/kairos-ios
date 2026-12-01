@@ -89,7 +89,7 @@ struct DecodeChecksView: View {
             + MakeVideoSamples.checks + YouVoiceSamples.checks + DeskChangesSamples.checks
             + DeskModelsSamples.checks + YouBotsSamples.checks + MakeStudioSamples.checks
             + DeskComputerSamples.checks + DeskFilesSamples.checks + MakeLibrarySamples.checks
-            + MakeThumbSamples.checks + ChatThumbSamples.checks + YouSettingsChecks.all {
+            + MakeThumbSamples.checks + ChatThumbSamples.checks + YouSettingsChecks.all + ApprovalTextChecks.all {
             do {
                 result.append(Outcome(id: check.id, passed: true, detail: try check.run()))
             } catch {

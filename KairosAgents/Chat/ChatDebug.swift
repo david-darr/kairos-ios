@@ -38,6 +38,13 @@ enum ChatDebug {
         case "media-checks-2": return AnyView(ChecksPage(title: "Chat media", page: 2, run: ChatMediaChecks.run))
         case "media-checks-3": return AnyView(ChecksPage(title: "Chat media", page: 3, run: ChatMediaChecks.run))
         case "media-checks-4": return AnyView(ChecksPage(title: "Chat media", page: 4, run: ChatMediaChecks.run))
+
+        // Answering an approval in words, and permission or model changes typed in words.
+        case "approval-checks": return AnyView(ApprovalTextChecksPage())
+        case "approval-checks-2": return AnyView(ApprovalTextChecksPage(page: 2))
+        case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
+        case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
+        case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))
         #endif
 
         default: return nil

@@ -167,6 +167,14 @@ nonisolated enum TranscriptParsing {
                 result.append(entry)
                 continue
             }
+            if message.kind == "text_control" {
+                // A permission or model change typed in words: its line, drawn as a quiet line (display only).
+                var line = TranscriptEntry(id: "m\(index)", role: .assistant, text: content, time: time)
+                line.index = index
+                line.control = ApprovalTextControl(json: message.textControl) ?? ApprovalTextControl(kind: "", line: content)
+                result.append(line)
+                continue
+            }
             let parsed = body(content, takeDesigns: true)
             var entry = TranscriptEntry(id: "m\(index)", role: .assistant, text: parsed.text, time: time)
             entry.index = index
@@ -285,6 +293,7 @@ nonisolated enum TranscriptParsing {
         change.error = dto.error
         change.providerDetailChanged = dto.hasProviderDetail
         change.providerDetail = dto.providerDetail
+        change.textControl = ApprovalTextControl(dto.textControl)
         return change
     }
 

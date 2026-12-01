@@ -259,7 +259,32 @@ final class SampleBackend: ChatBackend {
         return id
     }
 
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String) async throws -> String? {
+    /// What the last model send carried, for the checks page (the request the desktop would get).
+    nonisolated struct SentModel: Hashable, Sendable {
+        var chatID: String
+        var text: String
+        var requestID: String
+        var approvalID: String?
+        var origin: ApprovalTextOrigin
+    }
+    static var lastModelSend: SentModel?
+
+    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer {
+        SampleBackend.lastModelSend = SentModel(chatID: chatID, text: text, requestID: requestID, approvalID: approvalID, origin: origin)
+        if approvalID != nil {
+            // Words answering a card, as the desktop reads them: yes or no answers, anything else keeps the words.
+            let words = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+            if ["yes", "y", "ok", "okay", "allow", "go ahead", "continue"].contains(words) {
+                return ApprovalTextAnswer(control: ApprovalTextControl(kind: "approval", outcome: "allow", line: "Approved: the request"))
+            }
+            if ["no", "n", "deny", "reject", "stop"].contains(words) {
+                return ApprovalTextAnswer(control: ApprovalTextControl(kind: "approval", outcome: "deny", line: "Denied: the request"))
+            }
+            return ApprovalTextAnswer(control: ApprovalTextControl(
+                kind: "approval", outcome: "not_an_answer",
+                line: "An approval is waiting, so nothing was run. Say yes or no, or use the buttons."))
+        }
         guard var chat = chats[chatID] else { throw ChatFailure("That chat is not in the sample data.") }
         if runs[chatID]?.isRunning == true { throw ChatFailure("A reply is still running. Wait for it, or press Stop.") }
         var entry = TranscriptEntry(id: "sent-\(requestID)", role: .user, text: text, time: Date())
@@ -277,7 +302,7 @@ final class SampleBackend: ChatBackend {
         runs[chatID] = run
         onEvent?(.started(chatID: chatID, run: run))
         play(chatID: chatID, turnID: turnID, steps: ["Reading your message"], reply: SampleBackend.reply, delay: 0.5)
-        return turnID
+        return ApprovalTextAnswer(turnID: turnID)
     }
 
     /// Stream a reply the way the desktop does: a step, then the words, then the end.

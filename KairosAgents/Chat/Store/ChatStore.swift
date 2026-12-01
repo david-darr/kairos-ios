@@ -394,6 +394,11 @@ final class ChatStore {
             if change.requestChanged { run.request = change.request }
             if change.errorChanged { run.error = change.error }
             if change.providerDetailChanged { run.providerDetail = change.providerDetail }
+            if let control = change.textControl {
+                // A command typed in words: its line, and (for a raise to Full access) the button's offer.
+                run.control = control
+                modelChats[chatID]?.controlArrived(control)
+            }
             runs[chatID] = run
             if wasRunning && !run.isRunning {
                 runEnded(chatID, run: run)
@@ -478,6 +483,13 @@ final class ChatStore {
     }
 }
 
+#if DEBUG
+extension ChatStore {
+    /// Checks only: put a turn in place (or take it away) without the live stream, so no Live Activity starts.
+    func debugSetRun(_ chatID: String, _ run: RunState?) { runs[chatID] = run }
+}
+#endif
+
 // MARK: - One model chat
 
 /// Everything one model chat screen shows and does. Made by `ChatStore.modelChat(_:)`.
@@ -519,9 +531,23 @@ final class ModelChatState {
     private(set) var deleted = false
     /// The project a new chat joins when it is made on the desktop.
     fileprivate(set) var projectID: String?
+    /// The composer's words, and the approval card the draft was begun under (specs/phone-api.md, text controls).
+    private(set) var composer = ApprovalTextDraft()
+    /// Words answering a card are on their way to the desktop.
+    private(set) var answeringInWords = false
+    /// The "Switch to Full access" button's offer, from a line that arrived on the live stream while the chat was open.
+    private(set) var offer: ApprovalTextOffer?
+    /// This phone pressed the offer's button.
+    private(set) var offerAccepted = false
 
     @ObservationIgnored private var keptSteps: [StepLine] = []
     @ObservationIgnored private var loadedOnce = false
+    /// Which card the person can see, and since when.
+    @ObservationIgnored private var cardClock = ApprovalTextCardClock()
+    /// The chat screen is up (it may be covered or in the background).
+    @ObservationIgnored private var screenOpen = false
+    /// The person can see the chat: the app in front, the chat on screen, nothing over it.
+    @ObservationIgnored private var screenVisible = false
     /// Where design cards sit, worked out again when the chat, the turn or the design list changes.
     @ObservationIgnored private var cardsStamp: ChatCardsStamp?
     @ObservationIgnored private var cardsPlaced: [String: [ChatThumbDesign]] = [:]
@@ -543,6 +569,10 @@ final class ModelChatState {
     var isBusy: Bool { sending || run?.isRunning == true }
     var isStopping: Bool { run?.stopping == true }
     var request: PendingRequest? { run?.isRunning == true ? run?.request : nil }
+    /// The approval card a typed "yes" or "no" may answer: one on the desktop's permission channel.
+    var waitingCard: String? { ApprovalTextRule.answerable(request) }
+    /// The chat's permission mode as the desktop names it.
+    var permissionMode: String { settings.approval == "Full access" ? "auto" : "base" }
     var runningCount: Int { background.filter(\.isRunning).count }
     var isEmpty: Bool { entries.isEmpty && run == nil && !sending }
 
@@ -566,6 +596,7 @@ final class ModelChatState {
         live.files = parsed.files
         live.sources = parsed.sources
         live.streaming = run.isRunning
+        live.control = run.control
         switch run.status {
         case .failed: live.failure = run.error ?? "The reply failed. Check the model's connection, or pick another model."
         case .stopped: live.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
@@ -617,22 +648,114 @@ final class ModelChatState {
 
     // MARK: Sending, queueing, stopping
 
-    /// Send now, or wait in the queue when a reply is running.
-    func send(_ text: String) {
+    // MARK: The composer and the card on screen
+
+    /// The chat screen came up or went (`open`), and whether the person can see it now (`visible`: the app in
+    /// front, this chat on screen, no sheet over it). Also called when the card changes.
+    func screenChanged(open: Bool, visible: Bool, now: TimeInterval = ApprovalTextClock.now()) {
+        screenOpen = open
+        screenVisible = open && visible
+        cardClock.update(card: waitingCard, visible: screenVisible, now: now)
+    }
+
+    /// The person changed the composer's words.
+    func typed(_ text: String, now: TimeInterval = ApprovalTextClock.now()) {
+        // Bring the card's clock up to date first: a card that changed since the screen last said so starts now.
+        cardClock.update(card: waitingCard, visible: screenVisible, now: now)
+        composer.typed(text, eligible: cardClock.eligible(now: now))
+    }
+
+    /// The app put words in the composer itself. They can never answer a card.
+    func fill(_ text: String) {
+        composer.filled(text)
+    }
+
+    /// Send what the composer holds.
+    func sendComposer() {
+        send(composer.text)
+    }
+
+    /// Send now, or wait in the queue when a reply is running. While an approval card waits, words answer it only
+    /// when the draft was begun under that card (`composer`); otherwise nothing is sent or queued and the words stay.
+    func send(_ text: String, origin: ApprovalTextOrigin = .typed) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || !tray.isEmpty else { return }
+        guard !trimmed.isEmpty || !tray.isEmpty, !answeringInWords else { return }
+        switch ApprovalTextRule.decide(text: trimmed, draft: composer, waiting: waitingCard, hasFiles: !tray.isEmpty, origin: origin) {
+        case .hold:
+            // Dictated words that came with no box keep a place in it, still unable to answer anything.
+            if composer.text.isEmpty, !trimmed.isEmpty { composer.filled(trimmed) }
+            notice = ApprovalTextRule.holdLine
+            return
+        case .answer(let approvalID):
+            answerInWords(trimmed, approvalID: approvalID)
+            return
+        case .ordinary:
+            break
+        }
         guard let ready = tray.takeForSend() else {
             restoredDraft = text
             return
         }
+        if composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed { composer.clear() }
         if isBusy {
-            queue.append(QueuedMessage(id: UUID().uuidString, text: trimmed, attachments: ready))
+            queue.append(QueuedMessage(id: UUID().uuidString, text: trimmed, attachments: ready, origin: origin))
             return
         }
-        start(trimmed, attachments: ready)
+        start(trimmed, attachments: ready, origin: origin)
     }
 
-    private func start(_ text: String, attachments: [StagedAttachment]) {
+    /// Words answering the card the draft was begun under. The desktop answers it only while it is the one waiting.
+    private func answerInWords(_ text: String, approvalID: String) {
+        guard let id else { return }
+        answeringInWords = true
+        let requestID = UUID().uuidString
+        Task {
+            defer { answeringInWords = false }
+            do {
+                let answer = try await store.source.sendModel(chatID: id, text: text, attachments: [], requestID: requestID,
+                                                              approvalID: approvalID, origin: .typed)
+                switch ApprovalTextRule.reply(to: answer) {
+                case .sent, .answered:
+                    // Clear the box unless the person typed more while it went.
+                    if composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == text { composer.clear() }
+                    if answer.turnID != nil { store.touched() }
+                case .kept(let line):
+                    notice = line
+                }
+            } catch {
+                // A refusal (409) or a lost answer: the words and the draft's card stay as they were.
+                notice = error.plainWords
+            }
+        }
+    }
+
+    /// A command typed in words finished. A line asking to raise to Full access gets the button's offer, but only
+    /// while this chat is open: never from a reload or another device catching up.
+    func controlArrived(_ control: ApprovalTextControl, now: TimeInterval = ApprovalTextClock.now()) {
+        guard screenOpen, let made = ApprovalTextOffer(control: control, arrivedAt: now) else { return }
+        offer = made
+        offerAccepted = false
+    }
+
+    /// Whether this line's "Switch to Full access" button is live now: the newest line asking for it, offered on
+    /// this phone, within its time, with the chat's mode still the one the line was written under.
+    func offerIsLive(_ entry: TranscriptEntry, now: TimeInterval = ApprovalTextClock.now()) -> Bool {
+        guard let offer, let control = entry.control, control.asksFullAccess, control.line == offer.line,
+              transcript.last(where: { $0.control?.asksFullAccess == true })?.id == entry.id else { return false }
+        return offer.isLive(now: now, mode: permissionMode)
+    }
+
+    /// The person pressed "Switch to Full access": the header's own change (POST /api/sessions/{id}/permission-mode).
+    func acceptOffer(_ entry: TranscriptEntry, now: TimeInterval = ApprovalTextClock.now()) {
+        guard offerIsLive(entry, now: now) else {
+            notice = ApprovalTextOffer.endedLine
+            return
+        }
+        offerAccepted = true
+        apply { $0.approval = "Full access" }
+    }
+
+    private func start(_ text: String, attachments: [StagedAttachment], origin: ApprovalTextOrigin = .typed) {
         sending = true
         keptSteps = []
         let requestID = UUID().uuidString
@@ -658,7 +781,8 @@ final class ModelChatState {
                     }
                 }
                 guard let chatID else { return }
-                _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID)
+                _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID,
+                                                     approvalID: nil, origin: origin)
                 store.touched()
                 // "started" usually arrives first on the stream; if the stream is down, do not stay stuck.
                 try? await Task.sleep(for: .seconds(4))
@@ -715,7 +839,7 @@ final class ModelChatState {
         guard !isBusy, !queue.isEmpty else { return }
         queuePaused = false
         let next = queue.removeFirst()
-        start(next.text, attachments: next.attachments)
+        start(next.text, attachments: next.attachments, origin: next.origin)
     }
 
     func removeQueued(_ item: QueuedMessage) {
