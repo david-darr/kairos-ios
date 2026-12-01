@@ -484,7 +484,7 @@ private struct ModelChatScreen: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Add photos, files and tools")
-                Button { showModel = true } label: { Chip(text: chat.settings.chip) }
+                Button { showModel = true } label: { Chip(text: chat.settings.chip).lineLimit(1) }
                     .accessibilityLabel("Model: \(chat.settings.chip)")
                 Button {
                     Haptics.select()
@@ -504,7 +504,7 @@ private struct ModelChatScreen: View {
                             .frame(width: 36, height: 36)
                             .background(Palette.ink.opacity(0.12), in: Circle())
                             .opacity(chat.isStopping ? 0.5 : 1)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 40, height: 44)
                     }
                     .disabled(chat.isStopping)
                     .accessibilityLabel("Stop the reply")
