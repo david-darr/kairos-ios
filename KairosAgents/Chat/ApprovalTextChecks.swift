@@ -322,23 +322,28 @@ struct ApprovalTextChecksPage: View {
 }
 
 /// Pictures: a chat whose card holds a draft begun before it, and a "Switch to Full access" line, live or ended.
+/// The turn is put in place after the chat's first read, because the sample desktop's first read sends a snapshot of
+/// its own turns, which would end it.
 struct ApprovalTextDebugChat: View {
     nonisolated enum Look { case hold, offer, ended }
     let look: Look
-    @State private var state: (ModelChatState, String)?
+    @State private var chat: ModelChatState?
+    @State private var chatID = "debug-words-" + UUID().uuidString
 
     var body: some View {
         Group {
-            if let state {
-                ModelChatView(chatID: state.1, debugState: state.0)
+            if let chat {
+                ModelChatView(chatID: chatID, debugState: chat)
             } else {
                 Color.clear.kScreen()
             }
         }
         .onAppear {
-            guard state == nil else { return }
-            let chatID = "debug-words-" + UUID().uuidString
-            let chat = ChatStore.shared.modelChat(chatID)
+            if chat == nil { chat = ChatStore.shared.modelChat(chatID) }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            guard let chat else { return }
             switch look {
             case .hold:
                 let card = PendingRequest(
@@ -350,8 +355,11 @@ struct ApprovalTextDebugChat: View {
                 run.text = "I'll clear the old build first."
                 run.steps = [StepLine(id: "s1", text: "Read the build script", done: true)]
                 ChatStore.shared.debugSetRun(chatID, run)
-                // A "continue" begun before the card came: Send holds it.
+                chat.screenChanged(open: true, visible: true)
+                // A "continue" begun before the card came (the app filled it, as a queue edit does): Send holds it.
                 chat.fill("continue")
+                try? await Task.sleep(for: .seconds(1.5))
+                chat.sendComposer()
             case .offer, .ended:
                 let control = ApprovalTextControl(
                     kind: "permission",
@@ -360,19 +368,7 @@ struct ApprovalTextDebugChat: View {
                 var run = RunState(turnID: "debug-offer", prompt: "change chat permission to auto", text: control.line, status: .done)
                 run.control = control
                 ChatStore.shared.debugSetRun(chatID, run)
-            }
-            state = (chat, chatID)
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(1.5))
-            guard let chat = state?.0 else { return }
-            switch look {
-            case .hold:
-                chat.sendComposer()
-            case .offer:
-                if let control = chat.transcript.last?.control { chat.controlArrived(control) }
-            case .ended:
-                break
+                if look == .offer { chat.controlArrived(control) }
             }
         }
     }
