@@ -43,6 +43,7 @@ enum ChatDebug {
         case "approval-checks": return AnyView(ApprovalTextChecksPage())
         case "approval-checks-2": return AnyView(ApprovalTextChecksPage(page: 2))
         case "approval-checks-3": return AnyView(ApprovalTextChecksPage(page: 3))
+        case "approval-checks-4": return AnyView(ApprovalTextChecksPage(page: 4))
         case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
         case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
         case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))

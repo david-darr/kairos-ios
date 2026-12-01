@@ -85,6 +85,8 @@ private struct TabRoot: View {
                 }
             }
         }
+        // Screens pushed here know their tab: a chat on a hidden tab never counts its approval card as seen.
+        .environment(\.kHostTab, tab)
     }
 }
 

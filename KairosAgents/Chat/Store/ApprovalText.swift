@@ -66,6 +66,8 @@ nonisolated struct ApprovalTextDraft: Hashable, Sendable {
     /// The person selected all of these words (the box's selection covered the whole text). The next change the
     /// person makes to exactly these words, if it keeps none of them, replaces the whole draft.
     private(set) var wholeSelection: String?
+    /// Goes up each time the app fills or clears the box, so the screen drops its stored selection.
+    private(set) var fills = 0
 
     /// The person changed the box (typing, the keyboard's own dictation, paste, autocorrect).
     /// A draft begins when an empty box gets words, or when the person selected all of the old words and typed or
@@ -102,6 +104,7 @@ nonisolated struct ApprovalTextDraft: Hashable, Sendable {
         text = new
         card = nil
         wholeSelection = nil
+        fills &+= 1
     }
 
     mutating func clear() { filled("") }
@@ -152,6 +155,14 @@ nonisolated enum ApprovalTextRule {
 
     /// L3: while words are held under a card, Stop stays reachable beside Send (the box is not empty, so the round
     /// button stays Send). `stop` is the round button showing Stop; `stopBeside` an extra Stop next to Send.
+    /// What the round button says to VoiceOver. While a card waits, a press may answer it or keep the words,
+    /// never queue them.
+    static func sendLabel(stop: Bool, busy: Bool, waiting: String?) -> String {
+        if stop { return "Stop the reply" }
+        if waiting != nil { return "Send. A request is waiting: your words answer it, or stay in the box" }
+        return busy ? "Add to the queue" : "Send"
+    }
+
     static func buttons(running: Bool, hasDraft: Bool, waiting: String?) -> (stop: Bool, stopBeside: Bool) {
         (stop: running && !hasDraft, stopBeside: running && hasDraft && waiting != nil)
     }
@@ -162,8 +173,31 @@ nonisolated enum ApprovalTextRule {
 /// notification ask), and the card itself in the visible part of the conversation (not scrolled away or under the
 /// keyboard).
 nonisolated enum ApprovalTextVisibility {
-    static func canSee(open: Bool, active: Bool, chatCovered: Bool, shellCovered: Bool, cardInView: Bool) -> Bool {
-        open && active && !chatCovered && !shellCovered && cardInView
+    /// `tabShown`: the chat's own tab is the one selected (other tabs stay alive, hidden, under it).
+    static func canSee(open: Bool, active: Bool, chatCovered: Bool, shellCovered: Bool, cardInView: Bool,
+                       tabShown: Bool = true) -> Bool {
+        open && active && tabShown && !chatCovered && !shellCovered && cardInView
+    }
+
+    /// The card counts as in view when its top band (its title and the start of what it asks) is wholly on screen
+    /// above the keyboard and composer. A card taller than the space left with the keyboard up still counts; a card
+    /// below the fold or scrolled away does not.
+    static let anchorHeight: Double = 44
+    static let anchorThreshold: Double = 1
+
+    /// The same rule in numbers, for the checks: the anchor band [cardTop, cardTop + anchorHeight] inside the
+    /// visible part of the conversation.
+    static func anchorInView(cardTop: Double, viewportTop: Double, viewportBottom: Double) -> Bool {
+        cardTop >= viewportTop && cardTop + anchorHeight <= viewportBottom
+    }
+}
+
+/// The composer's selection: whether it covers exactly all of the words now in the box.
+nonisolated enum ApprovalTextSelection {
+    /// An exact match only. A range measured against other words (stale, or set before the new words land) never
+    /// matches, and comparing indices never reads the text, so a range out of bounds cannot trap.
+    static func isWhole(_ range: Range<String.Index>, of text: String) -> Bool {
+        !text.isEmpty && range.lowerBound == text.startIndex && range.upperBound == text.endIndex
     }
 }
 

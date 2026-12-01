@@ -47,6 +47,8 @@ private struct ModelChatScreen: View {
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    /// The tab this chat is pushed on. Other tabs stay alive, hidden, so a chat on one of them is not seen.
+    @Environment(\.kHostTab) private var hostTab
     /// This screen is up (it may be under a sheet, or the app may be in the background).
     @State private var onScreen = false
     /// The approval card itself is in the visible part of the conversation (not scrolled away, not under the keyboard).
@@ -160,6 +162,7 @@ private struct ModelChatScreen: View {
             onScreen = false
             chat.screenChanged(open: false, visible: false)
         }
+        .onChange(of: chat.composer.fills) { selection = nil }
         .onChange(of: canSeeChat) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onChange(of: chat.waitingCard) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onAppear {
@@ -193,7 +196,8 @@ private struct ModelChatScreen: View {
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
             || NativeLinks.shared.showSettings || PairedAsk.shared.showing
         return ApprovalTextVisibility.canSee(open: onScreen, active: scenePhase == .active, chatCovered: covered,
-                                             shellCovered: shellCovered, cardInView: cardInView)
+                                             shellCovered: shellCovered, cardInView: cardInView,
+                                             tabShown: hostTab.map { router.tab == $0 } ?? true)
     }
 
     /// The composer's words. What the person types goes through `typed`, which records the card a draft begins under.
@@ -207,8 +211,8 @@ private struct ModelChatScreen: View {
             selection = new
             let text = chat.composer.text
             var all = false
-            if let new, case .selection(let range) = new.indices, !text.isEmpty {
-                all = range.lowerBound <= text.startIndex && range.upperBound >= text.endIndex
+            if let new, case .selection(let range) = new.indices {
+                all = ApprovalTextSelection.isWhole(range, of: text)
             }
             chat.selectionChanged(coversAll: all)
         })
@@ -307,7 +311,13 @@ private struct ModelChatScreen: View {
                         onChoice: { chat.answer(request, choice: $0) },
                         onRespond: { chat.respond(request, answers: $0, skip: $1) })
                         .id(request.id)
-                        .onScrollVisibilityChange(threshold: 0.6) { cardInView = $0 }
+                        // Measured on the card's top band, so a card taller than the space above the keyboard counts.
+                        .overlay(alignment: .top) {
+                            Color.clear
+                                .frame(height: ApprovalTextVisibility.anchorHeight)
+                                .onScrollVisibilityChange(threshold: ApprovalTextVisibility.anchorThreshold) { cardInView = $0 }
+                                .allowsHitTesting(false)
+                        }
                         .onDisappear { cardInView = false }
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
@@ -521,7 +531,7 @@ private struct ModelChatScreen: View {
                         .frame(width: 44, height: 44)
                 }
                 .disabled(chat.isStopping || chat.answeringInWords)
-                .accessibilityLabel(showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"))
+                .accessibilityLabel(ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard))
             }
             .buttonStyle(PressStyle(scale: 0.93))
         }
@@ -619,4 +629,9 @@ struct ApprovalTextLine: View {
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension EnvironmentValues {
+    /// The tab a pushed screen lives on (set by the shell's tab roots). nil outside the shell (debug pictures).
+    @Entry var kHostTab: AppTab? = nil
 }

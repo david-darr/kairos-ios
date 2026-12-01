@@ -217,6 +217,56 @@ nonisolated enum ApprovalTextChecks {
             try must(blank.turnId == nil && blank.textControl == nil, "an empty body")
             return ApprovalTextRule.unclearLine
         },
+        DecodeCheck("N1 words.hidden-tab") {
+            try must(!ApprovalTextVisibility.canSee(open: true, active: true, chatCovered: false, shellCovered: false,
+                                                    cardInView: true, tabShown: false),
+                     "a chat left on a hidden tab counted its card as seen")
+            var clock = ApprovalTextCardClock()
+            clock.update(card: "A", visible: true, now: 0)
+            clock.update(card: "A", visible: false, now: 2)
+            clock.update(card: "A", visible: true, now: 62)
+            try must(clock.eligible(now: 62.4) == nil && clock.eligible(now: 63) == "A", "switching back did not restart the second")
+            return "a hidden tab never counts; switching back restarts the second"
+        },
+        DecodeCheck("N2 words.selection-exact") {
+            let old = "continue"
+            let stale = old.startIndex..<old.endIndex
+            try must(!ApprovalTextSelection.isWhole(stale, of: "x"), "a selection measured on other words counted as select-all")
+            try must(ApprovalTextSelection.isWhole("yes".startIndex..<"yes".endIndex, of: "yes"), "an exact select-all did not count")
+            let yes = "yes"
+            try must(!ApprovalTextSelection.isWhole(yes.startIndex..<yes.index(before: yes.endIndex), of: yes), "a partial selection counted")
+            try must(!ApprovalTextSelection.isWhole("".startIndex..<"".endIndex, of: ""), "an empty box counted")
+            // The undo case: words typed over app-filled ones, then undo writes the old selection before the old words.
+            var draft = ApprovalTextDraft()
+            draft.filled("continue")
+            let fills = draft.fills
+            draft.selected(coversAll: true)
+            draft.typed("x", eligible: nil)
+            draft.selected(coversAll: ApprovalTextSelection.isWhole(stale, of: draft.text))
+            draft.typed("continue", eligible: "A")
+            try must(draft.card == nil, "undo after a type-over bound app-filled words")
+            draft.filled("")
+            try must(draft.fills == fills + 1 && draft.wholeSelection == nil, "a fill did not reset the selection")
+            return "exact whole-text match only; fills reset the selection"
+        },
+        DecodeCheck("N3 words.tall-card-anchor") {
+            // A 380 pt card with 250 pt left above the keyboard: 60% of it (228 pt) never fits under the old rule.
+            try must(ApprovalTextVisibility.anchorInView(cardTop: 40, viewportTop: 0, viewportBottom: 250),
+                     "a tall card whose top is in view did not count")
+            try must(!ApprovalTextVisibility.anchorInView(cardTop: 230, viewportTop: 0, viewportBottom: 250),
+                     "a card below the fold counted")
+            try must(!ApprovalTextVisibility.anchorInView(cardTop: -60, viewportTop: 0, viewportBottom: 250),
+                     "a card scrolled past its top counted")
+            try must(ApprovalTextVisibility.anchorThreshold == 1, "the anchor is not measured whole")
+            return "the card's top 44 pt, wholly in view"
+        },
+        DecodeCheck("words.send-label") {
+            let waiting = ApprovalTextRule.sendLabel(stop: false, busy: true, waiting: "A")
+            try must(waiting != "Add to the queue" && waiting.contains("request is waiting"), "said \(waiting)")
+            try must(ApprovalTextRule.sendLabel(stop: false, busy: true, waiting: nil) == "Add to the queue", "the queue label")
+            try must(ApprovalTextRule.sendLabel(stop: true, busy: true, waiting: "A") == "Stop the reply", "the Stop label")
+            return waiting
+        },
         DecodeCheck("words.full-access-window") {
             let line = ApprovalTextControl(kind: "permission", line: "Full access lets tools...", confirm: "auto", confirmSeconds: 600, previous: "base")
             let offer = try BotSamples.need(ApprovalTextOffer(control: line, arrivedAt: 1000), "offer")
