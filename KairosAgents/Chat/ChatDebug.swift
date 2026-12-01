@@ -42,6 +42,7 @@ enum ChatDebug {
         // Answering an approval in words, and permission or model changes typed in words.
         case "approval-checks": return AnyView(ApprovalTextChecksPage())
         case "approval-checks-2": return AnyView(ApprovalTextChecksPage(page: 2))
+        case "approval-checks-3": return AnyView(ApprovalTextChecksPage(page: 3))
         case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
         case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
         case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))

@@ -665,6 +665,11 @@ final class ModelChatState {
         composer.typed(text, eligible: cardClock.eligible(now: now))
     }
 
+    /// The composer's selection changed (`coversAll`: all of its words are selected).
+    func selectionChanged(coversAll: Bool) {
+        composer.selected(coversAll: coversAll)
+    }
+
     /// The app put words in the composer itself. They can never answer a card.
     func fill(_ text: String) {
         composer.filled(text)
@@ -732,6 +737,8 @@ final class ModelChatState {
     /// A command typed in words finished. A line asking to raise to Full access gets the button's offer, but only
     /// while this chat is open: never from a reload or another device catching up.
     func controlArrived(_ control: ApprovalTextControl, now: TimeInterval = ApprovalTextClock.now()) {
+        // Any newer permission or model line ends an older offer, as on the desktop (only the newest line is live).
+        offer = nil
         guard screenOpen, let made = ApprovalTextOffer(control: control, arrivedAt: now) else { return }
         offer = made
         offerAccepted = false
@@ -741,7 +748,7 @@ final class ModelChatState {
     /// this phone, within its time, with the chat's mode still the one the line was written under.
     func offerIsLive(_ entry: TranscriptEntry, now: TimeInterval = ApprovalTextClock.now()) -> Bool {
         guard let offer, let control = entry.control, control.asksFullAccess, control.line == offer.line,
-              transcript.last(where: { $0.control?.asksFullAccess == true })?.id == entry.id else { return false }
+              transcript.last(where: { $0.control != nil })?.id == entry.id else { return false }
         return offer.isLive(now: now, mode: permissionMode)
     }
 

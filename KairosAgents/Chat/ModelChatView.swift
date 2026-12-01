@@ -49,6 +49,10 @@ private struct ModelChatScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     /// This screen is up (it may be under a sheet, or the app may be in the background).
     @State private var onScreen = false
+    /// The approval card itself is in the visible part of the conversation (not scrolled away, not under the keyboard).
+    @State private var cardInView = false
+    /// The composer's selection, so a whole-text replacement is known to be one the person made.
+    @State private var selection: TextSelection?
     @State private var showModel = false
     @State private var showTools = false
     /// What the + sheet asked for; it runs once the sheet has gone.
@@ -85,6 +89,11 @@ private struct ModelChatScreen: View {
                 proxy.scrollTo("end", anchor: .bottom)
             }
             .onChange(of: transcript.count) {
+                withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            // A card that arrives is brought into view; its second starts only once it is actually on screen.
+            .onChange(of: chat.request?.id) {
+                guard chat.request != nil else { return }
                 withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
@@ -179,12 +188,30 @@ private struct ModelChatScreen: View {
     private var canSeeChat: Bool {
         let covered = showModel || showDetails || showTools || confirmFull || showPhotos || showCamera || showFiles
             || viewer != nil || mediaViewer != nil || openDesign != nil
-        return onScreen && scenePhase == .active && !covered
+        // The app's own presentations over the whole shell: Search or You, Jump to, a call, notification
+        // settings, the notification ask.
+        let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
+            || NativeLinks.shared.showSettings || PairedAsk.shared.showing
+        return ApprovalTextVisibility.canSee(open: onScreen, active: scenePhase == .active, chatCovered: covered,
+                                             shellCovered: shellCovered, cardInView: cardInView)
     }
 
     /// The composer's words. What the person types goes through `typed`, which records the card a draft begins under.
     private var draftBinding: Binding<String> {
         Binding(get: { chat.composer.text }, set: { chat.typed($0) })
+    }
+
+    /// The composer's selection. Selecting all of the words, then typing or pasting, starts a fresh draft.
+    private var selectionBinding: Binding<TextSelection?> {
+        Binding(get: { selection }, set: { new in
+            selection = new
+            let text = chat.composer.text
+            var all = false
+            if let new, case .selection(let range) = new.indices, !text.isEmpty {
+                all = range.lowerBound <= text.startIndex && range.upperBound >= text.endIndex
+            }
+            chat.selectionChanged(coversAll: all)
+        })
     }
 
     // MARK: Header
@@ -280,6 +307,8 @@ private struct ModelChatScreen: View {
                         onChoice: { chat.answer(request, choice: $0) },
                         onRespond: { chat.respond(request, answers: $0, skip: $1) })
                         .id(request.id)
+                        .onScrollVisibilityChange(threshold: 0.6) { cardInView = $0 }
+                        .onDisappear { cardInView = false }
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -427,7 +456,10 @@ private struct ModelChatScreen: View {
 
     /// Words or picked files (also ones still being made ready, which the send waits for).
     private var hasDraft: Bool { !chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
-    private var showsStop: Bool { chat.isBusy && !hasDraft && chat.run?.isRunning == true }
+    private var buttons: (stop: Bool, stopBeside: Bool) {
+        ApprovalTextRule.buttons(running: chat.isBusy && chat.run?.isRunning == true, hasDraft: hasDraft, waiting: chat.waitingCard)
+    }
+    private var showsStop: Bool { buttons.stop }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -437,7 +469,7 @@ private struct ModelChatScreen: View {
                             retry: { chat.tray.retry($0) })
                     .padding(.trailing, 8)
             }
-            TextField("Reply", text: draftBinding, axis: .vertical)
+            TextField("Reply", text: draftBinding, selection: selectionBinding, axis: .vertical)
                 .font(KFont.ui(16.5))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1...6)
@@ -463,6 +495,21 @@ private struct ModelChatScreen: View {
                 }
                 .accessibilityLabel("Approval: \(chat.settings.approval)")
                 Spacer(minLength: 0)
+                if buttons.stopBeside {
+                    // Words held under a card keep Send; Stop stays one tap away.
+                    Button(action: stop) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .frame(width: 36, height: 36)
+                            .background(Palette.ink.opacity(0.12), in: Circle())
+                            .opacity(chat.isStopping ? 0.5 : 1)
+                            .frame(width: 44, height: 44)
+                    }
+                    .disabled(chat.isStopping)
+                    .accessibilityLabel("Stop the reply")
+                    .transition(.scale.combined(with: .opacity))
+                }
                 Button(action: showsStop ? stop : send) {
                     Image(systemName: showsStop ? "stop.fill" : "arrow.up")
                         .font(.system(size: 15, weight: .bold))

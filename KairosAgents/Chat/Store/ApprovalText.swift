@@ -63,20 +63,37 @@ nonisolated struct ApprovalTextDraft: Hashable, Sendable {
     private(set) var text = ""
     /// The card this draft may answer, recorded when the draft began. nil: it can answer no card.
     private(set) var card: String?
+    /// The person selected all of these words (the box's selection covered the whole text). The next change the
+    /// person makes to exactly these words, if it keeps none of them, replaces the whole draft.
+    private(set) var wholeSelection: String?
 
     /// The person changed the box (typing, the keyboard's own dictation, paste, autocorrect).
-    /// A draft begins when an empty box gets words, or when all of the old words are replaced at once;
-    /// it is bound to the card that has been visible for a second at that moment, or to none.
+    /// A draft begins when an empty box gets words, or when the person selected all of the old words and typed or
+    /// pasted over them; it is bound to the card that has been visible for a second at that moment, or to none.
+    /// A whole-text change the person did not select for (a dictation revising itself, an IME commit, an undo) is
+    /// an edit of the same draft and keeps its record.
     mutating func typed(_ new: String, eligible: String?) {
         guard new != text else { return }
         let old = text
+        let selectedAll = wholeSelection == old && !old.isEmpty
         text = new
+        wholeSelection = nil
         if new.isEmpty {
             card = nil
-        } else if old.isEmpty || ApprovalTextDraft.replacesAll(old: old, new: new) {
+        } else if old.isEmpty || (selectedAll && !new.contains(old)) {
             card = eligible
         }
         // Any other edit keeps the draft's record as it was.
+    }
+
+    /// The box's selection changed. `coversAll`: it runs from the first character to the last of non-empty text.
+    mutating func selected(coversAll: Bool) {
+        if coversAll, !text.isEmpty {
+            wholeSelection = text
+        } else if wholeSelection == text {
+            // The person moved the caret (or narrowed the selection) before changing anything.
+            wholeSelection = nil
+        }
     }
 
     /// The app put words in the box itself: a queued message taken back, a failed send brought back, a starter,
@@ -84,16 +101,10 @@ nonisolated struct ApprovalTextDraft: Hashable, Sendable {
     mutating func filled(_ new: String) {
         text = new
         card = nil
+        wholeSelection = nil
     }
 
     mutating func clear() { filled("") }
-
-    /// One change that leaves none of the old words: it keeps neither the first nor the last character in place,
-    /// and the old words are not inside the new ones. An insert that keeps the old text stays the same draft.
-    static func replacesAll(old: String, new: String) -> Bool {
-        guard let oldFirst = old.first, let oldLast = old.last, let newFirst = new.first, let newLast = new.last else { return false }
-        return oldFirst != newFirst && oldLast != newLast && !new.contains(old)
-    }
 }
 
 /// What Send does while a turn runs (step 2).
@@ -131,10 +142,28 @@ nonisolated enum ApprovalTextRule {
         // Any answer with a turn id was sent: the turn had ended, so the words went as an ordinary message, or a
         // permission or model command was applied and its line arrives on the live stream.
         if answer.turnID != nil { return .sent }
-        guard let control = answer.control else { return .sent }
+        // An answer with neither (a partial body, a proxy, a newer desktop) did nothing we can see: keep the words.
+        guard let control = answer.control else { return .kept(unclearLine) }
         if control.kind == "approval", control.outcome == "allow" || control.outcome == "deny" { return .answered }
-        let line = control.line.isEmpty ? "That was not sent. Answer the request with its buttons." : control.line
-        return .kept(line)
+        return .kept(control.line.isEmpty ? unclearLine : control.line)
+    }
+
+    static let unclearLine = "That was not sent. Answer the request with its buttons."
+
+    /// L3: while words are held under a card, Stop stays reachable beside Send (the box is not empty, so the round
+    /// button stays Send). `stop` is the round button showing Stop; `stopBeside` an extra Stop next to Send.
+    static func buttons(running: Bool, hasDraft: Bool, waiting: String?) -> (stop: Bool, stopBeside: Bool) {
+        (stop: running && !hasDraft, stopBeside: running && hasDraft && waiting != nil)
+    }
+}
+
+/// Whether the person can see the waiting card now (step 1, R2-L1): the app in front, the chat on screen, nothing
+/// over it (the chat's own sheets, or the app's: Search or You, Jump to, a call, notification settings, the
+/// notification ask), and the card itself in the visible part of the conversation (not scrolled away or under the
+/// keyboard).
+nonisolated enum ApprovalTextVisibility {
+    static func canSee(open: Bool, active: Bool, chatCovered: Bool, shellCovered: Bool, cardInView: Bool) -> Bool {
+        open && active && !chatCovered && !shellCovered && cardInView
     }
 }
 

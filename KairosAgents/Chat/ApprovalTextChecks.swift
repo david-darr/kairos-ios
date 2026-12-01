@@ -127,6 +127,7 @@ nonisolated enum ApprovalTextChecks {
             try must(draft.card == nil, "the same text again (a paste) bound")
             draft.typed("continue please", eligible: "A")
             try must(draft.card == nil, "an insert keeping the old words bound")
+            draft.selected(coversAll: true)
             draft.typed("yes", eligible: "A")
             try must(draft.card == "A", "typing over all of it did not start a fresh draft")
             draft.filled("ok")
@@ -150,6 +151,71 @@ nonisolated enum ApprovalTextChecks {
             let botCard = PendingRequest(id: "c", kind: .approval, channel: .botCard(revision: 1), title: "", detail: "")
             try must(ApprovalTextRule.answerable(question) == nil && ApprovalTextRule.answerable(botCard) == nil, "only approvals on the permission channel")
             return "answer only the draft's own card; otherwise hold"
+        },
+        DecodeCheck("M1 words.card-in-view") {
+            try must(!ApprovalTextVisibility.canSee(open: true, active: true, chatCovered: false, shellCovered: false, cardInView: false),
+                     "a card below the fold or under the keyboard counted as seen")
+            try must(ApprovalTextVisibility.canSee(open: true, active: true, chatCovered: false, shellCovered: false, cardInView: true),
+                     "a card on screen did not count")
+            var clock = ApprovalTextCardClock()
+            clock.update(card: "A", visible: false, now: 100)
+            try must(clock.eligible(now: 160) == nil, "bound while the card was out of view")
+            clock.update(card: "A", visible: true, now: 160)
+            try must(clock.eligible(now: 160.5) == nil && clock.eligible(now: 161) == "A", "the second did not start when it came into view")
+            return "the second starts when the card itself is in view"
+        },
+        DecodeCheck("L1 words.app-covers") {
+            try must(!ApprovalTextVisibility.canSee(open: true, active: true, chatCovered: false, shellCovered: true, cardInView: true),
+                     "a card under Search, You, Jump to, a call or the notification ask counted as seen")
+            var clock = ApprovalTextCardClock()
+            clock.update(card: "A", visible: true, now: 10)
+            clock.update(card: "A", visible: false, now: 11)
+            clock.update(card: "A", visible: true, now: 70)
+            try must(clock.eligible(now: 70.3) == nil, "closing a cover did not restart the second")
+            return "app-wide sheets and covers stop and restart the second"
+        },
+        DecodeCheck("L2 words.select-all-type-over") {
+            var held = ApprovalTextDraft()
+            held.typed("y", eligible: nil)
+            held.typed("yes", eligible: nil)
+            held.selected(coversAll: true)
+            held.typed("y", eligible: "A")
+            held.typed("yes", eligible: "A")
+            try must(held.card == "A", "select all and \"yes\" over a held \"yes\" stayed held")
+            var said = ApprovalTextDraft()
+            said.typed("Okay", eligible: nil)
+            said.typed("Yes", eligible: "A")
+            try must(said.card == nil, "a dictation revising its whole text bound")
+            var ime = ApprovalTextDraft()
+            ime.typed("ni", eligible: nil)
+            ime.typed("你", eligible: "A")
+            try must(ime.card == nil, "an IME commit bound")
+            var undo = ApprovalTextDraft()
+            undo.filled("continue")
+            undo.typed("x", eligible: nil)
+            undo.typed("continue", eligible: "A")
+            try must(undo.card == nil, "shake-to-undo bringing back app-filled words bound")
+            var moved = ApprovalTextDraft()
+            moved.typed("yes", eligible: nil)
+            moved.selected(coversAll: true)
+            moved.selected(coversAll: false)
+            moved.typed("ye", eligible: "A")
+            try must(moved.card == nil, "a selection given up before the change still counted")
+            return "only the person's select-all then type binds"
+        },
+        DecodeCheck("L3 words.stop-while-held") {
+            let held = ApprovalTextRule.buttons(running: true, hasDraft: true, waiting: "A")
+            try must(held.stopBeside && !held.stop, "held words hid Stop")
+            try must(!ApprovalTextRule.buttons(running: true, hasDraft: true, waiting: nil).stopBeside, "an extra Stop with no card")
+            try must(ApprovalTextRule.buttons(running: true, hasDraft: false, waiting: "A").stop, "an empty box lost Stop")
+            return "Stop beside Send while words are held"
+        },
+        DecodeCheck("L4 words.empty-answer-kept") {
+            let reply = ApprovalTextRule.reply(to: ApprovalTextAnswer(turnID: nil, control: nil))
+            try must(reply == .kept(ApprovalTextRule.unclearLine), "an answer with neither turn_id nor text_control cleared the box")
+            let blank = try KJSON.decode(ChatStartDTO.self, from: "{}")
+            try must(blank.turnId == nil && blank.textControl == nil, "an empty body")
+            return ApprovalTextRule.unclearLine
         },
         DecodeCheck("words.full-access-window") {
             let line = ApprovalTextControl(kind: "permission", line: "Full access lets tools...", confirm: "auto", confirmSeconds: 600, previous: "base")
@@ -242,6 +308,7 @@ extension ApprovalTextChecks {
             try expect(SampleBackend.lastModelSend == nil, "a yes written for A went to B")
             try expect(chat.notice == ApprovalTextRule.holdLine, "said \(chat.notice ?? "nothing")")
             // Typing the answer again over the old words, once B has been seen for a second, answers B.
+            chat.selectionChanged(coversAll: true)
             chat.typed("ok", now: 104.5)
             chat.sendComposer()
             try expect(await waitUntil { !chat.answeringInWords }, "the answer never came back")
@@ -286,6 +353,46 @@ extension ApprovalTextChecks {
             try expect(SampleBackend.lastModelSend?.origin == .voice && SampleBackend.lastModelSend?.approvalID == nil,
                        "sent \(String(describing: SampleBackend.lastModelSend))")
             return "held under a card; otherwise origin voice"
+        }),
+        ("M1 flow.card-out-of-view", {
+            let (chat, chatID) = chatWaiting(on: "card-A", shownAt: 100)
+            defer { finish(chatID, chat) }
+            SampleBackend.lastModelSend = nil
+            // The card arrived below the fold (scrolled up, or under the keyboard): the chat is in front, the card is not.
+            chat.screenChanged(open: true, visible: ApprovalTextVisibility.canSee(
+                open: true, active: true, chatCovered: false, shellCovered: false, cardInView: false), now: 100.1)
+            chat.typed("continue", now: 105)
+            chat.sendComposer()
+            try expect(SampleBackend.lastModelSend == nil, "a card the person never saw was answered")
+            chat.fill("")
+            chat.screenChanged(open: true, visible: true, now: 106)
+            chat.typed("yes", now: 106.4)
+            try expect(chat.composer.card == nil, "bound before the card was a second in view")
+            chat.fill("")
+            chat.typed("yes", now: 107.1)
+            try expect(chat.composer.card == "card-A", "not bound after a second in view")
+            return "held while out of view; binds a second after it scrolls in"
+        }),
+        ("L5 flow.newer-line-ends-offer", {
+            let chatID = "check-offer2-" + UUID().uuidString
+            let chat = ChatStore.shared.modelChat(chatID)
+            let confirm = ApprovalTextControl(kind: "permission", line: "Full access lets tools in this chat run without asking.",
+                                              confirm: "auto", confirmSeconds: 600, changed: false, mode: "base", previous: "base")
+            var run = RunState(turnID: "t-offer2", prompt: "set permission mode to auto", text: confirm.line, status: .done)
+            run.control = confirm
+            ChatStore.shared.debugSetRun(chatID, run)
+            defer { ChatStore.shared.debugSetRun(chatID, nil) }
+            chat.screenChanged(open: true, visible: true, now: 10)
+            defer { chat.screenChanged(open: false, visible: false) }
+            chat.controlArrived(confirm, now: 1000)
+            let line = try BotSamples.need(chat.transcript.last, "no line")
+            try expect(chat.offerIsLive(line, now: 1100), "no button at first")
+            // "switch to supervised" two minutes later: the mode stays base, a newer line arrives.
+            let later = ApprovalTextControl(kind: "permission", line: "Permission is already Supervised.", changed: false,
+                                            mode: "base", previous: "base")
+            chat.controlArrived(later, now: 1120)
+            try expect(chat.offer == nil && !chat.offerIsLive(line, now: 1130), "an older line kept its button after a newer one")
+            return "any newer permission or model line ends the offer"
         }),
         ("flow.offer-live-only", {
             let chatID = "check-offer-" + UUID().uuidString
