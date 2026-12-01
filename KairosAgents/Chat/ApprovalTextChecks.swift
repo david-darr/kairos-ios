@@ -4,7 +4,7 @@ import SwiftUI
 /// (jarvis-app specs/phone-api.md, text controls steps 1 to 5). This project has no test target: `all` runs with the
 /// decoders on the checks page (`DecodeChecksView`), and the debug page `chat.approval-checks` also runs the real
 /// `ModelChatState` through the send rules against the sample desktop.
-enum ApprovalTextChecks {
+nonisolated enum ApprovalTextChecks {
     private static func must(_ holds: Bool, _ what: String) throws {
         if !holds { throw SampleMismatch(what) }
     }
@@ -166,6 +166,7 @@ enum ApprovalTextChecks {
 }
 
 #if DEBUG
+@MainActor
 extension ApprovalTextChecks {
     /// The real `ModelChatState` (on the sample desktop, which records what it was sent), driven through the rules.
     static func run() async -> [CheckOutcome] {

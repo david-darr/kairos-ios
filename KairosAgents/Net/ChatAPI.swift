@@ -585,7 +585,7 @@ extension APIClient {
             approvalId: approvalId, origin: origin))
     }
 
-    static func chatStartBody(sessionId: String, message: String, attachmentIds: [String], requestId: String,
+    nonisolated static func chatStartBody(sessionId: String, message: String, attachmentIds: [String], requestId: String,
                               approvalId: String?, origin: String) -> [String: Any] {
         var body: [String: Any] = [
             "session_id": sessionId,
