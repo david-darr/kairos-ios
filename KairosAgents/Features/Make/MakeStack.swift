@@ -8,6 +8,8 @@ nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
     case designs
     case design(String)
     case made(MadeKind)
+    /// Recently deleted designs and makes.
+    case trash
 
     var id: String {
         switch self {
@@ -16,6 +18,7 @@ nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
         case .designs: "designs"
         case .design(let id): "design-\(id)"
         case .made(let kind): "made-\(kind.rawValue)"
+        case .trash: "trash"
         }
     }
 }
@@ -30,6 +33,7 @@ struct MakeRouteView: View {
         case .designs: DesignListScreen()
         case .design(let id): DesignScreen(designID: id)
         case .made(let kind): MadeListScreen(kind: kind)
+        case .trash: MakeTrashScreen()
         }
     }
 }

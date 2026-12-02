@@ -11,6 +11,10 @@ enum MakeDebug {
         case "result": return AnyView(MakeView(debugState: "result"))
         case "videos": return host(MadeListScreen(kind: .video))
         case "documents": return host(MadeListScreen(kind: .document))
+        case "trash": return host(MakeTrashScreen())
+        #if DEBUG
+        case "trash-checks": return AnyView(ChecksPage(title: "Recently deleted makes", run: MakeTrashChecks.run))
+        #endif
         case "confirm":
             return AnyView(Color.clear.kScreen().sheet(isPresented: .constant(true)) {
                 MakeSwipeUpConfirm(title: "Approve this post?", detail: "Clean your chain in 60 seconds, for @trailtips.", points: ["It moves to Publishing, ready to prepare.", "Nothing is posted until you press Post."], confirmLabel: "Swipe up to approve") {}

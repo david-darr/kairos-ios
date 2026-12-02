@@ -338,10 +338,8 @@ extension APIClient {
         try await get(try MakeDesignWire.path(id))
     }
 
-    /// DELETE /api/designs/{id}: the owner or an admin only (403 otherwise). It cannot be undone.
-    func makeDesignDelete(_ id: String) async throws -> MakeDesignOkDTO {
-        try await request("DELETE", try MakeDesignWire.path(id))
-    }
+    // DELETE /api/designs/{id} erases a design for good, so the phone never calls it: deleting a design moves it to
+    // Recently deleted through the content trash routes instead (MakeTrashAPI.swift), as the desktop's Library does.
 
     /// POST /api/designs/{id}/duplicate: a new design from this one, or from one of its versions.
     func makeDesignDuplicate(_ id: String, version: Int?) async throws -> MakeDesignDTO {

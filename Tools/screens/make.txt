@@ -44,3 +44,7 @@ studio-confirm-light -kDebugView make.studio-confirm -kAppearance light
 studio-handsoff -kDebugView make.studio-handsoff
 studio-post -kDebugView make.studio-post
 studio-checklist -kDebugView make.studio-checklist
+trash -kDebugView make.trash
+trash-light -kDebugView make.trash -kAppearance light
+trash-checks -kDebugView make.trash-checks
+decoders -kDebugView chat.decoders
