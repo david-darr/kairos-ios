@@ -625,10 +625,11 @@ final class MakeDesignLive {
         }
     }
 
-    /// Delete a design for good. The screen asks first.
+    /// Move a design to Recently deleted, as the desktop's Library > Makes does: the desktop keeps it there for 30 days,
+    /// where it can be restored (MakeTrash.swift). It is never erased from here. The screen asks first.
     func delete(_ id: String) async -> MakeDesignOutcome {
         let outcome = await write(id, "This design was not deleted.", { client in
-            _ = try await client.makeDesignDelete(id)
+            _ = try await client.makeTrash("delete", kind: "design", id: id)
         }, landed: { false })
         // The read after the delete finds nothing, which is the proof it went.
         if docLoad[id] == .gone {
@@ -1242,7 +1243,7 @@ struct MakeDesignListLive: View {
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await live.loadList() }
         .safeAreaInset(edge: .top, spacing: 0) {
-            MakeHeader(title: "Designs", subtitle: subtitle, back: { dismiss() })
+            MakeHeader(title: "Designs", subtitle: subtitle, back: { dismiss() }) { MakeTrashLink() }
         }
         .sheet(isPresented: $starting) { MakeDesignStartLive() }
         .navigationDestination(item: $openID) { id in DesignScreen(designID: id) }
@@ -1991,7 +1992,7 @@ struct MakeDesignScreenLive: View {
         switch which {
         case .deleteDesign:
             ConfirmSheet(title: "Delete this design?",
-                         detail: "\"\(doc?.title ?? "This design")\" is deleted from your desktop, with its boards, versions and comments. This cannot be undone.",
+                         detail: "\"\(doc?.title ?? "This design")\" moves to Recently deleted, with its boards, versions and comments. You can restore it there for 30 days.",
                          confirm: "Delete") { deleteDesign() }
         case .restore(let number):
             ConfirmSheet(title: "Restore version \(number)?",
@@ -2205,7 +2206,7 @@ struct MakeDesignScreenLive: View {
             let outcome = await live.delete(designID)
             if outcome == .saved {
                 Haptics.thud()
-                toast.say("Design deleted")
+                toast.say("Moved to Recently deleted")
                 dismiss()
             } else {
                 tell(outcome, done: "")

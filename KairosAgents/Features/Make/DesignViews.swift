@@ -844,7 +844,9 @@ struct DesignListScreen: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
-            MakeHeader(title: "Designs", subtitle: store.designs.count == 1 ? "1 design" : "\(store.designs.count) designs", back: { dismiss() })
+            MakeHeader(title: "Designs", subtitle: store.designs.count == 1 ? "1 design" : "\(store.designs.count) designs", back: { dismiss() }) {
+                MakeTrashLink()
+            }
         }
         .sheet(isPresented: $starting) {
             DesignStartSheet { prompt, format in start(prompt, format) }
@@ -1048,7 +1050,7 @@ struct DesignScreen: View {
             Button("Delete", role: .destructive) { deleteDesign() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its boards, versions and comments are removed. This cannot be undone.")
+            Text("It moves to Recently deleted, with its boards, versions and comments. You can restore it there for 30 days.")
         }
         .navigationDestination(item: $openID) { id in DesignScreen(designID: id) }
         .onAppear { begin() }
@@ -1724,9 +1726,11 @@ struct DesignScreen: View {
     }
 
     private func deleteDesign() {
+        // As on the desktop, a deleted design waits in Recently deleted, where it can be restored.
+        if let doc = store.design(designID) { MakeTrashLive.shared.sampleDeleted(doc) }
         withAnimation(Motion.snappy) { store.designs.removeAll { $0.id == designID } }
         Haptics.thud()
-        toast.say("Design deleted")
+        toast.say("Moved to Recently deleted")
         dismiss()
     }
 
