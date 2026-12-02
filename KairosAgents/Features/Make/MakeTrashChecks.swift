@@ -91,6 +91,58 @@ enum MakeTrashChecks {
                 try expect(designs.designs.first?.title == "Spring sale poster", "the sample design did not come back")
                 return "a make leaves the list, a sample design comes back to Designs"
             }),
+            ("words.forever", {
+                let make = MakeTrashItem(kind: "make", itemID: "a19f04c2e7d3", name: "Price list", deletedAt: now, daysLeft: 30, purgeAt: nil)
+                let design = MakeTrashItem(kind: "design", itemID: "7c3e9a1f0b42", name: "Spring sale poster", deletedAt: now, daysLeft: 30, purgeAt: nil)
+                try expect(MakeTrashWords.foreverTitle(make) == "Delete Price list forever?", "title read \(MakeTrashWords.foreverTitle(make))")
+                try expect(MakeTrashWords.foreverMessage(make).hasSuffix("This cannot be undone."), "make message")
+                try expect(MakeTrashWords.foreverMessage(design).hasSuffix("This cannot be undone."), "design message")
+                try expect(MakeTrashWords.foreverLabel(design) == "Delete Spring sale poster forever", "VoiceOver read \(MakeTrashWords.foreverLabel(design))")
+                try expect(MakeTrashWords.foreverMissing.contains("Nothing went wrong"), "the older desktop words")
+                return MakeTrashWords.foreverMessage(make)
+            }),
+            ("sample.delete-forever", {
+                let (store, designs) = makeStore()
+                guard let make = store.items.first(where: { $0.kind == "make" }) else { throw CheckFailed("no sample make") }
+                try expect(store.canDeleteForever(make), "a sample row does not offer Delete forever")
+                let outcome = await store.deleteForever(make)
+                try expect(outcome == .done("Deleted the make Price list forever."), "delete forever answered \(outcome)")
+                try expect(!store.items.contains { $0.id == make.id }, "still in the list")
+                let again = await store.deleteForever(make)
+                if case .failed = again {} else { throw CheckFailed("a second delete forever answered \(again)") }
+                let gone = await store.restore(make)
+                if case .failed = gone {} else { throw CheckFailed("a make deleted forever restored: \(gone)") }
+                let doc = DesignSample.makeDoc(title: "Shop window", boards: [DesignSample.blankPhone()], tokens: .standard,
+                                               chat: nil, author: "You", summary: "You started the design", fresh: false)
+                store.sampleDeleted(doc)
+                guard let deleted = store.items.first(where: { $0.itemID == doc.id }) else { throw CheckFailed("the deleted design is not listed") }
+                _ = await store.deleteForever(deleted)
+                let back = await store.restore(deleted)
+                if case .failed = back {} else { throw CheckFailed("a design deleted forever restored: \(back)") }
+                try expect(designs.design(doc.id) == nil, "the design came back to Designs")
+                return "removed here, not twice, never restored"
+            }),
+            ("live.not-offered", {
+                let (store, _) = makeStore()
+                store.accountKey = { "desk.example.com|alex" }
+                store.follow()
+                let own = MakeTrashItem(kind: "make", itemID: "a19f04c2e7d3", name: "Price list", deletedAt: now, daysLeft: 26, purgeAt: nil)
+                let others = MakeTrashItem(kind: "make", itemID: "5e2d8b7c1a90", name: "Opening hours page", deletedAt: now, daysLeft: 3,
+                                           purgeAt: nil, canPurge: false)
+                try expect(store.canDeleteForever(own) && !store.canDeleteForever(others), "only the person's own row offers it")
+                let unpaired = await store.deleteForever(own)
+                if case .failed(let words) = unpaired {
+                    try expect(words.hasPrefix("Price list was not deleted."), "words were \(words)")
+                } else { throw CheckFailed("with no paired desktop it answered \(unpaired)") }
+                store.foreverMissing()
+                try expect(!store.canDeleteForever(own), "still offered after the desktop said it has no Delete forever")
+                let missing = await store.deleteForever(own)
+                try expect(missing == .notOffered(MakeTrashWords.foreverMissing), "answered \(missing)")
+                store.accountKey = { "other.example.com|alex" }
+                store.follow()
+                try expect(store.canDeleteForever(own), "another desktop is asked again")
+                return "own row only, unpaired refused, hidden after a 404, asked again on another desktop"
+            }),
             ("live.not-reached", {
                 let (store, _) = makeStore()
                 store.accountKey = { "desk.example.com|alex" }

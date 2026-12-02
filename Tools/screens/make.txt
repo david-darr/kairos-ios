@@ -46,5 +46,7 @@ studio-post -kDebugView make.studio-post
 studio-checklist -kDebugView make.studio-checklist
 trash -kDebugView make.trash
 trash-light -kDebugView make.trash -kAppearance light
+trash-forever -kDebugView make.trash-forever
+trash-forever-light -kDebugView make.trash-forever -kAppearance light
 trash-checks -kDebugView make.trash-checks
 decoders -kDebugView chat.decoders
