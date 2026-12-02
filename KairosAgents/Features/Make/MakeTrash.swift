@@ -4,9 +4,10 @@ import SwiftUI
 // it goes for good, and Restore. Paired, it is the desktop's own list (Net/MakeTrashAPI.swift, the same routes as
 // Library > Makes on the desktop); unpaired, it is made-up samples plus the sample designs deleted on this phone.
 //
-// Deleting a design moves it here, never erases it. Nothing here removes an item for good sooner: the desktop does
-// that itself 30 days after the delete, and its routes offer no earlier removal for makes, so this screen offers
-// none either.
+// Deleting a design moves it here, never erases it. The desktop removes each item for good 30 days after the delete.
+// Delete forever (2026-12-02, a swipe or a button on the person's own rows, after a confirm that says it cannot be
+// undone) removes one now through the desktop's /forever/ask. A desktop without that route answers 404: the button
+// goes away and the phone says nothing went wrong. Unpaired, it removes the sample row here.
 
 // MARK: - Models
 
@@ -18,18 +19,21 @@ nonisolated struct MakeTrashItem: Identifiable, Hashable, Sendable {
     var deletedAt: Date?
     var daysLeft: Int
     var purgeAt: Date?
+    /// The person's own row: Delete forever may remove it. A desktop that does not say is asked, and answers.
+    var canPurge: Bool
 
     var id: String { kind + "-" + itemID }
     var isDesign: Bool { kind == "design" }
     var kindWord: String { isDesign ? "Design" : "Make" }
 
-    init(kind: String, itemID: String, name: String, deletedAt: Date?, daysLeft: Int, purgeAt: Date?) {
+    init(kind: String, itemID: String, name: String, deletedAt: Date?, daysLeft: Int, purgeAt: Date?, canPurge: Bool = true) {
         self.kind = kind
         self.itemID = itemID
         self.name = name
         self.deletedAt = deletedAt
         self.daysLeft = daysLeft
         self.purgeAt = purgeAt
+        self.canPurge = canPurge
     }
 
     /// Nil for a kind this list does not hold.
@@ -43,6 +47,7 @@ nonisolated struct MakeTrashItem: Identifiable, Hashable, Sendable {
         purgeAt = MakeTrashWire.time(dto.purgeAt)
             ?? deletedAt.map { $0.addingTimeInterval(Double(retention) * 86400) }
         daysLeft = max(0, dto.daysLeft?.int ?? 0)
+        canPurge = dto.canPurge?.bool ?? true
     }
 }
 
@@ -79,6 +84,20 @@ nonisolated enum MakeTrashWords {
     static func spoken(_ item: MakeTrashItem, now: Date) -> String {
         [item.kindWord, item.name, when(item, now: now), goes(item)].compactMap { $0 }.joined(separator: ", ")
     }
+
+    // Delete forever: the confirm sheet and the button's spoken name.
+    static func foreverTitle(_ item: MakeTrashItem) -> String { "Delete \(item.name) forever?" }
+
+    static func foreverMessage(_ item: MakeTrashItem) -> String {
+        item.isDesign ? "Its boards, versions and pictures are removed now. This cannot be undone."
+            : "Every version, its saved data and its pictures are removed now. This cannot be undone."
+    }
+
+    static func foreverLabel(_ item: MakeTrashItem) -> String { "Delete \(item.name) forever" }
+
+    static func forever(_ item: MakeTrashItem) -> String { "Deleted the \(item.isDesign ? "design" : "make") \(item.name) forever." }
+
+    static let foreverMissing = "Your desktop's Kairos does not offer Delete forever yet. Nothing went wrong, and nothing was deleted."
 }
 
 /// How a restore ended.
@@ -90,6 +109,8 @@ nonisolated enum MakeTrashOutcome: Equatable, Sendable {
     case failed(String)
     /// The answer never arrived and the list could not show it happened.
     case unconfirmed(String)
+    /// The desktop has no Delete forever: nothing went wrong, nothing changed.
+    case notOffered(String)
 }
 
 // MARK: - Store
@@ -104,6 +125,10 @@ final class MakeTrashLive {
     private(set) var load: MakeDesignLoad = .idle
     /// Items with a restore on its way.
     private(set) var busy: Set<String> = []
+    /// Items with a Delete forever on its way.
+    private(set) var purging: Set<String> = []
+    /// False once this desktop answered that it has no Delete forever (an older Kairos).
+    private(set) var foreverOffered = true
 
     /// Where a restored sample design goes back to.
     let designs: DesignStore
@@ -128,6 +153,8 @@ final class MakeTrashLive {
         serial += 1
         account = now
         busy = []
+        purging = []
+        foreverOffered = true
         sampleDocs = [:]
         if now == "sample" {
             items = MakeTrashSample.items(now: clock())
@@ -189,7 +216,7 @@ final class MakeTrashLive {
     /// Put one item back where it was.
     func restore(_ item: MakeTrashItem) async -> MakeTrashOutcome {
         follow()
-        guard !busy.contains(item.id) else { return .busy }
+        guard !busy.contains(item.id), !purging.contains(item.id) else { return .busy }
         if isSample { return restoreSample(item) }
         let account = account
         busy.insert(item.id)
@@ -224,6 +251,61 @@ final class MakeTrashLive {
             }
             return .unconfirmed("Your desktop did not confirm this, and Recently deleted could not be read to check. Read it again before trying again.")
         }
+    }
+
+    /// Whether a row offers Delete forever: the person's own, on a desktop that has it.
+    func canDeleteForever(_ item: MakeTrashItem) -> Bool { foreverOffered && item.canPurge }
+
+    /// The desktop answered that it has no Delete forever: stop offering it for this desktop.
+    func foreverMissing() { foreverOffered = false }
+
+    /// Remove one item for good, now. The confirm comes first, on the screen.
+    func deleteForever(_ item: MakeTrashItem) async -> MakeTrashOutcome {
+        follow()
+        guard !busy.contains(item.id), !purging.contains(item.id) else { return .busy }
+        let goneWords = MakeTrashWords.forever(item)
+        if isSample { return deleteSampleForever(item, words: goneWords) }
+        guard canDeleteForever(item) else { return .notOffered(MakeTrashWords.foreverMissing) }
+        let account = account
+        purging.insert(item.id)
+        defer { if self.account == account { purging.remove(item.id) } }
+        do {
+            guard let client = Connection.shared.client else { throw APIError.notPaired }
+            let answer = try await client.makeTrashForever(kind: item.kind, id: item.itemID)
+            guard stillLive(account) else { return .done(goneWords) }
+            withAnimation(Motion.snappy) { items.removeAll { $0.id == item.id } }
+            return .done(answer.message?.string ?? goneWords)
+        } catch is MakeTrashForeverMissing {
+            if stillLive(account) { foreverMissing() }
+            return .notOffered(MakeTrashWords.foreverMissing)
+        } catch {
+            Connection.shared.note(error)
+            guard stillLive(account) else {
+                return Self.wasRefused(error) ? .failed("Your paired desktop changed. Try again.")
+                    : .unconfirmed("Your paired desktop changed before this was confirmed. Check Recently deleted on the first desktop.")
+            }
+            if Self.wasRefused(error) {
+                await reload()
+                return .failed("\(item.name) was not deleted. " + error.plainWords)
+            }
+            // The delete may have happened before the answer was lost: the list says whether the item is still here.
+            let read = await reload()
+            guard stillLive(account) else { return .unconfirmed("Your paired desktop changed before this was confirmed.") }
+            if read, !items.contains(where: { $0.id == item.id }) { return .done(goneWords) }
+            if read {
+                return .unconfirmed("Your desktop did not confirm this, and \(item.name) is still in Recently deleted. Try again.")
+            }
+            return .unconfirmed("Your desktop did not confirm this, and Recently deleted could not be read to check. Read it again before trying again.")
+        }
+    }
+
+    private func deleteSampleForever(_ item: MakeTrashItem, words: String) -> MakeTrashOutcome {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else {
+            return .failed("\(item.name) is no longer in Recently deleted.")
+        }
+        withAnimation(Motion.snappy) { _ = items.remove(at: index) }
+        sampleDocs.removeValue(forKey: item.itemID)
+        return .done(words)
     }
 
     private func afterRestore(_ item: MakeTrashItem) async {
@@ -286,6 +368,14 @@ struct MakeTrashScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(MakeToast.self) private var toast
     @State private var notice: String?
+    /// The row whose Delete forever is waiting on the confirm sheet.
+    @State private var confirming: MakeTrashItem?
+    /// Debug pictures only: open with the confirm sheet showing for the first row.
+    private let confirmFirst: Bool
+
+    init(confirmFirst: Bool = false) {
+        self.confirmFirst = confirmFirst
+    }
 
     private var live: MakeTrashLive { MakeTrashLive.shared }
 
@@ -294,9 +384,13 @@ struct MakeTrashScreen: View {
         return live.items.count == 1 ? "1 item" : "\(live.items.count) items"
     }
 
+    private var confirmShown: Binding<Bool> {
+        Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        List {
+            Group {
                 Text("Designs and makes you delete wait here for \(live.retention) days, then go for good. Restore one to put it back.")
                     .font(KFont.ui(15, relativeTo: .subheadline))
                     .foregroundStyle(Palette.inkDim)
@@ -304,28 +398,53 @@ struct MakeTrashScreen: View {
                 if let notice { MakeDesignLine(text: notice, action: "OK") { self.notice = nil } }
                 content
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 24)
+            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .refreshable { await live.reload() }
         .safeAreaInset(edge: .top, spacing: 0) {
             MakeHeader(title: "Recently deleted", subtitle: subtitle, back: { dismiss() })
         }
-        .task(id: MakeDesignLive.connectionKey) { await live.reload() }
+        .task(id: MakeDesignLive.connectionKey) {
+            await live.reload()
+            if confirmFirst, let first = live.items.first(where: { live.canDeleteForever($0) }) {
+                try? await Task.sleep(for: .milliseconds(400))
+                confirming = first
+            }
+        }
+        .confirmationDialog(confirming.map { MakeTrashWords.foreverTitle($0) } ?? "Delete forever?", isPresented: confirmShown,
+                            titleVisibility: .visible, presenting: confirming) { item in
+            Button("Delete forever", role: .destructive) { deleteForever(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(MakeTrashWords.foreverMessage(item))
+        }
         .kScreen()
     }
 
     @ViewBuilder
     private var content: some View {
         if !live.items.isEmpty {
-            VStack(spacing: 10) {
-                ForEach(Array(live.items.enumerated()), id: \.element.id) { index, item in
-                    row(item).arrives(index)
-                }
+            ForEach(Array(live.items.enumerated()), id: \.element.id) { index, item in
+                row(item)
+                    .arrives(index)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if live.canDeleteForever(item) {
+                            Button { confirm(item) } label: { Label("Delete forever", systemImage: "trash") }
+                                .tint(Palette.danger)
+                                .accessibilityLabel(MakeTrashWords.foreverLabel(item))
+                        }
+                    }
             }
-            HintLine(text: "Nothing here can be removed sooner. Kairos on your desktop removes each one for good when its days run out.")
+            HintLine(text: live.items.contains(where: { live.canDeleteForever($0) })
+                     ? "Delete forever removes one now, and cannot be undone. Otherwise Kairos on your desktop removes each one for good when its days run out."
+                     : "Nothing here can be removed sooner. Kairos on your desktop removes each one for good when its days run out.")
+                .padding(.top, 4)
         } else {
             switch live.load {
             case .failed(let words):
@@ -347,40 +466,59 @@ struct MakeTrashScreen: View {
     private func row(_ item: MakeTrashItem) -> some View {
         let now = Date.now
         let restoring = live.busy.contains(item.id)
-        return HStack(spacing: 12) {
-            Image(systemName: item.isDesign ? "square.on.square" : "doc.text")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Palette.inkDim)
-                .frame(width: 44, height: 44)
-                .background(Palette.ink.opacity(0.08), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                StatePill(text: item.kindWord)
-                Text(item.name)
-                    .font(KFont.ui(16, .semibold, relativeTo: .body))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(2)
-                Text(MakeTrashWords.when(item, now: now))
-                    .font(KFont.ui(13, relativeTo: .footnote))
-                    .foregroundStyle(item.daysLeft <= 3 ? Palette.goldText : Palette.inkFaint)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let goes = MakeTrashWords.goes(item) {
-                    Text(goes)
+        let purging = live.purging.contains(item.id)
+        let working = restoring || purging
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: item.isDesign ? "square.on.square" : "doc.text")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Palette.inkDim)
+                    .frame(width: 44, height: 44)
+                    .background(Palette.ink.opacity(0.08), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    StatePill(text: item.kindWord)
+                    Text(item.name)
+                        .font(KFont.ui(16, .semibold, relativeTo: .body))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                    Text(MakeTrashWords.when(item, now: now))
                         .font(KFont.ui(13, relativeTo: .footnote))
-                        .foregroundStyle(Palette.inkFaint)
+                        .foregroundStyle(item.daysLeft <= 3 ? Palette.goldText : Palette.inkFaint)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let goes = MakeTrashWords.goes(item) {
+                        Text(goes)
+                            .font(KFont.ui(13, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(MakeTrashWords.spoken(item, now: now))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MakeTrashWords.spoken(item, now: now))
-            MakePillButton(title: restoring ? "Restoring" : "Restore", symbol: "arrow.uturn.backward") { restore(item) }
-                .disabled(restoring)
-                .opacity(restoring ? 0.5 : 1)
-                .accessibilityLabel("Restore \(item.name)")
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                if live.canDeleteForever(item) {
+                    MakePillButton(title: purging ? "Deleting" : "Delete forever", symbol: "trash", danger: true) { confirm(item) }
+                        .disabled(working)
+                        .opacity(working ? 0.5 : 1)
+                        .accessibilityLabel(MakeTrashWords.foreverLabel(item))
+                        .accessibilityHint("Asks first. This cannot be undone.")
+                }
+                MakePillButton(title: restoring ? "Restoring" : "Restore", symbol: "arrow.uturn.backward") { restore(item) }
+                    .disabled(working)
+                    .opacity(working ? 0.5 : 1)
+                    .accessibilityLabel("Restore \(item.name)")
+            }
         }
         .padding(12)
         .kCard(radius: 20)
+    }
+
+    private func confirm(_ item: MakeTrashItem) {
+        Haptics.tap()
+        confirming = item
     }
 
     private func restore(_ item: MakeTrashItem) {
@@ -390,7 +528,25 @@ struct MakeTrashScreen: View {
                 Haptics.success()
                 toast.say(words)
             case .busy:
-                toast.say("\(item.name) is already being restored.")
+                toast.say("\(item.name) is already being changed.")
+            case .notOffered(let words):
+                toast.say(words)
+            case .failed(let words), .unconfirmed(let words):
+                notice = words
+            }
+        }
+    }
+
+    private func deleteForever(_ item: MakeTrashItem) {
+        Task {
+            switch await live.deleteForever(item) {
+            case .done(let words):
+                Haptics.success()
+                toast.say(words)
+            case .busy:
+                toast.say("\(item.name) is already being changed.")
+            case .notOffered(let words):
+                toast.say(words)
             case .failed(let words), .unconfirmed(let words):
                 notice = words
             }
