@@ -28,6 +28,7 @@ enum DebugGallery {
         case "bots": return BotsDebug.view(parts[1])
         case "chat": return ChatDebug.view(parts[1])
         case "native": return NativeDebug.view(parts[1])
+        case "design": return DesignDebug.view(parts[1])
         default: return nil
         }
     }
