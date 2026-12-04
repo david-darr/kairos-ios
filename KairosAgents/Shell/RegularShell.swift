@@ -104,7 +104,13 @@ extension View {
         if on {
             frame(maxWidth: width)
                 .frame(maxWidth: .infinity)
-                .background { Ground() }
+                .background {
+                    // The margins carry the same soft header wash as the page between them, so the top of
+                    // the column reads as one band.
+                    Ground().overlay(alignment: .top) {
+                        Color.clear.frame(height: 64).background { HeaderFade() }
+                    }
+                }
         } else {
             self
         }

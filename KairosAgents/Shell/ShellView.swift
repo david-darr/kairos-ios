@@ -15,10 +15,7 @@ struct ShellView: View {
                 RegularShell()
                     .environment(\.kRegular, true)
             } else {
-                // A narrow iPad window carries the system's window controls in its top left corner: the
-                // phone layout starts below them there. iPhone is untouched.
                 phoneShell
-                    .safeAreaPadding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 26 : 0)
             }
         }
         .onChange(of: regular, initial: true) { router.regular = regular }
