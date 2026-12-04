@@ -18,6 +18,11 @@ struct MakeView: View {
     /// Paired: the kind the describe box asks the desktop for, and a real made file open in the viewer.
     @State private var liveKind: MakeHomeKind = .design
     @State private var liveFile: MakeHomeFileViewing?
+    /// The new chat this card will start. It is made first so the card's model chip can pick its model, and sent
+    /// (then replaced by a fresh one) when Make is tapped.
+    @State private var newChat: ModelChatState?
+    @State private var showModel = false
+    @State private var showDetails = false
     private let live = MakeHomeLive.shared
 
     /// Paired with a desktop: only the desktop's real work and items show, never a sample.
@@ -52,8 +57,6 @@ struct MakeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
-            .animation(Motion.bouncy, value: store.jobs)
-            .animation(Motion.bouncy, value: live.cards)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -78,6 +81,21 @@ struct MakeView: View {
             DocsLiveViewer(files: start.files, index: start.index)
                 .kSheet()
         }
+        // The chat prompt bar's own model sheet, for the chat this card is about to start.
+        .sheet(isPresented: $showModel) {
+            if let newChat {
+                ChatModelSheet(chat: newChat) {
+                    showModel = false
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.35))
+                        showDetails = true
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showDetails) {
+            if let newChat { ChatDetailsSheet(chat: newChat) }
+        }
         .task(id: MakeHomeLive.connectionKey) {
             live.followConnection()
             // Studio's store follows pairing from here too, so the sample card is back after unpairing even when
@@ -93,10 +111,12 @@ struct MakeView: View {
             }
         }
         .onAppear {
+            if newChat == nil { newChat = ChatStore.shared.modelChat(nil) }
             switch debugState {
             case "making": store.seedJob(done: false)
             case "result": store.seedJob(done: true)
             case "typed": prompt = "A booking page for the bike shop with prices"
+            case "model": showModel = true
             default: break
             }
         }
@@ -133,7 +153,9 @@ struct MakeView: View {
             }
             .scrollIndicators(.hidden)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                modelChip
+
                 Menu {
                     ForEach(kind.looks, id: \.self) { option in
                         Button {
@@ -149,7 +171,7 @@ struct MakeView: View {
                         Text(look).font(KFont.ui(14.5, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.inkFaint)
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .background(Palette.ink.opacity(0.08), in: Capsule())
                 }
@@ -183,9 +205,41 @@ struct MakeView: View {
         guard canMake else { return }
         Haptics.thud()
         typing = false
-        store.start(prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines), kind: kind, look: look)
+        let words = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        startChat("Make a \(kind.title.lowercased()), \(look.lowercased()) look: \(words)")
         prompt = ""
-        chrome.say("Making your \(kind.title.lowercased())")
+    }
+
+    /// The card's model chip: the chat prompt bar's chip, opening the same model sheet for the chat about to start.
+    /// A new chat on a paired desktop has no model picked until the person picks one; the desktop then uses its own.
+    private var modelChip: some View {
+        let settings = newChat?.settings
+        let title: String = {
+            guard let settings else { return "Model" }
+            return settings.modelID == nil && !ChatStore.shared.isSample ? "Default model" : settings.chip
+        }()
+        return Button {
+            Haptics.select()
+            typing = false
+            showModel = true
+        } label: {
+            Chip(text: title)
+                .lineLimit(1)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Model: \(title)")
+    }
+
+    /// Make starts a NEW chat with this request, on the model picked in the card, and opens it, as the + button's
+    /// new chat does once its first message is sent. It used to go to the front desk (Kip) as a task instead.
+    private func startChat(_ request: String) {
+        let chat = newChat ?? ChatStore.shared.modelChat(nil)
+        chat.send(request)
+        let token = ChatStore.shared.stageMadeChat(chat)
+        newChat = ChatStore.shared.modelChat(nil)
+        router.push(.madeChat(token), on: .home)
     }
 
     private func again(_ job: MakeJob) {
@@ -362,7 +416,7 @@ struct MakeView: View {
 
     private var liveTooLong: Bool { liveText.unicodeScalars.count > MakeHomeWire.textLimit }
 
-    private var canMakeLive: Bool { !liveText.isEmpty && !liveTooLong && live.send == nil && !live.notYours }
+    private var canMakeLive: Bool { !liveText.isEmpty && !liveTooLong && !live.notYours }
 
     @ViewBuilder
     private var liveDescribe: some View {
@@ -375,7 +429,6 @@ struct MakeView: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(2...6)
                     .focused($typing)
-                    .disabled(live.send != nil)
 
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
@@ -389,7 +442,6 @@ struct MakeView: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(PressStyle())
-                            .disabled(live.send != nil)
                             .accessibilityAddTraits(liveKind == item ? .isSelected : [])
                         }
                     }
@@ -401,17 +453,14 @@ struct MakeView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("Made on your desktop")
-                        .font(KFont.ui(13.5, relativeTo: .footnote))
-                        .foregroundStyle(Palette.inkFaint)
-                        .lineLimit(1)
+                    modelChip
 
                     Spacer(minLength: 0)
 
                     Button(action: makeLive) {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold))
-                            Text(live.send == nil ? "Make" : "Sending").font(KFont.ui(16, .semibold))
+                            Text("Make").font(KFont.ui(16, .semibold))
                         }
                         .foregroundStyle(canMakeLive ? Palette.onGold : Palette.inkFaint)
                         .padding(.horizontal, 18)
@@ -429,14 +478,13 @@ struct MakeView: View {
         }
     }
 
-    /// One tap, one send: the button is off until the desktop answers.
+    /// One tap starts a new chat with the request and opens it (see startChat).
     private func makeLive() {
-        let text = liveText
         guard canMakeLive else { return }
         Haptics.thud()
         typing = false
-        let kind = liveKind
-        Task { finishLive(await live.start(text: text, kind: kind), text: text) }
+        startChat("Make a \(liveKind.requestWord): \(liveText)")
+        prompt = ""
     }
 
     /// The unconfirmed tap again, with its own send id.

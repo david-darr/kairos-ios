@@ -43,7 +43,6 @@ struct TrigListView: View {
             }
             }
         }
-        .animation(Motion.snappy, value: store.requests)
     }
 
     private func requestCard(_ request: TrigRequest) -> some View {

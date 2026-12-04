@@ -263,16 +263,17 @@ nonisolated enum TranscriptParsing {
     static func apply(step: ChatToolStepDTO, to steps: inout [StepLine]) {
         let id = step.id ?? "step-\(steps.count)"
         let finished = step.phase == "finished"
-        apply(id: id, text: stepText(name: step.name, summary: step.summary), finished: finished, failed: finished && step.ok == false, to: &steps)
+        apply(id: id, name: step.name ?? "", text: stepText(name: step.name, summary: step.summary), finished: finished, failed: finished && step.ok == false, to: &steps)
     }
 
-    static func apply(id: String, text: String, finished: Bool, failed: Bool, to steps: inout [StepLine]) {
+    static func apply(id: String, name: String = "", text: String, finished: Bool, failed: Bool, to steps: inout [StepLine]) {
         if let index = steps.firstIndex(where: { $0.id == id }) {
             steps[index].done = finished || steps[index].done
             steps[index].failed = failed
             if steps[index].text.isEmpty { steps[index].text = text }
+            if steps[index].name.isEmpty { steps[index].name = name }
         } else {
-            steps.append(StepLine(id: id, text: text, done: finished, failed: failed))
+            steps.append(StepLine(id: id, text: text, done: finished, failed: failed, name: name))
         }
     }
 

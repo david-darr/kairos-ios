@@ -50,3 +50,8 @@ trash-forever -kDebugView make.trash-forever
 trash-forever-light -kDebugView make.trash-forever -kAppearance light
 trash-checks -kDebugView make.trash-checks
 decoders -kDebugView chat.decoders
+# The prompt card with the model chip, and the model sheet it opens.
+card-model -kDebugView make.root
+card-model-typed -kDebugView make.typed
+card-model-typed-light -kDebugView make.typed -kAppearance light
+card-model-sheet -kDebugView make.model

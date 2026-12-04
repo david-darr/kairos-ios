@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The pieces a model chat is drawn from: lines, the live checklist, live work cards and the file stack.
+// The pieces a model chat is drawn from: lines, live work cards and the file stack.
 
 /// Which file the viewer opens on.
 struct ViewerStart: Identifiable {
@@ -19,31 +19,6 @@ struct UserLine: View {
             .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .frame(maxWidth: 310, alignment: .trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-}
-
-/// Steps the model has taken, as a checklist that fills in while it works.
-struct StepList: View {
-    let steps: [StepLine]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(steps) { step in
-                HStack(spacing: 10) {
-                    if step.failed {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Palette.danger)
-                    } else if step.done {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Palette.success)
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    } else {
-                        PulsingDot(color: Palette.working, size: 8).frame(width: 16, height: 16)
-                    }
-                    Text(step.text)
-                        .font(KFont.ui(15, relativeTo: .subheadline))
-                        .foregroundStyle(step.done ? Palette.inkDim : Palette.ink)
-                }
-            }
-        }
     }
 }
 

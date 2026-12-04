@@ -267,10 +267,15 @@ final class LiveBackend: ChatBackend {
         case "chunk":
             guard let chatID = packet.sessionId, let turnID = packet.turnId, let text = packet.chunk else { return }
             onEvent?(.chunk(chatID: chatID, turnID: turnID, text: text))
+        case "interim":
+            // The text since the last tool call was narration. An unknown event type is simply ignored (default).
+            guard let chatID = packet.sessionId, let turnID = packet.turnId else { return }
+            onEvent?(.interim(chatID: chatID, turnID: turnID))
         case "tool_step":
             guard let chatID = packet.sessionId, let turnID = packet.turnId, let step = packet.step else { return }
             let finished = step.phase == "finished"
             onEvent?(.step(chatID: chatID, turnID: turnID, id: step.id ?? UUID().uuidString,
+                           name: step.name ?? "",
                            text: TranscriptParsing.stepText(name: step.name, summary: step.summary),
                            finished: finished, failed: finished && step.ok == false))
         case "update":

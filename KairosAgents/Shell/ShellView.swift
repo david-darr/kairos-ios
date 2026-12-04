@@ -100,6 +100,7 @@ private struct TabRoot: View {
                 case .chat(let id): ModelChatView(chatID: id)
                 case .newChat: ModelChatView(chatID: nil)
                 case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id)
+                case .madeChat(let token): ModelChatView(chatID: nil, started: ChatStore.shared.madeChat(token))
                 case .project(let id): ProjectScreen(projectID: id)
                 case .area(let area): AreaScreens.view(for: area)
                 case .page(let slug): AddedTabRouteScreen(slug: slug)

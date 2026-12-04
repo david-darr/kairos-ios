@@ -202,6 +202,9 @@ nonisolated struct StepLine: Identifiable, Hashable, Sendable {
     var text: String
     var done: Bool
     var failed = false
+    /// The tool's own name ("Read", "Bash", "mcp__server__tool"), so the chat can say what it did in plain words.
+    /// Empty for a line that is already plain (the sample desktop's).
+    var name = ""
 }
 
 /// One thing in a model chat's transcript.
@@ -233,6 +236,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var text: String
     var time: Date?
     var steps: [StepLine] = []
+    /// Interim narration folded into the work row.
+    var workNotes = ""
     var files: [ChatFile] = []
     var sources: [SourceLink] = []
     /// Why a reply failed, in one plain line. nil for a good reply.
@@ -332,6 +337,10 @@ nonisolated struct RunState: Hashable, Sendable {
     var stopping = false
     var request: PendingRequest?
     var steps: [StepLine] = []
+    /// Narration the model streamed between tool calls ("Let me check..."), kept out of the answer and shown inside
+    /// the work row. `boundary` is where the text stood at the last tool call or interim mark.
+    var notes = ""
+    var boundary = 0
     var error: String?
     var startedAt: Date?
     var provider = ""
@@ -587,7 +596,9 @@ nonisolated enum StoreEvent: Sendable {
     case snapshot([String: RunState])
     case started(chatID: String, run: RunState)
     case chunk(chatID: String, turnID: String, text: String)
-    case step(chatID: String, turnID: String, id: String, text: String, finished: Bool, failed: Bool)
+    /// The text streamed since the last tool call was interim narration, not the answer.
+    case interim(chatID: String, turnID: String)
+    case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)

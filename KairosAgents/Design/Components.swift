@@ -219,6 +219,27 @@ struct PulsingDot: View {
     }
 }
 
+/// The quiet activity dot for a row that is working: it only breathes (its own opacity), never scales, never moves
+/// its row, and sits in a fixed frame. It reads the clock instead of keeping an animated state, so a list that
+/// reloads around it (a new preview, a new time) cannot restart or bend it.
+struct CalmDot: View {
+    var color: Color
+    var size: CGFloat = 6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: reduceMotion)) { context in
+            let phase = (sin(context.date.timeIntervalSinceReferenceDate * 2 * .pi / 2.4) + 1) / 2
+            Circle()
+                .fill(color)
+                .frame(width: size, height: size)
+                .opacity(reduceMotion ? 1 : 0.4 + 0.6 * phase)
+        }
+        .frame(width: size + 4, height: size + 4)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SectionLabel: View {
     let text: String
 

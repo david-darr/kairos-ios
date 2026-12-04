@@ -647,7 +647,7 @@ struct StateTag: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if pulsing { PulsingDot(color: color, size: 6) } else { Circle().fill(color).frame(width: 6, height: 6) }
+            if pulsing { CalmDot(color: color, size: 6) } else { Circle().fill(color).frame(width: 6, height: 6) }
             Text(text).font(KFont.ui(13, .medium, relativeTo: .footnote))
         }
         .foregroundStyle(color)

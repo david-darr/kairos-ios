@@ -9,3 +9,13 @@ connection-light -kDebugView chat.connection -kAppearance light
 connection-offline -kDebugView chat.connection-offline
 connection-signedout -kDebugView chat.connection-signedout
 connection-none -kDebugView chat.connection-none
+# A reply with many tool steps: one quiet work row, closed, open, and while it is still working.
+steps -kDebugView chat.steps
+steps-light -kDebugView chat.steps -kAppearance light
+steps-open -kDebugView chat.steps -kWorkOpen YES
+steps-open-light -kDebugView chat.steps -kWorkOpen YES -kAppearance light
+steps-working -kDebugView chat.steps-working
+steps-working-open -kDebugView chat.steps-working -kWorkOpen YES
+# Home with a chat that is working: its row stays still.
+home-working -kScreen home
+home-working-light -kScreen home -kAppearance light
