@@ -200,7 +200,7 @@ enum NativeGlue {
                 kind: request?.kind == .question ? "Question" : "Approval", link: link(run))
         }
         snapshot.usage = store.glance.usage.map {
-            WidgetSnapshot.Usage(provider: $0.provider, percent: $0.percent, resetsAt: $0.resetsAt)
+            WidgetSnapshot.Usage(provider: $0.label, percent: $0.percent, resetsAt: $0.resetsAt)
         }
         if let title = store.glance.nextEventTitle, let start = store.glance.nextEventStart {
             snapshot.nextEvent = WidgetSnapshot.Event(title: title, startsAt: start, allDay: store.glance.nextEventAllDay)

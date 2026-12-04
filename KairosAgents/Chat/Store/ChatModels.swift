@@ -10,7 +10,14 @@ nonisolated struct GlanceUsage: Identifiable, Hashable, Sendable {
     var percent: Int
     /// When the provider's limit starts over, when the desktop says.
     var resetsAt: Date? = nil
-    var id: String { provider }
+    /// Which sign-in, when the provider has more than one; nil otherwise.
+    var accountName: String? = nil
+    /// "Claude", or "Claude · Personal" when there are several Claude accounts.
+    var label: String {
+        guard let accountName, !accountName.trimmingCharacters(in: .whitespaces).isEmpty else { return provider }
+        return "\(provider) · \(accountName)"
+    }
+    var id: String { label }
 }
 
 /// The slim row at the top of Home.

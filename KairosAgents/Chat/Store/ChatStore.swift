@@ -471,7 +471,7 @@ final class ChatStore {
         guard !isSample else { return }
         ConnectionSeam.homeChanged(ConnectionSeam.HomeNumbers(
             needsYou: glance.needsYou, running: glance.running,
-            usage: glance.usage.map { ConnectionSeam.Usage(provider: $0.provider, percent: $0.percent) },
+            usage: glance.usage.map { ConnectionSeam.Usage(provider: $0.label, percent: $0.percent) },
             nextEvent: glance.nextEvent))
     }
 
