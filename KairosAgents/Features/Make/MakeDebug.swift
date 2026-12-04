@@ -7,6 +7,7 @@ enum MakeDebug {
         switch name {
         case "root": return AnyView(MakeView())
         case "typed": return AnyView(MakeView(debugState: "typed"))
+        case "model": return AnyView(MakeView(debugState: "model"))
         case "making": return AnyView(MakeView(debugState: "making"))
         case "result": return AnyView(MakeView(debugState: "result"))
         case "videos": return host(MadeListScreen(kind: .video))

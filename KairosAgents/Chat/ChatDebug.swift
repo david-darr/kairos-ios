@@ -47,6 +47,10 @@ enum ChatDebug {
         case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
         case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
         case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))
+
+        // A reply with many tool steps, as the one quiet work row: done, still running, and opened.
+        case "steps": return AnyView(StepsDebugChat(running: false))
+        case "steps-working": return AnyView(StepsDebugChat(running: true))
         #endif
 
         default: return nil
@@ -62,3 +66,52 @@ enum ChatDebug {
                        lastSeenAt: nil, current: false),
     ]
 }
+
+#if DEBUG
+/// Pictures: a reply that used a dozen tools, with the raw things the desktop sends (a path, a command, a JSON
+/// blob, a tool search), so the work row can be seen keeping them out. `-kWorkOpen YES` opens the row.
+struct StepsDebugChat: View {
+    let running: Bool
+    @State private var chat: ModelChatState?
+    @State private var chatID = "debug-steps-" + UUID().uuidString
+
+    var body: some View {
+        Group {
+            if let chat {
+                ModelChatView(chatID: chatID, debugState: chat)
+            } else {
+                Color.clear.kScreen()
+            }
+        }
+        .onAppear {
+            if chat == nil { chat = ChatStore.shared.modelChat(chatID) }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            guard let chat else { return }
+            var run = RunState(turnID: "debug-steps", prompt: "Make a design for an updated version of the shop website",
+                               text: running ? "" : "Here is the plan: a calm one page site with the shop's hours, prices and a booking button.",
+                               status: running ? .processing : .done)
+            let steps: [(String, String, Bool, Bool)] = [
+                ("ToolSearch", "select:mcp__studio__read_skill,mcp__studio__design_create,mcp__studio__design_edit", true, false),
+                ("Glob", "/Users/sam/shop-app/static", true, false),
+                ("Read", "/Users/sam/notes/vault/Design - Handoff.md", true, false),
+                ("mcp__hive_mind__use_skill", "{\"slug\": \"design-canvas\"}", true, false),
+                ("Read", "/Users/sam/shop-app", true, true),
+                ("Read", "/Users/sam/shop-app/specs/frontend-style.md", true, false),
+                ("Grep", "colour tokens in static/css", true, false),
+                ("Read", "/Users/sam/shop-app/static/css/style.css", true, false),
+                ("Bash", "cd /Users/sam/shop-app && ls docs docs/img | head -50; wc -c docs/index.html; grep -oE 'href=\"https?://[^\"]+\"' docs/", true, false),
+                ("mcp__claude_ai_Gmail__search_threads", "{\"query\": \"from:supplier\"}", true, false),
+                ("Write", "/Users/sam/shop-app/docs/brief.md", true, false),
+                ("mcp__studio__design_create", "{\"brief\": \"Updated shop website: marketing site for the bike shop, warm paper, ink, gold\"}", !running, false),
+            ]
+            for (index, item) in steps.enumerated() {
+                run.steps.append(StepLine(id: "s\(index)", text: ChatFormat.oneLine(item.1), done: item.2, failed: item.3, name: item.0))
+            }
+            ChatStore.shared.debugSetRun(chatID, run)
+            chat.screenChanged(open: true, visible: true)
+        }
+    }
+}
+#endif

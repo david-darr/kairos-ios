@@ -37,6 +37,8 @@ struct HomeView: View {
                     }
                 }
                 .padding(.top, 2)
+                .animation(Motion.snappy, value: store.pinnedIDs)
+                .animation(Motion.snappy, value: store.pinnedTeamIDs)
 
                 if store.homeLoaded {
                     ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
@@ -77,9 +79,9 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
-            .animation(Motion.snappy, value: store.conversations)
-            .animation(Motion.snappy, value: store.pinnedIDs)
-            .animation(Motion.snappy, value: store.pinnedTeamIDs)
+            // No animation is tied to the chat rows. This list reloads on every status poll, and an animation bound to
+            // the whole array made a working chat's row cross-fade and bounce each time. A person's own moves
+            // (star, project, delete) animate where they are made (ChatStore).
             .animation(Motion.snappy, value: bannerText)
         }
         .scrollIndicators(.hidden)
@@ -433,7 +435,7 @@ struct ConversationRow: View {
                         .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
                 }
                 HStack(spacing: 6) {
-                    if conversation.working { PulsingDot(color: Palette.working, size: 6) .padding(.horizontal, 2) }
+                    if conversation.working { CalmDot(color: Palette.working, size: 6) }
                     if let tag {
                         Text(tag)
                             .font(KFont.ui(12, .medium, relativeTo: .caption))

@@ -195,6 +195,9 @@ nonisolated struct StepLine: Identifiable, Hashable, Sendable {
     var text: String
     var done: Bool
     var failed = false
+    /// The tool's own name ("Read", "Bash", "mcp__server__tool"), so the chat can say what it did in plain words.
+    /// Empty for a line that is already plain (the sample desktop's).
+    var name = ""
 }
 
 /// One thing in a model chat's transcript.
@@ -580,7 +583,7 @@ nonisolated enum StoreEvent: Sendable {
     case snapshot([String: RunState])
     case started(chatID: String, run: RunState)
     case chunk(chatID: String, turnID: String, text: String)
-    case step(chatID: String, turnID: String, id: String, text: String, finished: Bool, failed: Bool)
+    case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)

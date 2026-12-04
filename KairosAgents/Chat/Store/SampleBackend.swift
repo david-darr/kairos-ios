@@ -343,7 +343,7 @@ final class SampleBackend: ChatBackend {
             TranscriptParsing.apply(id: id, text: text, finished: finished, failed: false, to: &run.steps)
             runs[chatID] = run
         }
-        onEvent?(.step(chatID: chatID, turnID: turnID, id: id, text: text, finished: finished, failed: false))
+        onEvent?(.step(chatID: chatID, turnID: turnID, id: id, name: "", text: text, finished: finished, failed: false))
     }
 
     /// End the turn and save what it wrote, as the desktop would.

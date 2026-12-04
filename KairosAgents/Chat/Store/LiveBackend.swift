@@ -270,6 +270,7 @@ final class LiveBackend: ChatBackend {
             guard let chatID = packet.sessionId, let turnID = packet.turnId, let step = packet.step else { return }
             let finished = step.phase == "finished"
             onEvent?(.step(chatID: chatID, turnID: turnID, id: step.id ?? UUID().uuidString,
+                           name: step.name ?? "",
                            text: TranscriptParsing.stepText(name: step.name, summary: step.summary),
                            finished: finished, failed: finished && step.ok == false))
         case "update":
