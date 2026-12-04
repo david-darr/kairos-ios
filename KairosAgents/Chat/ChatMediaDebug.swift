@@ -498,20 +498,23 @@ enum ChatMediaChecks {
                 // The bot chat's header: 4 top, a 72 pt face, 5, the 26 pt name pill, 8 bottom.
                 let height: CGFloat = 4 + 72 + 5 + 26 + 8
                 let pillBottom = height - 8
-                let blurAtPill = HeaderFade.blurCover(at: pillBottom, height: height)
-                try expect(blurAtPill == 1, "the pill's lower edge sits on \(Int(blurAtPill * 100)) percent blur")
-                try expect(HeaderFade.blurCover(at: height, height: height) == 1, "the blur ends above the header's lower edge")
-                try expect(HeaderFade.blurCover(at: height + HeaderFade.blurTail, height: height) == 0, "the blur never ends")
-                try expect(HeaderFade.blurCover(at: height + HeaderFade.blurTail / 2, height: height) == 0.5, "the blur does not fade in a line")
-                let washAtPill = HeaderFade.wash(at: pillBottom, height: height)
-                try expect(washAtPill >= 0.25, "the wash under the name pill is \(Int(washAtPill * 100)) percent")
-                try expect(HeaderFade.wash(at: 0, height: height) == HeaderFade.washTop, "the top edge is not \(Int(HeaderFade.washTop * 100)) percent wash")
-                try expect(abs(HeaderFade.wash(at: height, height: height) - HeaderFade.washEdge) < 0.0001, "the lower edge is not \(Int(HeaderFade.washEdge * 100)) percent wash")
-                try expect(HeaderFade.wash(at: height + HeaderFade.blurTail, height: height) == 0, "the wash never ends")
+                let statusBarHeight: CGFloat = 59
+                let headerBottom = statusBarHeight + height
+                let fadeStart = statusBarHeight + pillBottom
+                let fadeMidpoint = headerBottom - 4
+                try expect(HeaderFade.blurCover(at: 0, height: headerBottom) == 1, "the blur does not cover the screen top")
+                try expect(HeaderFade.blurFadeStart(height: headerBottom) == fadeStart, "the fade does not start 8 pt above the header bottom")
+                try expect(HeaderFade.blurCover(at: fadeStart, height: headerBottom) == 1, "the blur fades before the name pill ends")
+                try expect(HeaderFade.blurCover(at: fadeMidpoint, height: headerBottom) == 0.5, "the blur does not fade linearly")
+                try expect(HeaderFade.blurCover(at: headerBottom, height: headerBottom) == 0, "the blur reaches below the header")
+                try expect(HeaderFade.wash(at: 0, height: headerBottom) == HeaderFade.washTop, "the screen top has the wrong wash opacity")
+                try expect(abs(HeaderFade.wash(at: fadeStart, height: headerBottom) - HeaderFade.washAtFadeStart) < 0.0001, "the fade starts with the wrong wash opacity")
+                try expect(abs(HeaderFade.wash(at: fadeMidpoint, height: headerBottom) - HeaderFade.washAtFadeStart / 2) < 0.0001, "the wash does not fade linearly")
+                try expect(HeaderFade.wash(at: headerBottom, height: headerBottom) == 0, "the wash reaches below the header")
                 // The solid header Reduce Transparency draws is today's, unchanged.
                 try expect(HeaderFade.cover(at: pillBottom, height: height) == 1, "the solid header leaves the pill on \(Int(HeaderFade.cover(at: pillBottom, height: height) * 100)) percent ground")
                 try expect(HeaderFade.cover(at: height + HeaderFade.tail, height: height) == 0, "the solid fade never ends")
-                return "blur full to the header's lower edge, clear \(Int(HeaderFade.blurTail)) pt below; wash \(Int(washAtPill * 100)) percent under the pill"
+                return "blur and wash cover the screen top and fade to clear over the last \(Int(HeaderFade.blurFade)) pt of the header"
             }),
             ("L-1 files.svg-and-gif", {
                 try expect(MediaPrep.sendKind(forName: "Logo.svg") == .other, "an SVG went as a picture")
