@@ -20,7 +20,7 @@ nonisolated enum YouRoute: Hashable, Sendable {
     case botPrefs, botKeys, botLogins, aboutYou, skillLibrary, botUsage, botHousekeeping, botTemplates, botComputers, connectedApps
     case users, logs, runs, sandbox, checkpoints, hooks, hook(String), editHook(String), system, shortcuts
     case help
-    case toolStore, storeItem(String), addTab, addedTab(String), buildTab
+    case toolStore, storeItem(String), addTab, addedTab(String), liveTab(String), buildTab
     case connection
 }
 
@@ -83,6 +83,7 @@ enum YouScreens {
         case .storeItem(let id): StoreItemScreen(itemID: id)
         case .addTab: AddTabScreen()
         case .addedTab(let id): AddedTabScreen(title: id)
+        case .liveTab(let slug): AddedTabRouteScreen(slug: slug)
         case .buildTab: BuildTabScreen()
         case .connection: ConnectionScreen()
         }

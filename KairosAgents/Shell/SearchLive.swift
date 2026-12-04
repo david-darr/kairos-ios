@@ -566,6 +566,7 @@ struct SearchLiveHit: Identifiable {
     /// True when running it leaves Search open (a cover or sheet over it, or a check first).
     var stays = false
     var gold = false
+    var tab: PhoneTabLabel? = nil
     let run: () -> Void
 }
 
@@ -593,6 +594,7 @@ enum SearchLiveCover: Identifiable {
 /// The Search sheet while paired.
 struct SearchLiveView: View {
     var startQuery = ""
+    var previewTabs: [PhoneTabLabel]? = nil
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
@@ -1021,6 +1023,14 @@ struct SearchLiveView: View {
         }
     }
 
+    private var tabHits: [SearchLiveHit] {
+        (previewTabs ?? TabsStore.shared.labels).map { tab in
+            SearchLiveHit(id: "tab-\(tab.slug)", title: tab.name, detail: "Your tab", symbol: "", tab: tab) {
+                router.push(.page(tab.slug))
+            }
+        }
+    }
+
     /// What to show: the actions, bots, chats and areas before a query; every match while typing.
     private var sections: [SearchLiveSection] {
         let needle = self.needle
@@ -1031,6 +1041,7 @@ struct SearchLiveView: View {
             var start = [SearchLiveSection(name: "Actions", hits: actions.filter { starters.contains($0.id) })]
             start.append(SearchLiveSection(name: "Bots", hits: botHits))
             start.append(SearchLiveSection(name: "Chats", hits: Array(chatHits.filter { $0.id.hasPrefix("c-") }.prefix(4))))
+            start.append(SearchLiveSection(name: "Your tabs", hits: tabHits))
             start.append(SearchLiveSection(name: "Areas", hits: areaHits))
             return start.filter { !$0.hits.isEmpty }
         }
@@ -1053,6 +1064,7 @@ struct SearchLiveView: View {
             calendarSection,
             mailSection,
             SearchLiveSection(name: "Settings", hits: picked(settingHits)),
+            SearchLiveSection(name: "Your tabs", hits: picked(tabHits)),
             SearchLiveSection(name: "Areas", hits: picked(areaHits)),
         ]
         if unreachable != nil {
@@ -1203,6 +1215,11 @@ struct SearchLiveView: View {
             HStack(spacing: 13) {
                 if let bot = hit.bot {
                     BotFace(bot: bot, size: 50, showStatus: true)
+                } else if let tab = hit.tab {
+                    PhoneTabIcon(tab: tab)
+                        .frame(width: 40, height: 40)
+                        .background(Palette.ink.opacity(0.08), in: Circle())
+                        .frame(width: 50, height: 50)
                 } else {
                     Image(systemName: hit.symbol)
                         .font(.system(size: 16, weight: .medium))
@@ -1221,6 +1238,8 @@ struct SearchLiveView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.985))
+        .disabled(hit.tab != nil && TabsStore.shared.offline)
+        .opacity(hit.tab != nil && TabsStore.shared.offline ? 0.45 : 1)
     }
 
     private func run(_ hit: SearchLiveHit) {

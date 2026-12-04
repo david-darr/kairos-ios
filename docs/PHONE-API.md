@@ -83,6 +83,51 @@ One small read for the top of Home and for widgets.
 
 `usage` may be empty, `next_event` may be `null`.
 
+## Custom tabs
+
+### `GET /api/phone/tabs`
+
+Returns the approved, enabled tabs mounted for this account as an array.
+
+```json
+[
+  {
+    "slug": "crm", "name": "CRM", "icon_svg": "<svg>…</svg>",
+    "kind": "prebuilt", "has_view": true, "style": "shared",
+    "routes": [{ "path": "/api/tab-crm/tasks/{task_id}", "method": "GET" }]
+  }
+]
+```
+
+`kind` is `user` or `prebuilt`. `style` is `shared` or `own`. Each route grants one method and path template.
+Ordinary parameters match within one segment. A `{name:path}` converter can span segments. The desktop omits
+method and path pairs that overlap core or other tabs' routes.
+
+### `GET /api/phone/tabs/{slug}/page?look=night|light`
+
+Returns the desktop's HTML, with its stylesheets and a host module that imports the tab's view. The phone serves
+it under `kairostab://tab` and keeps the phone token in its native client.
+
+| Status | Desktop detail |
+|---|---|
+| 404 | This tab is not available in this account. |
+| 404 | This tab has no screen of its own. |
+| 409 | This tab is off. |
+| 409 | This tab needs your approval on the desktop. |
+| 409 | This tab was removed or changed. Restart Kairos to load the current version. |
+| 409 | This tab cannot run right now. Check it on your desktop. |
+
+The phone allows the selected page, reads under `/static/`, the selected tab's `view.js` and `view.css` (or
+`/custom-views/{slug}.js`), its advertised method and path pairs, and the shared session chat calls in
+`TabWebPolicy.chatRoutes`. It supplies `X-Kairos-Phone-Tab: {slug}` on advertised tab-owned API calls. The
+desktop checks that scope against the current mounted route and approval. The phone rebuilds each request with the
+native token and follows redirects only after validating the desktop origin, destination and resulting method.
+`303` switches to GET except for HEAD, `307` and `308` preserve the method, and `301` and `302` are accepted for
+GET and HEAD. Local refusals return 403 with “This tab asked for something the phone does not allow.”
+
+For **Turn off**, an admin's phone sends `{"enabled":false}` to `POST /api/system/custom-tabs/{slug}/enabled`
+for a user tab or `POST /api/system/tab-templates/{slug}` for a prebuilt tab.
+
 ## Push
 
 ### `POST /api/phone/push/register`

@@ -32,6 +32,11 @@ enum SheetRoute: String, Identifiable {
 /// Where the person is: which tab, what is pushed on it, which sheet is up.
 @Observable
 final class AppRouter {
+    private struct CustomPin: Codable {
+        let account: String
+        let label: PhoneTabLabel
+    }
+
     var tab: AppTab = .home
     var visited: Set<AppTab> = [.home]
     var paths: [AppTab: [Route]] = [:]
@@ -42,12 +47,21 @@ final class AppRouter {
     var librarySection: LibrarySection = .files
     /// Shortcuts the person dragged onto the bar. A shortcut opens the area's one home; it is never a copy.
     var pinned: [JumpArea] = []
+    private var customPin: CustomPin?
+    var pinnedTab: PhoneTabLabel? {
+        guard YouAccessLive.isPaired, Connection.shared.state != .signedOut,
+              let customPin, customPin.account == TabsStore.account else { return nil }
+        return TabsStore.shared.labels.first { $0.slug == customPin.label.slug } ?? customPin.label
+    }
     /// Set by the debug screenshots so a screen can open in a given state.
     var debugScreen: String?
 
     init() {
         let saved = UserDefaults.standard.stringArray(forKey: "pinnedAreas") ?? []
         pinned = saved.compactMap(JumpArea.init(rawValue:))
+        if let data = UserDefaults.standard.data(forKey: "pinnedCustomTab") {
+            customPin = try? JSONDecoder().decode(CustomPin.self, from: data)
+        }
     }
 
     var barHidden: Bool { !(paths[tab] ?? []).isEmpty }
@@ -116,6 +130,7 @@ final class AppRouter {
     }
 
     func pin(_ area: JumpArea) {
+        unpinCustomTab()
         pinned.removeAll { $0 == area }
         pinned.append(area)
         if pinned.count > 1 { pinned.removeFirst(pinned.count - 1) }
@@ -125,6 +140,21 @@ final class AppRouter {
     func unpin(_ area: JumpArea) {
         pinned.removeAll { $0 == area }
         savePins()
+    }
+
+    func pin(_ tab: PhoneTabLabel) {
+        guard let account = TabsStore.account else { return }
+        pinned = []
+        savePins()
+        customPin = CustomPin(account: account, label: tab)
+        if let data = try? JSONEncoder().encode(customPin) {
+            UserDefaults.standard.set(data, forKey: "pinnedCustomTab")
+        }
+    }
+
+    func unpinCustomTab() {
+        customPin = nil
+        UserDefaults.standard.removeObject(forKey: "pinnedCustomTab")
     }
 
     private func savePins() {

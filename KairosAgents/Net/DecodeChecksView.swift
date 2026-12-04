@@ -98,6 +98,9 @@ struct DecodeChecksView: View {
         }
         result.append(addresses())
         result.append(backoff())
+        #if DEBUG
+        result += CustomTabChecks.run().map { Outcome(id: $0.id, passed: $0.passed, detail: $0.detail) }
+        #endif
         return result
     }
 

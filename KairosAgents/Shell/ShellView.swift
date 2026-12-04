@@ -81,7 +81,7 @@ private struct TabRoot: View {
                 case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id)
                 case .project(let id): ProjectScreen(projectID: id)
                 case .area(let area): AreaScreens.view(for: area)
-                case .page(let title): AddedTabScreen(title: title)
+                case .page(let slug): AddedTabRouteScreen(slug: slug)
                 }
             }
         }

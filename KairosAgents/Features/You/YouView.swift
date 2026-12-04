@@ -411,7 +411,7 @@ struct YouHome: View {
     private func value(for route: YouRoute) -> String? {
         switch route {
         case .look: app.appearance.title
-        case .layout: router.pinned.first.map { "\($0.title) on the bar" }
+        case .layout: (router.pinnedTab?.name ?? router.pinned.first?.title).map { "\($0) on the bar" }
         default: nil
         }
     }
