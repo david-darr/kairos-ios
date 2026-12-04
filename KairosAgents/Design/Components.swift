@@ -315,23 +315,17 @@ extension EnvironmentValues {
 /// under the header is blurred and dimmed instead of cut off at a line.
 ///
 /// Two layers, drawn once per header (nothing per row or per message):
-/// 1. A system material, masked top to bottom: full from the top edge to the header's lower edge, clear
-///    `blurTail` points below it.
-/// 2. The screen's ground and glow over it: `washTop` at the top edge, easing to `washEdge` at the header's lower
-///    edge, clear at the end of the tail. At the top of a screen nothing sits under the header, so this reads as
-///    plain ground.
+/// 1. A thin system material, strongest at the top of the screen and fading to clear at the header's lower edge.
+/// 2. The screen's ground and glow over it, following the same full-height fade from `washTop` to clear.
 ///
 /// With Reduce Transparency or Increase Contrast on, the blur goes and the solid header stays exactly as before
 /// (solid ground that eases to half over the last `fade` points, then a `tail` fade). A masked material is one
 /// blur that fades out, not a blur whose radius changes; no private blur API is used.
 struct HeaderFade: View {
     // The blurred header.
-    /// How far, in points, the blur and the wash reach below the header.
-    static let blurTail: CGFloat = 28
+    static let materialOpacity: Double = 0.80
     /// How much ground wash covers the very top edge.
-    static let washTop: CGFloat = 0.6
-    /// How much ground wash is left at the header's lower edge.
-    static let washEdge: CGFloat = 0.25
+    static let washTop: CGFloat = 0.48
 
     // The solid header (Reduce Transparency or Increase Contrast).
     /// How far, in points, the ground eases off at the header's bottom edge.
@@ -357,16 +351,19 @@ struct HeaderFade: View {
 
     private var solid: Bool { reduceTransparency || contrast == .increased || Self.forcedSolid }
 
-    /// How much blur covers the point `y` points down a header `height` tall (below it too): 1 is full, 0 is clear.
+    /// Blur mask coverage at `y` points from the screen top, before applying the material opacity.
     static func blurCover(at y: CGFloat, height: CGFloat) -> CGFloat {
-        if y <= height { return 1 }
-        return max(0, 1 - (y - height) / blurTail)
+        guard height > 0 else { return 0 }
+        return 1 - min(max(y / height, 0), 1)
     }
 
-    /// How much ground wash covers the point `y` points down a header `height` tall (below it too).
+    /// Ground wash coverage at `y` points from the screen top.
     static func wash(at y: CGFloat, height: CGFloat) -> CGFloat {
-        if y <= height { return washTop + (washEdge - washTop) * max(0, y) / max(height, 1) }
-        return max(0, washEdge * (1 - (y - height) / blurTail))
+        washTop * blurCover(at: y, height: height)
+    }
+
+    private static var fullHeightMask: LinearGradient {
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
     }
 
     /// Where the solid ground ends, in points from the top of a header `height` tall.
@@ -387,22 +384,15 @@ struct HeaderFade: View {
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             let isSolid = solid
-            let total = frame.height + (isSolid ? Self.tail : Self.blurTail)
-            let bottom = frame.height / total
+            // The background can still start below the screen top after ignoring the safe area.
+            let topExtension = isSolid ? 0 : max(0, frame.minY)
+            let total = frame.height + (isSolid ? Self.tail : topExtension)
             ZStack {
                 if !isSolid {
                     Rectangle()
                         .fill(.ultraThinMaterial)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: bottom),
-                                    .init(color: .clear, location: 1),
-                                ],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        }
+                        .opacity(Self.materialOpacity)
+                        .mask { Self.fullHeightMask }
                 }
                 ZStack {
                     Palette.ground
@@ -410,7 +400,7 @@ struct HeaderFade: View {
                         colors: [Palette.glow, Palette.glow.opacity(0)],
                         center: UnitPoint(
                             x: (glowAt.x * window.width - frame.minX) / max(frame.width, 1),
-                            y: (glowAt.y * window.height - frame.minY) / max(total, 1)),
+                        y: (glowAt.y * window.height - frame.minY + topExtension) / max(total, 1)),
                         startRadius: 0,
                         endRadius: 520
                     )
@@ -422,25 +412,18 @@ struct HeaderFade: View {
                             stops: [
                                 .init(color: .black, location: 0),
                                 .init(color: .black, location: solidStop),
-                                .init(color: .black.opacity(Self.edge), location: bottom),
+                                .init(color: .black.opacity(Self.edge), location: frame.height / total),
                                 .init(color: .clear, location: 1),
                             ],
                             startPoint: .top, endPoint: .bottom
                         )
                     } else {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black.opacity(Self.washTop), location: 0),
-                                .init(color: .black.opacity(Self.washEdge), location: bottom),
-                                .init(color: .clear, location: 1),
-                            ],
-                            startPoint: .top, endPoint: .bottom
-                        )
+                        Self.fullHeightMask.opacity(Double(Self.washTop))
                     }
                 }
             }
-            // Taller than the header by the tail; a GeometryReader lays it out from its top, so it reaches below.
             .frame(width: frame.width, height: total)
+            .offset(y: -topExtension)
         }
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
