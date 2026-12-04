@@ -141,12 +141,15 @@ extension StepLine {
 /// now); open, it lists one plain line per step. It draws no motion of its own while the steps change.
 struct WorkStrip: View {
     let steps: [StepLine]
+    /// Narration between tool calls, shown first when the row is open.
+    var notes = ""
     /// The reply is still being written.
     let running: Bool
     @State private var open: Bool
 
-    init(steps: [StepLine], running: Bool) {
+    init(steps: [StepLine], notes: String = "", running: Bool) {
         self.steps = steps
+        self.notes = notes
         self.running = running
         #if DEBUG
         // Pictures: -kWorkOpen YES starts the row open.
@@ -160,6 +163,7 @@ struct WorkStrip: View {
 
     private var headline: String {
         if running {
+            if let current, current.kind == .connector, let product = current.connectorName { return "Working · Using " + product }
             return "Working · " + (current?.kind.runningPhrase ?? "Starting")
         }
         return "Worked through \(steps.count) step\(steps.count == 1 ? "" : "s")"
@@ -207,6 +211,12 @@ struct WorkStrip: View {
 
             if open {
                 VStack(alignment: .leading, spacing: 8) {
+                    if !notes.isEmpty {
+                        Text(notes)
+                            .font(KFont.ui(13.5, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                            .padding(.bottom, 2)
+                    }
                     ForEach(steps) { step in
                         HStack(spacing: 9) {
                             if step.failed {

@@ -392,7 +392,7 @@ private struct ModelChatScreen: View {
                     .foregroundStyle(Palette.inkFaint)
             }
             if !entry.steps.isEmpty {
-                WorkStrip(steps: entry.steps, running: entry.streaming)
+                WorkStrip(steps: entry.steps, notes: entry.workNotes, running: entry.streaming)
             }
             if !entry.text.isEmpty {
                 MarkdownText(text: entry.text, streaming: entry.streaming)

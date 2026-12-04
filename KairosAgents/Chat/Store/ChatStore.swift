@@ -408,9 +408,21 @@ final class ChatStore {
             guard var run = runs[chatID], run.turnID == turnID else { return }
             run.text += text
             runs[chatID] = run
+        case .interim(let chatID, let turnID):
+            guard var run = runs[chatID], run.turnID == turnID else { return }
+            let cut = min(run.boundary, run.text.count)
+            let tail = String(run.text.dropFirst(cut)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty {
+                run.notes += (run.notes.isEmpty ? "" : "
+
+") + tail
+                run.text = String(run.text.prefix(cut))
+            }
+            runs[chatID] = run
         case .step(let chatID, let turnID, let id, let name, let text, let finished, let failed):
             guard var run = runs[chatID], run.turnID == turnID else { return }
             TranscriptParsing.apply(id: id, name: name, text: text, finished: finished, failed: failed, to: &run.steps)
+            run.boundary = run.text.count
             runs[chatID] = run
             ConnectionSeam.runChanged(info(chatID, run))
         case .changed(let chatID, let turnID, let change):
@@ -620,6 +632,7 @@ final class ModelChatState {
         let parsed = TranscriptParsing.body(run.text)
         var live = TranscriptEntry(id: "live-\(run.turnID)", role: .assistant, text: parsed.text, time: run.startedAt)
         live.steps = run.steps
+        live.workNotes = run.notes
         live.files = parsed.files
         live.sources = parsed.sources
         live.streaming = run.isRunning
