@@ -29,7 +29,7 @@ nonisolated struct PairedDesktop: Codable, Hashable, Sendable {
 final class Connection {
     static let shared = Connection()
 
-    nonisolated enum State: Equatable, Sendable {
+    nonisolated enum State: Hashable, Sendable {
         /// Never paired: the app shows made-up sample data.
         case sample
         /// Paired, asking the desktop whether the token is still good.
@@ -312,6 +312,7 @@ final class Connection {
 
     private func forget() {
         stream.stop()
+        TabsStore.shared.forget()
         client = nil
         desktop = nil
         Keychain.delete(account: Connection.tokenAccount)
@@ -322,6 +323,7 @@ final class Connection {
         // An answer that arrives after this phone was unpaired says nothing about the sample state it is in now.
         guard state != .sample else { return }
         stream.stop()
+        TabsStore.shared.forget()
         client = nil
         Keychain.delete(account: Connection.tokenAccount)
         set(.signedOut)
@@ -332,7 +334,10 @@ final class Connection {
             lastContact = Date()
             if state != .connected, state != .signedOut, state != .sample {
                 set(.connected)
-                Task { await checkSession() }
+                Task {
+                    await checkSession()
+                    if isConnected { await TabsStore.shared.refresh() }
+                }
             }
             onStreamOpen?()
         } else if state == .connected {
@@ -343,6 +348,7 @@ final class Connection {
     /// The desktop is answering with a good token: open the live stream and hand over what was waiting.
     private func becameReady() {
         guard let client else { return }
+        Task { await TabsStore.shared.refresh() }
         if !stream.isRunning { stream.start(client: client) }
         if let tokens = pushTokens {
             Task { await self.sendPushTokens(apns: tokens.apns, voip: tokens.voip) }

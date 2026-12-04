@@ -4,6 +4,7 @@ import SwiftUI
 /// and what floats above them: the live-work pill and short toasts.
 /// Hold the bar and it grows into the Jump to panel.
 struct BottomChrome: View {
+    var previewPin: PhoneTabLabel? = nil
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Namespace private var ns
@@ -36,6 +37,7 @@ struct BottomChrome: View {
         .animation(Motion.snappy, value: chrome.collapsed)
         .animation(Motion.snappy, value: chrome.toast)
         .animation(Motion.snappy, value: router.pinned)
+        .animation(Motion.snappy, value: router.pinnedTab)
         .animation(Motion.snappy, value: router.tab)
     }
 
@@ -53,6 +55,7 @@ struct BottomChrome: View {
                 }
                 if !chrome.collapsed {
                     ForEach(router.pinned) { area in pinnedIcon(area) }
+                    if let tab = previewPin ?? router.pinnedTab { pinnedTabIcon(tab) }
                 }
             }
         }
@@ -68,9 +71,14 @@ struct BottomChrome: View {
             }
         )
         .dropDestination(for: String.self) { items, _ in
-            guard let area = items.compactMap(JumpArea.init(rawValue:)).first else { return false }
+            if let tab = TabsStore.shared.labels.first(where: { items.contains("kairos-tab:" + $0.slug) }) {
+                router.pin(tab)
+            } else if let area = items.compactMap(JumpArea.init(rawValue:)).first {
+                router.pin(area)
+            } else {
+                return false
+            }
             Haptics.success()
-            router.pin(area)
             chrome.closeJump()
             return true
         }
@@ -124,6 +132,26 @@ struct BottomChrome: View {
             .accessibilityAddTraits(.isButton)
     }
 
+    private func pinnedTabIcon(_ tab: PhoneTabLabel) -> some View {
+        Button {
+            Haptics.select()
+            chrome.closeJump()
+            router.push(.page(tab.slug))
+        } label: {
+            PhoneTabIcon(tab: tab, size: 20)
+                .frame(width: 48, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(TabsStore.shared.offline)
+        .opacity(TabsStore.shared.offline ? 0.45 : 1)
+        .contextMenu {
+            Button("Remove from the bar", systemImage: "minus.circle") { router.unpinCustomTab() }
+        }
+        .transition(.scale(scale: 0.4).combined(with: .opacity))
+        .accessibilityLabel(tab.name)
+    }
+
     // MARK: The gold circle
 
     private var actionCircle: some View {
@@ -155,10 +183,13 @@ struct BottomChrome: View {
 
 /// Every area in one grid. Tap to go there; drag one onto the bar to keep it there.
 struct JumpPanel: View {
+    var previewTabs: [PhoneTabLabel]? = nil
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
+    private let tabs = TabsStore.shared
+    private var labels: [PhoneTabLabel] { previewTabs ?? tabs.labels }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -178,14 +209,29 @@ struct JumpPanel: View {
                 .accessibilityLabel("Close")
             }
 
-            if !SampleData.addedTabs.isEmpty {
+            if YouAccessLive.isPaired || previewTabs != nil {
+                if !labels.isEmpty || tabs.waiting || tabs.offline {
+                    SectionLabel(text: "Your tabs")
+                    if tabs.offline || tabs.waiting {
+                        Text(tabs.offline ? TabPageState.offline.line : "Reading your tabs from your desktop.")
+                            .font(KFont.ui(13, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(labels) { tab in liveTab(tab) }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            } else if !SampleData.addedTabs.isEmpty {
                 SectionLabel(text: "Added tabs")
                 ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(SampleData.addedTabs) { tab in
                         Button {
                             chrome.closeJump()
-                            router.push(.page(tab.title))
+                            router.push(.page(tab.id))
                         } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: tab.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.goldText)
@@ -246,6 +292,35 @@ struct JumpPanel: View {
         .padding(.horizontal, 12)
         .padding(.top, 12)
         .padding(.bottom, 4)
+    }
+
+    private func liveTab(_ tab: PhoneTabLabel) -> some View {
+        Button {
+            chrome.closeJump()
+            router.push(.page(tab.slug))
+        } label: {
+            HStack(spacing: 7) {
+                PhoneTabIcon(tab: tab, size: 16)
+                Text(tab.name)
+                    .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Palette.ink.opacity(0.08), in: Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(tabs.offline)
+        .opacity(tabs.offline ? 0.45 : 1)
+        .draggable("kairos-tab:" + tab.slug)
+        .contextMenu {
+            Button("Keep on the bar", systemImage: "pin") {
+                router.pin(tab)
+                chrome.closeJump()
+            }
+        }
     }
 }
 

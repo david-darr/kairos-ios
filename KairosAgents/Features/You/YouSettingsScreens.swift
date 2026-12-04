@@ -1058,28 +1058,40 @@ struct YouSettingsStoreScreen: View {
 }
 
 struct YouSettingsAddTabScreen: View {
-    private let live = YouSettingsLive.shared
+    var fixture: [PhoneTab]? = nil
+    var fixtureOffline = false
+    private let tabs = TabsStore.shared
+
+    private var labels: [PhoneTabLabel] { fixture?.map(\.label) ?? tabs.labels }
+    private var offline: Bool { fixture != nil ? fixtureOffline : tabs.offline }
+    private var waiting: Bool { fixture == nil && tabs.waiting }
 
     var body: some View {
         SettingsPage("Add a tab", subtitle: "Tabs on your desktop, built by you or ready-made.") {
-            YouSettingsLoadLine(part: .tabs, loading: "Reading your tabs from your desktop.")
-            if live.ready(.tabs) {
+            if offline {
+                EmptyRow(text: TabPageState.offline.line)
+            } else if waiting {
+                EmptyRow(text: "Reading your tabs from your desktop.")
+            } else if fixture == nil, let problem = tabs.problem {
+                EmptyRow(text: problem)
+            }
+            if !waiting || !labels.isEmpty {
+                let prebuilt = labels.filter { tab in
+                    !offline && (fixture?.first { $0.slug == tab.slug } ?? tabs.entry(tab.slug))?.kind == "prebuilt"
+                }
                 SettingsGroup("Your tabs") {
-                    let own = live.tabs.filter(\.userTab)
+                    let own = labels.filter { !prebuilt.contains($0) }
                     if own.isEmpty { EmptyRow(text: "No tabs of your own yet.") }
-                    ForEach(own) { tab in
-                        YouSettingsItemRow(title: tab.name, detail: tab.about, status: tab.status, tone: tab.tone)
-                    }
+                    ForEach(own) { row($0) }
                 }
                 .arrives(0)
-                SettingsGroup("Prebuilt") {
-                    let ready = live.tabs.filter { !$0.userTab }
-                    if ready.isEmpty { EmptyRow(text: "No ready-made tabs.") }
-                    ForEach(ready) { tab in
-                        YouSettingsItemRow(title: tab.name, detail: tab.about, status: tab.status, tone: tab.tone)
+                if !offline {
+                    SettingsGroup("Prebuilt") {
+                        if prebuilt.isEmpty { EmptyRow(text: "No ready-made tabs.") }
+                        ForEach(prebuilt) { row($0) }
                     }
+                    .arrives(1)
                 }
-                .arrives(1)
             }
             SettingsGroup("Make your own") {
                 YouSettingsDesktopRow(title: "Build, install or turn on a tab",
@@ -1089,7 +1101,26 @@ struct YouSettingsAddTabScreen: View {
             .arrives(2)
         }
         .environment(\.youShowsLive, true)
-        .task(id: YouSettingsLive.connectionKey) { await live.read(.tabs) }
+        .refreshable { if fixture == nil { await tabs.refresh() } }
+        .youDestinations()
+    }
+
+    private func row(_ tab: PhoneTabLabel) -> some View {
+        NavigationLink(value: YouRoute.liveTab(tab.slug)) {
+            HStack(spacing: 12) {
+                PhoneTabIcon(tab: tab)
+                RowLabel(title: tab.name)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.inkFaint)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.985))
+        .disabled(offline)
+        .opacity(offline ? 0.45 : 1)
     }
 }
 
@@ -1119,7 +1150,7 @@ enum YouSettingsDebug {
         case "live-hooks": live.debugFill(); return AnyView(YouSettingsHooksScreen())
         case "live-hooks-failed": live.debugFill(failing: [.hooks]); return AnyView(YouSettingsHooksScreen())
         case "live-store": live.debugFill(); return AnyView(YouSettingsStoreScreen())
-        case "live-add-tab": live.debugFill(); return AnyView(YouSettingsAddTabScreen())
+        case "live-add-tab": return AnyView(YouSettingsAddTabScreen(fixture: TabWebFixture.entries))
         // Drawn as an admin, so the admin-only buttons and confirms are pictured too.
         case "live-store-admin": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsStoreScreen())
         case "live-sandbox-open": YouSettingsLive.debugAdmin = true; live.debugFill(); return AnyView(YouSettingsSandboxScreen(open: ["sb1"]))

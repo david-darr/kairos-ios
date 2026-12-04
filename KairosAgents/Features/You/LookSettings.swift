@@ -894,6 +894,15 @@ struct LayoutScreen: View {
             }
 
             SettingsGroup("Shortcut on the bar", footer: "One shortcut fits beside the tabs. It opens that area's one home.") {
+                if let tab = router.pinnedTab {
+                    HStack(spacing: 12) {
+                        PhoneTabIcon(tab: tab)
+                        RowLabel(title: tab.name)
+                        YouPillButton(title: "Unpin") { router.unpinCustomTab() }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
                 ForEach(JumpArea.allCases) { area in
                     shortcutRow(area)
                 }
@@ -1021,6 +1030,11 @@ struct LayoutScreen: View {
                         .frame(width: 44, height: 40)
                         .transition(.scale.combined(with: .opacity))
                 }
+                if let tab = router.pinnedTab {
+                    PhoneTabIcon(tab: tab, size: 18)
+                        .frame(width: 44, height: 40)
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
             .padding(5)
             .kGlass(RoundedRectangle(cornerRadius: 25, style: .continuous))
@@ -1034,12 +1048,13 @@ struct LayoutScreen: View {
         .padding(14)
         .kCard(radius: 22)
         .animation(Motion.bouncy, value: router.pinned)
+        .animation(Motion.bouncy, value: router.pinnedTab)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(barLabel)
     }
 
     private var barLabel: String {
-        let extra = router.pinned.map(\.title).joined(separator: ", ")
+        let extra = router.pinnedTab?.name ?? router.pinned.map(\.title).joined(separator: ", ")
         return "The tab bar: Home, Make, Library, Desktop" + (extra.isEmpty ? "" : ", and \(extra)")
     }
 }

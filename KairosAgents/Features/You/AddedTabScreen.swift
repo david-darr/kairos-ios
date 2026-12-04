@@ -1,8 +1,20 @@
 import SwiftUI
 import WebKit
 
-/// A tab the person added from the Tool Store. The tab's own page is web content, so it is shown
-/// in a web view; everything around it (header, menu, states) is native. No network loads.
+/// The same tab entry point from Jump and Search, with the bundled tabs available before pairing.
+struct AddedTabRouteScreen: View {
+    let slug: String
+
+    var body: some View {
+        if YouAccessLive.isPaired {
+            CustomTabScreen(slug: slug)
+        } else if let sample = SampleData.addedTabs.first(where: { $0.id == slug }) {
+            AddedTabScreen(title: sample.title)
+        }
+    }
+}
+
+/// The unpaired Tool Store's bundled tab page.
 struct AddedTabScreen: View {
     let title: String
     @Environment(\.dismiss) private var dismiss
@@ -17,16 +29,6 @@ struct AddedTabScreen: View {
     private var item: StoreItem? { store.items.first { $0.kind == .tab && $0.name == title } }
 
     var body: some View {
-        if YouAccessLive.isPaired {
-            YouSettingsDesktopPage(title: title, rowTitle: "Open it on your desktop",
-                                   reason: "Your tabs run inside Kairos on your desktop, so they open there.")
-        } else {
-            sampleBody
-        }
-    }
-
-    @ViewBuilder
-    private var sampleBody: some View {
         ZStack {
             if turnedOff {
                 VStack(spacing: 12) {

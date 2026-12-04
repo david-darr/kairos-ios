@@ -124,7 +124,7 @@ struct SearchView: View {
         }
         for tab in SampleData.addedTabs {
             hits.append(Hit(id: "t-\(tab.id)", section: "Added tabs", title: tab.title, detail: "Your tab", symbol: tab.symbol) {
-                router.push(.page(tab.title))
+                router.push(.page(tab.id))
             })
         }
         return hits

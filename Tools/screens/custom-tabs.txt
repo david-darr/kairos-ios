@@ -1,0 +1,39 @@
+# Custom tabs and bundled desktop replies in Night and Light.
+list -kDebugView you.tabs-list
+list-light -kDebugView you.tabs-list -kAppearance light
+saved -kDebugView you.tabs-saved
+saved-light -kDebugView you.tabs-saved -kAppearance light
+jump -kDebugView you.tabs-jump
+jump-light -kDebugView you.tabs-jump -kAppearance light
+search -kDebugView you.tabs-search
+search-light -kDebugView you.tabs-search -kAppearance light
+pin -kDebugView you.tabs-pin
+pin-light -kDebugView you.tabs-pin -kAppearance light
+sample -kDebugView you.tabs-sample
+sample-light -kDebugView you.tabs-sample -kAppearance light
+crm -kDebugView you.tabs-crm
+crm-light -kDebugView you.tabs-crm -kAppearance light
+school -kDebugView you.tabs-school
+school-light -kDebugView you.tabs-school -kAppearance light
+stream -kDebugView you.tabs-stream
+stream-light -kDebugView you.tabs-stream -kAppearance light
+loading -kDebugView you.tabs-loading
+loading-light -kDebugView you.tabs-loading -kAppearance light
+offline -kDebugView you.tabs-offline
+offline-light -kDebugView you.tabs-offline -kAppearance light
+off -kDebugView you.tabs-off
+off-light -kDebugView you.tabs-off -kAppearance light
+approval -kDebugView you.tabs-approval
+approval-light -kDebugView you.tabs-approval -kAppearance light
+changed -kDebugView you.tabs-changed
+changed-light -kDebugView you.tabs-changed -kAppearance light
+unavailable -kDebugView you.tabs-unavailable
+unavailable-light -kDebugView you.tabs-unavailable -kAppearance light
+no-screen -kDebugView you.tabs-no-screen
+no-screen-light -kDebugView you.tabs-no-screen -kAppearance light
+refused -kDebugView you.tabs-refused
+refused-light -kDebugView you.tabs-refused -kAppearance light
+failed -kDebugView you.tabs-failed
+failed-light -kDebugView you.tabs-failed -kAppearance light
+checks -kDebugView you.tabs-checks
+checks-light -kDebugView you.tabs-checks -kAppearance light

@@ -175,7 +175,7 @@ nonisolated enum Route: Hashable, Sendable {
     /// One chat project and its chats.
     case project(String)
     case area(JumpArea)
-    case page(String)
+    case page(String) // Custom tab slug
 }
 
 nonisolated enum LibrarySection: String, CaseIterable, Hashable, Sendable {
