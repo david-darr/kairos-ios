@@ -315,22 +315,17 @@ extension EnvironmentValues {
 /// under the header is blurred and dimmed instead of cut off at a line.
 ///
 /// Two layers, drawn once per header (nothing per row or per message):
-/// 1. A thin system material from the top of the screen, fading to clear over the last `blurFade` points
-///    of the header.
-/// 2. The screen's ground and glow over it: `washTop` at the top of the screen, easing to `washAtFadeStart`
-///    where the blur starts to fade, then clear at the header's lower edge.
+/// 1. A thin system material, strongest at the top of the screen and fading to clear at the header's lower edge.
+/// 2. The screen's ground and glow over it, following the same full-height fade from `washTop` to clear.
 ///
 /// With Reduce Transparency or Increase Contrast on, the blur goes and the solid header stays exactly as before
 /// (solid ground that eases to half over the last `fade` points, then a `tail` fade). A masked material is one
 /// blur that fades out, not a blur whose radius changes; no private blur API is used.
 struct HeaderFade: View {
     // The blurred header.
-    /// How far, in points, the blur and wash fade inside the header's lower edge.
-    static let blurFade: CGFloat = 8
+    static let materialOpacity: Double = 0.65
     /// How much ground wash covers the very top edge.
     static let washTop: CGFloat = 0.4
-    /// How much ground wash is left where the blur starts to fade.
-    static let washAtFadeStart: CGFloat = 0.15
 
     // The solid header (Reduce Transparency or Increase Contrast).
     /// How far, in points, the ground eases off at the header's bottom edge.
@@ -356,25 +351,19 @@ struct HeaderFade: View {
 
     private var solid: Bool { reduceTransparency || contrast == .increased || Self.forcedSolid }
 
-    static func blurFadeStart(height: CGFloat) -> CGFloat {
-        max(0, height - blurFade)
-    }
-
     /// Blur mask coverage at `y` points from the screen top, before applying the material opacity.
     static func blurCover(at y: CGFloat, height: CGFloat) -> CGFloat {
-        if y >= height { return 0 }
-        let start = blurFadeStart(height: height)
-        if y <= start { return 1 }
-        return (height - y) / (height - start)
+        guard height > 0 else { return 0 }
+        return 1 - min(max(y / height, 0), 1)
     }
 
     /// Ground wash coverage at `y` points from the screen top.
     static func wash(at y: CGFloat, height: CGFloat) -> CGFloat {
-        let start = blurFadeStart(height: height)
-        if start > 0, y <= start {
-            return washTop + (washAtFadeStart - washTop) * max(0, y) / start
-        }
-        return washAtFadeStart * blurCover(at: y, height: height)
+        washTop * blurCover(at: y, height: height)
+    }
+
+    private static var fullHeightMask: LinearGradient {
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
     }
 
     /// Where the solid ground ends, in points from the top of a header `height` tall.
@@ -398,22 +387,12 @@ struct HeaderFade: View {
             // The background can still start below the screen top after ignoring the safe area.
             let topExtension = isSolid ? 0 : max(0, frame.minY)
             let total = frame.height + (isSolid ? Self.tail : topExtension)
-            let blurStop = Self.blurFadeStart(height: total) / max(total, 1)
             ZStack {
                 if !isSolid {
                     Rectangle()
                         .fill(.ultraThinMaterial)
-                        .opacity(0.65)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: blurStop),
-                                    .init(color: .clear, location: 1),
-                                ],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        }
+                        .opacity(Self.materialOpacity)
+                        .mask { Self.fullHeightMask }
                 }
                 ZStack {
                     Palette.ground
@@ -439,14 +418,7 @@ struct HeaderFade: View {
                             startPoint: .top, endPoint: .bottom
                         )
                     } else {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black.opacity(Self.washTop), location: 0),
-                                .init(color: .black.opacity(Self.washAtFadeStart), location: blurStop),
-                                .init(color: .clear, location: 1),
-                            ],
-                            startPoint: .top, endPoint: .bottom
-                        )
+                        Self.fullHeightMask.opacity(Double(Self.washTop))
                     }
                 }
             }
