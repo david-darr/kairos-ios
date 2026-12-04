@@ -714,16 +714,19 @@ nonisolated enum BotKnowledgeSamples {
     static let homeUsagePlan = #"""
     {"models": [
         {"id": "ep1", "quota": {"provider": "claude", "windows": [
-            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64},
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080},
             {"name": "Monthly", "used_percent": 100}]}},
         {"id": "ep2", "quota": {"provider": "claude", "windows": [
-            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64}]}},
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]}},
         {"id": "ep3", "name": "Local Llama"}],
      "providers": [
         {"provider": "claude", "windows": [
-            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64}]},
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]},
         {"provider": "codex", "windows": [
-            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9}]},
+            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9, "resets_at": 1796932080}]},
         {"provider": "antigravity", "windows": []}]}
     """#
 
@@ -884,9 +887,11 @@ nonisolated enum BotKnowledgeSamples {
             let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
             let groups = ModelUsageGroup.groups(plan)
             guard groups.map(\.name) == ["Claude", "Codex"],
-                  groups.map(\.hour) == [42.5, 22], groups.map(\.week) == [64, 9]
+                  groups.map(\.hour) == [42.5, 22], groups.map(\.week) == [64, 9],
+                  groups.map({ $0.hourReset?.timeIntervalSince1970 }) == [1796413680, nil],
+                  groups.map({ $0.weekReset?.timeIntervalSince1970 }) == [1796932080, 1796932080]
             else { throw SampleMismatch("model usage windows") }
-            return "shared allowance and provider fallback, with session and weekly percentages"
+            return "shared allowance and provider fallback, with session and weekly percentages and reset times"
         },
         DecodeCheck("botknow.conversations") {
             let agent = try KJSON.decode(BotKnowAgentDTO.self, from: BotKnowledgeSamples.agent)

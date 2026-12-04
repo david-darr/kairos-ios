@@ -5,6 +5,8 @@ nonisolated struct ModelUsageGroup: Identifiable, Sendable {
     let name: String
     let hour: Double?
     let week: Double?
+    let hourReset: Date?
+    let weekReset: Date?
 
     static func groups(_ plan: BotKnowPlanDTO) -> [Self] {
         var groups: [Self] = []
@@ -28,7 +30,8 @@ nonisolated struct ModelUsageGroup: Identifiable, Sendable {
             let name = provider?.capitalized ?? fallback
             let allowance = Allowance(name: name, hour: hour, week: week)
             guard seen.insert(allowance).inserted else { return }
-            groups.append(Self(id: id, name: name, hour: hour?.percent, week: week?.percent))
+            groups.append(Self(id: id, name: name, hour: hour?.percent, week: week?.percent,
+                               hourReset: hour?.reset, weekReset: week?.reset))
         }
     }
 
@@ -39,14 +42,18 @@ nonisolated struct ModelUsageGroup: Identifiable, Sendable {
     }
 
     private nonisolated struct Reading: Hashable {
-        let percent: Double
+        let percent: Double?
         // Separate allowances can have the same percentages and different reset schedules.
         let reset: Date?
 
         init?(_ window: BotKnowPlanWindowDTO) {
-            guard let used = window.usedPercent, used.isFinite else { return nil }
-            percent = min(100, max(0, used))
+            if let used = window.usedPercent, used.isFinite {
+                percent = min(100, max(0, used))
+            } else {
+                percent = nil
+            }
             reset = window.resetsAt?.date
+            guard percent != nil || reset != nil else { return nil }
         }
     }
 }

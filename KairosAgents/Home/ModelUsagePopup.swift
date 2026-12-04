@@ -128,11 +128,13 @@ private struct ModelUsagePopup: View {
                         .foregroundStyle(Palette.inkDim)
                 }
                 ForEach(groups) { group in
-                    ModelUsageRow(name: group.name, hour: group.hour, week: group.week)
+                    ModelUsageRow(name: group.name, hour: group.hour, week: group.week,
+                                  hourReset: group.hourReset, weekReset: group.weekReset)
                 }
             } else {
                 ForEach(store.glance.usage) { usage in
-                    ModelUsageRow(name: usage.provider, hour: nil, week: nil)
+                    ModelUsageRow(name: usage.provider, hour: nil, week: nil,
+                                  hourReset: nil, weekReset: nil)
                 }
             }
         }
@@ -144,13 +146,20 @@ private struct ModelUsageRow: View {
     let name: String
     let hour: Double?
     let week: Double?
+    let hourReset: Date?
+    let weekReset: Date?
 
     var body: some View {
         let hourLabel = hour.map(percentLabel)
         let weekLabel = week.map(percentLabel)
         let summary = [hourLabel.map { "5h \($0)" }, weekLabel.map { "Week \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
-        let spokenSummary = [hourLabel.map { "5-hour usage \($0)" }, weekLabel.map { "Weekly usage \($0)" }]
+        let hourResetLabel = hourReset.map(resetLabel)
+        let weekResetLabel = weekReset.map(resetLabel)
+        let resetSummary = [hourResetLabel.map { "5h resets \($0)" }, weekResetLabel.map { "Week resets \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ")
+        let spokenLabel = [name, hourLabel.map { "5-hour usage \($0)" }, hourResetLabel.map { "5-hour window resets \($0)" },
+                           weekLabel.map { "Weekly usage \($0)" }, weekResetLabel.map { "Weekly window resets \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
 
         HStack(spacing: 10) {
@@ -164,16 +173,27 @@ private struct ModelUsageRow: View {
                         .font(KFont.ui(13, relativeTo: .footnote).monospacedDigit())
                         .foregroundStyle(Palette.inkDim)
                 }
+                if !resetSummary.isEmpty {
+                    Text(resetSummary)
+                        .font(KFont.ui(12, relativeTo: .caption).monospacedDigit())
+                        .foregroundStyle(Palette.inkDim)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(spokenSummary)
+        .accessibilityLabel(spokenLabel)
     }
 
     private func percentLabel(_ percent: Double) -> String {
         (percent / 100).formatted(.percent.precision(.fractionLength(0...1)))
+    }
+
+    private func resetLabel(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 }
 
