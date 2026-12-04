@@ -82,7 +82,6 @@ struct BotInboxSection: View {
                     .padding(.horizontal, 4)
             }
         }
-        .animation(reduceMotion ? nil : Motion.bouncy, value: store.needs)
         .task(id: BotsStore.connectionKey) {
             store.followConnection()
             guard store.liveMode else { return }

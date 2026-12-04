@@ -354,7 +354,7 @@ struct HomeView: View {
                 }
                 if !store.isSample && store.glance.running > 0 {
                     HStack(spacing: 7) {
-                        PulsingDot(color: Palette.working, size: 6).frame(width: 10)
+                        CalmDot(color: Palette.working, size: 6).frame(width: 10)
                         Text("\(store.glance.running) running").foregroundStyle(Palette.ink)
                     }
                     .glancePill()

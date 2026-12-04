@@ -90,6 +90,17 @@ extension StepLine {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
+    /// The bundled brand logo (Simple Icons, CC0, in the asset catalog as `brand-<key>`) for this connector, if the
+    /// app has one. The tile with the product's first letter is the fallback.
+    nonisolated var brandAsset: String? {
+        guard let product = connectorName else { return nil }
+        var key = product.lowercased().filter { $0.isLetter || $0.isNumber }
+        let aliases = ["n8nofficial": "n8n", "prismapostgres": "prisma", "wordpresscom": "wordpress", "googlecalendar": "googlecalendar"]
+        key = aliases[key] ?? key
+        let name = "brand-" + key
+        return UIImage(named: name) != nil ? name : nil
+    }
+
     /// A file's own name, only for a step that read or wrote one. Never a folder, a path or what a tool was given.
     nonisolated var fileName: String? {
         let lowName = name.lowercased()
@@ -252,7 +263,15 @@ private struct WorkMark: View {
     let size: CGFloat
 
     var body: some View {
-        if step.kind == .connector, let initial = step.connectorName?.first {
+        if step.kind == .connector, let logo = step.brandAsset {
+            Image(logo)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(Palette.inkFaint)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else if step.kind == .connector, let initial = step.connectorName?.first {
             Text(String(initial))
                 .font(KFont.ui(size - 4, .semibold))
                 .foregroundStyle(Palette.ground)

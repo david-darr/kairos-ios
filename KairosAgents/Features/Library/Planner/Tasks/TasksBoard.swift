@@ -69,7 +69,6 @@ struct WorkBoardView: View {
 
             pageDots
         }
-        .animation(Motion.snappy, value: store.cards)
     }
 
     private var columnChips: some View {

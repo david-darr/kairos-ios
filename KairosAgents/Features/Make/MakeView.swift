@@ -57,8 +57,6 @@ struct MakeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
-            .animation(Motion.bouncy, value: store.jobs)
-            .animation(Motion.bouncy, value: live.cards)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)

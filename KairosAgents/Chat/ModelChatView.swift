@@ -240,7 +240,7 @@ private struct ModelChatScreen: View {
                     .kGlass(Capsule())
                 if let line = statusLine {
                     HStack(spacing: 6) {
-                        PulsingDot(color: Palette.working, size: 6)
+                        CalmDot(color: Palette.working, size: 6)
                         Text(line).font(KFont.ui(12.5, .medium, relativeTo: .caption)).foregroundStyle(Palette.ink)
                     }
                     .padding(.horizontal, 10)

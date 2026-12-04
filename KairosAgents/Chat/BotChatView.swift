@@ -448,7 +448,7 @@ struct MessageBubble: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .status(let text):
             HStack(spacing: 8) {
-                PulsingDot(color: Palette.working, size: 6)
+                CalmDot(color: Palette.working, size: 6)
                 Text(text).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
             }
             .padding(.horizontal, 12)

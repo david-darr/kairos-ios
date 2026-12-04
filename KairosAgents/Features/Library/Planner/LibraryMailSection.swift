@@ -37,7 +37,6 @@ struct LibraryMailSection: View {
             }
         }
         .padding(.bottom, 8)
-        .animation(Motion.snappy, value: store.items)
         .animation(Motion.snappy, value: store.refreshing)
         .animation(Motion.snappy, value: store.error)
         .sheet(item: $sheet) { current in
