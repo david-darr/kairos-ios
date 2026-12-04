@@ -125,6 +125,7 @@ nonisolated enum KFont {
 nonisolated enum Motion {
     static let snappy = Animation.spring(response: 0.32, dampingFraction: 0.82)
     static let bouncy = Animation.spring(response: 0.46, dampingFraction: 0.72)
+    static let chromePanelScale: CGFloat = 0.9
     static let sheet = Animation.spring(response: 0.5, dampingFraction: 0.86)
     static let gentle = Animation.easeInOut(duration: 0.24)
     /// The pause after a single choice before a card moves to its next question.

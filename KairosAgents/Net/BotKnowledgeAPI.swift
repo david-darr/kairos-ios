@@ -230,12 +230,14 @@ nonisolated struct BotKnowPlanProviderDTO: Decodable, Sendable {
     var status: String?
     var note: String?
     var stale: Bool?
+    var updatedAt: FlexibleDate?
     var windows: [BotKnowLossy<BotKnowPlanWindowDTO>]?
 }
 
-/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan). Only the providers are read.
+/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan).
 nonisolated struct BotKnowPlanDTO: Decodable, Sendable {
     var providers: [BotKnowLossy<BotKnowPlanProviderDTO>]?
+    var models: [BotKnowLossy<ModelUsageModelDTO>]?
 }
 
 // MARK: - The bot record
@@ -854,6 +856,22 @@ nonisolated enum BotKnowledgeSamples {
                   BotKnowWire.items(plan[0].windows).items.last?.resetsAt?.date == nil, plan[1].status == "needs_sign_in"
             else { throw SampleMismatch("usage fields") }
             return "totals, 2 groups, 2 runs, 2 plans"
+        },
+        DecodeCheck("home.model-usage") {
+            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: ModelUsageSamples.plan)
+            let signIns = try KJSON.decode(ModelUsageSignInsDTO.self, from: ModelUsageSamples.signIns)
+            let groups = ModelUsageGroup.groups(plan, signIns: signIns)
+            guard groups.count == 4,
+                  groups[0].models.map(\.id) == ["ep_claude", "ep_claude_2"],
+                  groups[0].signIn?.name == "Personal", groups[0].signIn?.plan == "Max",
+                  groups[0].reading?.windows.map(\.percent) == [42.5, 64],
+                  groups[0].reading?.windows.first?.resetsAt != nil,
+                  groups[0].models.first?.recorded?.weekTokens == 187_450,
+                  groups[1].reading?.stale == true, groups[1].signIn?.name == "Work",
+                  groups[2].kindLabel == "Local", groups[2].models.first?.recorded?.todayTokens == 0,
+                  groups[3].status == "needs_sign_in", groups[3].models.isEmpty
+            else { throw SampleMismatch("model usage groups") }
+            return "shared allowance, plan and sign-in, all windows, tokens, and status notes"
         },
         DecodeCheck("botknow.conversations") {
             let agent = try KJSON.decode(BotKnowAgentDTO.self, from: BotKnowledgeSamples.agent)

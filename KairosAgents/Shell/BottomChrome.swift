@@ -47,7 +47,7 @@ struct BottomChrome: View {
         VStack(alignment: .leading, spacing: 6) {
             if chrome.jumpOpen {
                 JumpPanel()
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
+                    .transition(.opacity.combined(with: .scale(scale: Motion.chromePanelScale, anchor: .bottomLeading)))
             }
             HStack(spacing: 2) {
                 ForEach(AppTab.allCases) { tab in

@@ -14,15 +14,14 @@ struct ShellView: View {
                     TabRoot(tab: tab)
                         .opacity(router.tab == tab ? 1 : 0)
                         .scaleEffect(router.tab == tab ? 1 : 0.985)
-                        .allowsHitTesting(router.tab == tab)
-                        .accessibilityHidden(router.tab != tab)
+                        .allowsHitTesting(router.tab == tab && !chrome.modelUsageOpen)
+                        .accessibilityHidden(router.tab != tab || chrome.modelUsageOpen)
                         .zIndex(router.tab == tab ? 1 : 0)
                 }
             }
 
             if chrome.jumpOpen {
-                Color.black.opacity(0.45)
-                    .ignoresSafeArea()
+                ChromeBackdrop()
                     .onTapGesture { chrome.closeJump() }
                     .transition(.opacity)
                     .zIndex(2)
@@ -33,8 +32,15 @@ struct ShellView: View {
             BottomChrome()
                 .offset(y: router.barHidden ? 170 : 0)
                 .opacity(router.barHidden ? 0 : 1)
-                .allowsHitTesting(!router.barHidden)
+                .allowsHitTesting(!router.barHidden && !chrome.modelUsageOpen)
+                .accessibilityHidden(chrome.modelUsageOpen)
                 .zIndex(3)
+
+            ModelUsageOverlay(isOpen: chrome.modelUsageOpen, cardFrame: chrome.modelUsageCardFrame) {
+                chrome.modelUsageOpen = false
+            }
+            .allowsHitTesting(chrome.modelUsageOpen)
+            .zIndex(4)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(Motion.gentle, value: router.tab)
@@ -55,7 +61,26 @@ struct ShellView: View {
         .pairedAsk()
         .environment(router)
         .environment(chrome)
+        .onChange(of: router.tab) { _, tab in
+            if tab != .home { chrome.modelUsageOpen = false }
+        }
+        .onChange(of: router.barHidden) { _, hidden in
+            if hidden { chrome.modelUsageOpen = false }
+        }
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
+    }
+}
+
+struct ChromeBackdrop: View {
+    var blurred = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.45))
+            .background {
+                if blurred { Rectangle().fill(.ultraThinMaterial) }
+            }
+            .ignoresSafeArea()
     }
 }
 
@@ -140,6 +165,7 @@ enum DebugScreens {
             chrome.held = true
             chrome.collapsed = true
         case "jump": chrome.openJump()
+        case "home-usage": chrome.modelUsageOpen = true
         case "bot", "botpanel", "botsettings", "call", "botmodel": router.push(.bot("kip"), on: .home)
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)

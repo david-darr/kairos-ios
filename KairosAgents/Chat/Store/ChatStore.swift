@@ -246,6 +246,14 @@ final class ChatStore {
         }
     }
 
+    func loadModelUsage() async throws -> [ModelUsageGroup] {
+        let source = backend
+        let groups = try await source.loadModelUsage()
+        guard source === backend else { throw CancellationError() }
+        try Task.checkCancellation()
+        return groups
+    }
+
     /// The slim poll, while Home is on screen.
     func poll() async {
         guard !isSample, connection.isConnected else { return }

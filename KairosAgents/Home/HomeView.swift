@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var usageFocused: Bool
 
     private var store: ChatStore { ChatStore.shared }
     private var connection: Connection { Connection.shared }
@@ -23,7 +25,7 @@ struct HomeView: View {
                 if let banner = bannerText {
                     connectionBanner(banner).arrives(0)
                 }
-                if !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                if showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
                     glanceRow.arrives(0)
                 }
 
@@ -158,6 +160,7 @@ struct HomeView: View {
         .onChange(of: store.liveWork) { chrome.liveWork = store.liveWork }
         .onChange(of: store.generation) {
             // Paired or unpaired: what was open belongs to the other data.
+            chrome.modelUsageOpen = false
             router.paths[.home] = []
             router.allBotsShown = false
             chrome.liveWork = store.liveWork
@@ -165,6 +168,9 @@ struct HomeView: View {
                 await store.refreshHome()
                 await HomeFaces.loadTeams()
             }
+        }
+        .onChange(of: chrome.modelUsageOpen) { _, open in
+            if !open && router.tab == .home { usageFocused = true }
         }
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
@@ -275,22 +281,44 @@ struct HomeView: View {
 
     // MARK: Glance
 
+    private var showsUsageCard: Bool {
+        // The compact reading omits providers with no quota window, including those needing sign-in.
+        !store.glance.usage.isEmpty || (!store.isSample && store.homeLoaded)
+    }
+
     private var glanceRow: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                if !store.glance.usage.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(store.glance.usage) { item in
-                            HStack(spacing: 6) {
-                                UsageRing(percent: item.percent)
-                                Text(item.provider).foregroundStyle(Palette.ink)
-                                Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
+                if showsUsageCard {
+                    Button {
+                        Haptics.thud()
+                        chrome.modelUsageOpen = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            if store.glance.usage.isEmpty {
+                                Label("Model usage", systemImage: "chart.bar")
+                                    .foregroundStyle(Palette.ink)
+                            }
+                            ForEach(store.glance.usage) { item in
+                                HStack(spacing: 6) {
+                                    UsageRing(percent: item.percent)
+                                    Text(item.provider).foregroundStyle(Palette.ink)
+                                    Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
+                                }
                             }
                         }
+                        .glancePill()
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                            chrome.modelUsageCardFrame = $0
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .glancePill()
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Model usage: " + store.glance.usage.map { "\($0.provider) \($0.percent) percent" }.joined(separator: ", "))
+                    .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
+                    .accessibilityLabel("Model usage")
+                    .accessibilityValue(Text(store.glance.usage.map { "\($0.provider) \($0.percent) percent used" }.joined(separator: ", ")))
+                    .accessibilityHint("Opens usage details")
+                    .accessibilityFocused($usageFocused)
                 }
 
                 if let event = store.glance.nextEvent {
