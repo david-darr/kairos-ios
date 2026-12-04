@@ -11,6 +11,7 @@ pin -kDebugView you.tabs-pin
 pin-light -kDebugView you.tabs-pin -kAppearance light
 sample -kDebugView you.tabs-sample
 sample-light -kDebugView you.tabs-sample -kAppearance light
+# Compare the native buttons' vertical position with sample above. CRM and School exercise the page's CSS safe-area padding.
 crm -kDebugView you.tabs-crm
 crm-light -kDebugView you.tabs-crm -kAppearance light
 school -kDebugView you.tabs-school

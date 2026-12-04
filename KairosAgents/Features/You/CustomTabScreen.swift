@@ -63,6 +63,10 @@ struct CustomTabScreen: View {
                 .accessibilityHidden(state != .ready)
                 .ignoresSafeArea(edges: .bottom)
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .overlay {
             if state != .ready {
                 VStack(spacing: 12) {
                     if state == .loading { ProgressView().tint(Palette.gold) }
@@ -77,8 +81,6 @@ struct CustomTabScreen: View {
                 .padding(.horizontal, 28)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .top) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let notice, state == .ready {
                 HStack(spacing: 8) {
@@ -143,7 +145,6 @@ struct CustomTabScreen: View {
             }
             .accessibilityLabel("Tab actions")
         }
-        .frame(height: 44)
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)
