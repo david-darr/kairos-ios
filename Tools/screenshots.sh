@@ -6,27 +6,99 @@ set -euo pipefail
 APP="build/Build/Products/Debug-iphonesimulator/KairosAgents.app"
 BUNDLE="app.kairos-agents.mobile"
 OUT="shots"
+DEVICE="${DEVICE:-iphone}"
+
+case "$DEVICE" in
+  iphone|ipad) ;;
+  *) echo "Unknown DEVICE '$DEVICE'. Use iphone or ipad." >&2; exit 2 ;;
+esac
+
+if [ "$DEVICE" = "iphone" ] && [ "${AREA:-}" = "ipad" ]; then
+  echo "Use DEVICE=ipad for Tools/screens/ipad.txt." >&2
+  exit 2
+fi
+
 mkdir -p "$OUT"
 
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
+family = sys.argv[1]
 best = None
-for runtime in sorted(devices, reverse=True):
-    if "iOS" not in runtime:
-        continue
+runtimes = [runtime for runtime in devices if ".iOS-" in runtime]
+if family == "ipad":
+    runtimes.sort(key=lambda runtime: tuple(map(int, runtime.split(".iOS-")[1].split("-"))), reverse=True)
+else:
+    runtimes.sort(reverse=True)
+for runtime in runtimes:
     for device in devices[runtime]:
         name = device["name"]
-        if not name.startswith("iPhone"):
-            continue
-        score = ("Pro" in name and "Max" not in name) * 2 + ("17" in name)
+        if family == "ipad":
+            if name != "iPad Pro 13-inch (M5)":
+                continue
+            score = 0
+        else:
+            if not name.startswith("iPhone"):
+                continue
+            score = ("Pro" in name and "Max" not in name) * 2 + ("17" in name)
         if best is None or score > best[0]:
             best = (score, device["udid"], name, runtime)
     if best:
         break
+if best is None:
+    required = "iPad Pro 13-inch (M5)" if family == "ipad" else "iPhone"
+    sys.exit(f"No available iOS simulator matching {required}.")
 print(best[1])
 print("Simulator:", best[2], best[3], file=sys.stderr)
-')
+' "$DEVICE")
+
+if [ "$DEVICE" = "ipad" ]; then
+  # XCTest supplies the device rotation and checks the window before each capture.
+  RUN=$(mktemp -d "${TMPDIR:-/tmp}/kairos-ipad.XXXXXX")
+  trap 'xcrun simctl shutdown "$UDID" || true; rm -rf "$RUN"' EXIT
+  xcrun simctl boot "$UDID" || true
+  xcrun simctl bootstatus "$UDID" -b
+  xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+  xcodebuild test \
+    -project KairosAgents.xcodeproj \
+    -scheme KairosIPadScreenshots \
+    -destination "platform=iOS Simulator,id=$UDID" \
+    -derivedDataPath build \
+    -parallel-testing-enabled NO \
+    -resultBundlePath "$RUN/screenshots.xcresult" \
+    CODE_SIGNING_ALLOWED=NO
+  xcrun xcresulttool export attachments --path "$RUN/screenshots.xcresult" --output-path "$RUN/attachments"
+  python3 - "$RUN/attachments" "$OUT/ipad" <<'PY'
+import json
+from pathlib import Path
+import re
+import shutil
+import sys
+
+attachments, output = map(Path, sys.argv[1:])
+expected = {
+    f"{orientation}-{screen}-{look}"
+    for row in Path("Tools/screens/ipad.txt").read_text(encoding="utf-8").splitlines()
+    if row.strip() and not row.lstrip().startswith("#")
+    for orientation, screen, *_ in [row.split()]
+    for look in ("night", "light")
+}
+output.mkdir(parents=True, exist_ok=True)
+saved = set()
+for test in json.loads((attachments / "manifest.json").read_text(encoding="utf-8")):
+    for attachment in test["attachments"]:
+        match = re.match(r"^kairos-(.+?)--", attachment["suggestedHumanReadableName"])
+        source = attachments / attachment["exportedFileName"]
+        if match and match[1] in expected and source.suffix.lower() == ".png":
+            name = match[1]
+            shutil.copyfile(source, output / f"{name}.png")
+            saved.add(name)
+            print(f"saved ipad/{name}")
+if expected - saved:
+    sys.exit("Missing iPad screenshots: " + ", ".join(sorted(expected - saved)))
+PY
+  exit 0
+fi
 
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b
@@ -86,6 +158,7 @@ fi
 for list in Tools/screens/*.txt; do
   [ -f "$list" ] || continue
   area=$(basename "$list" .txt)
+  if [ "$area" = "ipad" ]; then continue; fi
   if [ "${AREA:-}" = "base" ]; then continue; fi
   if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [ "$AREA" != "$area" ]; then continue; fi
   while read -r name args; do

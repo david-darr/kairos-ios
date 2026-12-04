@@ -10,16 +10,20 @@ on:
   workflow_dispatch:
     inputs:
       area:
-        description: "Only photograph this area's screens (a file name in Tools/screens, without .txt). Empty for everything."
+        description: "iPhone screen list in Tools/screens, without .txt. Empty for all iPhone screens."
         required: false
         default: ""
+      device:
+        description: "Simulators to photograph"
+        type: choice
+        options: [both, iphone, ipad]
+        default: both
 
 permissions:
   contents: read
 
 concurrency:
-  # One run per branch and area, so several areas can be photographed at once.
-  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}
+  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}
   cancel-in-progress: true
 
 jobs:
@@ -87,14 +91,21 @@ jobs:
           xcrun --find altool || echo "altool is not in this Xcode"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' build-release/Build/Products/Release-iphoneos/KairosAgents.app/Info.plist
 
-      - name: Screenshots
+      - name: iPhone screenshots
+        if: inputs.device != 'ipad'
         env:
           # A push photographs only the base set (the area lists together take too long for every push).
           # Run by hand with an area name for one area, or with area 'all' for everything.
           AREA: ${{ github.event_name == 'push' && 'base' || inputs.area }}
+          DEVICE: iphone
+        run: bash Tools/screenshots.sh
+
+      - name: iPad screenshots
+        if: inputs.device != 'iphone'
+        env:
+          DEVICE: ipad
         run: |
-          chmod +x Tools/screenshots.sh
-          Tools/screenshots.sh
+          bash Tools/screenshots.sh
 
       - name: Save the screenshots
         if: always()

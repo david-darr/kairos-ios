@@ -1,0 +1,16 @@
+# Orientation, name, then debug launch arguments. CI captures each row in Night and Light.
+portrait home -kScreen home
+portrait chat -kScreen chat
+landscape home -kScreen home
+landscape chat -kScreen chat
+landscape bot-chat -kScreen bot
+landscape make -kScreen make
+landscape library -kScreen library
+landscape drive-grid -kDebugView library.drive-grid
+landscape desktop -kScreen desktop
+landscape you -kScreen you
+landscape all-bots -kScreen allbots
+portrait sidebar-collapsed -kScreen ipad-sidebar-collapsed
+# Run the windowed rows after the full-size captures.
+narrow draft -kScreen bot
+narrow home -kScreen home

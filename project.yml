@@ -30,6 +30,12 @@ targets:
           UIColorName: LaunchGround
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false
         UIAppFonts:
           - Jost-Regular.ttf
           - Jost-Medium.ttf
@@ -64,10 +70,25 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
+
+  KairosIPadScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tools/screens/IPadScreenshots.swift
+      - path: Tools/screens/ipad.txt
+        buildPhase: resources
+    dependencies:
+      - target: KairosAgents
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile.ipadscreenshots
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   KairosAgents:
     build:
@@ -75,3 +96,13 @@ schemes:
         KairosAgents: all
     run:
       config: Debug
+  KairosIPadScreenshots:
+    build:
+      targets:
+        KairosAgents: [test]
+        KairosIPadScreenshots: [test]
+    test:
+      config: Debug
+      captureScreenshotsAutomatically: false
+      targets:
+        - KairosIPadScreenshots
