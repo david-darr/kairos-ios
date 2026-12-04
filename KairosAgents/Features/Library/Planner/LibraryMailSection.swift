@@ -7,6 +7,8 @@ struct LibraryMailSection: View {
     @Environment(ChromeState.self) private var chrome
     @State private var store = MailStore.shared
     @State private var sheet: MailSheet?
+    /// Wide layout: a message opens in the pane beside this list, not in a sheet.
+    @Environment(\.mailPane) private var pane
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -266,7 +268,8 @@ struct LibraryMailSection: View {
                     MailRow(item: item, hasDraft: store.drafts[item.id] != nil,
                             replied: store.sentIDs.contains(item.id),
                             unconfirmed: store.unconfirmedSends[item.id] != nil,
-                            last: index == items.count - 1)
+                            last: index == items.count - 1,
+                            selected: pane?.selectedID == item.id)
                 }
                 .buttonStyle(PressStyle(scale: 0.99))
                 .contextMenu {
@@ -294,7 +297,9 @@ struct LibraryMailSection: View {
 
     private func open(_ item: MailItem) {
         Haptics.tap()
-        if store.drafts[item.id] != nil {
+        if let pane, store.drafts[item.id] == nil {
+            pane.open(item)
+        } else if store.drafts[item.id] != nil {
             sheet = .draft(item, instant: true, sent: false)
         } else {
             sheet = .message(item)
@@ -379,6 +384,8 @@ struct MailRow: View {
     /// Paired: a reply was sent with no answer. Check Sent before sending again.
     var unconfirmed = false
     var last = false
+    /// Wide layout: this is the message showing in the pane.
+    var selected = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -417,11 +424,19 @@ struct MailRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Palette.ink.opacity(0.1))
+                    .padding(5)
+            }
+        }
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {
             if !last { Palette.line.frame(height: 1).padding(.leading, 68) }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(hasDraft ? "Opens the draft" : "Opens the message")
     }
 }

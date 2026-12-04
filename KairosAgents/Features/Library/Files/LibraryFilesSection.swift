@@ -12,19 +12,47 @@ struct LibraryFilesSection: View {
     @State private var chats = ChatDocsStore.shared
     @State private var drive = DriveStore.shared
     @State private var live = DocsLiveStore.shared
+    @Environment(\.kRegular) private var regular
 
     init(cover: FilesCover? = nil) {
         _cover = State(initialValue: cover)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            vaultCard.arrives(0)
-            if !vault.recent.isEmpty { recentVault.arrives(1) }
-            placesCard.arrives(2)
-            documentsCard.arrives(3)
+        Group {
+            if regular {
+                // Wide layout: the Vault on the left, the other places and documents on the right.
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        vaultCard.arrives(0)
+                        if !vault.recent.isEmpty { recentVault.arrives(1) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    VStack(alignment: .leading, spacing: 18) {
+                        placesCard.arrives(2)
+                        documentsCard.arrives(3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .top)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 18) {
+                    vaultCard.arrives(0)
+                    if !vault.recent.isEmpty { recentVault.arrives(1) }
+                    placesCard.arrives(2)
+                    documentsCard.arrives(3)
+                }
+            }
         }
         .padding(.top, 6)
+        .onAppear {
+            // The build's iPad picture of the Vault: the tree beside an open note.
+            guard router.debugScreen == "ipad-vault", cover == nil else { return }
+            router.debugScreen = nil
+            vault.expanded.formUnion(["Projects", "Projects/Bike shop"])
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { cover = .vault(.note("Projects/Bike shop/Launch plan")) }
+        }
         .task(id: VaultStore.connectionKey) {
             vault.followConnection()
             await vault.loadLiveIfNeeded()

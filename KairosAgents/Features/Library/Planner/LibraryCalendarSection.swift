@@ -7,6 +7,8 @@ struct LibraryCalendarSection: View {
     @Environment(ChromeState.self) private var chrome
     @State private var store = CalStore.shared
     @State private var sheet: CalSheet?
+    /// Wide layout: an event opens in the pane beside the calendar, not in a sheet.
+    @Environment(\.calOpen) private var openInPane
 
     /// The store has not yet followed the connection: paired but still holding the sample or another account's
     /// items, or unpaired but still holding a desktop's. Nothing of it is drawn; it follows on appear.
@@ -140,6 +142,10 @@ struct LibraryCalendarSection: View {
     }
 
     private func open(_ item: CalOccurrence) {
+        if let openInPane {
+            openInPane(item)
+            return
+        }
         Haptics.tap()
         sheet = .detail(item)
     }

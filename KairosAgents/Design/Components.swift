@@ -5,18 +5,44 @@ import SwiftUI
 /// The app's background: the deep ground with one warm glow.
 struct Ground: View {
     var glowAt: UnitPoint = UnitPoint(x: 0.88, y: -0.05)
+    @Environment(\.kRegular) private var regular
+    @Environment(\.windowSize) private var window
+
+    /// Wide layout: where the window's one glow sits, whatever screen is in whichever column.
+    static let windowGlow = UnitPoint(x: 0.88, y: -0.05)
 
     var body: some View {
-        ZStack {
-            Palette.ground
-            RadialGradient(
-                colors: [Palette.glow, Palette.glow.opacity(0)],
-                center: glowAt,
-                startRadius: 0,
-                endRadius: 520
-            )
+        if regular {
+            // Wide layout: several columns each draw a ground. The glow is placed in the window, not in the
+            // column, so the columns join into one ground with one glow (the same maths as `HeaderFade`).
+            GeometryReader { proxy in
+                let frame = proxy.frame(in: .global)
+                let glowAt = Self.windowGlow
+                ZStack {
+                    Palette.ground
+                    RadialGradient(
+                        colors: [Palette.glow, Palette.glow.opacity(0)],
+                        center: UnitPoint(
+                            x: (glowAt.x * window.width - frame.minX) / max(frame.width, 1),
+                            y: (glowAt.y * window.height - frame.minY) / max(frame.height, 1)),
+                        startRadius: 0,
+                        endRadius: 520
+                    )
+                }
+            }
+            .ignoresSafeArea()
+        } else {
+            ZStack {
+                Palette.ground
+                RadialGradient(
+                    colors: [Palette.glow, Palette.glow.opacity(0)],
+                    center: glowAt,
+                    startRadius: 0,
+                    endRadius: 520
+                )
+            }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
     }
 }
 
@@ -337,7 +363,8 @@ struct HeaderFade: View {
     /// How much ground is left at the header's bottom edge.
     static let edge: CGFloat = 0.5
 
-    @Environment(\.groundGlow) private var glowAt
+    @Environment(\.groundGlow) private var screenGlow
+    @Environment(\.kRegular) private var regular
     @Environment(\.windowSize) private var window
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -352,6 +379,9 @@ struct HeaderFade: View {
     }
 
     private var solid: Bool { reduceTransparency || contrast == .increased || Self.forcedSolid }
+
+    /// The glow this header continues: the screen's own, or the window's one glow in the wide layout.
+    private var glowAt: UnitPoint { regular ? Ground.windowGlow : screenGlow }
 
     /// Blur mask coverage at `y` points from the screen top, before applying the material opacity.
     static func blurCover(at y: CGFloat, height: CGFloat) -> CGFloat {

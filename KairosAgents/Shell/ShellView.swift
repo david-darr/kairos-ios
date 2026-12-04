@@ -20,7 +20,11 @@ struct ShellView: View {
         }
         .onChange(of: regular, initial: true) { router.regular = regular }
         .focusedSceneValue(\.shell, ShellActions(router: router, chrome: chrome))
-        .sheet(item: $router.sheet) { sheet in
+        // Wide layout: You is a page of the shell (list and detail), not a sheet.
+        .sheet(item: Binding(
+            get: { regular && router.sheet == .you ? nil : router.sheet },
+            set: { router.sheet = $0 }
+        )) { sheet in
             Group {
                 switch sheet {
                 case .search: SearchView()
@@ -93,11 +97,11 @@ struct TabRoot: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .bot(let id): BotChatView(botID: id)
-                case .chat(let id): ModelChatView(chatID: id)
-                case .newChat: ModelChatView(chatID: nil)
-                case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id)
-                case .project(let id): ProjectScreen(projectID: id)
+                case .bot(let id): BotChatView(botID: id).kReadable(regular)
+                case .chat(let id): ModelChatView(chatID: id).kReadable(regular)
+                case .newChat: ModelChatView(chatID: nil).kReadable(regular)
+                case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id).kReadable(regular)
+                case .project(let id): ProjectScreen(projectID: id).kReadable(regular)
                 case .area(let area): AreaScreens.view(for: area)
                 case .page(let slug): AddedTabRouteScreen(slug: slug)
                 }
@@ -168,6 +172,14 @@ enum DebugScreens {
         case "library": router.select(.library)
         case "desktop": router.select(.desktop)
         case "you": router.sheet = .you
+        case "ipad-mail":
+            router.librarySection = .mail
+            router.select(.library)
+        case "ipad-calendar":
+            router.librarySection = .calendar
+            router.select(.library)
+        // The Files section opens the Vault on a note when it sees this name.
+        case "ipad-vault": router.select(.library)
         case "search", "bots": router.sheet = .search
         default: break
         }

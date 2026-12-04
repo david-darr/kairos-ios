@@ -82,6 +82,8 @@ final class AppRouter {
     func select(_ tab: AppTab) {
         visited.insert(tab)
         self.tab = tab
+        // Wide layout: You is a page beside the sidebar, so going anywhere else leaves it.
+        if regular, sheet == .you { sheet = nil }
     }
 
     func push(_ route: Route, on tab: AppTab? = nil) {

@@ -3,56 +3,117 @@ import SwiftUI
 extension EnvironmentValues {
     /// true in the wide layout (an iPad or Mac window, not a phone or a narrow split): sidebar and columns.
     @Entry var kRegular: Bool = false
+    /// true on the page that fills a detail column on its own (nothing to go back to): it hides its Back button.
+    @Entry var kPaneRoot: Bool = false
 }
 
-/// The wide layout: a floating glass sidebar, then (on Home) the chat list, then the open page.
+/// Sizes of the wide layout. One place, so the columns keep one rhythm.
+enum RegularMetrics {
+    static let sidebar: CGFloat = 264
+    static let rail: CGFloat = 68
+    static let list: CGFloat = 340
+    /// The widest a column of reading or settings gets before it is centred instead of stretched.
+    static let readable: CGFloat = 780
+    static let row: CGFloat = 44
+    static let rowRadius: CGFloat = 12
+}
+
+/// The wide layout: a floating glass sidebar, then (on Home and You) a list column, then the open page.
 /// It is the same app as the phone shell: the same stores, the same pages, the same Night and Light looks.
+/// One ground and one glow sit behind every column (see `Ground`), so headers and blur line up across them.
 struct RegularShell: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.windowSize) private var windowSize
 
     private var collapsed: Bool { router.sidebarCollapsed ?? (windowSize.width < 1100) }
+    private var you: Bool { router.sheet == .you }
+    private var home: Bool { router.tab == .home }
 
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(collapsed: collapsed)
-                .frame(width: collapsed ? 76 : 258)
+                .frame(width: collapsed ? RegularMetrics.rail : RegularMetrics.sidebar)
                 .padding(.leading, 10)
                 .padding(.vertical, 10)
 
-            // The chat list stays alive (and keeps its place) while another area is open.
-            HomeView()
-                .environment(\.kHostTab, .home)
-                .frame(width: router.tab == .home ? 350 : 0)
-                .clipped()
-                .overlay(alignment: .trailing) { Palette.line.frame(width: 1) }
-                .opacity(router.tab == .home ? 1 : 0)
-                .allowsHitTesting(router.tab == .home)
-                .accessibilityHidden(router.tab != .home)
-                .padding(.leading, router.tab == .home ? 10 : 0)
+            ZStack {
+                HStack(spacing: 0) {
+                    // The chat list stays alive (and keeps its place) while another area is open.
+                    HomeView()
+                        .environment(\.kHostTab, .home)
+                        .frame(width: RegularMetrics.list)
+                        .frame(width: home ? RegularMetrics.list : 0, alignment: .leading)
+                        .opacity(home ? 1 : 0)
+                        .allowsHitTesting(home)
+                        .accessibilityHidden(!home)
+                    if home { ColumnDivider() }
 
-            ZStack(alignment: .bottom) {
-                ForEach(AppTab.allCases) { tab in
-                    if router.visited.contains(tab) {
-                        TabRoot(tab: tab)
-                            .opacity(router.tab == tab ? 1 : 0)
-                            .allowsHitTesting(router.tab == tab)
-                            .accessibilityHidden(router.tab != tab)
-                            .zIndex(router.tab == tab ? 1 : 0)
+                    ZStack(alignment: .bottom) {
+                        ForEach(AppTab.allCases) { tab in
+                            if router.visited.contains(tab) {
+                                TabRoot(tab: tab)
+                                    .opacity(router.tab == tab ? 1 : 0)
+                                    .allowsHitTesting(router.tab == tab)
+                                    .accessibilityHidden(router.tab != tab)
+                                    .zIndex(router.tab == tab ? 1 : 0)
+                            }
+                        }
+                        if home && router.allBotsShown {
+                            RegularAllBots()
+                                .transition(.opacity)
+                                .zIndex(2)
+                        }
+                        RegularToasts()
+                            .zIndex(3)
                     }
                 }
-                RegularFloating()
-                    .zIndex(3)
+                .opacity(you ? 0 : 1)
+                .allowsHitTesting(!you)
+                .accessibilityHidden(you)
+
+                if you {
+                    RegularYou()
+                        .transition(.opacity)
+                }
             }
+            .padding(.leading, 10)
         }
         .animation(Motion.gentle, value: router.tab)
+        .animation(Motion.gentle, value: you)
+        .animation(Motion.gentle, value: router.allBotsShown)
         .animation(Motion.snappy, value: collapsed)
     }
 }
 
-/// The live-work pill and short toasts, at the bottom of the detail column.
-private struct RegularFloating: View {
+/// The hairline between two columns: from the window's top edge to its bottom edge.
+struct ColumnDivider: View {
+    var body: some View {
+        Palette.line
+            .frame(width: 1)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// In the wide layout, a page of reading (a chat, a note, a settings page) keeps a readable column in the
+    /// middle of its detail column instead of stretching. The same ground runs behind the margins.
+    @ViewBuilder
+    func kReadable(_ on: Bool, width: CGFloat = RegularMetrics.readable) -> some View {
+        if on {
+            frame(maxWidth: width)
+                .frame(maxWidth: .infinity)
+                .background { Ground() }
+        } else {
+            self
+        }
+    }
+}
+
+/// Short toasts, at the bottom of the detail column. (Running work is a row in the sidebar, so it never
+/// covers the page.)
+private struct RegularToasts: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
 
@@ -60,14 +121,32 @@ private struct RegularFloating: View {
         VStack {
             if let toast = chrome.toast {
                 ToastPill(text: toast).transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let work = chrome.liveWork, (router.paths[router.tab] ?? []).isEmpty {
-                LiveWorkPill(work: work).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         // An open chat has its composer at the bottom: float above it.
         .padding(.bottom, (router.paths[router.tab] ?? []).isEmpty ? 18 : 104)
         .animation(Motion.snappy, value: chrome.toast)
-        .animation(Motion.snappy, value: router.paths[router.tab]?.isEmpty)
+    }
+}
+
+/// All bots in the detail column. It is pushed onto its own stack so the page's Back button closes it.
+private struct RegularAllBots: View {
+    private struct Root: Hashable {}
+
+    @Environment(AppRouter.self) private var router
+    @State private var path = NavigationPath([Root()])
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Color.clear
+                .kScreen()
+                .navigationDestination(for: Root.self) { _ in AllBotsScreen() }
+                .botsDestinations()
+        }
+        .tint(Palette.gold)
+        .onChange(of: path.isEmpty) {
+            if path.isEmpty { router.allBotsShown = false }
+        }
     }
 }
 
@@ -80,6 +159,7 @@ private struct SidebarView: View {
 
     private var store: ChatStore { ChatStore.shared }
     private var tabs: TabsStore { TabsStore.shared }
+    private var you: Bool { router.sheet == .you }
     private var bots: [Bot] {
         HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: false).compactMap {
             if case .bot(let bot) = $0 { bot } else { nil }
@@ -87,26 +167,30 @@ private struct SidebarView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            top
-            actionButton.padding(.vertical, 8)
+        VStack(spacing: 0) {
+            brand
+            actionButton
+                .padding(.top, 14)
+                .padding(.bottom, 12)
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    row(symbol: "magnifyingglass", title: "Search", selected: false, hint: "⌘K") { router.sheet = .search }
-                    ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
-                        row(symbol: tab.symbol, title: tab.title, selected: isSelected(tab), hint: "⌘\(index + 1)") {
+                VStack(spacing: 2) {
+                    search
+                        .padding(.bottom, collapsed ? 0 : 8)
+                    ForEach(AppTab.allCases) { tab in
+                        row(symbol: tab.symbol, title: tab.title, selected: isSelected(tab)) {
                             router.select(tab)
                         }
                     }
 
                     sectionLabel("Bots")
                     ForEach(bots) { bot in
-                        row(face: bot, title: bot.name, selected: router.openBotID == bot.id,
+                        row(icon: AnyView(BotFace(bot: bot, size: 26)), title: bot.name,
+                            selected: !you && router.openBotID == bot.id && !router.allBotsShown,
                             dot: BotsStore.shared.needsCount(bot.id) > 0) {
                             router.push(.bot(bot.id), on: .home)
                         }
                     }
-                    row(symbol: "square.grid.2x2", title: "All bots", selected: false) {
+                    row(symbol: "square.grid.2x2", title: "All bots", selected: !you && router.tab == .home && router.allBotsShown) {
                         router.select(.home)
                         router.allBotsShown = true
                     }
@@ -129,23 +213,27 @@ private struct SidebarView: View {
                         }
                     }
                 }
+                .padding(.bottom, 8)
             }
             .scrollIndicators(.hidden)
 
             footer
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 12)
+        .padding(.horizontal, collapsed ? 12 : 10)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
         .frame(maxHeight: .infinity, alignment: .top)
         .kGlass(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sidebar")
     }
 
-    /// The area row is lit unless a bot or one of your tabs is what the detail column shows.
+    /// The area row is lit unless You, a bot, All bots or one of your tabs is what the window shows.
     private func isSelected(_ tab: AppTab) -> Bool {
-        guard router.tab == tab else { return false }
-        guard tab == .home, let first = router.paths[.home]?.first else { return true }
+        guard !you, router.tab == tab else { return false }
+        guard tab == .home else { return true }
+        if router.allBotsShown { return false }
+        guard let first = router.paths[.home]?.first else { return true }
         switch first {
         case .bot, .page: return false
         default: return true
@@ -153,22 +241,22 @@ private struct SidebarView: View {
     }
 
     private func isOpenPage(_ slug: String) -> Bool {
-        router.tab == .home && router.paths[.home]?.first == .page(slug)
+        !you && router.tab == .home && !router.allBotsShown && router.paths[.home]?.first == .page(slug)
     }
 
     // MARK: Pieces
 
-    private var top: some View {
+    private var brand: some View {
         HStack(spacing: 10) {
-            Mascot(size: 34)
+            Mascot(size: 32)
             if !collapsed {
                 Text("Kairos").font(KFont.display(26)).foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
-        .padding(.horizontal, collapsed ? 0 : 6)
-        .padding(.bottom, 2)
+        .frame(height: 40)
+        .padding(.horizontal, collapsed ? 0 : 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kairos")
     }
@@ -180,7 +268,7 @@ private struct SidebarView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: router.actionSymbol)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
                 if !collapsed {
                     Text(router.actionLabel)
@@ -190,34 +278,132 @@ private struct SidebarView: View {
                 }
             }
             .foregroundStyle(Palette.onGold)
+            .padding(.horizontal, collapsed ? 0 : 14)
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
+            .frame(height: RegularMetrics.row)
             .background(
                 LinearGradient(colors: [Palette.goldHi, Palette.goldDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: Capsule()
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-            .shadow(color: .black.opacity(0.25), radius: 10, y: 5)
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+            .contentShape(Capsule())
         }
         .buttonStyle(PressStyle(scale: 0.96))
         .accessibilityLabel(router.actionLabel)
     }
 
-    private var footer: some View {
-        VStack(spacing: 2) {
-            Palette.line.frame(height: 1).padding(.vertical, 6)
-            row(icon: AnyView(Text(initial)
-                .font(KFont.ui(12, .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 24, height: 24)
-                .background(Palette.surface2, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.gold, lineWidth: 1.5))),
-                title: "You", selected: false, hint: "⌘,") { router.sheet = .you }
-            row(symbol: collapsed ? "sidebar.right" : "sidebar.left", title: collapsed ? "Expand" : "Collapse", selected: false) {
-                router.sidebarCollapsed = !collapsed
+    /// Search looks like a field when there is room for one, and is a plain icon in the rail.
+    @ViewBuilder private var search: some View {
+        if collapsed {
+            row(symbol: "magnifyingglass", title: "Search", selected: false) { router.sheet = .search }
+        } else {
+            Button {
+                Haptics.select()
+                router.sheet = .search
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium))
+                    Text("Search").font(KFont.ui(15.5))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Palette.inkFaint)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Palette.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous))
             }
-            .accessibilityIdentifier("kairos-sidebar-toggle")
+            .buttonStyle(PressStyle(scale: 0.97))
+            .accessibilityLabel("Search")
         }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            if let work = chrome.liveWork { workRow(work) }
+            Palette.line.frame(height: 1)
+            if collapsed {
+                VStack(spacing: 2) {
+                    youRow
+                    toggle
+                }
+            } else {
+                HStack(spacing: 4) {
+                    youRow
+                    toggle
+                }
+            }
+        }
+        .padding(.top, 8)
+        .animation(Motion.snappy, value: chrome.liveWork)
+    }
+
+    private var youRow: some View {
+        row(icon: AnyView(Text(initial)
+            .font(KFont.ui(12, .semibold))
+            .foregroundStyle(Palette.ink)
+            .frame(width: 26, height: 26)
+            .background(Palette.surface2, in: Circle())
+            .overlay(Circle().strokeBorder(Palette.gold, lineWidth: 1.5))),
+            title: "You", selected: you) { router.sheet = .you }
+    }
+
+    private var toggle: some View {
+        Button {
+            Haptics.select()
+            router.sidebarCollapsed = !collapsed
+        } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Palette.inkDim)
+                .frame(width: RegularMetrics.row, height: RegularMetrics.row)
+                .contentShape(RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous))
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .accessibilityLabel(collapsed ? "Show the sidebar" : "Hide the sidebar")
+        .accessibilityIdentifier("kairos-sidebar-toggle")
+    }
+
+    /// What is running now. It lives here, not over the page, so it never covers a card or a composer.
+    private func workRow(_ work: LiveWork) -> some View {
+        Button {
+            Haptics.tap()
+            router.push(.bot(work.botID), on: .home)
+        } label: {
+            if collapsed {
+                BotFace(bot: SampleData.bot(work.botID), size: 28)
+                    .frame(width: RegularMetrics.row, height: RegularMetrics.row)
+                    .overlay(alignment: .topTrailing) {
+                        PulsingDot(color: Palette.working, size: 7).padding(6)
+                    }
+                    .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 10) {
+                    BotFace(bot: SampleData.bot(work.botID), size: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(work.text)
+                            .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if work.others > 0 {
+                            Text(work.others == 1 ? "and 1 more running" : "and \(work.others) more running")
+                                .font(KFont.ui(12, relativeTo: .caption))
+                                .foregroundStyle(Palette.inkFaint)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    PulsingDot(color: Palette.working, size: 7).padding(.trailing, 4)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .kCard(radius: 16)
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .accessibilityLabel("\(work.text). Open")
     }
 
     private var initial: String {
@@ -225,63 +411,64 @@ private struct SidebarView: View {
         return store.isSample || name.isEmpty ? "Y" : String(name.prefix(1)).uppercased()
     }
 
+    /// Every section costs the same: 22 points above its label, 6 below. In the rail it is a short line.
+    @ViewBuilder
     private func sectionLabel(_ text: String) -> some View {
-        Group {
-            if collapsed {
-                Palette.line.frame(height: 1).padding(.vertical, 8).padding(.horizontal, 12)
-            } else {
-                SectionLabel(text: text).padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
-            }
+        if collapsed {
+            Palette.line.frame(width: 28, height: 1).padding(.vertical, 9)
+        } else {
+            SectionLabel(text: text)
+                .padding(.horizontal, 12)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
         }
     }
 
     // MARK: Rows
 
-    private func row(symbol: String, title: String, selected: Bool, hint: String? = nil, action: @escaping () -> Void) -> some View {
+    private func row(symbol: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         row(icon: AnyView(Image(systemName: symbol)
             .symbolVariant(selected ? .fill : .none)
             .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(selected ? Palette.goldText : Palette.inkDim)
-            .frame(width: 24, height: 24)),
-            title: title, selected: selected, hint: hint, action: action)
+            .foregroundStyle(selected ? Palette.goldText : Palette.inkDim)),
+            title: title, selected: selected, action: action)
     }
 
-    private func row(face bot: Bot, title: String, selected: Bool, dot: Bool, action: @escaping () -> Void) -> some View {
-        row(icon: AnyView(BotFace(bot: bot, size: 26)), title: title, selected: selected, dot: dot, action: action)
-    }
-
-    private func row(icon: AnyView, title: String, selected: Bool, hint: String? = nil, dot: Bool = false,
+    private func row(icon: AnyView, title: String, selected: Bool, dot: Bool = false,
                      action: @escaping () -> Void) -> some View {
         Button {
             Haptics.select()
             action()
         } label: {
-            HStack(spacing: 11) {
-                icon.frame(width: 28)
+            HStack(spacing: 12) {
+                icon.frame(width: 26, height: 26)
                 if !collapsed {
                     Text(title)
                         .font(KFont.ui(15.5, selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Palette.ink : Palette.inkDim)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    if dot { Circle().fill(Palette.gold).frame(width: 8, height: 8).accessibilityLabel("Needs you") }
-                    if let hint {
-                        Text(hint)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Palette.inkFaint)
+                    if dot {
+                        Circle().fill(Palette.gold).frame(width: 8, height: 8)
+                            .padding(.trailing, 4)
+                            .accessibilityLabel("Needs you")
                     }
                 }
             }
             .padding(.horizontal, collapsed ? 0 : 10)
             .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
-            .frame(height: 44)
+            .frame(height: RegularMetrics.row)
             .background {
-                if selected { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ink.opacity(0.12)) }
+                if selected {
+                    RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous).fill(Palette.ink.opacity(0.12))
+                }
             }
             .overlay(alignment: .topTrailing) {
-                if collapsed && dot { Circle().fill(Palette.gold).frame(width: 8, height: 8).offset(x: -10, y: 8) }
+                if collapsed && dot {
+                    Circle().fill(Palette.gold).frame(width: 8, height: 8).padding(5)
+                }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous))
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .accessibilityLabel(title)
@@ -289,29 +476,170 @@ private struct SidebarView: View {
     }
 }
 
+// MARK: - The chat list column
+
+/// One chat in the list column: the title and time, a full line of preview, then the project and the
+/// working dot on a line of their own. The open chat is lit, the way the sidebar lights its row.
+struct RegularChatRow: View {
+    let conversation: Conversation
+    var tag: String? = nil
+    var selected = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if conversation.starred {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.goldText)
+                        .accessibilityLabel("Starred")
+                }
+                Text(conversation.title)
+                    .font(KFont.ui(15.5, conversation.unread || selected ? .semibold : .medium))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(conversation.time)
+                    .font(KFont.ui(12.5, relativeTo: .caption))
+                    .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
+                if conversation.unread {
+                    Circle().fill(Palette.gold).frame(width: 8, height: 8)
+                        .accessibilityLabel("Waiting for you")
+                }
+            }
+            if !conversation.preview.isEmpty {
+                Text(conversation.preview)
+                    .font(KFont.ui(14, relativeTo: .footnote))
+                    .foregroundStyle(conversation.unread ? Palette.ink.opacity(0.9) : Palette.inkFaint)
+                    .lineLimit(1)
+            }
+            if conversation.working || tag != nil {
+                HStack(spacing: 7) {
+                    if conversation.working {
+                        PulsingDot(color: Palette.working, size: 6).frame(width: 10)
+                    }
+                    if let tag {
+                        Text(tag)
+                            .font(KFont.ui(12, .medium, relativeTo: .caption))
+                            .foregroundStyle(Palette.inkDim)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .frame(height: 20)
+                            .background(Palette.ink.opacity(0.08), in: Capsule())
+                    }
+                }
+                .padding(.top, 3)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ink.opacity(0.12))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !selected { Palette.line.frame(height: 1).padding(.horizontal, 12) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// The chat projects in the list column: compact rows with a count, then New project.
+struct RegularProjects: View {
+    let projects: [ChatProject]
+    let selectedID: String?
+    let open: (ChatProject) -> Void
+
+    @State private var creating = false
+    private var store: ChatStore { ChatStore.shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SectionLabel(text: "Projects")
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+            ForEach(projects) { project in
+                let count = store.chats(inProject: project.id).count
+                Button {
+                    Haptics.tap()
+                    open(project)
+                } label: {
+                    line(symbol: "folder", title: project.name, value: "\(count)", selected: project.id == selectedID)
+                }
+                .buttonStyle(PressStyle(scale: 0.98))
+                .accessibilityLabel("\(project.name), \(count == 1 ? "1 chat" : "\(count) chats")")
+            }
+            Button {
+                Haptics.tap()
+                creating = true
+            } label: {
+                line(symbol: "plus", title: "New project", value: nil, selected: false, faint: true)
+            }
+            .buttonStyle(PressStyle(scale: 0.98))
+        }
+        .sheet(isPresented: $creating) {
+            NewProjectSheet { open($0) }
+        }
+    }
+
+    private func line(symbol: String, title: String, value: String?, selected: Bool, faint: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(faint ? Palette.inkDim : Palette.goldText)
+                .frame(width: 24)
+            Text(title)
+                .font(KFont.ui(15.5, selected ? .semibold : .regular))
+                .foregroundStyle(faint ? Palette.inkDim : Palette.ink)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let value {
+                Text(value).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous).fill(Palette.ink.opacity(0.12))
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: RegularMetrics.rowRadius, style: .continuous))
+    }
+}
+
 // MARK: - Home on a wide window
 
-/// What the detail column shows on Home when no chat is open: cards in a grid.
+/// What the detail column shows on Home when no chat is open: four glance tiles, then the bots and projects.
+/// (The chats themselves are the list column beside it, so they are not repeated here.)
 struct HomeOverview: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
 
     private var store: ChatStore { ChatStore.shared }
-    private let columns = [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)]
+    private let tiles = [GridItem(.adaptive(minimum: 180), spacing: 12, alignment: .top)]
+    private let cards = [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)]
 
     private var needs: Int { BotsStore.shared.needsTotal ?? store.glance.needsYou }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 14) {
-                needsCard.arrives(0)
-                runningCard.arrives(1)
-                if !store.glance.usage.isEmpty { usageCard.arrives(2) }
-                if let event = store.glance.nextEvent { eventCard(event).arrives(3) }
-                botsCard.arrives(4)
-                if store.homeLoaded && !store.projects.isEmpty { projectsCard.arrives(5) }
-                recentCard.arrives(6)
+            VStack(spacing: 12) {
+                LazyVGrid(columns: tiles, spacing: 12) {
+                    needsTile.arrives(0)
+                    runningTile.arrives(1)
+                    if !store.glance.usage.isEmpty { usageCard.arrives(2) }
+                    if let event = store.glance.nextEvent { eventTile(event).arrives(3) }
+                }
+                LazyVGrid(columns: cards, spacing: 12) {
+                    botsCard.arrives(4)
+                    if store.homeLoaded && !store.projects.isEmpty { projectsCard.arrives(5) }
+                }
             }
+            .frame(maxWidth: 980)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 6)
             .padding(.bottom, 40)
@@ -323,97 +651,98 @@ struct HomeOverview: View {
         .kScreen()
     }
 
-    // MARK: Cards
+    // MARK: Tiles
 
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func tile<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: title)
             content()
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
         .kCard()
     }
 
-    private var needsCard: some View {
-        card("Needs you") {
-            HStack(spacing: 10) {
-                Text("\(needs)").font(KFont.display(44)).foregroundStyle(needs > 0 ? Palette.goldText : Palette.ink)
-                Text(needs == 0 ? "Nothing is waiting for you." : HomeFaceWords.needYou(needs))
-                    .font(KFont.ui(15, relativeTo: .subheadline))
+    private func figure(_ value: Int, gold: Bool, detail: String, working: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(value)")
+                .font(KFont.display(40))
+                .foregroundStyle(gold ? Palette.goldText : Palette.ink)
+                .contentTransition(.numericText())
+            HStack(spacing: 7) {
+                if working { PulsingDot(color: Palette.working, size: 7).frame(width: 10) }
+                Text(detail)
+                    .font(KFont.ui(14, relativeTo: .footnote))
                     .foregroundStyle(Palette.inkDim)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var needsTile: some View {
+        tile("Needs you") {
+            figure(needs, gold: needs > 0, detail: needs == 0 ? "Nothing is waiting." : "waiting for you")
         }
     }
 
-    private var runningCard: some View {
-        card("Running") {
-            HStack(spacing: 10) {
-                Text("\(store.glance.running)").font(KFont.display(44)).foregroundStyle(Palette.ink)
-                if store.glance.running > 0 { PulsingDot(color: Palette.working, size: 8) }
-                Text(store.glance.running == 0 ? "No work is running." : "running now")
-                    .font(KFont.ui(15, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.inkDim)
-            }
+    private var runningTile: some View {
+        let running = store.glance.running
+        return tile("Running") {
+            figure(running, gold: false, detail: running == 0 ? "No work is running." : "running now", working: running > 0)
         }
     }
 
     private var usageCard: some View {
-        card("Model usage") {
+        tile("Model usage") {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(store.glance.usage) { item in
                     HStack(spacing: 10) {
                         UsageRing(percent: item.percent)
-                        Text(item.provider).font(KFont.ui(15)).foregroundStyle(Palette.ink)
-                        Spacer()
+                        Text(item.provider).font(KFont.ui(15)).foregroundStyle(Palette.ink).lineLimit(1)
+                        Spacer(minLength: 4)
                         Text("\(item.percent)%").font(KFont.ui(15)).foregroundStyle(Palette.inkFaint)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("\(item.provider) \(item.percent) percent")
                 }
             }
+            .padding(.top, 2)
         }
     }
 
-    private func eventCard(_ event: String) -> some View {
+    private func eventTile(_ event: String) -> some View {
         Button { router.open(.calendar) } label: {
-            card("Next up") {
-                HStack(spacing: 10) {
-                    Image(systemName: "calendar").font(.system(size: 18, weight: .medium)).foregroundStyle(Palette.goldText)
-                    Text(event).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
+            tile("Next up") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: "calendar").font(.system(size: 20, weight: .medium)).foregroundStyle(Palette.goldText)
+                    Text(event)
+                        .font(KFont.ui(16, .medium))
+                        .foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(PressStyle(scale: 0.98))
         .accessibilityHint("Opens Calendar")
     }
 
-    private var botsCard: some View {
-        card("Bots") {
-            let faces = bots
-            ScrollView(.horizontal) {
-                HStack(spacing: 14) {
-                    ForEach(faces) { bot in
-                        Button {
-                            Haptics.tap()
-                            router.push(.bot(bot.id), on: .home)
-                        } label: {
-                            VStack(spacing: 6) {
-                                BotFace(bot: bot, size: 58, showStatus: true)
-                                    .overlay(alignment: .topTrailing) {
-                                        let count = BotsStore.shared.needsCount(bot.id)
-                                        if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }
-                                    }
-                                Text(bot.name).font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(Palette.ink).lineLimit(1)
-                            }
-                            .frame(width: 66)
-                        }
-                        .buttonStyle(PressStyle(scale: 0.92))
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
+    // MARK: Cards
+
+    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionLabel(text: title)
+            content()
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .kCard()
     }
 
     private var bots: [Bot] {
@@ -422,43 +751,156 @@ struct HomeOverview: View {
         }
     }
 
-    private var projectsCard: some View {
-        card("Projects") {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(store.projects.prefix(4)) { project in
+    private var botsCard: some View {
+        card("Bots") {
+            VStack(spacing: 0) {
+                let faces = bots
+                ForEach(Array(faces.enumerated()), id: \.element.id) { index, bot in
                     Button {
-                        router.push(.project(project.id), on: .home)
+                        Haptics.tap()
+                        router.push(.bot(bot.id), on: .home)
                     } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "folder").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.goldText)
-                            Text(project.name).font(KFont.ui(15.5)).foregroundStyle(Palette.ink).lineLimit(1)
-                            Spacer()
+                        HStack(spacing: 12) {
+                            BotFace(bot: bot, size: 40, showStatus: true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(bot.name).font(KFont.ui(16, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                                if !bot.role.isEmpty {
+                                    Text(bot.role).font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 6)
+                            let count = BotsStore.shared.needsCount(bot.id)
+                            if count > 0 { CountBadge(count: count) }
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.inkFaint)
                         }
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 56)
                         .contentShape(Rectangle())
+                        .overlay(alignment: .top) {
+                            if index > 0 { Palette.line.frame(height: 1).padding(.leading, 52) }
+                        }
                     }
-                    .buttonStyle(PressStyle(scale: 0.98))
+                    .buttonStyle(PressStyle(scale: 0.985))
                 }
+                Button {
+                    Haptics.tap()
+                    router.select(.home)
+                    router.allBotsShown = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Palette.goldText)
+                            .frame(width: 40)
+                        Text("All bots").font(KFont.ui(15.5)).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                    }
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .top) { Palette.line.frame(height: 1).padding(.leading, 52) }
+                }
+                .buttonStyle(PressStyle(scale: 0.985))
             }
         }
     }
 
-    private var recentCard: some View {
-        card("Recent chats") {
-            VStack(spacing: 0) {
-                ForEach(store.chats.prefix(4)) { conversation in
-                    Button { router.open(conversation) } label: {
-                        ConversationRow(conversation: conversation)
+    private var projectsCard: some View {
+        card("Projects") {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(store.projects.prefix(5).enumerated()), id: \.element.id) { index, project in
+                    let count = store.chats(inProject: project.id).count
+                    Button {
+                        router.push(.project(project.id), on: .home)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "folder")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Palette.goldText)
+                                .frame(width: 40)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(project.name).font(KFont.ui(16, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                                Text(count == 1 ? "1 chat" : "\(count) chats")
+                                    .font(KFont.ui(13.5, relativeTo: .footnote))
+                                    .foregroundStyle(Palette.inkFaint)
+                            }
+                            Spacer(minLength: 6)
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                        }
+                        .frame(minHeight: 56)
+                        .contentShape(Rectangle())
+                        .overlay(alignment: .top) {
+                            if index > 0 { Palette.line.frame(height: 1).padding(.leading, 52) }
+                        }
                     }
                     .buttonStyle(PressStyle(scale: 0.985))
                 }
-                if store.chats.isEmpty {
-                    Text("Your next conversation starts here.")
-                        .font(KFont.ui(15, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.inkDim)
-                }
             }
         }
+    }
+}
+
+// MARK: - You on a wide window
+
+extension EnvironmentValues {
+    /// Set in the wide layout's settings list: a row opens its page in the detail column instead of pushing.
+    @Entry var youOpen: ((YouRoute) -> Void)? = nil
+    /// The settings page showing in the detail column, so its row is lit.
+    @Entry var youSelected: YouRoute? = nil
+}
+
+/// You in the wide layout: the settings list in the list column, the chosen page beside it.
+/// It is a page of the shell, not a sheet. Every page is pushed onto the detail's stack, so each page's own
+/// Back button works; the first page hides it (see `SettingsPage`).
+struct RegularYou: View {
+    @Environment(AppRouter.self) private var router
+    @State private var path: [YouRoute] = [.account]
+    private let store = YouStore.shared
+
+    var body: some View {
+        HStack(spacing: 0) {
+            NavigationStack {
+                YouHome()
+                    .youDestinations()
+            }
+            .environment(\.youOpen, { route in open(route) })
+            .environment(\.youSelected, path.first)
+            .frame(width: RegularMetrics.list)
+
+            ColumnDivider()
+
+            NavigationStack(path: $path) {
+                placeholder
+                    .navigationDestination(for: YouRoute.self) { route in
+                        YouScreens.view(for: route)
+                            .environment(\.kPaneRoot, path.count == 1 && route == path.first)
+                    }
+            }
+            .kReadable(true)
+        }
+        .onAppear(perform: takePending)
+        .onChange(of: store.pendingRoute) { takePending() }
+    }
+
+    private func open(_ route: YouRoute) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { path = [route] }
+    }
+
+    private func takePending() {
+        guard let route = store.pendingRoute else { return }
+        store.pendingRoute = nil
+        open(route)
+    }
+
+    private var placeholder: some View {
+        VStack(spacing: 12) {
+            Mascot(size: 72)
+            Text("Pick a setting on the left.")
+                .font(KFont.ui(16))
+                .foregroundStyle(Palette.inkDim)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .kScreen()
     }
 }

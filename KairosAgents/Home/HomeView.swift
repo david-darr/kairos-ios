@@ -25,7 +25,8 @@ struct HomeView: View {
                 if let banner = bannerText {
                     connectionBanner(banner).arrives(0)
                 }
-                if !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                // Wide layout: the glance is the four tiles at the top of Home, beside this column.
+                if !regular, !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
                     glanceRow.arrives(0)
                 }
 
@@ -41,12 +42,35 @@ struct HomeView: View {
                 }
 
                 if store.homeLoaded {
-                    ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
-                        .arrives(3)
+                    if regular {
+                        RegularProjects(projects: store.projects, selectedID: openProjectID) { router.push(.project($0.id), on: .home) }
+                            .arrives(3)
+                    } else {
+                        ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
+                            .arrives(3)
+                    }
                 }
 
                 if store.chats.isEmpty {
                     emptyState
+                } else if regular {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionLabel(text: "Recent").padding(.horizontal, 12)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
+                                Button {
+                                    router.open(conversation)
+                                } label: {
+                                    RegularChatRow(conversation: conversation,
+                                                   tag: conversation.projectID.flatMap { store.project($0)?.name },
+                                                   selected: openChatID == conversation.id)
+                                }
+                                .buttonStyle(PressStyle(scale: 0.985))
+                                .contextMenu { menu(for: conversation) }
+                                .arrives(min(index, 12) + 4)
+                            }
+                        }
+                    }
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
@@ -71,13 +95,15 @@ struct HomeView: View {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                         }
                         .foregroundStyle(Palette.inkFaint)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, regular ? 12 : 0)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: regular ? .leading : .center)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, regular ? 8 : 16)
             .padding(.top, 4)
             .animation(Motion.snappy, value: store.conversations)
             .animation(Motion.snappy, value: store.pinnedIDs)
@@ -92,9 +118,8 @@ struct HomeView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             TabHeader(title: regular ? "Chats" : "Home") {
-                if regular {
-                    GlassIconButton(symbol: "square.and.pencil", label: "New chat") { router.push(.newChat, on: .home) }
-                } else {
+                // Wide layout: the gold button in the sidebar is the one New chat, so nothing is repeated here.
+                if !regular {
                 GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
                 Button { router.sheet = .you } label: {
                     Text(initial)
@@ -118,7 +143,8 @@ struct HomeView: View {
             NavigationStack { TeamScreen(teamID: team.id).botsDestinations() }
                 .tint(Palette.gold)
         }
-        .fullScreenCover(isPresented: Binding(get: { router.allBotsShown }, set: { router.allBotsShown = $0 })) {
+        // Wide layout: All bots opens in the detail column (see `RegularShell`), not over the whole window.
+        .fullScreenCover(isPresented: Binding(get: { !regular && router.allBotsShown }, set: { router.allBotsShown = $0 })) {
             NavigationStack { AllBotsScreen().botsDestinations() }
                 .tint(Palette.gold)
                 .environment(router)
@@ -182,6 +208,17 @@ struct HomeView: View {
                 await BotsStore.shared.refreshNeeds()
             }
         }
+    }
+
+    /// Wide layout: the chat or project open in the detail column, so its row in this list is lit.
+    private var openChatID: String? {
+        guard router.tab == .home, case .chat(let id)? = router.paths[.home]?.first else { return nil }
+        return id
+    }
+
+    private var openProjectID: String? {
+        guard router.tab == .home, case .project(let id)? = router.paths[.home]?.first else { return nil }
+        return id
     }
 
     private var renamingShown: Binding<Bool> {

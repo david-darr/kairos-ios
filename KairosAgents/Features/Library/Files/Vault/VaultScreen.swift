@@ -20,9 +20,19 @@ final class VaultNav {
         self.debug = debug
     }
 
+    /// Wide layout: the folder tree stays beside the reader, so a note picked there takes the reader's place.
+    var besideTree = false
+
     func open(_ id: String) {
         VaultStore.shared.remember(id)
         path.append(.note(id))
+    }
+
+    /// A note picked in the folder tree. Beside the reader it replaces what is open; on a phone it is pushed.
+    func openFromTree(_ id: String) {
+        guard besideTree else { return open(id) }
+        VaultStore.shared.remember(id)
+        path = [.note(id)]
     }
 
     func openFolder(_ folder: String) { path.append(.folder(folder)) }
@@ -45,6 +55,7 @@ struct VaultScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
+    @Environment(\.kRegular) private var regular
 
     init(start: VaultStart = .home, debug: VaultDebug = .none, route: VaultRoute? = nil) {
         let store = VaultStore.shared
@@ -68,17 +79,21 @@ struct VaultScreen: View {
     }
 
     var body: some View {
-        NavigationStack(path: $nav.path) {
-            VaultHomeView()
-                .navigationDestination(for: VaultRoute.self) { route in
-                    switch route {
-                    case .folder(let folder): VaultFolderView(folder: folder)
-                    case .note(let id): VaultNoteView(noteID: id)
-                    case .list(let filter): VaultListView(filter: filter)
-                    case .map(let focus): VaultMapView(focus: focus)
-                    }
+        Group {
+            if regular {
+                // Wide layout: the folder tree beside the reader.
+                HStack(spacing: 0) {
+                    VaultSideTree()
+                        .frame(width: 330)
+                    ColumnDivider()
+                    stack
+                        .kReadable(true, width: 860)
                 }
+            } else {
+                stack
+            }
         }
+        .onChange(of: regular, initial: true) { nav.besideTree = regular }
         .filesToasts(toaster)
         .environment(nav)
         .task(id: VaultStore.connectionKey) {
@@ -104,6 +119,49 @@ struct VaultScreen: View {
                 }
             }
         }
+    }
+}
+
+extension VaultScreen {
+    private var stack: some View {
+        NavigationStack(path: $nav.path) {
+            VaultHomeView()
+                .navigationDestination(for: VaultRoute.self) { route in
+                    switch route {
+                    case .folder(let folder): VaultFolderView(folder: folder)
+                    case .note(let id): VaultNoteView(noteID: id)
+                    case .list(let filter): VaultListView(filter: filter)
+                    case .map(let focus): VaultMapView(focus: focus)
+                    }
+                }
+        }
+    }
+}
+
+/// Wide layout: the Vault's folder tree as a column of its own, beside the reader.
+struct VaultSideTree: View {
+    @Environment(VaultNav.self) private var nav
+    @State private var store = VaultStore.shared
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if !store.recent.isEmpty {
+                    VaultTreeGroup(title: "Recent", symbol: "clock", ids: store.recent)
+                }
+                VaultTree(folder: "", depth: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 40)
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            FilesHeader(title: "Vault", subtitle: "\(store.notes.count) notes · \(store.folders.count) folders",
+                        backSymbol: "xmark", backLabel: "Close Vault", back: { nav.close() }) {
+                GlassIconButton(symbol: "house", label: "Vault Home") { nav.home() }
+            }
+        }
+        .kScreen()
     }
 }
 
@@ -198,7 +256,8 @@ struct VaultHomeView: View {
     private var cards: some View {
         todayCard.arrives(0)
         pinnedCard.arrives(1)
-        foldersCard.arrives(2)
+        // Wide layout: the folder tree is the column beside this page, so it is not repeated here.
+        if !nav.besideTree { foldersCard.arrives(2) }
         monthCard.arrives(3)
         recentCard.arrives(4)
         attentionCard.arrives(5)
@@ -739,8 +798,11 @@ struct VaultTreeGroup: View {
             .buttonStyle(PressStyle(scale: 0.99))
             if open {
                 ForEach(ids.compactMap { store.note($0) }) { note in
-                    Button { nav.open(note.id) } label: { VaultNoteRow(note: note, indent: 20) }
-                        .buttonStyle(PressStyle(scale: 0.99))
+                    Button { nav.openFromTree(note.id) } label: {
+                        VaultNoteRow(note: note, indent: 20)
+                            .background { VaultOpenMark(noteID: note.id) }
+                    }
+                    .buttonStyle(PressStyle(scale: 0.99))
                 }
             }
         }
@@ -795,11 +857,29 @@ struct VaultTree: View {
                         .padding(.bottom, 4)
                 }
                 ForEach(group.notes) { note in
-                    Button { nav.open(note.id) } label: { VaultNoteRow(note: note, indent: indent) }
-                        .buttonStyle(PressStyle(scale: 0.99))
-                        .contextMenu { VaultNoteMenu(note: note) }
+                    Button { nav.openFromTree(note.id) } label: {
+                        VaultNoteRow(note: note, indent: indent)
+                            .background { VaultOpenMark(noteID: note.id) }
+                    }
+                    .buttonStyle(PressStyle(scale: 0.99))
+                    .contextMenu { VaultNoteMenu(note: note) }
                 }
             }
+        }
+    }
+}
+
+/// Wide layout: lights the tree's row for the note the reader beside it is showing. Nothing on a phone.
+struct VaultOpenMark: View {
+    let noteID: String
+    @Environment(VaultNav.self) private var nav
+
+    var body: some View {
+        if nav.besideTree, nav.path.last == .note(noteID) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Palette.ink.opacity(0.1))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
         }
     }
 }
