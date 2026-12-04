@@ -384,6 +384,7 @@ private struct BotChatScreen: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1...5)
                         .focused($typing)
+                        .accessibilityIdentifier("kairos-bot-composer")
                         .padding(.vertical, 12)
                     Button {
                         if showsStop {

@@ -216,6 +216,7 @@ private struct SidebarView: View {
             row(symbol: collapsed ? "sidebar.right" : "sidebar.left", title: collapsed ? "Expand" : "Collapse", selected: false) {
                 router.sidebarCollapsed = !collapsed
             }
+            .accessibilityIdentifier("kairos-sidebar-toggle")
         }
     }
 
