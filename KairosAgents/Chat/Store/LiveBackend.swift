@@ -123,10 +123,8 @@ final class LiveBackend: ChatBackend {
     }
 
     func loadModelUsage() async throws -> [ModelUsageGroup] {
-        let client = try client()
-        async let signIns = try? client.modelUsageSignIns()
-        let plan = try await client.botKnowledgePlan(refresh: false)
-        return ModelUsageGroup.groups(plan, signIns: await signIns)
+        let plan = try await client().botKnowledgePlan(refresh: false)
+        return ModelUsageGroup.groups(plan)
     }
 
     /// The session list has no message text, so read the last line of the newest few chats once each.

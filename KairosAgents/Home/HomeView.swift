@@ -160,7 +160,7 @@ struct HomeView: View {
         .onChange(of: store.liveWork) { chrome.liveWork = store.liveWork }
         .onChange(of: store.generation) {
             // Paired or unpaired: what was open belongs to the other data.
-            chrome.modelUsageOpen = false
+            if chrome.panel == .modelUsage { chrome.closePanel() }
             router.paths[.home] = []
             router.allBotsShown = false
             chrome.liveWork = store.liveWork
@@ -169,8 +169,8 @@ struct HomeView: View {
                 await HomeFaces.loadTeams()
             }
         }
-        .onChange(of: chrome.modelUsageOpen) { _, open in
-            if !open && router.tab == .home { usageFocused = true }
+        .onChange(of: chrome.panel) { previous, panel in
+            if previous == .modelUsage && panel == nil && router.tab == .home { usageFocused = true }
         }
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
@@ -292,7 +292,7 @@ struct HomeView: View {
                 if showsUsageCard {
                     Button {
                         Haptics.thud()
-                        chrome.modelUsageOpen = true
+                        chrome.openPanel(.modelUsage)
                     } label: {
                         HStack(spacing: 10) {
                             if store.glance.usage.isEmpty {
@@ -308,9 +308,6 @@ struct HomeView: View {
                             }
                         }
                         .glancePill()
-                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                            chrome.modelUsageCardFrame = $0
-                        }
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                     }

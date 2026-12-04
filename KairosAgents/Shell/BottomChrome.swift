@@ -9,13 +9,15 @@ struct BottomChrome: View {
     @Environment(ChromeState.self) private var chrome
     @Namespace private var ns
 
+    private var expanded: Bool { chrome.panel != nil }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let toast = chrome.toast {
                 ToastPill(text: toast)
                     .frame(maxWidth: .infinity)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let work = chrome.liveWork, !chrome.jumpOpen, !chrome.collapsed {
+            } else if let work = chrome.liveWork, !expanded, !chrome.collapsed {
                 LiveWorkPill(work: work)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -23,7 +25,7 @@ struct BottomChrome: View {
             GlassEffectContainer(spacing: 16) {
                 HStack(alignment: .bottom, spacing: 12) {
                     bar
-                    if !chrome.jumpOpen {
+                    if !expanded {
                         Spacer(minLength: 0)
                         actionCircle
                             .transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -33,7 +35,7 @@ struct BottomChrome: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
-        .animation(Motion.bouncy, value: chrome.jumpOpen)
+        .animation(Motion.bouncy, value: expanded)
         .animation(Motion.snappy, value: chrome.collapsed)
         .animation(Motion.snappy, value: chrome.toast)
         .animation(Motion.snappy, value: router.pinned)
@@ -45,9 +47,14 @@ struct BottomChrome: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if chrome.jumpOpen {
-                JumpPanel()
-                    .transition(.opacity.combined(with: .scale(scale: Motion.chromePanelScale, anchor: .bottomLeading)))
+            if let panel = chrome.panel {
+                BottomChromePanel(panel: panel) {
+                    switch panel {
+                    case .jump: JumpPanel()
+                    case .modelUsage: ModelUsagePopup()
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: Motion.chromePanelScale, anchor: .bottomLeading)))
             }
             HStack(spacing: 2) {
                 ForEach(AppTab.allCases) { tab in
@@ -60,14 +67,14 @@ struct BottomChrome: View {
             }
         }
         .padding(6)
-        .frame(maxWidth: chrome.jumpOpen ? .infinity : nil, alignment: .leading)
-        .kGlass(RoundedRectangle(cornerRadius: chrome.jumpOpen ? 34 : 28, style: .continuous), interactive: !chrome.jumpOpen)
+        .frame(maxWidth: expanded ? .infinity : nil, alignment: .leading)
+        .kGlass(RoundedRectangle(cornerRadius: expanded ? 34 : 28, style: .continuous), interactive: !expanded)
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.38).onEnded { _ in
-                guard !chrome.jumpOpen else { return }
+                guard !expanded else { return }
                 Haptics.thud()
-                chrome.openJump()
+                chrome.openPanel(.jump)
             }
         )
         .dropDestination(for: String.self) { items, _ in
@@ -79,12 +86,15 @@ struct BottomChrome: View {
                 return false
             }
             Haptics.success()
-            chrome.closeJump()
+            chrome.closePanel()
             return true
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Main")
-        .accessibilityAction(named: "Show every area") { chrome.openJump() }
+        .accessibilityAction(named: "Show every area") {
+            if !expanded { chrome.openPanel(.jump) }
+        }
+        .accessibilityAction(.escape) { chrome.closePanel() }
     }
 
     private func tabIcon(_ tab: AppTab) -> some View {
@@ -106,7 +116,7 @@ struct BottomChrome: View {
                     chrome.collapsed = false
                 } else {
                     router.select(tab)
-                    chrome.closeJump()
+                    chrome.closePanel()
                 }
             }
             .accessibilityLabel(tab.title)
@@ -121,7 +131,7 @@ struct BottomChrome: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.select()
-                chrome.closeJump()
+                chrome.closePanel()
                 router.open(area)
             }
             .contextMenu {
@@ -135,7 +145,7 @@ struct BottomChrome: View {
     private func pinnedTabIcon(_ tab: PhoneTabLabel) -> some View {
         Button {
             Haptics.select()
-            chrome.closeJump()
+            chrome.closePanel()
             router.push(.page(tab.slug))
         } label: {
             PhoneTabIcon(tab: tab, size: 20)
@@ -181,6 +191,42 @@ struct BottomChrome: View {
     }
 }
 
+struct BottomChromePanel<Content: View>: View {
+    let panel: ChromePanel
+    @ViewBuilder var content: Content
+    @Environment(ChromeState.self) private var chrome
+    @AccessibilityFocusState private var titleFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(panel.title)
+                    .font(KFont.ui(20, .semibold, relativeTo: .title3))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($titleFocused)
+                Spacer()
+                Button { chrome.closePanel() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Palette.inkDim)
+                        .frame(width: 32, height: 32)
+                        .background(Palette.ink.opacity(0.1), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Close")
+            }
+            content
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .task { titleFocused = true }
+    }
+}
+
 /// Every area in one grid. Tap to go there; drag one onto the bar to keep it there.
 struct JumpPanel: View {
     var previewTabs: [PhoneTabLabel]? = nil
@@ -193,22 +239,6 @@ struct JumpPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Jump to").font(KFont.ui(20, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
-                Spacer()
-                Button { chrome.closeJump() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Palette.inkDim)
-                        .frame(width: 32, height: 32)
-                        .background(Palette.ink.opacity(0.1), in: Circle())
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Close")
-            }
-
             if YouAccessLive.isPaired || previewTabs != nil {
                 if !labels.isEmpty || tabs.waiting || tabs.offline {
                     SectionLabel(text: "Your tabs")
@@ -230,7 +260,7 @@ struct JumpPanel: View {
                 HStack(spacing: 8) {
                     ForEach(SampleData.addedTabs) { tab in
                         Button {
-                            chrome.closeJump()
+                            chrome.closePanel()
                             router.push(.page(tab.id))
                         } label: {
                             HStack(spacing: 7) {
@@ -253,7 +283,7 @@ struct JumpPanel: View {
                 ForEach(Array(JumpArea.allCases.enumerated()), id: \.element) { index, area in
                     Button {
                         Haptics.select()
-                        chrome.closeJump()
+                        chrome.closePanel()
                         router.open(area)
                     } label: {
                         VStack(spacing: 7) {
@@ -277,7 +307,7 @@ struct JumpPanel: View {
                     .contextMenu {
                         Button("Keep on the bar", systemImage: "pin") {
                             router.pin(area)
-                            chrome.closeJump()
+                            chrome.closePanel()
                         }
                     }
                     .arrives(index)
@@ -289,14 +319,11 @@ struct JumpPanel: View {
                 .foregroundStyle(Palette.inkFaint)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
     }
 
     private func liveTab(_ tab: PhoneTabLabel) -> some View {
         Button {
-            chrome.closeJump()
+            chrome.closePanel()
             router.push(.page(tab.slug))
         } label: {
             HStack(spacing: 7) {
@@ -318,7 +345,7 @@ struct JumpPanel: View {
         .contextMenu {
             Button("Keep on the bar", systemImage: "pin") {
                 router.pin(tab)
-                chrome.closeJump()
+                chrome.closePanel()
             }
         }
     }

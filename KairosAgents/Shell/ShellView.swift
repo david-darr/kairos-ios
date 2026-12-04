@@ -14,15 +14,17 @@ struct ShellView: View {
                     TabRoot(tab: tab)
                         .opacity(router.tab == tab ? 1 : 0)
                         .scaleEffect(router.tab == tab ? 1 : 0.985)
-                        .allowsHitTesting(router.tab == tab && !chrome.modelUsageOpen)
-                        .accessibilityHidden(router.tab != tab || chrome.modelUsageOpen)
+                        .allowsHitTesting(router.tab == tab && chrome.panel == nil)
+                        .accessibilityHidden(router.tab != tab || chrome.panel != nil)
                         .zIndex(router.tab == tab ? 1 : 0)
                 }
             }
 
-            if chrome.jumpOpen {
-                ChromeBackdrop()
-                    .onTapGesture { chrome.closeJump() }
+            if chrome.panel != nil {
+                Rectangle()
+                    .fill(Color.black.opacity(0.45))
+                    .ignoresSafeArea()
+                    .onTapGesture { chrome.closePanel() }
                     .transition(.opacity)
                     .zIndex(2)
                     .accessibilityLabel("Close")
@@ -32,20 +34,13 @@ struct ShellView: View {
             BottomChrome()
                 .offset(y: router.barHidden ? 170 : 0)
                 .opacity(router.barHidden ? 0 : 1)
-                .allowsHitTesting(!router.barHidden && !chrome.modelUsageOpen)
-                .accessibilityHidden(chrome.modelUsageOpen)
+                .allowsHitTesting(!router.barHidden)
                 .zIndex(3)
-
-            ModelUsageOverlay(isOpen: chrome.modelUsageOpen, cardFrame: chrome.modelUsageCardFrame) {
-                chrome.modelUsageOpen = false
-            }
-            .allowsHitTesting(chrome.modelUsageOpen)
-            .zIndex(4)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(Motion.gentle, value: router.tab)
         .animation(Motion.snappy, value: router.barHidden)
-        .animation(Motion.gentle, value: chrome.jumpOpen)
+        .animation(Motion.gentle, value: chrome.panel != nil)
         .sheet(item: $router.sheet) { sheet in
             Group {
                 switch sheet {
@@ -62,25 +57,12 @@ struct ShellView: View {
         .environment(router)
         .environment(chrome)
         .onChange(of: router.tab) { _, tab in
-            if tab != .home { chrome.modelUsageOpen = false }
+            if tab != .home && chrome.panel == .modelUsage { chrome.closePanel() }
         }
         .onChange(of: router.barHidden) { _, hidden in
-            if hidden { chrome.modelUsageOpen = false }
+            if hidden { chrome.closePanel() }
         }
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
-    }
-}
-
-struct ChromeBackdrop: View {
-    var blurred = false
-
-    var body: some View {
-        Rectangle()
-            .fill(Color.black.opacity(0.45))
-            .background {
-                if blurred { Rectangle().fill(.ultraThinMaterial) }
-            }
-            .ignoresSafeArea()
     }
 }
 
@@ -164,8 +146,8 @@ enum DebugScreens {
         case "collapsed":
             chrome.held = true
             chrome.collapsed = true
-        case "jump": chrome.openJump()
-        case "home-usage": chrome.modelUsageOpen = true
+        case "jump": chrome.openPanel(.jump)
+        case "home-usage": chrome.openPanel(.modelUsage)
         case "bot", "botpanel", "botsettings", "call", "botmodel": router.push(.bot("kip"), on: .home)
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)

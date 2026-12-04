@@ -243,9 +243,8 @@ final class SampleBackend: ChatBackend {
     }
 
     func loadModelUsage() async throws -> [ModelUsageGroup] {
-        let plan = try KJSON.decode(BotKnowPlanDTO.self, from: ModelUsageSamples.plan)
-        let signIns = try KJSON.decode(ModelUsageSignInsDTO.self, from: ModelUsageSamples.signIns)
-        return ModelUsageGroup.groups(plan, signIns: signIns)
+        let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
+        return ModelUsageGroup.groups(plan)
     }
 
     // MARK: Model chats

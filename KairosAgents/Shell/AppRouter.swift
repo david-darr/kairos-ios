@@ -181,14 +181,22 @@ final class AppRouter {
     }
 }
 
-/// The floating chrome: is the bar small, is the Jump to panel open, what is running.
+enum ChromePanel: Equatable {
+    case jump, modelUsage
+
+    var title: String {
+        switch self {
+        case .jump: "Jump to"
+        case .modelUsage: "Model usage"
+        }
+    }
+}
+
+/// The floating chrome: is the bar small, which panel is open, what is running.
 @Observable
 final class ChromeState {
     var collapsed = false
-    var jumpOpen = false
-    var modelUsageOpen = false
-    // Scrolling updates the source frame without invalidating the shell on every scroll tick.
-    @ObservationIgnored var modelUsageCardFrame: CGRect?
+    private(set) var panel: ChromePanel?
     /// Goes up each time the gold circle is tapped on Library or Desktop. The screen showing there
     /// watches it and opens its own "new" action (a new event, a new card, a new Forge session).
     var addTick = 0
@@ -199,7 +207,7 @@ final class ChromeState {
     private var toastTask: Task<Void, Never>?
 
     func scrolled(from old: CGFloat, to new: CGFloat) {
-        guard !jumpOpen, !held else { return }
+        guard panel == nil, !held else { return }
         if new < 12 {
             if collapsed { collapsed = false }
         } else if new - old > 5 {
@@ -209,12 +217,12 @@ final class ChromeState {
         }
     }
 
-    func openJump() {
+    func openPanel(_ panel: ChromePanel) {
         collapsed = false
-        jumpOpen = true
+        self.panel = panel
     }
 
-    func closeJump() { jumpOpen = false }
+    func closePanel() { panel = nil }
 
     func say(_ text: String) {
         toastTask?.cancel()

@@ -218,6 +218,7 @@ nonisolated struct BotKnowUsageRunsDTO: Decodable, Sendable {
 }
 
 nonisolated struct BotKnowPlanWindowDTO: Decodable, Sendable {
+    var id: String?
     var name: String?
     var usedPercent: Double?
     var resetsAt: FlexibleDate?
@@ -230,8 +231,14 @@ nonisolated struct BotKnowPlanProviderDTO: Decodable, Sendable {
     var status: String?
     var note: String?
     var stale: Bool?
-    var updatedAt: FlexibleDate?
     var windows: [BotKnowLossy<BotKnowPlanWindowDTO>]?
+}
+
+nonisolated struct ModelUsageModelDTO: Decodable, Sendable {
+    var id: String
+    var name: String?
+    var provider: String?
+    var quota: BotKnowPlanProviderDTO?
 }
 
 /// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan).
@@ -704,6 +711,22 @@ nonisolated enum BotKnowledgeSamples {
      "models": [{"id": "ep1", "name": "Claude", "kind": "claude_cli"}]}
     """#
 
+    static let homeUsagePlan = #"""
+    {"models": [
+        {"id": "ep1", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64},
+            {"name": "Monthly", "used_percent": 100}]}},
+        {"id": "ep2", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64}]}},
+        {"id": "ep3", "name": "Local Llama"}],
+     "providers": [
+        {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5}, {"name": "Weekly", "used_percent": 64}]},
+        {"provider": "codex", "windows": [
+            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9}]},
+        {"provider": "antigravity", "windows": []}]}
+    """#
+
     static let agent = #"""
     {"agent": {"id": "a1b2c3d4e5", "name": "Scout", "revision": 7, "enabled": true, "daily_run_cap": 50, "runs_today": 3,
                "place": "auto", "keep_signed_in": true, "browser_enabled": true, "browser_profile": "shared:0a1b2c3d4e5f",
@@ -858,20 +881,12 @@ nonisolated enum BotKnowledgeSamples {
             return "totals, 2 groups, 2 runs, 2 plans"
         },
         DecodeCheck("home.model-usage") {
-            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: ModelUsageSamples.plan)
-            let signIns = try KJSON.decode(ModelUsageSignInsDTO.self, from: ModelUsageSamples.signIns)
-            let groups = ModelUsageGroup.groups(plan, signIns: signIns)
-            guard groups.count == 4,
-                  groups[0].models.map(\.id) == ["ep_claude", "ep_claude_2"],
-                  groups[0].signIn?.name == "Personal", groups[0].signIn?.plan == "Max",
-                  groups[0].reading?.windows.map(\.percent) == [42.5, 64],
-                  groups[0].reading?.windows.first?.resetsAt != nil,
-                  groups[0].models.first?.recorded?.weekTokens == 187_450,
-                  groups[1].reading?.stale == true, groups[1].signIn?.name == "Work",
-                  groups[2].kindLabel == "Local", groups[2].models.first?.recorded?.todayTokens == 0,
-                  groups[3].status == "needs_sign_in", groups[3].models.isEmpty
-            else { throw SampleMismatch("model usage groups") }
-            return "shared allowance, plan and sign-in, all windows, tokens, and status notes"
+            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
+            let groups = ModelUsageGroup.groups(plan)
+            guard groups.map(\.name) == ["Claude", "Codex"],
+                  groups.map(\.hour) == [42.5, 22], groups.map(\.week) == [64, 9]
+            else { throw SampleMismatch("model usage windows") }
+            return "shared allowance and provider fallback, with session and weekly percentages"
         },
         DecodeCheck("botknow.conversations") {
             let agent = try KJSON.decode(BotKnowAgentDTO.self, from: BotKnowledgeSamples.agent)
