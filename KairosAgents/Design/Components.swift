@@ -323,9 +323,9 @@ extension EnvironmentValues {
 /// blur that fades out, not a blur whose radius changes; no private blur API is used.
 struct HeaderFade: View {
     // The blurred header.
-    static let materialOpacity: Double = 0.65
+    static let materialOpacity: Double = 0.80
     /// How much ground wash covers the very top edge.
-    static let washTop: CGFloat = 0.4
+    static let washTop: CGFloat = 0.48
 
     // The solid header (Reduce Transparency or Increase Contrast).
     /// How far, in points, the ground eases off at the header's bottom edge.

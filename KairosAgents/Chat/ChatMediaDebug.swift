@@ -500,12 +500,12 @@ enum ChatMediaChecks {
                 let pillBottom = height - 8
                 let statusBarHeight: CGFloat = 59
                 let headerBottom = statusBarHeight + height
-                try expect(HeaderFade.materialOpacity == 0.65, "the material has the wrong opacity")
+                try expect(HeaderFade.materialOpacity == 0.80, "the material has the wrong opacity")
                 let samples: [(y: CGFloat, blur: CGFloat, wash: CGFloat)] = [
-                    (0, 1, 0.4),
-                    (headerBottom / 4, 0.75, 0.3),
-                    (headerBottom / 2, 0.5, 0.2),
-                    (headerBottom * 3 / 4, 0.25, 0.1),
+                    (0, 1, 0.48),
+                    (headerBottom / 4, 0.75, 0.36),
+                    (headerBottom / 2, 0.5, 0.24),
+                    (headerBottom * 3 / 4, 0.25, 0.12),
                     (headerBottom, 0, 0),
                     (headerBottom + 1, 0, 0),
                 ]
