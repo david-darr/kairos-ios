@@ -41,6 +41,8 @@ final class AppRouter {
     var visited: Set<AppTab> = [.home]
     var paths: [AppTab: [Route]] = [:]
     var sheet: SheetRoute?
+    var modelUsageOpen = false
+    var modelUsageCardFrame: CGRect?
     /// true while the All bots page is up over Home. It is a cover with its own stack, because its pages
     /// push Bots pages, which Home's stack of `Route` values cannot hold.
     var allBotsShown = false
@@ -181,22 +183,11 @@ final class AppRouter {
     }
 }
 
-enum ChromePanel: Equatable {
-    case jump, modelUsage
-
-    var title: String {
-        switch self {
-        case .jump: "Jump to"
-        case .modelUsage: "Model usage"
-        }
-    }
-}
-
-/// The floating chrome: is the bar small, which panel is open, what is running.
+/// The floating chrome: is the bar small, is Jump to open, what is running.
 @Observable
 final class ChromeState {
     var collapsed = false
-    private(set) var panel: ChromePanel?
+    private(set) var jumpOpen = false
     /// Goes up each time the gold circle is tapped on Library or Desktop. The screen showing there
     /// watches it and opens its own "new" action (a new event, a new card, a new Forge session).
     var addTick = 0
@@ -207,7 +198,7 @@ final class ChromeState {
     private var toastTask: Task<Void, Never>?
 
     func scrolled(from old: CGFloat, to new: CGFloat) {
-        guard panel == nil, !held else { return }
+        guard !jumpOpen, !held else { return }
         if new < 12 {
             if collapsed { collapsed = false }
         } else if new - old > 5 {
@@ -217,12 +208,12 @@ final class ChromeState {
         }
     }
 
-    func openPanel(_ panel: ChromePanel) {
+    func openJump() {
         collapsed = false
-        self.panel = panel
+        jumpOpen = true
     }
 
-    func closePanel() { panel = nil }
+    func closeJump() { jumpOpen = false }
 
     func say(_ text: String) {
         toastTask?.cancel()

@@ -160,7 +160,7 @@ struct HomeView: View {
         .onChange(of: store.liveWork) { chrome.liveWork = store.liveWork }
         .onChange(of: store.generation) {
             // Paired or unpaired: what was open belongs to the other data.
-            if chrome.panel == .modelUsage { chrome.closePanel() }
+            router.modelUsageOpen = false
             router.paths[.home] = []
             router.allBotsShown = false
             chrome.liveWork = store.liveWork
@@ -169,8 +169,14 @@ struct HomeView: View {
                 await HomeFaces.loadTeams()
             }
         }
-        .onChange(of: chrome.panel) { previous, panel in
-            if previous == .modelUsage && panel == nil && router.tab == .home { usageFocused = true }
+        .onChange(of: router.modelUsageOpen) { _, open in
+            usageFocused = !open && showsUsageCard && router.tab == .home && !router.barHidden
+        }
+        .onChange(of: showsUsageCard) { _, shown in
+            if !shown {
+                router.modelUsageOpen = false
+                router.modelUsageCardFrame = nil
+            }
         }
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
@@ -292,7 +298,7 @@ struct HomeView: View {
                 if showsUsageCard {
                     Button {
                         Haptics.thud()
-                        chrome.openPanel(.modelUsage)
+                        router.modelUsageOpen = true
                     } label: {
                         HStack(spacing: 10) {
                             if store.glance.usage.isEmpty {
@@ -308,6 +314,11 @@ struct HomeView: View {
                             }
                         }
                         .glancePill()
+                        .opacity(router.modelUsageOpen ? 0 : 1)
+                        .animation(Motion.gentle, value: router.modelUsageOpen)
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                            router.modelUsageCardFrame = frame.isEmpty ? nil : frame
+                        }
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                     }

@@ -158,9 +158,7 @@ enum CustomTabDebug {
         case "tabs-list": return AnyView(YouSettingsAddTabScreen(fixture: TabWebFixture.entries))
         case "tabs-saved": return AnyView(YouSettingsAddTabScreen(fixture: TabWebFixture.entries, fixtureOffline: true))
         case "tabs-jump":
-            return AnyView(BottomChromePanel(panel: .jump) {
-                JumpPanel(previewTabs: TabWebFixture.entries.map(\.label))
-            }.kScreen())
+            return AnyView(JumpChromePanel(previewTabs: TabWebFixture.entries.map(\.label)).kScreen())
         case "tabs-search":
             return AnyView(SearchLiveView(startQuery: "CRM", previewTabs: TabWebFixture.entries.map(\.label)))
         case "tabs-pin":
