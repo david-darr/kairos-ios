@@ -108,7 +108,8 @@ final class LiveBackend: ChatBackend {
             var glance = Glance()
             glance.usage = (home.usage ?? []).compactMap { item -> GlanceUsage? in
                 guard let provider = item.provider, !provider.isEmpty else { return nil }
-                return GlanceUsage(provider: provider, percent: Int((item.percent ?? 0).rounded()), resetsAt: item.resetsAt?.date)
+                return GlanceUsage(provider: provider, percent: Int((item.percent ?? 0).rounded()), resetsAt: item.resetsAt?.date,
+                                   accountName: item.accountName)
             }
             if let event = home.nextEvent, let title = event.title, !title.isEmpty {
                 glance.nextEvent = ChatFormat.nextEvent(title: title, start: event.startsAt?.date, allDay: event.allDay ?? false)

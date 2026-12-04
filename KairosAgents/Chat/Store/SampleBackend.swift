@@ -238,7 +238,7 @@ final class SampleBackend: ChatBackend {
     func pollHome() async throws -> HomeData? { nil }
 
     func loadGlance() async throws -> Glance {
-        Glance(usage: SampleData.usage.map { GlanceUsage(provider: $0.provider, percent: $0.percent) },
+        Glance(usage: SampleData.usage.map { GlanceUsage(provider: $0.provider, percent: $0.percent, accountName: $0.account) },
                nextEvent: SampleData.nextEvent, needsYou: 1, running: 2)
     }
 

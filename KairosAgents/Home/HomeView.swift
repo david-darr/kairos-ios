@@ -308,7 +308,7 @@ struct HomeView: View {
                             ForEach(store.glance.usage) { item in
                                 HStack(spacing: 6) {
                                     UsageRing(percent: item.percent)
-                                    Text(item.provider).foregroundStyle(Palette.ink)
+                                    Text(item.label).foregroundStyle(Palette.ink)
                                     Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
                                 }
                             }
@@ -324,7 +324,7 @@ struct HomeView: View {
                     }
                     .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
                     .accessibilityLabel("Model usage")
-                    .accessibilityValue(Text(store.glance.usage.map { "\($0.provider) \($0.percent) percent used" }.joined(separator: ", ")))
+                    .accessibilityValue(Text(store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")))
                     .accessibilityHint("Opens usage details")
                     .accessibilityFocused($usageFocused)
                 }
