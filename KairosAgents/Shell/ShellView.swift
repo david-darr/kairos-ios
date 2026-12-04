@@ -6,6 +6,10 @@ struct ShellView: View {
     @State private var router = AppRouter()
     @State private var chrome = ChromeState()
 
+    private var modelUsagePresented: Bool {
+        router.modelUsageOpen && router.tab == .home && !router.barHidden && router.modelUsageCardFrame != nil
+    }
+
     var body: some View {
         @Bindable var router = router
         ZStack(alignment: .bottom) {
@@ -14,14 +18,15 @@ struct ShellView: View {
                     TabRoot(tab: tab)
                         .opacity(router.tab == tab ? 1 : 0)
                         .scaleEffect(router.tab == tab ? 1 : 0.985)
-                        .allowsHitTesting(router.tab == tab)
-                        .accessibilityHidden(router.tab != tab)
+                        .allowsHitTesting(router.tab == tab && !chrome.jumpOpen && !modelUsagePresented)
+                        .accessibilityHidden(router.tab != tab || chrome.jumpOpen || modelUsagePresented)
                         .zIndex(router.tab == tab ? 1 : 0)
                 }
             }
 
             if chrome.jumpOpen {
-                Color.black.opacity(0.45)
+                Rectangle()
+                    .fill(Color.black.opacity(0.45))
                     .ignoresSafeArea()
                     .onTapGesture { chrome.closeJump() }
                     .transition(.opacity)
@@ -33,8 +38,15 @@ struct ShellView: View {
             BottomChrome()
                 .offset(y: router.barHidden ? 170 : 0)
                 .opacity(router.barHidden ? 0 : 1)
-                .allowsHitTesting(!router.barHidden)
+                .allowsHitTesting(!router.barHidden && !modelUsagePresented)
+                .accessibilityHidden(modelUsagePresented)
                 .zIndex(3)
+        }
+        .overlay {
+            ModelUsageOverlay(isOpen: modelUsagePresented, cardFrame: router.modelUsageCardFrame) {
+                router.modelUsageOpen = false
+            }
+            .allowsHitTesting(modelUsagePresented)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(Motion.gentle, value: router.tab)
@@ -55,6 +67,15 @@ struct ShellView: View {
         .pairedAsk()
         .environment(router)
         .environment(chrome)
+        .onChange(of: router.tab) { _, tab in
+            if tab != .home { router.modelUsageOpen = false }
+        }
+        .onChange(of: router.barHidden) { _, hidden in
+            if hidden {
+                chrome.closeJump()
+                router.modelUsageOpen = false
+            }
+        }
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
     }
 }
@@ -140,6 +161,7 @@ enum DebugScreens {
             chrome.held = true
             chrome.collapsed = true
         case "jump": chrome.openJump()
+        case "home-usage": router.modelUsageOpen = true
         case "bot", "botpanel", "botsettings", "call", "botmodel": router.push(.bot("kip"), on: .home)
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)

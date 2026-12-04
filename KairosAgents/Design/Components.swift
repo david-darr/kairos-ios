@@ -36,6 +36,7 @@ nonisolated enum Radius {
     static let group: CGFloat = 22
     /// Large panels.
     static let panel: CGFloat = 28
+    static let chromePanel: CGFloat = 34
 }
 
 extension View {

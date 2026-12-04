@@ -1,0 +1,3 @@
+# Home model usage popup, in both looks
+model-usage -kScreen home-usage -kAppearance night
+model-usage-light -kScreen home-usage -kAppearance light

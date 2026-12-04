@@ -218,6 +218,7 @@ nonisolated struct BotKnowUsageRunsDTO: Decodable, Sendable {
 }
 
 nonisolated struct BotKnowPlanWindowDTO: Decodable, Sendable {
+    var id: String?
     var name: String?
     var usedPercent: Double?
     var resetsAt: FlexibleDate?
@@ -233,9 +234,17 @@ nonisolated struct BotKnowPlanProviderDTO: Decodable, Sendable {
     var windows: [BotKnowLossy<BotKnowPlanWindowDTO>]?
 }
 
-/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan). Only the providers are read.
+nonisolated struct ModelUsageModelDTO: Decodable, Sendable {
+    var id: String
+    var name: String?
+    var provider: String?
+    var quota: BotKnowPlanProviderDTO?
+}
+
+/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan).
 nonisolated struct BotKnowPlanDTO: Decodable, Sendable {
     var providers: [BotKnowLossy<BotKnowPlanProviderDTO>]?
+    var models: [BotKnowLossy<ModelUsageModelDTO>]?
 }
 
 // MARK: - The bot record
@@ -702,6 +711,25 @@ nonisolated enum BotKnowledgeSamples {
      "models": [{"id": "ep1", "name": "Claude", "kind": "claude_cli"}]}
     """#
 
+    static let homeUsagePlan = #"""
+    {"models": [
+        {"id": "ep1", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080},
+            {"name": "Monthly", "used_percent": 100}]}},
+        {"id": "ep2", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]}},
+        {"id": "ep3", "name": "Local Llama"}],
+     "providers": [
+        {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]},
+        {"provider": "codex", "windows": [
+            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9, "resets_at": 1796932080}]},
+        {"provider": "antigravity", "windows": []}]}
+    """#
+
     static let agent = #"""
     {"agent": {"id": "a1b2c3d4e5", "name": "Scout", "revision": 7, "enabled": true, "daily_run_cap": 50, "runs_today": 3,
                "place": "auto", "keep_signed_in": true, "browser_enabled": true, "browser_profile": "shared:0a1b2c3d4e5f",
@@ -854,6 +882,16 @@ nonisolated enum BotKnowledgeSamples {
                   BotKnowWire.items(plan[0].windows).items.last?.resetsAt?.date == nil, plan[1].status == "needs_sign_in"
             else { throw SampleMismatch("usage fields") }
             return "totals, 2 groups, 2 runs, 2 plans"
+        },
+        DecodeCheck("home.model-usage") {
+            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
+            let groups = ModelUsageGroup.groups(plan)
+            guard groups.map(\.name) == ["Claude", "Codex"],
+                  groups.map(\.hour) == [42.5, 22], groups.map(\.week) == [64, 9],
+                  groups.map({ $0.hourReset?.timeIntervalSince1970 }) == [1796413680, nil],
+                  groups.map({ $0.weekReset?.timeIntervalSince1970 }) == [1796932080, 1796932080]
+            else { throw SampleMismatch("model usage windows") }
+            return "shared allowance and provider fallback, with session and weekly percentages and reset times"
         },
         DecodeCheck("botknow.conversations") {
             let agent = try KJSON.decode(BotKnowAgentDTO.self, from: BotKnowledgeSamples.agent)

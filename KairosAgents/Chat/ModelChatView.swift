@@ -191,7 +191,7 @@ private struct ModelChatScreen: View {
     private var canSeeChat: Bool {
         let covered = showModel || showDetails || showTools || confirmFull || showPhotos || showCamera || showFiles
             || viewer != nil || mediaViewer != nil || openDesign != nil
-        // The app's own presentations over the whole shell: Search or You, Jump to, a call, notification
+        // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
         // settings, the notification ask.
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
             || NativeLinks.shared.showSettings || PairedAsk.shared.showing
