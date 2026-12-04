@@ -46,6 +46,11 @@ final class IPadScreenshots: XCTestCase {
                         XCTAssertTrue(sidebar.waitForExistence(timeout: 10))
                         XCTAssertTrue(composer.waitForExistence(timeout: 10))
                         composer.tap()
+                        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+                        if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hasFocus, object: composer)], timeout: 5) != .completed {
+                            composer.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+                            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hasFocus, object: composer)], timeout: 5)
+                        }
                         composer.typeText(draft)
                         let hideKeyboard = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] %@", "Hide Keyboard")).firstMatch
                         if hideKeyboard.exists { hideKeyboard.tap() }

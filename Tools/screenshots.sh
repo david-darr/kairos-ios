@@ -59,6 +59,7 @@ if [ "$DEVICE" = "ipad" ]; then
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b
   xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+  TEST_STATUS=0
   xcodebuild test \
     -project KairosAgents.xcodeproj \
     -scheme KairosIPadScreenshots \
@@ -66,7 +67,7 @@ if [ "$DEVICE" = "ipad" ]; then
     -derivedDataPath build \
     -parallel-testing-enabled NO \
     -resultBundlePath "$RUN/screenshots.xcresult" \
-    CODE_SIGNING_ALLOWED=NO
+    CODE_SIGNING_ALLOWED=NO || TEST_STATUS=$?
   xcrun xcresulttool export attachments --path "$RUN/screenshots.xcresult" --output-path "$RUN/attachments"
   python3 - "$RUN/attachments" "$OUT/ipad" <<'PY'
 import json
@@ -97,7 +98,7 @@ for test in json.loads((attachments / "manifest.json").read_text(encoding="utf-8
 if expected - saved:
     sys.exit("Missing iPad screenshots: " + ", ".join(sorted(expected - saved)))
 PY
-  exit 0
+  exit "$TEST_STATUS"
 fi
 
 xcrun simctl boot "$UDID" || true
