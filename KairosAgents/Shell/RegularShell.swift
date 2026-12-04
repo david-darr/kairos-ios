@@ -619,7 +619,6 @@ struct HomeOverview: View {
     @Environment(ChromeState.self) private var chrome
 
     private var store: ChatStore { ChatStore.shared }
-    private let tiles = [GridItem(.adaptive(minimum: 180), spacing: 12, alignment: .top)]
     private let cards = [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)]
 
     private var needs: Int { BotsStore.shared.needsTotal ?? store.glance.needsYou }
@@ -627,12 +626,7 @@ struct HomeOverview: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                LazyVGrid(columns: tiles, spacing: 12) {
-                    needsTile.arrives(0)
-                    runningTile.arrives(1)
-                    if !store.glance.usage.isEmpty { usageCard.arrives(2) }
-                    if let event = store.glance.nextEvent { eventTile(event).arrives(3) }
-                }
+                tileRows
                 LazyVGrid(columns: cards, spacing: 12) {
                     botsCard.arrives(4)
                     if store.homeLoaded && !store.projects.isEmpty { projectsCard.arrives(5) }
@@ -653,13 +647,42 @@ struct HomeOverview: View {
 
     // MARK: Tiles
 
+    private var tileViews: [AnyView] {
+        var views: [AnyView] = [AnyView(needsTile), AnyView(runningTile)]
+        if !store.glance.usage.isEmpty { views.append(AnyView(usageCard)) }
+        if let event = store.glance.nextEvent { views.append(AnyView(eventTile(event))) }
+        return views
+    }
+
+    /// One row when all the tiles fit, otherwise rows of two. Tiles in a row share one height.
+    private var tileRows: some View {
+        let views = tileViews
+        return ViewThatFits(in: .horizontal) {
+            tileRow(views, from: 0, count: views.count)
+            VStack(spacing: 12) {
+                ForEach(Array(stride(from: 0, to: views.count, by: 2)), id: \.self) { start in
+                    tileRow(views, from: start, count: min(2, views.count - start))
+                }
+            }
+        }
+    }
+
+    private func tileRow(_ views: [AnyView], from start: Int, count: Int) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(start..<(start + count), id: \.self) { index in
+                views[index].frame(minWidth: 150).arrives(index)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func tile<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: title)
             content()
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 124, maxHeight: .infinity, alignment: .topLeading)
         .kCard()
     }
 
