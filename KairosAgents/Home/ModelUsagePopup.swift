@@ -6,6 +6,7 @@ struct ModelUsageOverlay: View {
     let cardFrame: CGRect?
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .footnote) private var minimumPanelWidth: CGFloat = 220
 
     var body: some View {
         GeometryReader { geometry in
@@ -28,21 +29,24 @@ struct ModelUsageOverlay: View {
                     if isOpen, let cardFrame {
                         let source = cardFrame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
                         let inset: CGFloat = 16
+                        let availableWidth = max(1, bounds.width - 2 * inset)
+                        let width = min(availableWidth, max(minimumPanelWidth, source.width))
+                        let leading = min(max(inset, source.minX), inset + availableWidth - width)
                         let shape = RoundedRectangle(cornerRadius: Radius.chromePanel, style: .continuous)
 
                         BottomChromePanel(title: "Model usage", close: close, swipeToClose: true) {
                             ModelUsagePopup(close: close)
                         }
                         .padding(6)
-                        .frame(width: max(1, bounds.width - 2 * inset), alignment: .leading)
+                        .frame(width: width, alignment: .leading)
                         .frame(maxHeight: max(1, bounds.height - source.minY - 12), alignment: .topLeading)
                         .kGlass(shape)
                         .contentShape(shape)
                         .accessibilityElement(children: .contain)
                         .accessibilityAddTraits(.isModal)
                         .accessibilityAction(.escape) { close() }
-                        .transition(panelTransition(from: source, inset: inset))
-                        .offset(x: inset, y: source.minY)
+                        .transition(panelTransition(from: source, leading: leading))
+                        .offset(x: leading, y: source.minY)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -51,11 +55,11 @@ struct ModelUsageOverlay: View {
         }
     }
 
-    private func panelTransition(from source: CGRect, inset: CGFloat) -> AnyTransition {
+    private func panelTransition(from source: CGRect, leading: CGFloat) -> AnyTransition {
         if reduceMotion { return .opacity }
         return .modifier(
-            active: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - inset, progress: 0),
-            identity: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - inset, progress: 1)
+            active: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - leading, progress: 0),
+            identity: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - leading, progress: 1)
         )
         .combined(with: .opacity)
     }
@@ -116,43 +120,90 @@ private struct ModelUsagePopup: View {
     }
 
     private var rows: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
             if let groups {
+                if groups.isEmpty {
+                    Text("No quota readings available.")
+                        .font(KFont.ui(13, relativeTo: .footnote))
+                        .foregroundStyle(Palette.inkDim)
+                }
                 ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 6) {
-                        groupLabel(group.name)
-                        if let hour = group.hour { window("5-hour", percent: hour) }
-                        if let week = group.week { window("Weekly", percent: week) }
-                    }
+                    ModelUsageRow(name: group.name, hour: group.hour, week: group.week)
                 }
             } else {
                 ForEach(store.glance.usage) { usage in
-                    groupLabel(usage.provider)
+                    ModelUsageRow(name: usage.provider, hour: nil, week: nil)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func groupLabel(_ name: String) -> some View {
-        SectionLabel(text: name)
-            .accessibilityAddTraits(.isHeader)
-    }
+private struct ModelUsageRow: View {
+    let name: String
+    let hour: Double?
+    let week: Double?
 
-    private func window(_ name: String, percent: Double) -> some View {
-        let value = (percent / 100).formatted(.percent.precision(.fractionLength(0...1)))
-        return HStack(spacing: 8) {
-            Text(name)
-            Spacer(minLength: 0)
-            ProgressView(value: percent, total: 100)
-                .tint(Palette.gold)
-                .frame(width: 52)
-                .accessibilityHidden(true)
-            Text(value).monospacedDigit()
+    var body: some View {
+        let hourLabel = hour.map(percentLabel)
+        let weekLabel = week.map(percentLabel)
+        let summary = [hourLabel.map { "5h \($0)" }, weekLabel.map { "Week \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ")
+        let spokenSummary = [hourLabel.map { "5-hour usage \($0)" }, weekLabel.map { "Weekly usage \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+
+        HStack(spacing: 10) {
+            ModelUsageMeter(hour: hour, week: week)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(KFont.ui(13, relativeTo: .footnote).monospacedDigit())
+                        .foregroundStyle(Palette.inkDim)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .font(KFont.ui(13, relativeTo: .footnote))
-        .foregroundStyle(Palette.inkDim)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(value)
+        .accessibilityValue(spokenSummary)
+    }
+
+    private func percentLabel(_ percent: Double) -> String {
+        (percent / 100).formatted(.percent.precision(.fractionLength(0...1)))
+    }
+}
+
+private struct ModelUsageMeter: View {
+    let hour: Double?
+    let week: Double?
+
+    // Desktop's 44px popover meter uses 19.5px and 13.5px centerline radii.
+    private let strokeWidth: CGFloat = 4
+    private let track = Palette.dyn(0xF2E8D8, 0xB8893B, 0.11, 0.28)
+
+    var body: some View {
+        ZStack {
+            ring(week, diameter: 39, color: Palette.gold)
+            ring(hour, diameter: 27, color: Palette.working)
+        }
+        .frame(width: 44, height: 44)
+        .accessibilityHidden(true)
+    }
+
+    private func ring(_ percent: Double?, diameter: CGFloat, color: Color) -> some View {
+        ZStack {
+            Circle().stroke(track, lineWidth: strokeWidth)
+            if let percent, percent > 0 {
+                Circle()
+                    .trim(from: 0, to: CGFloat(percent / 100))
+                    .stroke(color, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: diameter, height: diameter)
     }
 }
