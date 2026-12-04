@@ -20,6 +20,7 @@ struct KairosAgentsApp: App {
                 .preferredColorScheme(app.appearance.colorScheme)
                 .tint(Palette.gold)
         }
+        .commands { ShellCommands() }
     }
 }
 

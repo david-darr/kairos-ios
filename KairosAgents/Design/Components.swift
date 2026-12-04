@@ -108,6 +108,8 @@ struct PressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(Motion.snappy, value: configuration.isPressed)
+            // A pointer (iPad, Mac) lifts rows, round buttons and chips; touch screens never show it.
+            .hoverEffect(.highlight)
     }
 }
 

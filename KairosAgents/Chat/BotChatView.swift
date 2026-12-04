@@ -30,6 +30,7 @@ private struct BotChatScreen: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.kHostTab) private var hostTab
     @Namespace private var faceSpace
     @State private var draft = ""
     @State private var showPanel = false
@@ -75,6 +76,15 @@ private struct BotChatScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
+        // Esc stops the reply while this chat shows Stop (hardware keyboard).
+        .onChange(of: showsStop, initial: true) {
+            if showsStop {
+                router.escapeStop = (hostTab, { Haptics.thud(); chat.interrupt() })
+            } else if router.escapeStop?.tab == hostTab {
+                router.escapeStop = nil
+            }
+        }
+        .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
         .fullScreenCover(isPresented: $showPanel) {
             BotPanelView(bot: bot, tab: panelTab)
                 .navigationTransition(.zoom(sourceID: "face", in: faceSpace))
@@ -395,6 +405,7 @@ private struct BotChatScreen: View {
                             .frame(width: 36, height: 46)
                     }
                     .buttonStyle(PressStyle(scale: 0.88))
+                    .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(showsStop ? "Stop the reply" : (hasContent ? (chat.isBusy ? "Add to the queue" : "Send") : "Dictate"))
                 }
                 .padding(.leading, 16)

@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.scenePhase) private var scenePhase
+    /// Wide window: this is the chat list column beside the open page, and the faces live in the sidebar.
+    @Environment(\.kRegular) private var regular
 
     private var store: ChatStore { ChatStore.shared }
     private var connection: Connection { Connection.shared }
@@ -27,14 +29,16 @@ struct HomeView: View {
                     glanceRow.arrives(0)
                 }
 
-                PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
-                    switch face {
-                    case .bot(let bot): router.push(.bot(bot.id), on: .home)
-                    case .allBots: router.allBotsShown = true
-                    case .team(let team): openTeam = team
+                if !regular {
+                    PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
+                        switch face {
+                        case .bot(let bot): router.push(.bot(bot.id), on: .home)
+                        case .allBots: router.allBotsShown = true
+                        case .team(let team): openTeam = team
+                        }
                     }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
 
                 if store.homeLoaded {
                     ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
@@ -87,7 +91,10 @@ struct HomeView: View {
             await store.refreshHome()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            TabHeader(title: "Home") {
+            TabHeader(title: regular ? "Chats" : "Home") {
+                if regular {
+                    GlassIconButton(symbol: "square.and.pencil", label: "New chat") { router.push(.newChat, on: .home) }
+                } else {
                 GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
                 Button { router.sheet = .you } label: {
                     Text(initial)
@@ -99,6 +106,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(PressStyle(scale: 0.9))
                 .accessibilityLabel("You, settings and accounts")
+                }
             }
         }
         .kScreen()

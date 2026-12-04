@@ -55,6 +55,12 @@ final class AppRouter {
     }
     /// Set by the debug screenshots so a screen can open in a given state.
     var debugScreen: String?
+    /// true while the window is wide enough for the sidebar and columns (iPad, Mac). Set by `ShellView`.
+    var regular = false
+    /// The sidebar's own choice (icons only or full). nil follows the window: icons only when it is narrow.
+    var sidebarCollapsed: Bool?
+    /// Esc stops the reply running in the chat on screen. Set by the chat while it shows Stop.
+    var escapeStop: (tab: AppTab?, run: () -> Void)?
 
     init() {
         let saved = UserDefaults.standard.stringArray(forKey: "pinnedAreas") ?? []
@@ -83,7 +89,27 @@ final class AppRouter {
         // The All bots cover sits over Home: anything pushed on Home must show, so the cover closes.
         if target == .home { allBotsShown = false }
         select(target)
-        paths[target, default: []].append(route)
+        // In the wide layout Chats is a list beside one open page: opening another replaces it.
+        if regular, target == .home, route.opensInDetail {
+            paths[target] = [route]
+        } else {
+            paths[target, default: []].append(route)
+        }
+    }
+
+    /// Go back one page on the current tab (Cmd-[). Returns false when there is nothing to go back to.
+    @discardableResult
+    func goBack() -> Bool {
+        guard var stack = paths[tab], !stack.isEmpty else { return false }
+        stack.removeLast()
+        paths[tab] = stack
+        return true
+    }
+
+    /// The bot whose chat is open in the detail column, for the sidebar's highlight.
+    var openBotID: String? {
+        guard tab == .home, case .bot(let id)? = paths[.home]?.first else { return nil }
+        return id
     }
 
     func open(_ conversation: Conversation) {
@@ -161,6 +187,15 @@ final class AppRouter {
         UserDefaults.standard.set(pinned.map(\.rawValue), forKey: "pinnedAreas")
     }
 
+    /// What the gold button does on the current tab (the bar's circle, or the sidebar's button on a wide window).
+    func performAction(_ chrome: ChromeState) {
+        switch tab {
+        case .home: push(.newChat, on: .home)
+        case .make: chrome.say("Describe it in the box above")
+        case .library, .desktop: chrome.addTick += 1
+        }
+    }
+
     // The gold circle changes with the tab.
     var actionSymbol: String {
         switch tab {
@@ -177,6 +212,16 @@ final class AppRouter {
         case .make: "Make something new"
         case .library: librarySection.addLabel
         case .desktop: "New Forge session"
+        }
+    }
+}
+
+extension Route {
+    /// Pages that fill the detail column in the wide layout.
+    var opensInDetail: Bool {
+        switch self {
+        case .bot, .chat, .newChat, .newChatInProject, .project, .page: true
+        case .area: false
         }
     }
 }

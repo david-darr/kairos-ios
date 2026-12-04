@@ -161,6 +161,15 @@ private struct ModelChatScreen: View {
         .onDisappear {
             onScreen = false
             chat.screenChanged(open: false, visible: false)
+            if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
+        }
+        // Esc stops the reply while this chat shows Stop (hardware keyboard).
+        .onChange(of: showsStop, initial: true) {
+            if showsStop {
+                router.escapeStop = (hostTab, { stop() })
+            } else if router.escapeStop?.tab == hostTab {
+                router.escapeStop = nil
+            }
         }
         .onChange(of: chat.composer.fills) { selection = nil }
         .onChange(of: canSeeChat) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
@@ -531,6 +540,7 @@ private struct ModelChatScreen: View {
                         .frame(width: 44, height: 44)
                 }
                 .disabled(chat.isStopping || chat.answeringInWords)
+                .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityLabel(ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard))
             }
             .buttonStyle(PressStyle(scale: 0.93))
