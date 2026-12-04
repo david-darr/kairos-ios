@@ -413,9 +413,7 @@ final class ChatStore {
             let cut = min(run.boundary, run.text.count)
             let tail = String(run.text.dropFirst(cut)).trimmingCharacters(in: .whitespacesAndNewlines)
             if !tail.isEmpty {
-                run.notes += (run.notes.isEmpty ? "" : "
-
-") + tail
+                run.notes += (run.notes.isEmpty ? "" : "\n\n") + tail
                 run.text = String(run.text.prefix(cut))
             }
             runs[chatID] = run
