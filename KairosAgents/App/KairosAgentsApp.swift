@@ -89,6 +89,8 @@ final class AppModel {
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    /// The window's full size, set once here for every screen (see `EnvironmentValues.windowSize`).
+    @State private var windowSize = CGSize(width: 393, height: 852)
 
     var body: some View {
         ZStack {
@@ -104,6 +106,15 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.45), value: app.onboarded)
+        .background {
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { windowSize = $0 })
+        }
+        .environment(\.windowSize, windowSize)
+        #if DEBUG
+        .task { await DebugScroll.run() }
+        #endif
     }
 }
 

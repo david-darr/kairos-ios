@@ -1,0 +1,27 @@
+# Top blur pictures: a header over content that has scrolled under it, Night then Light.
+# -kScrollY scrolls the screen's main scroll view that far (debug builds); -kReduceTransparency YES draws the solid header.
+sample-top -kDebugView design.blur
+sample-scrolled -kDebugView design.blur -kScrollY 300
+sample-scrolled-light -kDebugView design.blur -kScrollY 300 -kAppearance light
+sample-solid -kDebugView design.blur -kScrollY 300 -kReduceTransparency YES
+home-top -kScreen home
+home-scrolled -kScreen home -kScrollY 260
+home-scrolled-light -kScreen home -kScrollY 260 -kAppearance light
+home-solid -kScreen home -kScrollY 260 -kReduceTransparency YES
+make-scrolled -kScreen make -kScrollY 260
+make-scrolled-light -kScreen make -kScrollY 260 -kAppearance light
+library-scrolled -kScreen library -kScrollY 260
+desktop-scrolled -kScreen desktop -kScrollY 260
+model-chat-scrolled -kScreen chat -kScrollY 300
+model-chat-scrolled-light -kScreen chat -kScrollY 300 -kAppearance light
+bot-chat-scrolled -kScreen bot -kScrollY 300
+bot-chat-scrolled-light -kScreen bot -kScrollY 300 -kAppearance light
+bot-chat-solid -kScreen bot -kScrollY 300 -kReduceTransparency YES
+bot-panel-scrolled -kDebugView bots.inbox -kScrollY 300
+bot-panel-scrolled-light -kDebugView bots.inbox -kScrollY 300 -kAppearance light
+room-scrolled -kDebugView bots.room -kScrollY 300
+room-scrolled-light -kDebugView bots.room -kScrollY 300 -kAppearance light
+settings-scrolled -kDebugView native.settings -kScrollY 300
+settings-scrolled-light -kDebugView native.settings -kScrollY 300 -kAppearance light
+added-tab-scrolled -kDebugView you.store-added-crm -kScrollY 300
+added-tab-scrolled-light -kDebugView you.store-added-crm -kScrollY 300 -kAppearance light
