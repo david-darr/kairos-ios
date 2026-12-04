@@ -32,7 +32,10 @@ private struct BotChatScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.kHostTab) private var hostTab
     @Namespace private var faceSpace
-    @State private var draft = ""
+    private var draft: String {
+        get { chat.draft }
+        nonmutating set { chat.draft = newValue }
+    }
     @State private var showPanel = false
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
@@ -379,7 +382,7 @@ private struct BotChatScreen: View {
             HStack(alignment: .bottom, spacing: 10) {
                 GlassIconButton(symbol: "plus", label: "Add a photo, file or tool", size: 46) { showTools = true }
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Message \(bot.name)", text: $draft, axis: .vertical)
+                    TextField("Message \(bot.name)", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                         .font(KFont.ui(16.5))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1...5)
