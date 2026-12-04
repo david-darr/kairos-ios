@@ -81,7 +81,7 @@ enum TabWebFixture: Equatable {
         <!doctype html>
         <html lang="en" data-tab-slug="\(entry.slug)" data-view-url="/tab-files/\(entry.slug)/view.js">
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <style>
         * { box-sizing: border-box; }
         html, body { margin: 0; height: 100%; }
@@ -93,7 +93,12 @@ enum TabWebFixture: Equatable {
           --line: \(light ? "#dcd2c1" : "#3e372c");
         }
         body { color: var(--ink); font: 16px -apple-system, sans-serif; }
-        #view-content { height: 100%; overflow: auto; display: flex; flex-direction: column; padding: 8px 18px 30px; }
+        /* Exercise the phone theme's vertical safe-area padding in the screenshot fixtures. */
+        #view-content {
+          height: 100%; overflow: auto; display: flex; flex-direction: column;
+          padding: calc(4px + env(safe-area-inset-top, 0px)) 18px calc(20px + env(safe-area-inset-bottom, 0px));
+          scroll-padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+        }
         h1 { font: italic 44px Georgia, serif; margin: 8px 0 4px; }
         h2 { font-size: 19px; margin: 26px 0 10px; }
         p { color: var(--dim); margin: 0 0 14px; }

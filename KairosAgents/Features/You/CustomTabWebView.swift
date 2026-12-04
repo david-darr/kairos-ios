@@ -263,9 +263,6 @@ struct CustomTabWebView: UIViewRepresentable {
         config.userContentController.add(coordinator, name: "tabBlockedResource")
         config.userContentController.addUserScript(WKUserScript(source: Self.streamObserver,
                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        // The desktop's view root scrolls inside the page. Its first spacer scrolls away beneath the native header.
-        config.userContentController.addUserScript(WKUserScript(source: Self.headerSpacer,
-                                                               injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = coordinator
         view.uiDelegate = coordinator
@@ -273,6 +270,7 @@ struct CustomTabWebView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        // SwiftUI places the viewport below the header. The page can pad for any safe area inside it.
         view.scrollView.contentInsetAdjustmentBehavior = .never
         coordinator.handler = handler
         coordinator.begin(view, url: policy.pageURL(look: look))
@@ -293,14 +291,6 @@ struct CustomTabWebView: UIViewRepresentable {
         view.uiDelegate = nil
         view.stopLoading()
     }
-
-    private static let headerSpacer = """
-    (() => {
-        const style = document.createElement("style");
-        style.textContent = "#view-content[data-custom-tab]::before { content: ''; display: block; flex: 0 0 56px; }";
-        document.head.append(style);
-    })();
-    """
 
     private static let streamObserver = #"""
     (() => {
