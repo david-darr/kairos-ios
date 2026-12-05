@@ -20,6 +20,3 @@ portrait calendar -kScreen ipad-calendar
 # Run the windowed rows after the full-size captures.
 narrow draft -kScreen bot
 narrow home -kScreen home
-# Wide but not full screen (Windowed Apps): the sidebar and the icon rail beside the window controls.
-windowed home -kScreen ipad-sidebar-open
-windowed sidebar-collapsed -kScreen ipad-sidebar-collapsed
