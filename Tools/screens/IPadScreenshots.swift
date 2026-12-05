@@ -69,11 +69,12 @@ final class IPadScreenshots: XCTestCase {
                     let screen = max(home.width, home.height)
                     // A relaunch can open the window at full size: shrink it from its corner the way the narrow
                     // rows do, or grow a narrow one, until it is wide but clearly short of the screen.
-                    for _ in 0..<4 where window.frame.width < 860 || window.frame.width > screen - 120 {
-                        resize(window, to: min(1040, screen - 200))
+                    // Not too near full width: iPadOS snaps a window dragged close to the screen's width back to it.
+                    for _ in 0..<4 where window.frame.width < 760 || window.frame.width > screen - 200 {
+                        resize(window, to: min(960, screen - 300))
                     }
                     waitForWindow(window, named: name) { frame in
-                        frame.width >= 600 && frame.width < screen - 40
+                        frame.width >= 600 && frame.width < screen - 100
                     }
                     XCTAssertTrue(sidebar.waitForExistence(timeout: 10), "Missing regular-width sidebar for \(name)")
                 } else {
