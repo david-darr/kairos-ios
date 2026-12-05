@@ -249,7 +249,7 @@ nonisolated enum CalendarWire {
     /// Why a Google event is shown without Edit and Delete on the phone, or nil.
     static func googleReadOnly(_ dto: CalEventDTO) -> String? {
         if (dto.guests ?? 0) > 0 {
-            return "This event has guests, so it cannot be changed from your phone. Change it on your desktop."
+            return "This event has guests, so it cannot be changed from your \(Device.noun). Change it on your desktop."
         }
         if dto.seriesId != nil || dto.recurrenceSupported == false {
             return "This event repeats in Google. Change it on your desktop."

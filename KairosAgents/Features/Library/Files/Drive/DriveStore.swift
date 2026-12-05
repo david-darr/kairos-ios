@@ -207,7 +207,7 @@ final class DriveStore: DriveProviding {
         var file = DriveFile(id: UUID().uuidString, account: currentAccountID ?? "", name: name, kind: DriveKind.from(fileName: name), size: size, modified: .now, parent: folder)
         file.members = [owner]
         file.revisions = [.now]
-        file.body = "Uploaded from your phone."
+        file.body = "Uploaded from your \(Device.noun)."
         files.append(file)
         return file
     }

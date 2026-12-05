@@ -21,12 +21,14 @@ final class IPadScreenshots: XCTestCase {
             let fields = row.split(whereSeparator: \.isWhitespace).map(String.init)
             guard let orientation = fields.first, !orientation.hasPrefix("#") else { continue }
             XCTAssertGreaterThanOrEqual(fields.count, 3, "Expected orientation, name and launch arguments")
-            XCTAssertTrue(["portrait", "landscape", "narrow"].contains(orientation), "Unknown orientation: \(orientation)")
+            XCTAssertTrue(["portrait", "landscape", "narrow", "windowed"].contains(orientation), "Unknown orientation: \(orientation)")
 
-            let landscape = orientation == "landscape"
+            // windowed: a landscape window in Windowed Apps mode that is wide (regular) but not full screen.
+            let windowed = orientation == "windowed"
+            let landscape = orientation == "landscape" || windowed
             let narrow = orientation == "narrow"
             XCUIDevice.shared.orientation = landscape ? .landscapeRight : .portrait
-            if narrow, !windowedApps {
+            if narrow || windowed, !windowedApps {
                 try selectMultitaskingMode("Windowed Apps")
                 windowedApps = true
             }
@@ -62,6 +64,16 @@ final class IPadScreenshots: XCTestCase {
                     if fields[1] == "draft" {
                         XCTAssertEqual(composer.value as? String, draft, "Resizing must keep the bot chat and its draft")
                     }
+                } else if windowed {
+                    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame
+                    let screen = max(home.width, home.height)
+                    for _ in 0..<3 where window.frame.width < 860 || window.frame.width > screen - 120 {
+                        resize(window, to: min(1040, screen - 160), lift: 0)
+                    }
+                    waitForWindow(window, named: name) { frame in
+                        frame.width >= 600 && frame.width < screen - 40
+                    }
+                    XCTAssertTrue(sidebar.waitForExistence(timeout: 10), "Missing regular-width sidebar for \(name)")
                 } else {
                     waitForWindow(window, named: name) { frame in
                         frame.width >= 600 && (landscape ? frame.width > frame.height : frame.height > frame.width)
@@ -99,9 +111,9 @@ final class IPadScreenshots: XCTestCase {
     }
 
     @MainActor
-    private func resize(_ window: XCUIElement, to width: CGFloat) {
+    private func resize(_ window: XCUIElement, to width: CGFloat, lift: CGFloat = 55) {
         let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.995))
-        let target = corner.withOffset(CGVector(dx: width - window.frame.width, dy: -55))
+        let target = corner.withOffset(CGVector(dx: width - window.frame.width, dy: -lift))
         corner.press(forDuration: 0.05, thenDragTo: target)
     }
 

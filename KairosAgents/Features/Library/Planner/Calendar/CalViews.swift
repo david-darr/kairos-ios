@@ -239,10 +239,19 @@ struct CalTimeline: View {
                     GeometryReader { geometry in
                         let width = geometry.size.width - gutter - 4
                         ForEach(layout(timed, firstHour: firstHour)) { slot in
-                            let laneWidth = width / CGFloat(slot.lanes)
-                            block(slot)
-                                .frame(width: max(20, laneWidth - 3), height: slot.height)
-                                .offset(x: gutter + laneWidth * CGFloat(slot.lane), y: slot.top)
+                            if bare && slot.cascade {
+                                // A week column is narrow, so events that start at different times overlap like
+                                // cards: each later one is set in a little and drawn on top, and keeps most of the width.
+                                let indent = min(width * 0.22, 22) * CGFloat(slot.lane)
+                                block(slot)
+                                    .frame(width: max(20, width - indent - 1), height: slot.height)
+                                    .offset(x: indent, y: slot.top)
+                            } else {
+                                let laneWidth = width / CGFloat(slot.lanes)
+                                block(slot)
+                                    .frame(width: max(20, laneWidth - 3), height: slot.height)
+                                    .offset(x: gutter + laneWidth * CGFloat(slot.lane), y: slot.top)
+                            }
                         }
                         if CalDates.same(day, context.date) {
                             let minutes = minutesFrom(firstHour, to: context.date)
@@ -273,6 +282,10 @@ struct CalTimeline: View {
         let lanes: Int
         let top: CGFloat
         let height: CGFloat
+        /// The overlapping events start at least 25 minutes apart, so the week grid can stack them like cards.
+        var cascade = false
+        /// The height left uncovered for the title: up to the next overlapping event's start when stacked.
+        var open: CGFloat
         var id: String { item.id }
     }
 
@@ -304,11 +317,18 @@ struct CalTimeline: View {
 
         func flush() {
             let lanes = max(1, laneEnds.count)
-            for (item, lane) in cluster {
-                let start = max(clampStart(item), windowStart)
+            let starts = cluster.map { max(clampStart($0.0), windowStart) }
+            let cascade = bare && lanes > 1 && zip(starts, starts.dropFirst()).allSatisfy { $1.timeIntervalSince($0) >= 25 * 60 }
+            for (index, (item, lane)) in cluster.enumerated() {
+                let start = starts[index]
                 let top = CGFloat(start.timeIntervalSince(windowStart) / 3600) * hourHeight
                 let length = CGFloat(clampEnd(item).timeIntervalSince(start) / 3600) * hourHeight
-                slots.append(Slot(item: item, lane: lane, lanes: lanes, top: top, height: max(28, length - 2)))
+                let height = max(28, length - 2)
+                var open = height
+                if cascade, index + 1 < starts.count {
+                    open = min(height, CGFloat(starts[index + 1].timeIntervalSince(start) / 3600) * hourHeight - 2)
+                }
+                slots.append(Slot(item: item, lane: lane, lanes: lanes, top: top, height: height, cascade: cascade, open: open))
             }
             cluster = []
             laneEnds = []
@@ -335,33 +355,90 @@ struct CalTimeline: View {
         let tint = store.tint(slot.item.event)
         let chosen = slot.item.id == selectedID
         return Button { onOpen(slot.item) } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(slot.item.event.title)
-                    .font(KFont.ui(bare ? 12.5 : 13.5, chosen ? .semibold : .medium, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(slot.height > 50 ? 2 : 1)
-                if slot.height >= 44, !bare || slot.height >= 64 {
-                    Text(slot.item.timeText)
-                        .font(KFont.ui(11.5, relativeTo: .caption2))
-                        .foregroundStyle(Palette.inkDim)
-                        .lineLimit(1)
+            Group {
+                if bare {
+                    weekText(slot, chosen: chosen)
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(slot.item.event.title)
+                            .font(KFont.ui(13.5, chosen ? .semibold : .medium, relativeTo: .footnote))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(slot.height > 50 ? 2 : 1)
+                        if slot.height >= 44 {
+                            Text(slot.item.timeText)
+                                .font(KFont.ui(11.5, relativeTo: .caption2))
+                                .foregroundStyle(Palette.inkDim)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.leading, 10)
+                    .padding(.trailing, 4)
+                    .padding(.vertical, 5)
                 }
             }
-            .padding(.leading, bare ? 8 : 10)
-            .padding(.trailing, 4)
-            .padding(.vertical, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(tint.opacity(chosen ? 0.5 : 0.24))
+            .background { if slot.cascade { Palette.ground } }
             .overlay(alignment: .leading) { tint.frame(width: 3.5) }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
-                if chosen { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(tint, lineWidth: 2) }
+                if chosen {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(tint, lineWidth: 2)
+                } else if slot.cascade && slot.lane > 0 {
+                    // A hairline of the ground keeps a stacked event apart from the one under it.
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.ground, lineWidth: 1)
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.97))
+        // With a pointer, hovering shows the whole title and time; a tap opens the event as always.
+        .calHelp(bare ? "\(slot.item.event.title), \(slot.item.timeText)" : nil)
         .accessibilityLabel("\(slot.item.event.title), \(slot.item.timeText), \(store.sourceName(slot.item.event))")
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    /// The words in one block of the week grid. A short event keeps its title on one line, with its start time
+    /// beside it when both fit and without it when they do not. A taller block gives the title as many lines as
+    /// its height holds, and the time under it from 64 points. The type shrinks a little only when a word
+    /// still does not fit.
+    @ViewBuilder
+    private func weekText(_ slot: Slot, chosen: Bool) -> some View {
+        let room = min(slot.height, slot.open)
+        let showsTime = room >= 64
+        let lines = max(1, Int((room - 6 - (showsTime ? 15 : 0)) / 16))
+        let title = Text(slot.item.event.title)
+            .font(KFont.ui(12.5, chosen ? .semibold : .medium, relativeTo: .footnote))
+            .foregroundStyle(Palette.ink)
+        Group {
+            if lines == 1 && !showsTime {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        title.lineLimit(1).fixedSize()
+                        Text(slot.item.start.formatted(date: .omitted, time: .shortened))
+                            .font(KFont.ui(11, relativeTo: .caption2))
+                            .foregroundStyle(Palette.inkDim)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    title.lineLimit(1).minimumScaleFactor(0.8)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    title.lineLimit(lines).minimumScaleFactor(0.8)
+                    if showsTime {
+                        Text(slot.item.timeText)
+                            .font(KFont.ui(11, relativeTo: .caption2))
+                            .foregroundStyle(Palette.inkDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, 3)
+        .padding(.vertical, room < 36 ? 3 : 4)
     }
 
     private func spanText(_ item: CalOccurrence) -> String {
@@ -374,6 +451,14 @@ struct CalTimeline: View {
 
     private func earlyText(_ count: Int) -> String {
         count == 0 ? "Show early hours" : (count == 1 ? "Show early hours (1 before 7 AM)" : "Show early hours (\(count) before 7 AM)")
+    }
+}
+
+private extension View {
+    /// A pointer tooltip, only where one is given (the week grid), so the phone's day is untouched.
+    @ViewBuilder
+    func calHelp(_ text: String?) -> some View {
+        if let text { help(text) } else { self }
     }
 }
 

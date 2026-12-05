@@ -388,7 +388,7 @@ struct CalEventEditor: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Palette.inkFaint)
                 .frame(width: 26)
-            Text("Events on a Google calendar cannot repeat from your phone. Make a repeating one on your desktop.")
+            Text("Events on a Google calendar cannot repeat from your \(Device.noun). Make a repeating one on your desktop.")
                 .font(KFont.ui(13.5, relativeTo: .footnote))
                 .foregroundStyle(Palette.inkFaint)
                 .fixedSize(horizontal: false, vertical: true)

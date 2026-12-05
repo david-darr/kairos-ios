@@ -300,7 +300,7 @@ extension CalStore {
                 }
                 if let live = editing?.event.live {
                     guard live.readOnlyReason == nil, live.editable, let calendarID = live.calendarID else {
-                        return .failed("This event cannot be changed from your phone.")
+                        return .failed("This event cannot be changed from your \(Device.noun).")
                     }
                     if event.isEmpty { return .unchanged }
                     body["calendar_id"] = calendarID
@@ -409,7 +409,7 @@ extension CalStore {
     func deleteLive(_ item: CalOccurrence, scope: CalScope) async -> String? {
         guard !isSample, let live = item.event.live else { return "This calendar is a sample." }
         guard !liveBusy.contains(item.event.id) else { return "Wait a moment for the last change to save." }
-        guard live.readOnlyReason == nil, live.editable else { return "This event cannot be deleted from your phone." }
+        guard live.readOnlyReason == nil, live.editable else { return "This event cannot be deleted from your \(Device.noun)." }
         let account = liveAccount
         liveBusy.insert(item.event.id)
         liveSheetBusy = true
@@ -421,7 +421,7 @@ extension CalStore {
             let client = try liveClient()
             switch item.event.source {
             case .google:
-                guard let calendarID = live.calendarID else { return "This event cannot be deleted from your phone." }
+                guard let calendarID = live.calendarID else { return "This event cannot be deleted from your \(Device.noun)." }
                 try await client.googleCalendarAction(["action": "delete", "calendar_id": calendarID, "event_id": live.id])
             case .kairos:
                 let oneOfSeries = live.seriesID != nil

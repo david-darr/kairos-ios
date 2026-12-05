@@ -92,6 +92,86 @@ extension View {
         }
     }
 
+    /// iPad: for a column too narrow to move over (the sidebar's icon rail), the view drops below the window
+    /// controls instead, only while they are there. The same `containerCornerOffset` reading decides it: a probe over
+    /// the view's (unmoved) top leading corner measures how far the controls push it across and down.
+    @ViewBuilder
+    func kClearBelowWindowControls() -> some View {
+        if Device.isPad {
+            modifier(ClearBelowWindowControls())
+        } else {
+            self
+        }
+    }
+}
+
+/// How far a view in a narrow column drops to clear the window controls, from how far `containerCornerOffset`
+/// pushes a probe across and down. Pure, so it can be checked without a window.
+nonisolated enum WindowControlsClearance {
+    /// The drop when the controls are there but the system gives no downward reach: their pill and a small gap.
+    static let fallback: CGFloat = 26
+    /// Never more than this, whatever a probe reports.
+    static let most: CGFloat = 48
+
+    static func drop(across: CGFloat, down: CGFloat) -> CGFloat {
+        guard across > 0.5 || down > 0.5 else { return 0 }
+        return min(max(down, fallback), most)
+    }
+}
+
+private struct ClearBelowWindowControls: ViewModifier {
+    @State private var across: CGFloat = 0
+    @State private var down: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, WindowControlsClearance.drop(across: across, down: down))
+            // Measured over the padded box, whose top leading corner does not move, so the reading is steady.
+            .background {
+                ZStack {
+                    CornerProbe(edge: .leading) { across = $0 }
+                    CornerProbe(edge: .top) { down = $0 }
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+            }
+    }
+}
+
+/// An empty box the size of its parent, offset by `containerCornerOffset` on one edge. It reports how far that
+/// moved it: zero while no window controls are in the corner.
+private struct CornerProbe: View {
+    let edge: Edge
+    let report: (CGFloat) -> Void
+    @State private var moved: CGFloat?
+    @State private var still: CGFloat?
+
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGFloat.self, of: { [edge] in CornerProbe.position($0, edge) }) { value in
+                moved = value
+                send(moved: value, still: still)
+            }
+            .containerCornerOffset(edge == .leading ? .leading : .top)
+            .onGeometryChange(for: CGFloat.self, of: { [edge] in CornerProbe.position($0, edge) }) { value in
+                still = value
+                send(moved: moved, still: value)
+            }
+    }
+
+    nonisolated private static func position(_ proxy: GeometryProxy, _ edge: Edge) -> CGFloat {
+        let frame = proxy.frame(in: .global)
+        return edge == .leading ? frame.minX : frame.minY
+    }
+
+    private func send(moved: CGFloat?, still: CGFloat?) {
+        guard let moved, let still else { return }
+        report(max(0, moved - still))
+    }
+}
+
+extension View {
+
     /// Real Liquid Glass with the warm Kairos wash. For chrome: bars, round buttons, pills, composers.
     func kGlass<S: Shape>(_ shape: S, tint: Color = Palette.glassTint, interactive: Bool = false) -> some View {
         glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)

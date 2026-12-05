@@ -462,7 +462,7 @@ struct DeskModelsScreen: View {
     private func deleteDetail(_ model: DeskModelsInstalled) -> String {
         // Ollama models share files between tags, so removing one can free less than its size.
         let frees = selected == .ollama ? "frees up to \(DeskModelsWire.bytes(model.bytes))" : "frees \(DeskModelsWire.bytes(model.bytes))"
-        var text = "\(model.name) (\(DeskModelsWire.bytes(model.bytes))) is removed from your PC, which \(frees) of disk space. It cannot be undone from your phone, except by downloading it again."
+        var text = "\(model.name) (\(DeskModelsWire.bytes(model.bytes))) is removed from your PC, which \(frees) of disk space. It cannot be undone from your \(Device.noun), except by downloading it again."
         if selected == .builtIn && model.running { text += " It also stops running." }
         return text
     }

@@ -703,7 +703,7 @@ struct DeskChangesReaderView: View {
                     .padding(.vertical, 1.5)
                 }
                 if short {
-                    Text("This file is longer than the phone shows: the first 5,000 lines, with long lines cut. Edit shows all of it.")
+                    Text("This file is longer than the \(Device.noun) shows: the first 5,000 lines, with long lines cut. Edit shows all of it.")
                         .font(KFont.ui(13)).foregroundStyle(Palette.inkFaint).padding(.top, 8)
                 }
             }

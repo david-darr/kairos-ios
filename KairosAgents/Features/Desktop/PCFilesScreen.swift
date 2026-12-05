@@ -254,7 +254,7 @@ struct PCFilePreview: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
             .accessibilityLabel("A preview of \(item.name)")
         case .other, .folder:
-            DeskEmptyNote(symbol: "doc", title: "No preview on the phone", text: "Open it on your PC to see it.")
+            DeskEmptyNote(symbol: "doc", title: "No preview on the \(Device.noun)", text: "Open it on your PC to see it.")
                 .kCard(radius: 16)
         }
     }
@@ -270,7 +270,7 @@ struct PCFilePreview: View {
             .buttonStyle(PressStyle(scale: 0.98))
 
             ShareLink(item: item.kind == .text ? text : "\(item.name) on your PC: \(place)", subject: Text(item.name)) {
-                CardRow(symbol: "square.and.arrow.up", title: "Send to phone", detail: item.kind == .text ? "Share the text" : "Share where it is", chevron: false)
+                CardRow(symbol: "square.and.arrow.up", title: "Send to \(Device.noun)", detail: item.kind == .text ? "Share the text" : "Share where it is", chevron: false)
             }
             .buttonStyle(PressStyle(scale: 0.98))
 

@@ -198,7 +198,7 @@ struct DriveNewSheet: View {
 
     private var choices: [Choice] {[
         Choice(symbol: "folder.badge.plus", title: "New folder", detail: "An empty folder here", next: .prompt(.newFolder)),
-        Choice(symbol: "arrow.up.doc", title: "Upload files", detail: "From your phone, up to 25 MB each", next: .importFiles),
+        Choice(symbol: "arrow.up.doc", title: "Upload files", detail: "From your \(Device.noun), up to 25 MB each", next: .importFiles),
         Choice(symbol: "tablecells", title: "New sheet", detail: "A blank Google Sheet", next: .prompt(.newSheet)),
         Choice(symbol: "list.bullet.rectangle", title: "New form", detail: "A Google Form with no questions yet", next: .prompt(.newForm)),
     ]}

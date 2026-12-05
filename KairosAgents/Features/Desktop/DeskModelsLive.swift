@@ -844,7 +844,7 @@ final class DeskModelsLive {
     /// Delete one installed model. The screen draws its confirm first. A lost answer reads the installed list.
     func delete(_ engine: ModelEngine, _ name: String, from sheet: String) async -> DeskForgeOutcome {
         guard on, isAdmin, DeskModelsWire.pathOK(name) else {
-            return .refused("This model's name cannot be sent from your phone. Delete it in Kairos on your desktop.")
+            return .refused("This model's name cannot be sent from your \(Device.noun). Delete it in Kairos on your desktop.")
         }
         let key = "delete|" + Self.progressKey(engine, name)
         guard let account = begin(key) else { return .busy }
@@ -854,7 +854,7 @@ final class DeskModelsLive {
         // begin() follows the paired desktop and account and empties the lists when either changed, so a model
         // that is not in the list now is one this phone has not read for this desktop.
         guard state(engine).installed.contains(where: { $0.name == name }) else {
-            return .refused("Nothing was deleted. This model is not in the list your phone read from this desktop. Try again.")
+            return .refused("Nothing was deleted. This model is not in the list your \(Device.noun) read from this desktop. Try again.")
         }
         // Ollama answers 503 for any failure and its text can carry the desktop's own address: a fixed sentence.
         func detail(_ why: String) -> String { engine == .ollama ? "Check that Ollama is running on your desktop." : why }
@@ -883,13 +883,13 @@ final class DeskModelsLive {
     /// Start the engine on one downloaded model. The desktop waits up to a minute for it, so a lost answer is
     /// followed by reading the engine's status for about 80 seconds. Nothing is sent a second time.
     func startEngine(_ name: String) async -> DeskForgeOutcome {
-        guard on, isAdmin, DeskModelsWire.pathOK(name) else { return .refused("This model cannot be started from your phone.") }
+        guard on, isAdmin, DeskModelsWire.pathOK(name) else { return .refused("This model cannot be started from your \(Device.noun).") }
         guard let account = begin(Self.engineKey) else { return .busy }
         defer { finish(Self.engineKey, account) }
         // begin() empties the lists when the paired desktop or account changed: then this model is not one this
         // phone has read for this desktop.
         guard state(.builtIn).installed.contains(where: { $0.name == name }) else {
-            return .refused("It was not started. This model is not in the list your phone read from this desktop. Try again.")
+            return .refused("It was not started. This model is not in the list your \(Device.noun) read from this desktop. Try again.")
         }
         noteMap[Self.engineKey] = "Starting \(name). Your desktop can take a minute."
         defer { if self.account == account { noteMap[Self.engineKey] = nil } }

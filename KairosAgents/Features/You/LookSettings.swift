@@ -211,7 +211,7 @@ struct LookScreen: View {
 
                 kipGroup
 
-                SettingsGroup("Chats", footer: "These set how chats look on your desktop. The phone always uses bubbles.") {
+                SettingsGroup("Chats", footer: "These set how chats look on your desktop. The \(Device.noun) always uses bubbles.") {
                     PickRow(title: "Chat style", detail: "Terminal shows monospace prompt lines", selection: $look.chatStyle, options: ["Standard", "Terminal"]) { $0 }
                     PickRow(title: "Chat messages", detail: "Plain sits on the backdrop", selection: $look.chatMessages, options: ["Plain", "Cards"]) { $0 }
                 }

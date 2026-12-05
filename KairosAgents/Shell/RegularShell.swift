@@ -175,6 +175,20 @@ private struct RegularAllBots: View {
 
 // MARK: - Sidebar
 
+/// The sidebar's brand row keeps clear of the window controls: it moves over beside them when the sidebar is open,
+/// and drops below them in the icon rail, which is too narrow to move over.
+private struct BrandClearance: ViewModifier {
+    let collapsed: Bool
+
+    func body(content: Content) -> some View {
+        if collapsed {
+            content.kClearBelowWindowControls()
+        } else {
+            content.kClearOfWindowControls()
+        }
+    }
+}
+
 private struct SidebarView: View {
     let collapsed: Bool
     @Environment(AppRouter.self) private var router
@@ -279,7 +293,7 @@ private struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
         .frame(height: 40)
-        .kClearOfWindowControls()
+        .modifier(BrandClearance(collapsed: collapsed))
         .padding(.horizontal, collapsed ? 0 : 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kairos")
