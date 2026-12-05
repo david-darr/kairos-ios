@@ -94,8 +94,8 @@ struct DrivePreviewView: View {
             FilesEmpty(symbol: "folder", title: file.name, detail: "Folders open in the list.")
         case .cannot:
             DriveLiveLine(text: DriveWire.googleLink(file.webLink) == nil
-                          ? "This file cannot be previewed on your phone."
-                          : "This file cannot be previewed on your phone. Open it in Google instead.")
+                          ? "This file cannot be previewed on your \(Device.noun)."
+                          : "This file cannot be previewed on your \(Device.noun). Open it in Google instead.")
         case .failed(let why, let retry):
             if retry {
                 DriveLiveLine(text: why, action: "Try again") { Task { await loadLive() } }

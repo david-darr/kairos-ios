@@ -755,7 +755,7 @@ struct VaultLinksSheet: View {
         let changes = store.history[note.id] ?? []
         return FilesGroup(label: "History") {
             if !store.isSample {
-                emptyLine("This note's change history is kept on your desktop and is not shown on the phone yet.")
+                emptyLine("This note's change history is kept on your desktop and is not shown on the \(Device.noun) yet.")
             } else if changes.isEmpty {
                 emptyLine("No recorded changes. Edits made outside Kairos before today are not tracked.")
             } else {

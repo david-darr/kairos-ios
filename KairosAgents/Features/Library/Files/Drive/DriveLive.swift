@@ -770,7 +770,7 @@ extension DriveStore {
                          what: String) async -> (outcome: DriveLiveOutcome, id: String?) {
         defer { if stillLive(account) { refreshShown(account) } }
         guard let before = proof.before else {
-            return (.unconfirmed("Your desktop did not confirm \(what), and the phone could not tell what was there before. The list now shows what Google has. Look for it before you try again."), nil)
+            return (.unconfirmed("Your desktop did not confirm \(what), and the \(Device.noun) could not tell what was there before. The list now shows what Google has. Look for it before you try again."), nil)
         }
         let after = await named(proof.name, google: google, parent: proof.parent, mime: proof.mime)
         guard stillLive(account) else { return (.failed(Self.desktopChanged), nil) }
@@ -788,7 +788,7 @@ extension DriveStore {
             return (.done, item.id)
         }
         if made.count > 1 {
-            return (.unconfirmed("Your desktop did not confirm \(what), and more than one new item has that name, so the phone cannot tell which is yours. The list now shows what Google has."), nil)
+            return (.unconfirmed("Your desktop did not confirm \(what), and more than one new item has that name, so the \(Device.noun) cannot tell which is yours. The list now shows what Google has."), nil)
         }
         return (.unconfirmed("Your desktop did not confirm \(what), and it is not in Drive yet. It may still appear, so look again before you try again."), nil)
     }
@@ -926,7 +926,7 @@ extension DriveStore {
                 guard stillLive(account) else { return (sent, .failed(Self.desktopChanged)) }
                 switch problem {
                 case .tooBig: return (sent, .failed("\(item.name) is over 25 MB, so it was not sent."))
-                case .unreadable: return (sent, .failed("\(item.name) could not be read on your phone, so it was not sent."))
+                case .unreadable: return (sent, .failed("\(item.name) could not be read on your \(Device.noun), so it was not sent."))
                 }
             } catch {
                 noteConnection(error)
@@ -1160,7 +1160,7 @@ extension DriveStore {
             // Every item must be known for the end to be the end.
             let list = form.items ?? DriveDTOList<DriveDTOFormItem>(items: [])
             guard list.skipped == 0 else {
-                return .stop(.failed("This form has an item your phone cannot read, so nothing was sent. Add the question in Google Forms."))
+                return .stop(.failed("This form has an item your \(Device.noun) cannot read, so nothing was sent. Add the question in Google Forms."))
             }
             let items = list.items
             before = Set(items.compactMap(\.itemId))
@@ -1177,7 +1177,7 @@ extension DriveStore {
         await formChange(id, what: "The question was not removed.", plan: { form in
             let list = form.items ?? DriveDTOList<DriveDTOFormItem>(items: [])
             guard list.skipped == 0 else {
-                return .stop(.failed("This form has an item your phone cannot read, so nothing was sent. Remove the question in Google Forms."))
+                return .stop(.failed("This form has an item your \(Device.noun) cannot read, so nothing was sent. Remove the question in Google Forms."))
             }
             guard let index = list.items.firstIndex(where: { $0.itemId == itemID }) else {
                 return .stop(.failed("That question is not in the form any more. The form now shows what Google has."))

@@ -60,7 +60,7 @@ final class DeskFilesLive {
         let account = self.account
         guard isAdmin else { return }
         guard path.isEmpty || DeskFilesWire.pathOK(path) else {
-            folderMap[path] = DeskFilesFolder(load: .failed("This folder's name cannot be opened from the phone."))
+            folderMap[path] = DeskFilesFolder(load: .failed("This folder's name cannot be opened from the \(Device.noun)."))
             return
         }
         let loaded = folderMap[path]?.load == .loaded
@@ -201,7 +201,7 @@ struct DeskFilesFolderScreen: View {
             }
             .buttonStyle(PressStyle(scale: 0.98))
         } else {
-            CardRow(symbol: "folder", title: item.name, detail: "This folder's name cannot be opened from the phone.", last: last, chevron: false)
+            CardRow(symbol: "folder", title: item.name, detail: "This folder's name cannot be opened from the \(Device.noun).", last: last, chevron: false)
         }
     }
 }

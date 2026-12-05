@@ -184,7 +184,7 @@ struct BotPrefsScreen: View {
                 }
                 ActionRow(title: "Check setup", detail: "What is ready and what is left", symbol: "checklist") { checklistOpen = true }
             }
-            NoteText(text: "The send key is a desktop keyboard setting. On the phone, tap Send.")
+            NoteText(text: "The send key is a desktop keyboard setting. On the \(Device.noun), tap Send.")
         }
         .sheet(isPresented: $defaultsOpen) { BotDefaultsSheet() }
         .sheet(isPresented: $checklistOpen) { SetupChecklistSheet() }
@@ -1281,7 +1281,7 @@ struct YouBotsPrefsScreen: View {
                 }
             }
             .arrives(2)
-            NoteText(text: "The send key is a desktop keyboard setting. On the phone, tap Send.")
+            NoteText(text: "The send key is a desktop keyboard setting. On the \(Device.noun), tap Send.")
         }
         .task(id: YouBotsLive.connectionKey) { await live.read(.defaults) }
     }

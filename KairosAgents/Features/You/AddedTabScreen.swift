@@ -239,7 +239,7 @@ enum TabSamples {
     private static func generic(_ title: String) -> String {
         """
         <div class="card"><div class="row"><div class="grow"><div class="name">\(title)</div>
-        <div class="dim">A tab you added from the Tool Store. Its page runs here, on your phone, with your desktop's data.</div></div></div></div>
+        <div class="dim">A tab you added from the Tool Store. Its page runs here, on your \(Device.noun), with your desktop's data.</div></div></div></div>
         <h2>Recent</h2>
         <div class="card">
           <div class="row"><div class="grow"><div class="name">Build 14 passed its tests</div><div class="dim">Today</div></div><span class="pill">Passed</span></div>

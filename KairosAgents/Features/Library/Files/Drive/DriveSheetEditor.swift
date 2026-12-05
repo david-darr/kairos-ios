@@ -47,7 +47,7 @@ struct DriveSheetEditor: View {
                     }
                     if let loaded { gridView(loaded) }
                     if ui.live {
-                        HintLine(text: "Change cells in Google Sheets. Your phone cannot tell a formula from the value it shows, so it does not save cells.")
+                        HintLine(text: "Change cells in Google Sheets. Your \(Device.noun) cannot tell a formula from the value it shows, so it does not save cells.")
                     } else {
                         GoldButton(title: "Save cells", action: save)
                             .padding(.top, 4)

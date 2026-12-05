@@ -352,7 +352,7 @@ final class DeskChangesLive {
         guard let account = await readyAccount() else { return }
         let key = Self.pathKey(sid, path)
         guard path.isEmpty || DeskChangesWire.pathOK(path), !DeskChangesWire.isSecret(path) else {
-            folderMap[key] = DeskChangesFolder(load: .failed("This folder cannot be opened from the phone."), entries: [])
+            folderMap[key] = DeskChangesFolder(load: .failed("This folder cannot be opened from the \(Device.noun)."), entries: [])
             return
         }
         let loaded = folderMap[key]?.load == .loaded
@@ -385,7 +385,7 @@ final class DeskChangesLive {
             return false
         }
         guard DeskChangesWire.pathOK(path) else {
-            edit(key) { $0.load = .failed("This file's name cannot be opened from the phone. Open it in Kairos on your desktop.") }
+            edit(key) { $0.load = .failed("This file's name cannot be opened from the \(Device.noun). Open it in Kairos on your desktop.") }
             return false
         }
         guard let account = await readyAccount() else { return false }
@@ -934,7 +934,7 @@ final class DeskChangesLive {
         if !overwrite, snapshot.newer != nil {
             return .refused("This file changed on your desktop. Reload it, or keep yours.")
         }
-        guard text.utf8.count <= 1_048_576 else { return .refused("This file is too long to save from the phone (1 MB).") }
+        guard text.utf8.count <= 1_048_576 else { return .refused("This file is too long to save from the \(Device.noun) (1 MB).") }
         if let line = await working(sid, "Saving") { return .refused(line) }
         let busy = "file:" + key
         guard let account = begin(busy) else { return .busy }

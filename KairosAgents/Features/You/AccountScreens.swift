@@ -362,7 +362,7 @@ struct AccountScreen: View {
             return
         }
         if digits == "000000" {
-            withAnimation(Motion.snappy) { codeError = "That code did not match. Check the time on your phone and try again." }
+            withAnimation(Motion.snappy) { codeError = "That code did not match. Check the time on your \(Device.noun) and try again." }
             Haptics.thud()
             return
         }

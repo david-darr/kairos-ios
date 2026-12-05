@@ -307,7 +307,7 @@ nonisolated enum YouAccessWire {
     static func deviceID(_ id: String) throws -> String {
         let hex = id.dropFirst(2)
         guard id.hasPrefix("d_"), hex.count == 24, hex.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else {
-            throw YouAccessNotSent(plain: "The phone's id could not be read, so nothing was sent.")
+            throw YouAccessNotSent(plain: "The \(Device.noun)'s id could not be read, so nothing was sent.")
         }
         return id
     }

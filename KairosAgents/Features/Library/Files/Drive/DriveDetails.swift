@@ -173,7 +173,7 @@ struct DriveDetailsView: View {
             if ui.live {
                 DriveLiveOpenLink(file: file)
                 if file.trashed {
-                    HintLine(text: "Delete forever and Empty trash are not offered on your phone. Do them in Google Drive on your desktop.")
+                    HintLine(text: "Delete forever and Empty trash are not offered on your \(Device.noun). Do them in Google Drive on your desktop.")
                         .padding(.horizontal, 4)
                 }
             }

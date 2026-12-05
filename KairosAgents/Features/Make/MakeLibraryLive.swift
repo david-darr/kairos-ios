@@ -611,7 +611,7 @@ final class MakeLibraryLive {
     static let changedWords = "Your paired desktop changed. Nothing was sent."
 
     /// The phone gives up on one call after a few minutes; a run on the desktop can take longer.
-    static let patience = "The phone stops waiting after a few minutes. Your desktop keeps working, and the result shows here when it is done."
+    static let patience = "The \(Device.noun) stops waiting after a few minutes. Your desktop keeps working, and the result shows here when it is done."
 
     private func perform(_ key: String, hold: MakeLibraryHold, done: String, notApplied: String, reload: [MakeLibraryPart],
                          send: (APIClient) async throws -> String?) async -> MakeLibraryOutcome {

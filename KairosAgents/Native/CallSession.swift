@@ -288,7 +288,7 @@ final class CallSession {
             idleMinutes = max(1, min(60, live?.idleMinutes ?? 5))
             smartTurn = speech.turnDetect?.ready == true
             if agent.callMode == "realtime" || agent.callMode == "live" {
-                line = "Realtime voice is not on the phone, so this call uses Kairos Voice."
+                line = "Realtime voice is not on the \(Device.noun), so this call uses Kairos Voice."
             }
             let parent = try await conversationID(client, botID: botID, known: session.chatID)
             guard current(mine) else { return }

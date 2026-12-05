@@ -339,89 +339,140 @@ struct HomeView: View {
         !store.glance.usage.isEmpty || (!store.isSample && store.homeLoaded)
     }
 
+    @ViewBuilder
     private var glanceRow: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                if showsUsageCard {
-                    Button {
-                        Haptics.thud()
-                        router.modelUsageOpen = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            if store.glance.usage.isEmpty {
-                                Label("Model usage", systemImage: "chart.bar")
-                                    .foregroundStyle(Palette.ink)
-                            }
-                            ForEach(store.glance.usage) { item in
-                                HStack(spacing: 6) {
-                                    UsageRing(percent: item.percent)
-                                    if let mark = item.modelMark {
-                                        Image(mark)
-                                            .renderingMode(.template)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 14, height: 14)
-                                            .foregroundStyle(Palette.ink)
-                                            .accessibilityHidden(true)
-                                        if let account = item.shownAccount {
-                                            Text(account).foregroundStyle(Palette.ink)
-                                        }
-                                    } else {
-                                        Text(item.label).foregroundStyle(Palette.ink)
-                                    }
-                                    Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
-                                }
-                            }
-                        }
-                        .glancePill()
-                        .opacity(router.modelUsageOpen ? 0 : 1)
-                        .animation(Motion.gentle, value: router.modelUsageOpen)
-                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
-                            router.modelUsageCardFrame = frame.isEmpty ? nil : frame
-                        }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+        if Device.isPad {
+            // iPad: the usage card fits the column at any width (its accounts wrap onto a second line), so it never
+            // scrolls sideways. Any other glances (a narrow window) scroll in their own row under it.
+            VStack(alignment: .leading, spacing: 8) {
+                if showsUsageCard { usageCard }
+                if hasOtherGlances {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) { otherGlances }
                     }
-                    .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
-                    .accessibilityLabel("Model usage")
-                    .accessibilityValue(Text(store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")))
-                    .accessibilityHint("Opens usage details")
-                    .accessibilityFocused($usageFocused)
-                }
-
-                if !regular, let event = store.glance.nextEvent {
-                    Button { router.open(.calendar) } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
-                            Text(event).foregroundStyle(Palette.ink)
-                        }
-                        .glancePill()
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("Next event: \(event). Opens Calendar")
-                }
-
-                // The bots' own counts once their roster is read, so the pill and the faces' badges agree.
-                let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
-                if !regular && !store.isSample && needs > 0 {
-                    HStack(spacing: 7) {
-                        Circle().fill(Palette.gold).frame(width: 8, height: 8)
-                        Text(HomeFaceWords.needYou(needs)).foregroundStyle(Palette.ink)
-                    }
-                    .glancePill()
-                }
-                if !regular && !store.isSample && store.glance.running > 0 {
-                    HStack(spacing: 7) {
-                        CalmDot(color: Palette.working, size: 6).frame(width: 10)
-                        Text("\(store.glance.running) running").foregroundStyle(Palette.ink)
-                    }
-                    .glancePill()
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
                 }
             }
             .font(KFont.ui(13.5, relativeTo: .footnote))
+        } else {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if showsUsageCard { usageCard }
+                    otherGlances
+                }
+                .font(KFont.ui(13.5, relativeTo: .footnote))
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+    }
+
+    private var usageCard: some View {
+        Button {
+            Haptics.thud()
+            router.modelUsageOpen = true
+        } label: {
+            usageShape
+                .opacity(router.modelUsageOpen ? 0 : 1)
+                .animation(Motion.gentle, value: router.modelUsageOpen)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    router.modelUsageCardFrame = frame.isEmpty ? nil : frame
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
+        .accessibilityLabel("Model usage")
+        .accessibilityValue(Text(store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")))
+        .accessibilityHint("Opens usage details")
+        .accessibilityFocused($usageFocused)
+    }
+
+    /// One pill on the phone. On iPad the same pill when it fits, and otherwise a rounded card whose accounts
+    /// wrap onto as many lines as they need.
+    @ViewBuilder
+    private var usageShape: some View {
+        if Device.isPad {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { usageItems }
+                    .glancePill()
+                FlowLayout(spacing: 10) { usageItems }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .kGlass(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            }
+        } else {
+            HStack(spacing: 10) { usageItems }
+                .glancePill()
+        }
+    }
+
+    @ViewBuilder
+    private var usageItems: some View {
+        if store.glance.usage.isEmpty {
+            Label("Model usage", systemImage: "chart.bar")
+                .foregroundStyle(Palette.ink)
+        }
+        ForEach(store.glance.usage) { item in
+            HStack(spacing: 6) {
+                UsageRing(percent: item.percent)
+                if let mark = item.modelMark {
+                    Image(mark)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityHidden(true)
+                    if let account = item.shownAccount {
+                        Text(account).foregroundStyle(Palette.ink)
+                    }
+                } else {
+                    Text(item.label).foregroundStyle(Palette.ink)
+                }
+                Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
+            }
+        }
+    }
+
+    /// Next event, needs you and running: the phone layout only (the wide layout shows them as Home tiles).
+    private var hasOtherGlances: Bool {
+        guard !regular else { return false }
+        let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
+        return store.glance.nextEvent != nil || (!store.isSample && (needs > 0 || store.glance.running > 0))
+    }
+
+    @ViewBuilder
+    private var otherGlances: some View {
+        if !regular, let event = store.glance.nextEvent {
+            Button { router.open(.calendar) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
+                    Text(event).foregroundStyle(Palette.ink)
+                }
+                .glancePill()
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Next event: \(event). Opens Calendar")
+        }
+
+        // The bots' own counts once their roster is read, so the pill and the faces' badges agree.
+        let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
+        if !regular && !store.isSample && needs > 0 {
+            HStack(spacing: 7) {
+                Circle().fill(Palette.gold).frame(width: 8, height: 8)
+                Text(HomeFaceWords.needYou(needs)).foregroundStyle(Palette.ink)
+            }
+            .glancePill()
+        }
+        if !regular && !store.isSample && store.glance.running > 0 {
+            HStack(spacing: 7) {
+                CalmDot(color: Palette.working, size: 6).frame(width: 10)
+                Text("\(store.glance.running) running").foregroundStyle(Palette.ink)
+            }
+            .glancePill()
+        }
     }
 }
 

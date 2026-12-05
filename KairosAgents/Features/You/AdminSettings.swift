@@ -920,7 +920,7 @@ struct ShortcutsScreen: View {
     ]
 
     var body: some View {
-        SettingsPage("Shortcuts", subtitle: "Keyboard shortcuts work on your desktop. On the phone, use Search and hold the tab bar for Jump to.") {
+        SettingsPage("Shortcuts", subtitle: "Keyboard shortcuts work on your desktop. On the \(Device.noun), use Search and hold the tab bar for Jump to.") {
             ForEach(groups, id: \.0) { group in
                 SettingsGroup(group.0) {
                     ForEach(group.1, id: \.0) { item in

@@ -365,7 +365,7 @@ struct MailDraftSheet: View {
             }
 
             if !store.isSample {
-                Text("Kip does not draft replies on the phone yet. Write yours here.")
+                Text("Kip does not draft replies on the \(Device.noun) yet. Write yours here.")
                     .font(KFont.ui(14, relativeTo: .footnote))
                     .foregroundStyle(Palette.inkFaint)
                     .fixedSize(horizontal: false, vertical: true)

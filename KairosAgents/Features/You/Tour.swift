@@ -55,7 +55,7 @@ struct TourOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let stops: [TourStop] = [
-        TourStop(target: .none, title: "A quick tour", body: "Six things worth knowing on your phone. Tap Next, or end it any time."),
+        TourStop(target: .none, title: "A quick tour", body: "Six things worth knowing on your \(Device.noun). Tap Next, or end it any time."),
         TourStop(target: .bar, title: "The tab bar", body: "Home, Make, Library and Desktop. It shrinks while you read and comes back when you scroll up or tap it."),
         TourStop(target: .barHold, title: "Hold it for Jump to", body: "Press and hold the bar to see every area. Drag one onto the bar to keep it there."),
         TourStop(target: .action, title: "The gold circle", body: "The main action for the tab you are on. On Home it starts a new chat; in Library it adds to the section you are in."),

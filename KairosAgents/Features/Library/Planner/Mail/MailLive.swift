@@ -547,7 +547,7 @@ extension MailStore {
     /// and what it shows only tells the person where to look before sending again.
     private func unconfirmed(_ draft: MailDraft, sender: MailAccount, started: Date, account: String,
                              said: String?) async -> MailSendOutcome {
-        let lead = "The phone could not confirm this was sent."
+        let lead = "The \(Device.noun) could not confirm this was sent."
         let tail = said.map { " Your desktop said: \($0)" } ?? ""
         // Saved first, so the hold survives the app being closed, even if the account changed meanwhile.
         Self.writeHold(draft.itemID, at: started, account: account)

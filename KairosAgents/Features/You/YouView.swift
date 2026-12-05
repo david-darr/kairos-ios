@@ -526,7 +526,7 @@ struct HelpScreen: View {
     }
 
     var body: some View {
-        SettingsPage("Help", subtitle: "How Kairos is laid out on your phone.") {
+        SettingsPage("Help", subtitle: "How Kairos is laid out on your \(Device.noun).") {
             SettingsGroup {
                 ActionRow(title: "Take the tour", detail: "Points at the real controls, one at a time", symbol: "hand.point.up.left", tone: .gold) {
                     router.sheet = nil
