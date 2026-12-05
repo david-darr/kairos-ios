@@ -310,7 +310,20 @@ struct HomeView: View {
                             ForEach(store.glance.usage) { item in
                                 HStack(spacing: 6) {
                                     UsageRing(percent: item.percent)
-                                    Text(item.label).foregroundStyle(Palette.ink)
+                                    if let mark = item.modelMark {
+                                        Image(mark)
+                                            .renderingMode(.template)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 14, height: 14)
+                                            .foregroundStyle(Palette.ink)
+                                            .accessibilityHidden(true)
+                                        if let account = item.shownAccount {
+                                            Text(account).foregroundStyle(Palette.ink)
+                                        }
+                                    } else {
+                                        Text(item.label).foregroundStyle(Palette.ink)
+                                    }
                                     Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
                                 }
                             }
