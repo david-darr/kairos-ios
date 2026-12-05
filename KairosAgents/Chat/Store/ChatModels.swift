@@ -10,7 +10,27 @@ nonisolated struct GlanceUsage: Identifiable, Hashable, Sendable {
     var percent: Int
     /// When the provider's limit starts over, when the desktop says.
     var resetsAt: Date? = nil
-    var id: String { provider }
+    /// Which sign-in, when the provider has more than one; nil otherwise.
+    var accountName: String? = nil
+    /// "Claude", or "Claude · Personal" when there are several Claude accounts.
+    var label: String {
+        guard let accountName, !accountName.trimmingCharacters(in: .whitespaces).isEmpty else { return provider }
+        return "\(provider) · \(accountName)"
+    }
+    var id: String { label }
+    /// The account name to show beside the logo: only when the provider has several accounts (the desktop sends none
+    /// otherwise), so a single Claude reads as its logo alone.
+    var shownAccount: String? {
+        guard let name = accountName?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        return name
+    }
+    /// The provider's logo in the asset catalog (`model-<key>`, see Resources/ModelMarks-NOTICE.md), or nil when the
+    /// app has none, in which case the provider's name stands in for it.
+    var modelMark: String? {
+        let marks = ["claude": "model-claude", "codex": "model-openai", "chatgpt": "model-openai", "openai": "model-openai",
+                     "gemini": "model-gemini", "ollama": "model-ollama"]
+        return marks[provider.lowercased().trimmingCharacters(in: .whitespaces)]
+    }
 }
 
 /// The slim row at the top of Home.
@@ -195,6 +215,9 @@ nonisolated struct StepLine: Identifiable, Hashable, Sendable {
     var text: String
     var done: Bool
     var failed = false
+    /// The tool's own name ("Read", "Bash", "mcp__server__tool"), so the chat can say what it did in plain words.
+    /// Empty for a line that is already plain (the sample desktop's).
+    var name = ""
 }
 
 /// One thing in a model chat's transcript.
@@ -226,6 +249,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var text: String
     var time: Date?
     var steps: [StepLine] = []
+    /// Interim narration folded into the work row.
+    var workNotes = ""
     var files: [ChatFile] = []
     var sources: [SourceLink] = []
     /// Why a reply failed, in one plain line. nil for a good reply.
@@ -325,6 +350,10 @@ nonisolated struct RunState: Hashable, Sendable {
     var stopping = false
     var request: PendingRequest?
     var steps: [StepLine] = []
+    /// Narration the model streamed between tool calls ("Let me check..."), kept out of the answer and shown inside
+    /// the work row. `boundary` is where the text stood at the last tool call or interim mark.
+    var notes = ""
+    var boundary = 0
     var error: String?
     var startedAt: Date?
     var provider = ""
@@ -580,7 +609,9 @@ nonisolated enum StoreEvent: Sendable {
     case snapshot([String: RunState])
     case started(chatID: String, run: RunState)
     case chunk(chatID: String, turnID: String, text: String)
-    case step(chatID: String, turnID: String, id: String, text: String, finished: Bool, failed: Bool)
+    /// The text streamed since the last tool call was interim narration, not the answer.
+    case interim(chatID: String, turnID: String)
+    case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)

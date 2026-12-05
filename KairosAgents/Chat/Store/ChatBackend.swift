@@ -11,6 +11,7 @@ protocol ChatBackend: AnyObject {
     // Home
     func loadHome() async throws -> HomeData
     func loadGlance() async throws -> Glance
+    func loadModelUsage() async throws -> [ModelUsageGroup]
     /// The slim poll: nil when nothing changed since the last read.
     func pollHome() async throws -> HomeData?
     /// Pin or unpin a bot. The desktop keeps the same pins for its Bots sidebar.

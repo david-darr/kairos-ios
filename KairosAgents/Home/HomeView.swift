@@ -9,6 +9,8 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Wide window: this is the chat list column beside the open page, and the faces live in the sidebar.
     @Environment(\.kRegular) private var regular
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var usageFocused: Bool
 
     private var store: ChatStore { ChatStore.shared }
     private var connection: Connection { Connection.shared }
@@ -26,7 +28,7 @@ struct HomeView: View {
                     connectionBanner(banner).arrives(0)
                 }
                 // Wide layout: the glance is the four tiles at the top of Home, beside this column.
-                if !regular, !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                if !regular, showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
                     glanceRow.arrives(0)
                 }
 
@@ -39,6 +41,8 @@ struct HomeView: View {
                         }
                     }
                     .padding(.top, 2)
+                    .animation(Motion.snappy, value: store.pinnedIDs)
+                    .animation(Motion.snappy, value: store.pinnedTeamIDs)
                 }
 
                 if store.homeLoaded {
@@ -105,9 +109,9 @@ struct HomeView: View {
             }
             .padding(.horizontal, regular ? 8 : 16)
             .padding(.top, 4)
-            .animation(Motion.snappy, value: store.conversations)
-            .animation(Motion.snappy, value: store.pinnedIDs)
-            .animation(Motion.snappy, value: store.pinnedTeamIDs)
+            // No animation is tied to the chat rows. This list reloads on every status poll, and an animation bound to
+            // the whole array made a working chat's row cross-fade and bounce each time. A person's own moves
+            // (star, project, delete) animate where they are made (ChatStore).
             .animation(Motion.snappy, value: bannerText)
         }
         .scrollIndicators(.hidden)
@@ -192,12 +196,22 @@ struct HomeView: View {
         .onChange(of: store.liveWork) { chrome.liveWork = store.liveWork }
         .onChange(of: store.generation) {
             // Paired or unpaired: what was open belongs to the other data.
+            router.modelUsageOpen = false
             router.paths[.home] = []
             router.allBotsShown = false
             chrome.liveWork = store.liveWork
             Task {
                 await store.refreshHome()
                 await HomeFaces.loadTeams()
+            }
+        }
+        .onChange(of: router.modelUsageOpen) { _, open in
+            usageFocused = !open && showsUsageCard && router.tab == .home && !router.barHidden
+        }
+        .onChange(of: showsUsageCard) { _, shown in
+            if !shown {
+                router.modelUsageOpen = false
+                router.modelUsageCardFrame = nil
             }
         }
         .onChange(of: scenePhase) {
@@ -320,22 +334,59 @@ struct HomeView: View {
 
     // MARK: Glance
 
+    private var showsUsageCard: Bool {
+        // The compact reading omits providers with no quota window, including those needing sign-in.
+        !store.glance.usage.isEmpty || (!store.isSample && store.homeLoaded)
+    }
+
     private var glanceRow: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                if !store.glance.usage.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(store.glance.usage) { item in
-                            HStack(spacing: 6) {
-                                UsageRing(percent: item.percent)
-                                Text(item.provider).foregroundStyle(Palette.ink)
-                                Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
+                if showsUsageCard {
+                    Button {
+                        Haptics.thud()
+                        router.modelUsageOpen = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            if store.glance.usage.isEmpty {
+                                Label("Model usage", systemImage: "chart.bar")
+                                    .foregroundStyle(Palette.ink)
+                            }
+                            ForEach(store.glance.usage) { item in
+                                HStack(spacing: 6) {
+                                    UsageRing(percent: item.percent)
+                                    if let mark = item.modelMark {
+                                        Image(mark)
+                                            .renderingMode(.template)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 14, height: 14)
+                                            .foregroundStyle(Palette.ink)
+                                            .accessibilityHidden(true)
+                                        if let account = item.shownAccount {
+                                            Text(account).foregroundStyle(Palette.ink)
+                                        }
+                                    } else {
+                                        Text(item.label).foregroundStyle(Palette.ink)
+                                    }
+                                    Text("\(item.percent)%").foregroundStyle(Palette.inkFaint)
+                                }
                             }
                         }
+                        .glancePill()
+                        .opacity(router.modelUsageOpen ? 0 : 1)
+                        .animation(Motion.gentle, value: router.modelUsageOpen)
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                            router.modelUsageCardFrame = frame.isEmpty ? nil : frame
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .glancePill()
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Model usage: " + store.glance.usage.map { "\($0.provider) \($0.percent) percent" }.joined(separator: ", "))
+                    .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
+                    .accessibilityLabel("Model usage")
+                    .accessibilityValue(Text(store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")))
+                    .accessibilityHint("Opens usage details")
+                    .accessibilityFocused($usageFocused)
                 }
 
                 if let event = store.glance.nextEvent {
@@ -361,7 +412,7 @@ struct HomeView: View {
                 }
                 if !store.isSample && store.glance.running > 0 {
                     HStack(spacing: 7) {
-                        PulsingDot(color: Palette.working, size: 6).frame(width: 10)
+                        CalmDot(color: Palette.working, size: 6).frame(width: 10)
                         Text("\(store.glance.running) running").foregroundStyle(Palette.ink)
                     }
                     .glancePill()
@@ -442,7 +493,7 @@ struct ConversationRow: View {
                         .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
                 }
                 HStack(spacing: 6) {
-                    if conversation.working { PulsingDot(color: Palette.working, size: 6) .padding(.horizontal, 2) }
+                    if conversation.working { CalmDot(color: Palette.working, size: 6) }
                     if let tag {
                         Text(tag)
                             .font(KFont.ui(12, .medium, relativeTo: .caption))

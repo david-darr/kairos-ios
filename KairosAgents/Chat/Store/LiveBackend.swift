@@ -108,7 +108,8 @@ final class LiveBackend: ChatBackend {
             var glance = Glance()
             glance.usage = (home.usage ?? []).compactMap { item -> GlanceUsage? in
                 guard let provider = item.provider, !provider.isEmpty else { return nil }
-                return GlanceUsage(provider: provider, percent: Int((item.percent ?? 0).rounded()), resetsAt: item.resetsAt?.date)
+                return GlanceUsage(provider: provider, percent: Int((item.percent ?? 0).rounded()), resetsAt: item.resetsAt?.date,
+                                   accountName: item.accountName)
             }
             if let event = home.nextEvent, let title = event.title, !title.isEmpty {
                 glance.nextEvent = ChatFormat.nextEvent(title: title, start: event.startsAt?.date, allDay: event.allDay ?? false)
@@ -120,6 +121,11 @@ final class LiveBackend: ChatBackend {
             glance.running = home.running ?? 0
             return glance
         }
+    }
+
+    func loadModelUsage() async throws -> [ModelUsageGroup] {
+        let plan = try await client().botKnowledgePlan(refresh: false)
+        return ModelUsageGroup.groups(plan)
     }
 
     /// The session list has no message text, so read the last line of the newest few chats once each.
@@ -261,10 +267,15 @@ final class LiveBackend: ChatBackend {
         case "chunk":
             guard let chatID = packet.sessionId, let turnID = packet.turnId, let text = packet.chunk else { return }
             onEvent?(.chunk(chatID: chatID, turnID: turnID, text: text))
+        case "interim":
+            // The text since the last tool call was narration. An unknown event type is simply ignored (default).
+            guard let chatID = packet.sessionId, let turnID = packet.turnId else { return }
+            onEvent?(.interim(chatID: chatID, turnID: turnID))
         case "tool_step":
             guard let chatID = packet.sessionId, let turnID = packet.turnId, let step = packet.step else { return }
             let finished = step.phase == "finished"
             onEvent?(.step(chatID: chatID, turnID: turnID, id: step.id ?? UUID().uuidString,
+                           name: step.name ?? "",
                            text: TranscriptParsing.stepText(name: step.name, summary: step.summary),
                            finished: finished, failed: finished && step.ok == false))
         case "update":

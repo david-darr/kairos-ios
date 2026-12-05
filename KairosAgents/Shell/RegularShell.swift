@@ -729,7 +729,7 @@ struct HomeOverview: View {
                 ForEach(store.glance.usage) { item in
                     HStack(spacing: 10) {
                         UsageRing(percent: item.percent)
-                        Text(item.provider).font(KFont.ui(15)).foregroundStyle(Palette.ink).lineLimit(1)
+                        Text(item.label).font(KFont.ui(15)).foregroundStyle(Palette.ink).lineLimit(1)
                         Spacer(minLength: 4)
                         Text("\(item.percent)%").font(KFont.ui(15)).foregroundStyle(Palette.inkFaint)
                     }

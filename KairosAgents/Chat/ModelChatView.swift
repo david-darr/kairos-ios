@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A chat with a model: a title pill, steps as a live checklist, live work as cards in the
+/// A chat with a model: a title pill, the work strip, live work as cards in the
 /// conversation, and a composer with the model chip and the approval chip.
 /// Everything comes from `ChatStore`: the sample desktop until one is paired, the person's desktop after.
 struct ModelChatView: View {
@@ -8,6 +8,8 @@ struct ModelChatView: View {
     let chatID: String?
     /// A new chat made from a project's page joins that project at its first message.
     var projectID: String? = nil
+    /// A chat already made by the screen that opened this one (the Make tab's prompt card), first message sent.
+    var started: ModelChatState? = nil
     #if DEBUG
     /// Debug pictures: a chat already in a given state.
     var debugState: ModelChatState? = nil
@@ -31,6 +33,10 @@ struct ModelChatView: View {
                 return
             }
             #endif
+            if let started {
+                chat = started
+                return
+            }
             if chatID == nil, let projectID {
                 chat = ChatStore.shared.newModelChat(inProject: projectID)
             } else {
@@ -200,7 +206,7 @@ private struct ModelChatScreen: View {
     private var canSeeChat: Bool {
         let covered = showModel || showDetails || showTools || confirmFull || showPhotos || showCamera || showFiles
             || viewer != nil || mediaViewer != nil || openDesign != nil
-        // The app's own presentations over the whole shell: Search or You, Jump to, a call, notification
+        // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
         // settings, the notification ask.
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
             || NativeLinks.shared.showSettings || PairedAsk.shared.showing
@@ -243,7 +249,7 @@ private struct ModelChatScreen: View {
                     .kGlass(Capsule())
                 if let line = statusLine {
                     HStack(spacing: 6) {
-                        PulsingDot(color: Palette.working, size: 6)
+                        CalmDot(color: Palette.working, size: 6)
                         Text(line).font(KFont.ui(12.5, .medium, relativeTo: .caption)).foregroundStyle(Palette.ink)
                     }
                     .padding(.horizontal, 10)
@@ -395,8 +401,7 @@ private struct ModelChatScreen: View {
                     .foregroundStyle(Palette.inkFaint)
             }
             if !entry.steps.isEmpty {
-                StepList(steps: entry.steps)
-                    .animation(Motion.snappy, value: entry.steps)
+                WorkStrip(steps: entry.steps, notes: entry.workNotes, running: entry.streaming)
             }
             if !entry.text.isEmpty {
                 MarkdownText(text: entry.text, streaming: entry.streaming)

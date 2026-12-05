@@ -47,6 +47,8 @@ nonisolated struct PhoneUsageDTO: Decodable, Hashable, Sendable {
     var provider: String?
     var percent: Double?
     var resetsAt: FlexibleDate?
+    /// The sign-in's name ("Personal", "FedStack"), or null when the provider has one account.
+    var accountName: String?
 }
 
 nonisolated struct PhoneNextEventDTO: Decodable, Hashable, Sendable {

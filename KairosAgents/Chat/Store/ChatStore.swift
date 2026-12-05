@@ -176,13 +176,13 @@ final class ChatStore {
     func move(chat id: String, toProject projectID: String?) async -> String? {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else { return nil }
         let before = conversations[index].projectID
-        conversations[index].projectID = projectID
+        withAnimation(Motion.snappy) { conversations[index].projectID = projectID }
         do {
             try await backend.setChatProject(id, projectID: projectID)
             refreshHomeSoon()
             return nil
         } catch {
-            if let again = conversations.firstIndex(where: { $0.id == id }) { conversations[again].projectID = before }
+            if let again = conversations.firstIndex(where: { $0.id == id }) { withAnimation(Motion.snappy) { conversations[again].projectID = before } }
             return error.plainWords
         }
     }
@@ -199,13 +199,16 @@ final class ChatStore {
     /// A starred chat moves to the top at once; the desktop's list follows on the next read.
     fileprivate func starChanged(_ id: String, starred: Bool) {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else { return }
-        var moved = conversations.remove(at: index)
+        var remaining = conversations
+        var moved = remaining.remove(at: index)
         moved.starred = starred
-        let models = conversations.filter { $0.kind == .model }
-        let others = conversations.filter { $0.kind != .model }
+        let models = remaining.filter { $0.kind == .model }
+        let others = remaining.filter { $0.kind != .model }
         let stars = models.filter(\.starred)
         let rest = models.filter { !$0.starred }
-        conversations = starred ? [moved] + stars + rest + others : stars + [moved] + rest + others
+        withAnimation(Motion.snappy) {
+            conversations = starred ? [moved] + stars + rest + others : stars + [moved] + rest + others
+        }
     }
 
     /// What the live-work pill above the tab bar says, or nil when nothing runs.
@@ -244,6 +247,14 @@ final class ChatStore {
             glance = fresh
             publishNumbers()
         }
+    }
+
+    func loadModelUsage() async throws -> [ModelUsageGroup] {
+        let source = backend
+        let groups = try await source.loadModelUsage()
+        guard source === backend else { throw CancellationError() }
+        try Task.checkCancellation()
+        return groups
     }
 
     /// The slim poll, while Home is on screen.
@@ -323,6 +334,22 @@ final class ChatStore {
         return state
     }
 
+    /// Chats begun by another screen (the Make tab's prompt card) and not yet on screen, found by the route's token.
+    @ObservationIgnored private var madeChats: [String: ModelChatState] = [:]
+
+    /// Keep a chat whose first message was just sent, and hand back the token that opens it.
+    func stageMadeChat(_ chat: ModelChatState) -> String {
+        let token = UUID().uuidString
+        madeChats[token] = chat
+        return token
+    }
+
+    /// The staged chat for a token. Kept, not taken: the route's screen may be built more than once, and each
+    /// time it must find the same chat.
+    func madeChat(_ token: String) -> ModelChatState {
+        madeChats[token] ?? ModelChatState(store: self, id: nil)
+    }
+
     func botChat(_ botID: String) -> BotChatState {
         if let known = botChats[botID] { return known }
         let state = BotChatState(store: self, botID: botID)
@@ -347,7 +374,7 @@ final class ChatStore {
     fileprivate func removed(chatID: String) {
         modelChats[chatID] = nil
         runs[chatID] = nil
-        conversations.removeAll { $0.id == chatID }
+        withAnimation(Motion.snappy) { conversations.removeAll { $0.id == chatID } }
         refreshHomeSoon()
     }
 
@@ -375,15 +402,25 @@ final class ChatStore {
         case .started(let chatID, let run):
             runs[chatID] = run
             modelChats[chatID]?.runStarted()
-            markWorking(chatID, true, preview: run.prompt)
+            markWorking(chatID, true)
             ConnectionSeam.runBegan(info(chatID, run))
         case .chunk(let chatID, let turnID, let text):
             guard var run = runs[chatID], run.turnID == turnID else { return }
             run.text += text
             runs[chatID] = run
-        case .step(let chatID, let turnID, let id, let text, let finished, let failed):
+        case .interim(let chatID, let turnID):
             guard var run = runs[chatID], run.turnID == turnID else { return }
-            TranscriptParsing.apply(id: id, text: text, finished: finished, failed: failed, to: &run.steps)
+            let cut = min(run.boundary, run.text.count)
+            let tail = String(run.text.dropFirst(cut)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty {
+                run.notes += (run.notes.isEmpty ? "" : "\n\n") + tail
+                run.text = String(run.text.prefix(cut))
+            }
+            runs[chatID] = run
+        case .step(let chatID, let turnID, let id, let name, let text, let finished, let failed):
+            guard var run = runs[chatID], run.turnID == turnID else { return }
+            TranscriptParsing.apply(id: id, name: name, text: text, finished: finished, failed: failed, to: &run.steps)
+            run.boundary = run.text.count
             runs[chatID] = run
             ConnectionSeam.runChanged(info(chatID, run))
         case .changed(let chatID, let turnID, let change):
@@ -427,7 +464,7 @@ final class ChatStore {
     }
 
     private func runEnded(_ id: String, run: RunState) {
-        markWorking(id, false, preview: nil)
+        markWorking(id, false)
         modelChats[id]?.runEnded(run)
         botChat(forThread: id)?.runEnded(run)
         if modelChats[id] == nil && botChat(forThread: id) == nil {
@@ -438,14 +475,14 @@ final class ChatStore {
         refreshHomeSoon()
     }
 
-    private func markWorking(_ id: String, _ working: Bool, preview: String?) {
+    private func markWorking(_ id: String, _ working: Bool) {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else { return }
         conversations[index].working = working
         if working {
             conversations[index].time = "now"
-            if case .model = conversations[index].kind, let preview, !preview.isEmpty {
-                conversations[index].preview = ChatFormat.oneLine(preview)
-            }
+            // The same words the desktop read gives a working chat (LiveBackend.composeHome), so a poll after this
+            // changes nothing in the row. The prompt used here before flipped the row's text on every reload.
+            if case .model = conversations[index].kind { conversations[index].preview = "Working on it" }
         }
     }
 
@@ -455,7 +492,7 @@ final class ChatStore {
         let botID = threadOwners[id]
         return ConnectionSeam.RunInfo(
             chatID: id, turnID: run.turnID, title: run.title, botID: botID, botName: botID.map { bot($0).name },
-            step: run.steps.last(where: { !$0.done })?.text ?? run.steps.last?.text ?? "",
+            step: (run.steps.last(where: { !$0.done }) ?? run.steps.last)?.plainLabel(running: true) ?? "",
             status: run.status.rawValue, waitingOnPerson: run.request != nil, error: run.error)
     }
 
@@ -463,7 +500,7 @@ final class ChatStore {
         guard !isSample else { return }
         ConnectionSeam.homeChanged(ConnectionSeam.HomeNumbers(
             needsYou: glance.needsYou, running: glance.running,
-            usage: glance.usage.map { ConnectionSeam.Usage(provider: $0.provider, percent: $0.percent) },
+            usage: glance.usage.map { ConnectionSeam.Usage(provider: $0.label, percent: $0.percent) },
             nextEvent: glance.nextEvent))
     }
 
@@ -593,6 +630,7 @@ final class ModelChatState {
         let parsed = TranscriptParsing.body(run.text)
         var live = TranscriptEntry(id: "live-\(run.turnID)", role: .assistant, text: parsed.text, time: run.startedAt)
         live.steps = run.steps
+        live.workNotes = run.notes
         live.files = parsed.files
         live.sources = parsed.sources
         live.streaming = run.isRunning
@@ -1153,7 +1191,8 @@ final class BotChatState {
         if run.stopping { return "Stopping" }
         if run.request != nil { return "\(bot.name) is waiting for you" }
         if let step = run.steps.last(where: { !$0.done }) {
-            let words = step.text.prefix(1).lowercased() + String(step.text.dropFirst())
+            let label = step.plainLabel(running: true)
+            let words = label.prefix(1).lowercased() + String(label.dropFirst())
             return "\(bot.name) is \(words)"
         }
         return run.text.isEmpty ? "\(bot.name) is thinking" : nil

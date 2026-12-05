@@ -238,8 +238,13 @@ final class SampleBackend: ChatBackend {
     func pollHome() async throws -> HomeData? { nil }
 
     func loadGlance() async throws -> Glance {
-        Glance(usage: SampleData.usage.map { GlanceUsage(provider: $0.provider, percent: $0.percent) },
+        Glance(usage: SampleData.usage.map { GlanceUsage(provider: $0.provider, percent: $0.percent, accountName: $0.account) },
                nextEvent: SampleData.nextEvent, needsYou: 1, running: 2)
+    }
+
+    func loadModelUsage() async throws -> [ModelUsageGroup] {
+        let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
+        return ModelUsageGroup.groups(plan)
     }
 
     // MARK: Model chats
@@ -338,7 +343,7 @@ final class SampleBackend: ChatBackend {
             TranscriptParsing.apply(id: id, text: text, finished: finished, failed: false, to: &run.steps)
             runs[chatID] = run
         }
-        onEvent?(.step(chatID: chatID, turnID: turnID, id: id, text: text, finished: finished, failed: false))
+        onEvent?(.step(chatID: chatID, turnID: turnID, id: id, name: "", text: text, finished: finished, failed: false))
     }
 
     /// End the turn and save what it wrote, as the desktop would.

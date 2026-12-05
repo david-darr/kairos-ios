@@ -172,6 +172,9 @@ nonisolated enum Route: Hashable, Sendable {
     case newChat
     /// A new model chat that joins this project at its first message.
     case newChatInProject(String)
+    /// A new chat started from the Make tab's prompt card: its first message is already on its way. The text is the
+    /// token `ChatStore.stageMadeChat` gave it, which finds the chat's state.
+    case madeChat(String)
     /// One chat project and its chats.
     case project(String)
     case area(JumpArea)

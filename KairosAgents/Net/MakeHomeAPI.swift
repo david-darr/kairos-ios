@@ -187,6 +187,16 @@ nonisolated enum MakeHomeKind: String, CaseIterable, Identifiable, Hashable, Sen
         }
     }
 
+    /// The thing's name in a request: "Make a design: ...".
+    var requestWord: String {
+        switch self {
+        case .design: "design"
+        case .slides: "slide deck"
+        case .website: "web page"
+        case .files: "document"
+        }
+    }
+
     /// The shelf it sits on in the phone's own kinds.
     var shelf: MadeKind {
         switch self {

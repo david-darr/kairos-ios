@@ -218,6 +218,7 @@ nonisolated struct BotKnowUsageRunsDTO: Decodable, Sendable {
 }
 
 nonisolated struct BotKnowPlanWindowDTO: Decodable, Sendable {
+    var id: String?
     var name: String?
     var usedPercent: Double?
     var resetsAt: FlexibleDate?
@@ -231,11 +232,37 @@ nonisolated struct BotKnowPlanProviderDTO: Decodable, Sendable {
     var note: String?
     var stale: Bool?
     var windows: [BotKnowLossy<BotKnowPlanWindowDTO>]?
+    /// Whose sign-in this reading is. Missing from older desktops.
+    var account: BotKnowLossy<UsageAccountDTO>?
 }
 
-/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan). Only the providers are read.
+/// The CLI sign-in a reading belongs to (quota_usage.py: the `account` object). `sign_in` is the sign-in's id
+/// or "first"; `name` is its label, such as "Personal" or "FedStack". Every field is optional.
+nonisolated struct UsageAccountDTO: Decodable, Hashable, Sendable {
+    var signIn: String?
+    var name: String?
+    var email: String?
+    var isDefault: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case signIn, name, email
+        case isDefault = "default"
+    }
+}
+
+nonisolated struct ModelUsageModelDTO: Decodable, Sendable {
+    var id: String
+    var name: String?
+    var provider: String?
+    var quota: BotKnowPlanProviderDTO?
+    /// The model's sign-in, or null for local and API models.
+    var account: BotKnowLossy<UsageAccountDTO>?
+}
+
+/// GET /api/bot-usage/plan (quota_usage.py: get_bot_plan).
 nonisolated struct BotKnowPlanDTO: Decodable, Sendable {
     var providers: [BotKnowLossy<BotKnowPlanProviderDTO>]?
+    var models: [BotKnowLossy<ModelUsageModelDTO>]?
 }
 
 // MARK: - The bot record
@@ -702,6 +729,54 @@ nonisolated enum BotKnowledgeSamples {
      "models": [{"id": "ep1", "name": "Claude", "kind": "claude_cli"}]}
     """#
 
+    /// Two Claude sign-ins, Personal (the default) and FedStack, each with its own reading; Codex with one.
+    /// The FedStack model is listed first, so the default-first order is the client's doing.
+    static let homeUsagePlan = #"""
+    {"models": [
+        {"id": "ep2", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 12, "resets_at": 1796420880},
+            {"name": "Weekly", "used_percent": 31, "resets_at": 1797018480}]},
+         "account": {"sign_in": "s-fed", "name": "FedStack", "email": null, "default": false}},
+        {"id": "ep1", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]},
+         "account": {"sign_in": "first", "name": "Personal", "email": null, "default": true}},
+        {"id": "ep3", "name": "Local Llama", "account": null}],
+     "providers": [
+        {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}],
+         "account": {"sign_in": "first", "name": "Personal", "email": null, "default": true}},
+        {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 12, "resets_at": 1796420880},
+            {"name": "Weekly", "used_percent": 31, "resets_at": 1797018480}],
+         "account": {"sign_in": "s-fed", "name": "FedStack", "email": null, "default": false}},
+        {"provider": "codex", "windows": [
+            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9, "resets_at": 1796932080}],
+         "account": {"sign_in": "first", "name": "Default", "email": null, "default": true}},
+        {"provider": "antigravity", "windows": []}]}
+    """#
+
+    /// The same reading from a desktop that does not send `account` yet.
+    static let homeUsagePlanLegacy = #"""
+    {"models": [
+        {"id": "ep1", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080},
+            {"name": "Monthly", "used_percent": 100}]}},
+        {"id": "ep2", "quota": {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]}},
+        {"id": "ep3", "name": "Local Llama"}],
+     "providers": [
+        {"provider": "claude", "windows": [
+            {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
+            {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]},
+        {"provider": "codex", "windows": [
+            {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9, "resets_at": 1796932080}]},
+        {"provider": "antigravity", "windows": []}]}
+    """#
+
     static let agent = #"""
     {"agent": {"id": "a1b2c3d4e5", "name": "Scout", "revision": 7, "enabled": true, "daily_run_cap": 50, "runs_today": 3,
                "place": "auto", "keep_signed_in": true, "browser_enabled": true, "browser_profile": "shared:0a1b2c3d4e5f",
@@ -854,6 +929,26 @@ nonisolated enum BotKnowledgeSamples {
                   BotKnowWire.items(plan[0].windows).items.last?.resetsAt?.date == nil, plan[1].status == "needs_sign_in"
             else { throw SampleMismatch("usage fields") }
             return "totals, 2 groups, 2 runs, 2 plans"
+        },
+        DecodeCheck("home.model-usage-accounts") {
+            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
+            let groups = ModelUsageGroup.groups(plan)
+            guard groups.map(\.name) == ["Claude · Personal", "Claude · FedStack", "Codex"],
+                  groups.map(\.hour) == [42.5, 12, 22], groups.map(\.week) == [64, 31, 9],
+                  groups.map({ $0.hourReset?.timeIntervalSince1970 }) == [1796413680, 1796420880, nil],
+                  groups.map({ $0.weekReset?.timeIntervalSince1970 }) == [1796932080, 1797018480, 1796932080]
+            else { throw SampleMismatch("model usage accounts: \(groups.map(\.name))") }
+            return "two Claude accounts labelled, default first; one Codex account unlabelled"
+        },
+        DecodeCheck("home.model-usage") {
+            let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlanLegacy)
+            let groups = ModelUsageGroup.groups(plan)
+            guard groups.map(\.name) == ["Claude", "Codex"],
+                  groups.map(\.hour) == [42.5, 22], groups.map(\.week) == [64, 9],
+                  groups.map({ $0.hourReset?.timeIntervalSince1970 }) == [1796413680, nil],
+                  groups.map({ $0.weekReset?.timeIntervalSince1970 }) == [1796932080, 1796932080]
+            else { throw SampleMismatch("model usage windows") }
+            return "shared allowance and provider fallback, with session and weekly percentages and reset times"
         },
         DecodeCheck("botknow.conversations") {
             let agent = try KJSON.decode(BotKnowAgentDTO.self, from: BotKnowledgeSamples.agent)

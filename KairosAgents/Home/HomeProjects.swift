@@ -187,7 +187,6 @@ struct ProjectScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 30)
-            .animation(Motion.snappy, value: chats)
         }
         .scrollIndicators(.hidden)
         .refreshable { await store.refreshHome() }

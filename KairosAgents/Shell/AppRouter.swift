@@ -41,6 +41,8 @@ final class AppRouter {
     var visited: Set<AppTab> = [.home]
     var paths: [AppTab: [Route]] = [:]
     var sheet: SheetRoute?
+    var modelUsageOpen = false
+    var modelUsageCardFrame: CGRect?
     /// true while the All bots page is up over Home. It is a cover with its own stack, because its pages
     /// push Bots pages, which Home's stack of `Route` values cannot hold.
     var allBotsShown = false
@@ -222,17 +224,17 @@ extension Route {
     /// Pages that fill the detail column in the wide layout.
     var opensInDetail: Bool {
         switch self {
-        case .bot, .chat, .newChat, .newChatInProject, .project, .page: true
+        case .bot, .chat, .newChat, .newChatInProject, .madeChat, .project, .page: true
         case .area: false
         }
     }
 }
 
-/// The floating chrome: is the bar small, is the Jump to panel open, what is running.
+/// The floating chrome: is the bar small, is Jump to open, what is running.
 @Observable
 final class ChromeState {
     var collapsed = false
-    var jumpOpen = false
+    private(set) var jumpOpen = false
     /// Goes up each time the gold circle is tapped on Library or Desktop. The screen showing there
     /// watches it and opens its own "new" action (a new event, a new card, a new Forge session).
     var addTick = 0

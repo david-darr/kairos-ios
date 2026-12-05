@@ -47,6 +47,18 @@ nonisolated enum ChatSamples {
     }
     """#
 
+    /// Two Claude sign-ins: one row each, named. Codex has one sign-in, so no name.
+    static let phoneHomeAccounts = #"""
+    {
+      "usage": [
+        { "provider": "Claude", "percent": 64, "resets_at": "2026-11-14T15:05:00Z", "account_name": "Personal" },
+        { "provider": "Claude", "percent": 31, "resets_at": null, "account_name": "FedStack" },
+        { "provider": "Codex", "percent": 22, "resets_at": null, "account_name": null }
+      ],
+      "next_event": null, "needs_you": 0, "running": 0
+    }
+    """#
+
     static let phoneHomeEmpty = #"""
     { "usage": [], "next_event": null, "needs_you": 0, "running": 0 }
     """#
@@ -337,6 +349,18 @@ nonisolated enum ChatSamples {
             try expect(home.needsYou == 2 && home.running == 1, "counts")
             let empty = try KJSON.decode(PhoneHomeDTO.self, from: phoneHomeEmpty)
             try expect(empty.nextEvent == nil && (empty.usage ?? []).isEmpty, "empty home")
+            try expect(usage.allSatisfy { $0.accountName == nil }, "older desktop has no account_name")
+            let accounts = try need(KJSON.decode(PhoneHomeDTO.self, from: phoneHomeAccounts).usage, "accounts usage")
+            let labels = accounts.map {
+                GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName).label
+            }
+            try expect(labels == ["Claude · Personal", "Claude · FedStack", "Codex"], "account labels \(labels)")
+            let pills = accounts.map {
+                GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName)
+            }
+            try expect(pills.map(\.modelMark) == ["model-claude", "model-claude", "model-openai"], "Home card logos")
+            try expect(pills.map(\.shownAccount) == ["Personal", "FedStack", nil], "Home card shows a name only beside several accounts")
+            try expect(GlanceUsage(provider: "Antigravity", percent: 1).modelMark == nil, "no logo falls back to the name")
             return "\(usage.count) providers, next \(try need(home.nextEvent?.title, "next_event.title"))"
         },
         DecodeCheck("phone.ring") {
