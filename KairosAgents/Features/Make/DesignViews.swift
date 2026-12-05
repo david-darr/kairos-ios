@@ -1078,6 +1078,7 @@ struct DesignScreen: View {
                 }
             }
         }
+        .kClearOfWindowControls()
         .padding(.bottom, 6)
         .background { HeaderFade() }
     }

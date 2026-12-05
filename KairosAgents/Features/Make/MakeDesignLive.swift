@@ -1622,6 +1622,7 @@ struct MakeDesignScreenLive: View {
                 if let number = previewing { previewBanner(number) }
             }
         }
+        .kClearOfWindowControls()
         .padding(.bottom, 6)
         .background { HeaderFade() }
     }

@@ -322,6 +322,7 @@ private struct BotChatScreen: View {
             Spacer()
             GlassIconButton(symbol: "phone", label: "Call \(bot.name)") { showCall = true }
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)

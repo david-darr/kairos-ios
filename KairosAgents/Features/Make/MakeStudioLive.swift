@@ -1783,7 +1783,7 @@ struct MakeStudioReport: View {
                 }
                 MakeStudioPendingLine(key: "report")
                 if !sent, !busy, live.reportSentThisWeek(MakeStudioLive.accountKey) {
-                    HintLine(text: "This phone sent, or tried to send, the report this week. Sending again may put a second note in your Inbox and, with hands-off posting on, a second Reach me message.")
+                    HintLine(text: "This \(Device.noun) sent, or tried to send, the report this week. Sending again may put a second note in your Inbox and, with hands-off posting on, a second Reach me message.")
                 }
                 MakePillButton(title: sent ? "Sent to your Inbox" : (busy ? "Not confirmed" : "Send to my Inbox"),
                                symbol: sent ? "checkmark" : "tray.and.arrow.down", filled: !sent && !busy) {

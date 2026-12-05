@@ -600,11 +600,11 @@ struct RemoteAccessScreen: View {
         .confirmationDialog(unpairTarget.map { $0.current ? "Unpair this \($0.name)?" : "Unpair \($0.name)?" } ?? "Unpair?",
                             isPresented: Binding(get: { unpairTarget != nil }, set: { if !$0 { unpairTarget = nil } }),
                             titleVisibility: .visible, presenting: unpairTarget) { device in
-            Button(device.current ? "Unpair this phone" : "Unpair", role: .destructive) { unpair(device) }
+            Button(device.current ? "Unpair this \(Device.noun)" : "Unpair", role: .destructive) { unpair(device) }
             Button("Cancel", role: .cancel) {}
         } message: { device in
             Text(device.current
-                 ? "This phone disconnects from your desktop at once. To use it again, pair it with a new code from the desktop."
+                 ? "This \(Device.noun) disconnects from your desktop at once. To use it again, pair it with a new code from the desktop."
                  : "Its connection stops at once. It can be paired again with a new code from the desktop.")
         }
     }
@@ -840,7 +840,7 @@ struct RemoteAccessScreen: View {
             Button("Turn off", role: .destructive) { turnOff() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Nothing reaches the desktop from your other devices until it is turned on again, this phone included.")
+            Text("Nothing reaches the desktop from your other devices until it is turned on again, this \(Device.noun) included.")
         }
     }
 
@@ -870,7 +870,7 @@ struct RemoteAccessScreen: View {
                 EmptyRow(text: "No phones are paired.")
             }
             ForEach(devices) { device in
-                AccessItemRow(title: device.name, pill: device.current ? "This phone" : nil, pillTone: .working,
+                AccessItemRow(title: device.name, pill: device.current ? "This \(Device.noun)" : nil, pillTone: .working,
                               detail: "Paired \(device.paired) · last seen \(device.lastSeen)", symbol: device.symbol) {
                     YouPillButton(title: "Unpair", danger: true) { unpairTarget = device }
                 }
@@ -884,7 +884,7 @@ struct RemoteAccessScreen: View {
     private func unpair(_ device: AccessPairedDevice) {
         withAnimation(Motion.snappy) { devices.removeAll { $0.id == device.id } }
         Haptics.success()
-        YouStore.shared.say(device.current ? "This phone is unpaired." : "\(device.name) is unpaired.")
+        YouStore.shared.say(device.current ? "This \(Device.noun) is unpaired." : "\(device.name) is unpaired.")
     }
 }
 
@@ -1064,7 +1064,7 @@ struct YouAccessAgentToolsScreen: View {
     var body: some View {
         SettingsPage("Agent tools", subtitle: "The tools every chat and bot may use.") {
             if live.asMember(.tools) {
-                YouAccessLine(text: "Agent tools are changed by an admin. This phone is paired as a member account.")
+                YouAccessLine(text: "Agent tools are changed by an admin. This \(Device.noun) is paired as a member account.")
             } else {
                 YouAccessLoadLine(part: .tools, loading: "Reading the agent tools from your desktop.")
                 YouAccessNoticeLine(part: .tools)
@@ -1187,7 +1187,7 @@ struct YouAccessComputerUseScreen: View {
                     .arrives(3)
                 }
             } else {
-                YouAccessLine(text: "Docker and the kept browser profiles are seen by an admin. This phone is paired as a member account.")
+                YouAccessLine(text: "Docker and the kept browser profiles are seen by an admin. This \(Device.noun) is paired as a member account.")
             }
 
             YouAccessLoadLine(part: .computers, loading: "Reading the running computers.")
@@ -1266,7 +1266,7 @@ struct YouAccessRemoteScreen: View {
                     EmptyRow(text: "No phones are paired.")
                 }
                 ForEach(live.devices) { device in
-                    AccessItemRow(title: device.name, pill: device.current ? "This phone" : nil, pillTone: .working,
+                    AccessItemRow(title: device.name, pill: device.current ? "This \(Device.noun)" : nil, pillTone: .working,
                                   detail: "Paired \(YouAccessLive.day(device.paired)) · last seen \(YouAccessLive.ago(device.lastSeen))",
                                   symbol: device.model.hasPrefix("iPad") ? "ipad" : "iphone") {
                         if device.current {
@@ -1291,9 +1291,9 @@ struct YouAccessRemoteScreen: View {
         .task(id: YouAccessLive.connectionKey) { await live.read(.devices) }
         .sheet(item: $unpairing) { device in
             if device.current {
-                ConfirmSheet(title: "Unpair this phone?",
-                             detail: "This phone's access to your desktop ends at once, and it goes back to sample data. To use it again, pair it with a new code from your desktop.",
-                             confirm: "Unpair this phone") {
+                ConfirmSheet(title: "Unpair this \(Device.noun)?",
+                             detail: "This \(Device.noun)'s access to your desktop ends at once, and it goes back to sample data. To use it again, pair it with a new code from your desktop.",
+                             confirm: "Unpair this \(Device.noun)") {
                     Task {
                         if await live.unpairThisPhone() {
                             Haptics.success()
@@ -1321,7 +1321,7 @@ struct YouAccessForgeScreen: View {
     var body: some View {
         SettingsPage("Forge", subtitle: "Where coding projects live, and who may use their terminals.") {
             if live.asMember(.forge) {
-                YouAccessLine(text: "Forge settings need an admin account on your desktop. This phone is paired as a member account.")
+                YouAccessLine(text: "Forge settings need an admin account on your desktop. This \(Device.noun) is paired as a member account.")
             } else {
                 YouAccessLoadLine(part: .forge, loading: "Reading the Forge settings from your desktop.")
                 YouAccessNoticeLine(part: .forge)
@@ -1367,7 +1367,7 @@ struct YouAccessForgeScreen: View {
         }
         .sheet(isPresented: $confirmOff) {
             ConfirmSheet(title: "Turn off the terminal over Remote Access?",
-                         detail: "Terminals opened from your other devices close at once, and none can be opened from them, this phone included.",
+                         detail: "Terminals opened from your other devices close at once, and none can be opened from them, this \(Device.noun) included.",
                          confirm: "Turn off") {
                 Task { await live.forgeTerminalOff() }
             }

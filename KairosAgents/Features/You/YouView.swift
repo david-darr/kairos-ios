@@ -88,7 +88,7 @@ nonisolated enum YouIndex {
 
     static let all: [YouEntry] = groups.flatMap(\.entries) + [
         YouEntry(title: "Your account", symbol: "person.crop.circle", route: .account, keywords: "profile colour color pin password two-step"),
-        YouEntry(title: "Accounts on this phone", symbol: "person.2", route: .accounts, keywords: "switch sign out add account"),
+        YouEntry(title: "Accounts on this \(Device.noun)", symbol: "person.2", route: .accounts, keywords: "switch sign out add account"),
         YouEntry(title: "Your desktop", symbol: "desktopcomputer", route: .connection, keywords: "connection pair desktop"),
         YouEntry(title: "Help and the tour", symbol: "questionmark.circle", route: .help, keywords: "welcome tour help version updates"),
     ]
@@ -139,7 +139,7 @@ struct YouHome: View {
                     results
                 } else {
                     SettingsGroup {
-                        YouNavRow(title: "Your account", detail: paired ? "Who this phone is paired as" : "Colour, PIN, password and two-step sign-in", symbol: "person.crop.circle", to: .account)
+                        YouNavRow(title: "Your account", detail: paired ? "Who this \(Device.noun) is paired as" : "Colour, PIN, password and two-step sign-in", symbol: "person.crop.circle", to: .account)
                         YouNavRow(title: "Your desktop", detail: paired ? Connection.shared.statusLine : "Not paired. Showing sample data", symbol: "desktopcomputer", to: .connection)
                     }
                     .arrives(3)
@@ -180,8 +180,8 @@ struct YouHome: View {
                             NoteText(text: note, symbol: "exclamationmark.triangle")
                         }
                         SettingsGroup {
-                            ActionRow(title: live.unpairingThisPhone ? "Unpairing..." : "Unpair this phone",
-                                      detail: "Ends this phone's access to your desktop. Your chats and bots stay there.",
+                            ActionRow(title: live.unpairingThisPhone ? "Unpairing..." : "Unpair this \(Device.noun)",
+                                      detail: "Ends this \(Device.noun)'s access to your desktop. Your chats and bots stay there.",
                                       symbol: "rectangle.portrait.and.arrow.right", tone: .danger) {
                                 if !live.unpairingThisPhone { confirmUnpair = true }
                             }
@@ -221,9 +221,9 @@ struct YouHome: View {
             Text(signOutMessage)
         }
         .sheet(isPresented: $confirmUnpair) {
-            ConfirmSheet(title: "Unpair this phone?",
-                         detail: "This phone's access to your desktop ends at once, and it goes back to sample data. Your chats and bots stay on your desktop. To use it again, pair it with a new code from your desktop.",
-                         confirm: "Unpair this phone") {
+            ConfirmSheet(title: "Unpair this \(Device.noun)?",
+                         detail: "This \(Device.noun)'s access to your desktop ends at once, and it goes back to sample data. Your chats and bots stay on your desktop. To use it again, pair it with a new code from your desktop.",
+                         confirm: "Unpair this \(Device.noun)") {
                 unpairThisPhone()
             }
         }
@@ -250,9 +250,9 @@ struct YouHome: View {
     private var signOutMessage: String {
         if store.accounts.count > 1 {
             let next = store.accounts.first { $0.id != store.currentID }?.name ?? "another account"
-            return "Its chats stay on your desktop. This phone switches to \(next)."
+            return "Its chats stay on your desktop. This \(Device.noun) switches to \(next)."
         }
-        return "This phone forgets the desktop. You can pair it again any time."
+        return "This \(Device.noun) forgets the desktop. You can pair it again any time."
     }
 
     private var header: some View {
@@ -264,7 +264,7 @@ struct YouHome: View {
             Text(account.name)
                 .font(KFont.display(36))
                 .foregroundStyle(Palette.ink)
-            Text(paired ? "\(account.role) · this phone is paired as this account" : "Sample account · not paired")
+            Text(paired ? "\(account.role) · this \(Device.noun) is paired as this account" : "Sample account · not paired")
                 .font(KFont.ui(14.5, relativeTo: .subheadline))
                 .foregroundStyle(Palette.inkFaint)
             if !paired {
@@ -279,7 +279,7 @@ struct YouHome: View {
     private var switcher: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                SectionLabel(text: "Accounts on this phone")
+                SectionLabel(text: "Accounts on this \(Device.noun)")
                 NavigationLink(value: YouRoute.accounts) {
                     Text("Manage").font(KFont.ui(14, .medium, relativeTo: .footnote)).foregroundStyle(Palette.goldText)
                         .frame(minHeight: 44)
@@ -322,7 +322,7 @@ struct YouHome: View {
     private var pairedSwitcher: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                SectionLabel(text: "Account on this phone")
+                SectionLabel(text: "Account on this \(Device.noun)")
                 NavigationLink(value: YouRoute.accounts) {
                     Text("Manage").font(KFont.ui(14, .medium, relativeTo: .footnote)).foregroundStyle(Palette.goldText)
                         .frame(minHeight: 44)
@@ -341,7 +341,7 @@ struct YouHome: View {
                 .padding(.vertical, 6)
                 .padding(.horizontal, 6)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(account.name), the account this phone is paired as")
+                .accessibilityLabel("\(account.name), the account this \(Device.noun) is paired as")
             }
         }
     }
@@ -445,7 +445,7 @@ struct PinSheet: View {
                     Text("Switch to \(account.name)")
                         .font(KFont.ui(21, .semibold, relativeTo: .title3))
                         .foregroundStyle(Palette.ink)
-                    Text("This account asks its PIN on this phone.")
+                    Text("This account asks its PIN on this \(Device.noun).")
                         .font(KFont.ui(15, relativeTo: .subheadline))
                         .foregroundStyle(Palette.inkDim)
                 }

@@ -15,6 +15,8 @@ landscape desktop -kScreen desktop
 landscape you -kScreen you
 landscape all-bots -kScreen allbots
 landscape sidebar-collapsed -kScreen ipad-sidebar-collapsed
+landscape usage -kScreen home-usage
+portrait calendar -kScreen ipad-calendar
 # Run the windowed rows after the full-size captures.
 narrow draft -kScreen bot
 narrow home -kScreen home

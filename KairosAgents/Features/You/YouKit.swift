@@ -298,6 +298,7 @@ struct SettingsPage<Content: View, Trailing: View>: View {
                 Spacer()
                 trailing
             }
+            .kClearOfWindowControls()
             .frame(minHeight: paneRoot ? 20 : 0)
             .padding(.horizontal, 16)
             .padding(.top, 4)

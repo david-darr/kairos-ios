@@ -202,6 +202,7 @@ struct ProjectScreen: View {
                     Spacer()
                 }
             }
+            .kClearOfWindowControls()
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 10)

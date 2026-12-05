@@ -225,7 +225,7 @@ private struct SetupChecklistSheet: View {
         ("A model is added", "Claude Code CLI and a local model", true),
         ("Kip is set up", "Your front desk bot is ready", true),
         ("A way to reach you", "Add a channel so bots can message you", false),
-        ("Notifications on this phone", "So a bot can tap you", false),
+        ("Notifications on this \(Device.noun)", "So a bot can tap you", false),
     ]
 
     var body: some View {
@@ -1249,7 +1249,7 @@ struct YouBotsPrefsScreen: View {
     var body: some View {
         SettingsPage("Bot preferences", subtitle: "How bots look and behave in chats.") {
             SettingsGroup("Interface") {
-                YouBotsWhere(text: "Chat width, font, bubble colours, threads and the sidebar are set in Kairos on your desktop. It keeps them in its own browser, so this phone cannot show them.")
+                YouBotsWhere(text: "Chat width, font, bubble colours, threads and the sidebar are set in Kairos on your desktop. It keeps them in its own browser, so this \(Device.noun) cannot show them.")
                     .padding(.vertical, 12)
             }
             .arrives(0)
@@ -1314,7 +1314,7 @@ struct YouBotsKeysScreen: View {
     }
 
     var body: some View {
-        SettingsPage("Keys", subtitle: "Keys are saved encrypted on your desktop. This phone only sees whether each one is saved.") {
+        SettingsPage("Keys", subtitle: "Keys are saved encrypted on your desktop. This \(Device.noun) only sees whether each one is saved.") {
             YouBotsLoadLine(part: .keys, loading: "Reading your keys from your desktop.")
             if live.load(.keys) == .loaded {
                 ForEach(groups, id: \.self) { group in
@@ -1337,7 +1337,7 @@ struct YouBotsKeysScreen: View {
                         ValueRow(title: "Remember what is said in rooms", value: Self.roomWords(resources.roomCapture))
                     }
                 }
-                YouBotsWhere(text: "Keys are pasted, tested and cleared in Kairos on your desktop. A key never goes through this phone, and these settings are changed there too.")
+                YouBotsWhere(text: "Keys are pasted, tested and cleared in Kairos on your desktop. A key never goes through this \(Device.noun), and these settings are changed there too.")
             }
         }
         .task(id: YouBotsLive.connectionKey) { await live.read(.keys) }
@@ -1398,7 +1398,7 @@ struct YouBotsLoginsScreen: View {
                     StatusRow(title: "1Password", detail: "Lets bots fill from the vaults you choose.", symbol: "key",
                               status: onePasswordWords, tone: live.onePassword?.connected == true ? .ok : .muted)
                 }
-                YouBotsWhere(text: "Logins, passwords, one-time codes and 1Password are added, changed and removed in Kairos on your desktop. They never go through this phone.")
+                YouBotsWhere(text: "Logins, passwords, one-time codes and 1Password are added, changed and removed in Kairos on your desktop. They never go through this \(Device.noun).")
             }
         }
         .task(id: YouBotsLive.connectionKey) { await live.read(.logins) }
@@ -1478,7 +1478,7 @@ struct YouBotsSkillsScreen: View {
         .task(id: YouBotsLive.connectionKey) { await live.read(.library) }
         .sheet(item: $turningOff) { skill in
             ConfirmSheet(title: "Turn off /\(skill.id)?",
-                         detail: "No bot can use it until it is read in full and turned on again in Kairos on your desktop. This phone cannot turn it back on.",
+                         detail: "No bot can use it until it is read in full and turned on again in Kairos on your desktop. This \(Device.noun) cannot turn it back on.",
                          confirm: "Turn off") {
                 if let revision = skill.revision {
                     Task { await live.skillOff(skill.id, revision: revision) }
@@ -1698,7 +1698,7 @@ struct YouBotsComputersScreen: View {
             .kGlass(Capsule(), interactive: true)
         }) {
             if !YouBotsLive.isAdmin || live.memberOnly.contains(.computers) {
-                YouAccessLine(text: "Bot computers are seen by an admin. This phone is paired as a member account.")
+                YouAccessLine(text: "Bot computers are seen by an admin. This \(Device.noun) is paired as a member account.")
             } else {
                 YouBotsLoadLine(part: .computers, loading: "Reading the bot computers from your desktop.")
                 YouBotsNoticeLine(part: .computers)
@@ -1823,13 +1823,13 @@ struct YouBotsAppsScreen: View {
                     YouBotsWhere(text: live.skippedApps == 1 ? "1 app could not be read here. See it in Kairos on your desktop."
                                  : "\(live.skippedApps) apps could not be read here. See them in Kairos on your desktop.")
                 }
-                YouBotsWhere(text: "Connecting, signing in and disconnecting an app, and adding, editing, testing and turning on a tool server, are done in Kairos on your desktop. A server's address and command never go through this phone.")
+                YouBotsWhere(text: "Connecting, signing in and disconnecting an app, and adding, editing, testing and turning on a tool server, are done in Kairos on your desktop. A server's address and command never go through this \(Device.noun).")
             }
         }
         .task(id: YouBotsLive.connectionKey) { await live.read(.apps) }
         .sheet(item: $turningOff) { server in
             ConfirmSheet(title: "Turn off \(server.name)?",
-                         detail: "No bot can use its tools until it is turned on again in Kairos on your desktop. This phone cannot turn it back on.",
+                         detail: "No bot can use its tools until it is turned on again in Kairos on your desktop. This \(Device.noun) cannot turn it back on.",
                          confirm: "Turn off") {
                 Task { await live.mcpOff(server.id) }
             }

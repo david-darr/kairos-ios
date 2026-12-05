@@ -65,7 +65,33 @@ nonisolated enum Radius {
     static let chromePanel: CGFloat = 34
 }
 
+/// Words for the device the app runs on, so copy written for the phone reads right on an iPad.
+nonisolated enum Device {
+    /// Read from the hardware's model name, so any code can ask, on any thread.
+    static let isPad: Bool = {
+        var info = utsname()
+        uname(&info)
+        let machine = withUnsafePointer(to: &info.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
+        }
+        return (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine).hasPrefix("iPad")
+    }()
+    /// "phone" or "iPad", for "this phone" and "this iPad".
+    static let noun = isPad ? "iPad" : "phone"
+}
+
 extension View {
+    /// iPad: a header row keeps clear of the window controls that sit in a window's top leading corner
+    /// (it moves over and narrows by their width, only while they are there). iPhone is untouched.
+    @ViewBuilder
+    func kClearOfWindowControls() -> some View {
+        if Device.isPad {
+            containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            self
+        }
+    }
+
     /// Real Liquid Glass with the warm Kairos wash. For chrome: bars, round buttons, pills, composers.
     func kGlass<S: Shape>(_ shape: S, tint: Color = Palette.glassTint, interactive: Bool = false) -> some View {
         glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
@@ -343,6 +369,7 @@ struct TabHeader<Trailing: View>: View {
             Spacer()
             trailing
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 12)

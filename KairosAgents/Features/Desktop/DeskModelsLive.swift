@@ -236,7 +236,7 @@ final class DeskModelsLive {
     static let adminLine = "Local models need an admin account on your desktop."
     /// For a change that was already sent when the paired desktop changed: it may have happened.
     private static let changedLine = "Your paired desktop changed. Nothing was sent."
-    private static let movedAfterSend = "Your paired desktop changed before it answered, so this phone cannot tell whether it happened. Check that desktop."
+    private static let movedAfterSend = "Your paired desktop changed before it answered, so this \(Device.noun) cannot tell whether it happened. Check that desktop."
 
     private var current: Bool { on && account == DeskForgeLive.accountKey }
 
@@ -346,11 +346,11 @@ final class DeskModelsLive {
         case .sending?:
             return "Sending this to your desktop."
         case .checking?:
-            return "Your desktop has not confirmed \(what) yet, and this phone is checking. It will not be sent again."
+            return "Your desktop has not confirmed \(what) yet, and this \(Device.noun) is checking. It will not be sent again."
         case .quiet(let checked)?:
             return checked
-                ? "This phone did not see \(what) on your desktop. It may still happen. Look at your desktop before you try again."
-                : "This phone could not read your desktop to check \(what). Look at your desktop before you try again."
+                ? "This \(Device.noun) did not see \(what) on your desktop. It may still happen. Look at your desktop before you try again."
+                : "This \(Device.noun) could not read your desktop to check \(what). Look at your desktop before you try again."
         case nil:
             return nil
         }
@@ -918,7 +918,7 @@ final class DeskModelsLive {
                 }
             }
             if lastSeen == name {
-                return .unconfirmed("Your desktop was starting \(name) when this phone last read it. Check on your desktop that it is running. " + why)
+                return .unconfirmed("Your desktop was starting \(name) when this \(Device.noun) last read it. Check on your desktop that it is running. " + why)
             }
             return .unconfirmed(checked
                 ? "Your desktop did not confirm the start, and it is not running \(name) now. " + why

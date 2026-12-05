@@ -27,8 +27,8 @@ struct HomeView: View {
                 if let banner = bannerText {
                     connectionBanner(banner).arrives(0)
                 }
-                // Wide layout: the glance is the four tiles at the top of Home, beside this column.
-                if !regular, showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
+                if regular ? showsUsageCard : showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
                     glanceRow.arrives(0)
                 }
 
@@ -389,7 +389,7 @@ struct HomeView: View {
                     .accessibilityFocused($usageFocused)
                 }
 
-                if let event = store.glance.nextEvent {
+                if !regular, let event = store.glance.nextEvent {
                     Button { router.open(.calendar) } label: {
                         HStack(spacing: 7) {
                             Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
@@ -403,14 +403,14 @@ struct HomeView: View {
 
                 // The bots' own counts once their roster is read, so the pill and the faces' badges agree.
                 let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
-                if !store.isSample && needs > 0 {
+                if !regular && !store.isSample && needs > 0 {
                     HStack(spacing: 7) {
                         Circle().fill(Palette.gold).frame(width: 8, height: 8)
                         Text(HomeFaceWords.needYou(needs)).foregroundStyle(Palette.ink)
                     }
                     .glancePill()
                 }
-                if !store.isSample && store.glance.running > 0 {
+                if !regular && !store.isSample && store.glance.running > 0 {
                     HStack(spacing: 7) {
                         CalmDot(color: Palette.working, size: 6).frame(width: 10)
                         Text("\(store.glance.running) running").foregroundStyle(Palette.ink)

@@ -5,6 +5,8 @@ extension EnvironmentValues {
     @Entry var mailPane: MailPane? = nil
     /// Wide layout: Calendar opens an event in the pane beside it instead of in a sheet.
     @Entry var calOpen: ((CalOccurrence) -> Void)? = nil
+    /// The event open in that pane, so the calendar can mark it.
+    @Entry var calSelectedID: String? = nil
 }
 
 /// What Mail's list needs to drive the pane beside it.
@@ -163,6 +165,7 @@ private struct LibraryCalendarSplit: View {
                 Haptics.tap()
                 selected = item
             })
+            .environment(\.calSelectedID, selected?.id)
             .frame(maxWidth: .infinity)
 
             Palette.line.frame(width: 1)

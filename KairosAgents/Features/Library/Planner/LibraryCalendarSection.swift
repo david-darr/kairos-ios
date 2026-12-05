@@ -9,6 +9,9 @@ struct LibraryCalendarSection: View {
     @State private var sheet: CalSheet?
     /// Wide layout: an event opens in the pane beside the calendar, not in a sheet.
     @Environment(\.calOpen) private var openInPane
+    /// How wide the calendar is drawn. The seven-column week needs room; under that the strip of days stays.
+    @State private var width: CGFloat = 0
+    private var wideWeek: Bool { openInPane != nil && width >= 600 }
 
     /// The store has not yet followed the connection: paired but still holding the sample or another account's
     /// items, or unpaired but still holding a desktop's. Nothing of it is drawn; it follows on appear.
@@ -26,6 +29,8 @@ struct LibraryCalendarSection: View {
             }
         }
         .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .animation(Motion.snappy, value: store.mode)
         .sheet(item: $sheet) { current in
             sheetContent(current)
@@ -54,11 +59,18 @@ struct LibraryCalendarSection: View {
         Group {
             switch store.mode {
             case .week:
-                VStack(alignment: .leading, spacing: 12) {
-                    CalWeekStrip(store: store)
-                    CalLegend(store: store)
-                    dayHeading
-                    CalTimeline(store: store, day: store.selected, onOpen: open)
+                if wideWeek {
+                    VStack(alignment: .leading, spacing: 12) {
+                        CalLegend(store: store)
+                        CalWeekGrid(store: store, onOpen: open)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        CalWeekStrip(store: store)
+                        CalLegend(store: store)
+                        dayHeading
+                        CalTimeline(store: store, day: store.selected, onOpen: open)
+                    }
                 }
             case .day:
                 VStack(alignment: .leading, spacing: 12) {

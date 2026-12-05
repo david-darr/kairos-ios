@@ -76,6 +76,7 @@ struct VaultNoteView: View {
                 GlassIconButton(symbol: "chevron.left", label: "Back to Vault") { dismiss() }
                 Spacer()
             }
+            .kClearOfWindowControls()
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 10)
@@ -186,6 +187,7 @@ struct VaultNoteView: View {
             .kGlass(Circle(), interactive: true)
             .accessibilityLabel("Note options")
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 10)

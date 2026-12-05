@@ -131,6 +131,7 @@ struct NotificationSettingsScreen: View {
             Text("Notifications").font(KFont.ui(20, .semibold)).foregroundStyle(Palette.ink)
             Spacer()
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
         .background { HeaderFade() }

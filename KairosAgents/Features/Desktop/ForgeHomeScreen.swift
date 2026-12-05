@@ -327,7 +327,7 @@ struct ForgeHomeScreen: View {
     private var customizeSheet: some View {
         FittedSheet(estimate: 480) {
             VStack(alignment: .leading, spacing: 14) {
-                DeskSheetTitle(text: "Customize Forge Home", detail: "Saved on this phone.")
+                DeskSheetTitle(text: "Customize Forge Home", detail: "Saved on this \(Device.noun).")
                 VStack(spacing: 0) {
                     ForEach(Array(ForgeWidget.allCases.enumerated()), id: \.element) { index, widget in
                         Toggle(isOn: Binding(

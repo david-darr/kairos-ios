@@ -276,6 +276,7 @@ private struct ModelChatScreen: View {
             }
             .accessibilityLabel("More: documents, model and details")
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)

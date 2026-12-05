@@ -79,10 +79,27 @@ struct RegularShell: View {
             }
             .padding(.leading, 10)
         }
+        .overlay {
+            ModelUsageOverlay(isOpen: usagePresented, cardFrame: router.modelUsageCardFrame) {
+                router.modelUsageOpen = false
+            }
+            .allowsHitTesting(usagePresented)
+        }
+        .onChange(of: router.tab) { _, tab in
+            if tab != .home { router.modelUsageOpen = false }
+        }
+        .onChange(of: you) { _, open in
+            if open { router.modelUsageOpen = false }
+        }
         .animation(Motion.gentle, value: router.tab)
         .animation(Motion.gentle, value: you)
         .animation(Motion.gentle, value: router.allBotsShown)
         .animation(Motion.snappy, value: collapsed)
+    }
+
+    /// The usage panel grows from the usage card at the top of the chat list.
+    private var usagePresented: Bool {
+        router.modelUsageOpen && home && !you && router.modelUsageCardFrame != nil
     }
 }
 
@@ -262,6 +279,7 @@ private struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
         .frame(height: 40)
+        .kClearOfWindowControls()
         .padding(.horizontal, collapsed ? 0 : 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kairos")
@@ -655,7 +673,7 @@ struct HomeOverview: View {
 
     private var tileViews: [AnyView] {
         var views: [AnyView] = [AnyView(needsTile), AnyView(runningTile)]
-        if !store.glance.usage.isEmpty { views.append(AnyView(usageCard)) }
+        if !store.glance.usage.isEmpty { views.append(AnyView(usageTile)) }
         if let event = store.glance.nextEvent { views.append(AnyView(eventTile(event))) }
         return views
     }
@@ -727,18 +745,45 @@ struct HomeOverview: View {
         tile("Model usage") {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(store.glance.usage) { item in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         UsageRing(percent: item.percent)
-                        Text(item.label).font(KFont.ui(15)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text("\(item.percent)%").font(KFont.ui(15)).foregroundStyle(Palette.inkFaint)
+                        // The phone's rule: the model's logo, and the account's name only when the model
+                        // has several accounts. A model with no logo shows its name.
+                        if let mark = item.modelMark {
+                            Image(mark)
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 16, height: 16)
+                                .foregroundStyle(Palette.ink)
+                                .accessibilityHidden(true)
+                            if let account = item.shownAccount {
+                                Text(account).font(KFont.ui(15)).foregroundStyle(Palette.ink).fixedSize()
+                            }
+                        } else {
+                            Text(item.label).font(KFont.ui(15)).foregroundStyle(Palette.ink).fixedSize()
+                        }
+                        Spacer(minLength: 6)
+                        Text("\(item.percent)%").font(KFont.ui(15)).foregroundStyle(Palette.inkFaint).fixedSize()
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(item.provider) \(item.percent) percent")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.label) \(item.percent) percent used")
                 }
             }
             .padding(.top, 2)
         }
+    }
+
+    /// The usage tile opens the same usage panel as the card at the top of the chat list.
+    private var usageTile: some View {
+        Button {
+            Haptics.thud()
+            router.modelUsageOpen = true
+        } label: {
+            usageCard.contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+        .buttonStyle(PressStyle(scale: 0.98))
+        .accessibilityHint("Opens usage details")
     }
 
     private func eventTile(_ event: String) -> some View {

@@ -163,9 +163,15 @@ struct CalTimeline: View {
     @Bindable var store: CalStore
     let day: Date
     let onOpen: (CalOccurrence) -> Void
+    /// One day column of the wide week: the hour lines and the timed events only. The week draws the hour
+    /// labels, the all-day row and the early-hours button once, for all seven days.
+    var bare = false
+    /// Wide layout: the event open in the pane beside the calendar.
+    @Environment(\.calSelectedID) private var selectedID
 
-    private let hourHeight: CGFloat = 54
-    private let gutter: CGFloat = 52
+    static let hourHeight: CGFloat = 54
+    private var hourHeight: CGFloat { Self.hourHeight }
+    private var gutter: CGFloat { bare ? 0 : 52 }
 
     var body: some View {
         let items = store.items(on: day)
@@ -175,7 +181,7 @@ struct CalTimeline: View {
         let early = timed.filter { CalDates.cal.component(.hour, from: clampStart($0)) < 7 && clampEnd($0) <= CalDates.at(day, 7) }
 
         VStack(alignment: .leading, spacing: 10) {
-            if !allDay.isEmpty {
+            if !bare, !allDay.isEmpty {
                 VStack(spacing: 6) {
                     ForEach(allDay) { item in
                         Button { onOpen(item) } label: {
@@ -196,7 +202,7 @@ struct CalTimeline: View {
                 }
             }
 
-            if !early.isEmpty || store.showEarly {
+            if !bare, !early.isEmpty || store.showEarly {
                 Button {
                     Haptics.tap()
                     withAnimation(Motion.snappy) { store.showEarly.toggle() }
@@ -215,12 +221,14 @@ struct CalTimeline: View {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         ForEach(firstHour..<24, id: \.self) { hour in
-                            HStack(alignment: .top, spacing: 6) {
-                                Text(CalDates.at(day, hour).formatted(.dateTime.hour()))
-                                    .font(KFont.ui(11.5, relativeTo: .caption2))
-                                    .foregroundStyle(Palette.inkFaint)
-                                    .frame(width: gutter - 6, alignment: .trailing)
-                                    .offset(y: -7)
+                            HStack(alignment: .top, spacing: bare ? 0 : 6) {
+                                if !bare {
+                                    Text(CalDates.at(day, hour).formatted(.dateTime.hour()))
+                                        .font(KFont.ui(11.5, relativeTo: .caption2))
+                                        .foregroundStyle(Palette.inkFaint)
+                                        .frame(width: gutter - 6, alignment: .trailing)
+                                        .offset(y: -7)
+                                }
                                 Palette.line.frame(height: 1)
                             }
                             .frame(height: hourHeight, alignment: .top)
@@ -243,8 +251,8 @@ struct CalTimeline: View {
                                     Circle().fill(Palette.danger).frame(width: 9, height: 9)
                                     Palette.danger.frame(height: 1.5)
                                 }
-                                .frame(width: geometry.size.width - gutter + 8)
-                                .offset(x: gutter - 8, y: CGFloat(minutes) / 60 * hourHeight - 4.5)
+                                .frame(width: bare ? geometry.size.width : geometry.size.width - gutter + 8)
+                                .offset(x: bare ? 0 : gutter - 8, y: CGFloat(minutes) / 60 * hourHeight - 4.5)
                                 .accessibilityElement()
                                 .accessibilityLabel("Current time")
                             }
@@ -325,30 +333,35 @@ struct CalTimeline: View {
 
     private func block(_ slot: Slot) -> some View {
         let tint = store.tint(slot.item.event)
+        let chosen = slot.item.id == selectedID
         return Button { onOpen(slot.item) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(slot.item.event.title)
-                    .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                    .font(KFont.ui(bare ? 12.5 : 13.5, chosen ? .semibold : .medium, relativeTo: .footnote))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(slot.height > 50 ? 2 : 1)
-                if slot.height >= 44 {
+                if slot.height >= 44, !bare || slot.height >= 64 {
                     Text(slot.item.timeText)
                         .font(KFont.ui(11.5, relativeTo: .caption2))
                         .foregroundStyle(Palette.inkDim)
                         .lineLimit(1)
                 }
             }
-            .padding(.leading, 10)
+            .padding(.leading, bare ? 8 : 10)
             .padding(.trailing, 4)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(tint.opacity(0.24))
+            .background(tint.opacity(chosen ? 0.5 : 0.24))
             .overlay(alignment: .leading) { tint.frame(width: 3.5) }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay {
+                if chosen { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(tint, lineWidth: 2) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .accessibilityLabel("\(slot.item.event.title), \(slot.item.timeText), \(store.sourceName(slot.item.event))")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private func spanText(_ item: CalOccurrence) -> String {
@@ -361,6 +374,146 @@ struct CalTimeline: View {
 
     private func earlyText(_ count: Int) -> String {
         count == 0 ? "Show early hours" : (count == 1 ? "Show early hours (1 before 7 AM)" : "Show early hours (\(count) before 7 AM)")
+    }
+}
+
+// MARK: - Week grid (wide layout)
+
+/// The week as seven day columns on one time axis, for a wide window. The phone keeps the strip of days over
+/// one day's timeline.
+struct CalWeekGrid: View {
+    @Bindable var store: CalStore
+    let onOpen: (CalOccurrence) -> Void
+    @Environment(\.calSelectedID) private var selectedID
+
+    private let gutter: CGFloat = 46
+
+    var body: some View {
+        let start = CalDates.weekStart(store.selected)
+        let days = (0..<7).map { CalDates.add($0, to: start) }
+        let firstHour = store.showEarly ? 0 : 7
+        let wholeDay = days.map { allDay(on: $0) }
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: gutter, height: 1)
+                ForEach(days, id: \.self) { day in dayHead(day) }
+            }
+
+            if wholeDay.contains(where: { !$0.isEmpty }) {
+                HStack(alignment: .top, spacing: 0) {
+                    Text("All day")
+                        .font(KFont.ui(11.5, relativeTo: .caption2))
+                        .foregroundStyle(Palette.inkFaint)
+                        .frame(width: gutter - 6, height: 26, alignment: .trailing)
+                        .padding(.trailing, 6)
+                    ForEach(Array(days.enumerated()), id: \.offset) { index, _ in
+                        VStack(spacing: 3) {
+                            ForEach(wholeDay[index]) { item in chip(item) }
+                        }
+                        .padding(.horizontal, 2)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                    }
+                }
+            }
+
+            Button {
+                Haptics.tap()
+                withAnimation(Motion.snappy) { store.showEarly.toggle() }
+            } label: {
+                Label(store.showEarly ? "Hide early hours" : "Show early hours",
+                      systemImage: store.showEarly ? "chevron.up" : "chevron.down")
+                    .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.goldText)
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.leading, gutter)
+
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    ForEach(firstHour..<24, id: \.self) { hour in
+                        Text(CalDates.at(start, hour).formatted(.dateTime.hour()))
+                            .font(KFont.ui(11.5, relativeTo: .caption2))
+                            .foregroundStyle(Palette.inkFaint)
+                            .frame(width: gutter - 6, alignment: .trailing)
+                            .offset(y: -7)
+                            .frame(width: gutter, height: CalTimeline.hourHeight, alignment: .topLeading)
+                    }
+                }
+                .padding(.top, 8)
+                .accessibilityHidden(true)
+
+                ForEach(days, id: \.self) { day in
+                    CalTimeline(store: store, day: day, onOpen: onOpen, bare: true)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            if CalDates.same(day, store.selected) { Palette.surface.opacity(0.6) }
+                        }
+                        .overlay(alignment: .leading) { Palette.line.frame(width: 1) }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(CalDates.longDay(day))
+                }
+            }
+        }
+    }
+
+    private func allDay(on day: Date) -> [CalOccurrence] {
+        let start = CalDates.day(day)
+        return store.items(on: day).filter { $0.event.allDay || ($0.start <= start && $0.end >= CalDates.add(1, to: start)) }
+    }
+
+    private func dayHead(_ day: Date) -> some View {
+        let selected = CalDates.same(day, store.selected)
+        let today = CalDates.same(day, store.today)
+        return Button {
+            Haptics.select()
+            withAnimation(Motion.snappy) { store.selected = day }
+        } label: {
+            VStack(spacing: 4) {
+                Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(KFont.ui(12, .medium, relativeTo: .caption))
+                    .foregroundStyle(today ? Palette.goldText : Palette.inkFaint)
+                Text("\(CalDates.cal.component(.day, from: day))")
+                    .font(KFont.ui(16, selected || today ? .semibold : .regular))
+                    .foregroundStyle(selected ? Palette.onGold : (today ? Palette.goldText : Palette.ink))
+                    .frame(width: 32, height: 32)
+                    .background {
+                        if selected {
+                            Circle().fill(LinearGradient(colors: [Palette.goldHi, Palette.goldDeep], startPoint: .top, endPoint: .bottom))
+                        } else if today {
+                            Circle().strokeBorder(Palette.gold, lineWidth: 1.5)
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .accessibilityLabel("\(CalDates.longDay(day)), \(CalDates.countHeading(store.items(on: day).count))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func chip(_ item: CalOccurrence) -> some View {
+        let tint = store.tint(item.event)
+        let chosen = item.id == selectedID
+        return Button { onOpen(item) } label: {
+            Text(item.event.title)
+                .font(KFont.ui(12, chosen ? .semibold : .medium, relativeTo: .caption))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .background(tint.opacity(chosen ? 0.5 : 0.24), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay {
+                    if chosen { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(tint, lineWidth: 2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .accessibilityLabel("\(item.event.title), all day, \(store.sourceName(item.event))")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 

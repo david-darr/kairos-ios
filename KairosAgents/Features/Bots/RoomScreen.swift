@@ -206,6 +206,7 @@ struct RoomScreen: View {
                 .kGlass(Capsule())
             }
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)
@@ -797,6 +798,7 @@ struct BotRoomLiveScreen: View {
             }
             if let pinnedID = room.pinnedMessageId { pinnedBar(pinnedID) }
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)

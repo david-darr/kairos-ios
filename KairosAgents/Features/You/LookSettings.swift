@@ -170,7 +170,7 @@ struct LookScreen: View {
     private var paired: Bool { previewPaired || YouAccessLive.isPaired }
 
     var body: some View {
-        SettingsPage("Appearance", subtitle: paired ? "The look and icon on this phone." : "The look on this phone, and how your backgrounds and Kip look.") {
+        SettingsPage("Appearance", subtitle: paired ? "The look and icon on this \(Device.noun)." : "The look on this \(Device.noun), and how your backgrounds and Kip look.") {
             if !paired {
                 Button { confirmReset = true } label: {
                     Text("Reset").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
@@ -182,7 +182,7 @@ struct LookScreen: View {
         } content: {
             if !paired {
                 // The page's own mark is off: the look and the app icon are real on this phone.
-                YouSampleMark(text: "Night, Light and the app icon are real on this phone. Backgrounds, Kip and chat style are sample data until you pair your desktop.")
+                YouSampleMark(text: "Night, Light and the app icon are real on this \(Device.noun). Backgrounds, Kip and chat style are sample data until you pair your desktop.")
                 LookPreview()
                     .arrives(0)
             }
@@ -239,7 +239,7 @@ struct LookScreen: View {
                         look.imageData = data
                         look.background = .image
                     }
-                    YouStore.shared.say("Picture saved on this phone")
+                    YouStore.shared.say("Picture saved on this \(Device.noun)")
                 }
             }
         }
@@ -359,7 +359,7 @@ struct LookScreen: View {
     }
 
     private var imageGroup: some View {
-        SettingsGroup("Your picture", footer: "PNG, JPEG or HEIC. It stays on this phone.") {
+        SettingsGroup("Your picture", footer: "PNG, JPEG or HEIC. It stays on this \(Device.noun).") {
             PhotosPicker(selection: $photo, matching: .images) {
                 RowLabel(title: look.image == nil ? "Choose a picture" : "Replace picture", symbol: "photo")
                     .padding(.horizontal, 16)
@@ -487,7 +487,7 @@ struct LookScreen: View {
     }
 
     private var scenesGroup: some View {
-        SettingsGroup("Halftone scenes", footer: "Dotted pictures behind Home and chats. Your own pictures stay on this phone.") {
+        SettingsGroup("Halftone scenes", footer: "Dotted pictures behind Home and chats. Your own pictures stay on this \(Device.noun).") {
             YouToggleRow(title: "Halftone backgrounds", isOn: $look.halftone)
             if look.halftone {
                 ForEach(["Home", "New chat", "Conversation"], id: \.self) { scene in
@@ -880,10 +880,10 @@ struct LayoutScreen: View {
     private var paired: Bool { previewPaired || YouAccessLive.isPaired }
 
     var body: some View {
-        SettingsPage("Layout", subtitle: paired ? "What sits on the tab bar on this phone. Every change saves at once." : "What sits on the tab bar and on Home. Every change saves at once.") {
+        SettingsPage("Layout", subtitle: paired ? "What sits on the tab bar on this \(Device.noun). Every change saves at once." : "What sits on the tab bar and on Home. Every change saves at once.") {
             if !paired {
                 // The page's own mark is off: the tab bar and its shortcut are real on this phone.
-                YouSampleMark(text: "The tab bar and its shortcut are real on this phone. Home, the pinned strip and the sidebar are sample data until you pair your desktop.")
+                YouSampleMark(text: "The tab bar and its shortcut are real on this \(Device.noun). Home, the pinned strip and the sidebar are sample data until you pair your desktop.")
             }
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The tab bar").padding(.leading, 6)

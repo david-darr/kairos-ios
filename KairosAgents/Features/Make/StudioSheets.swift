@@ -257,7 +257,7 @@ struct StudioSheetView: View {
         case .sheetApprove(let key):
             if hold { return held(holdText) }
             let row = studio.liveSheetRows.first { $0.id == key }
-            return AnyView(MakeConfirmSheet(title: "Approve \(row?.character.name ?? "this sheet"), version \(row?.version.number ?? 0)?", detail: "Videos may cast this version. Its sheet is not shown on this phone: approve it only if you have looked at it on your desktop.", button: "Approve sheet") {
+            return AnyView(MakeConfirmSheet(title: "Approve \(row?.character.name ?? "this sheet"), version \(row?.version.number ?? 0)?", detail: "Videos may cast this version. Its sheet is not shown on this \(Device.noun): approve it only if you have looked at it on your desktop.", button: "Approve sheet") {
                 say { await live.decideSheet(key, approve: true) }
             })
         case .sheetReject(let key):
@@ -268,7 +268,7 @@ struct StudioSheetView: View {
         case .packApprove(let key):
             if hold { return held(holdText) }
             let row = studio.livePackRows.first { $0.id == key }
-            return AnyView(MakeConfirmSheet(title: "Approve \(row?.pack.name ?? "this style pack"), version \(row?.version.number ?? 0)?", detail: "Channels and videos may use this version. Its sample is not shown on this phone: approve it only if you have watched it on your desktop.", button: "Approve pack") {
+            return AnyView(MakeConfirmSheet(title: "Approve \(row?.pack.name ?? "this style pack"), version \(row?.version.number ?? 0)?", detail: "Channels and videos may use this version. Its sample is not shown on this \(Device.noun): approve it only if you have watched it on your desktop.", button: "Approve pack") {
                 say { await live.decidePack(key, approve: true) }
             })
         case .packReject(let key):

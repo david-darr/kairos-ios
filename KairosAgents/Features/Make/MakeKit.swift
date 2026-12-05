@@ -73,6 +73,7 @@ struct MakeHeader<Trailing: View>: View {
             HStack(spacing: 8) { trailing }
                 .frame(minWidth: 44, alignment: .trailing)
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 10)

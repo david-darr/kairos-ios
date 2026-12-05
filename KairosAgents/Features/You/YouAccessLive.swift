@@ -708,7 +708,7 @@ final class YouAccessLive {
         let account = liveAccount
         thisPhoneNotice = nil
         guard let id = thisDeviceID else {
-            thisPhoneNotice = "This phone could not be found on your desktop. Unpair it in Kairos on your desktop, in Settings, Remote access."
+            thisPhoneNotice = "This \(Device.noun) could not be found on your desktop. Unpair it in Kairos on your desktop, in Settings, Remote access."
             return false
         }
         busy.insert("thisPhone")
@@ -730,7 +730,7 @@ final class YouAccessLive {
                 do {
                     _ = try await liveClient().phoneSession()
                     guard stillLive(account) else { return false }
-                    thisPhoneNotice = "Your desktop did not unpair this phone, and it is still paired. Unpair it in Kairos on your desktop, in Settings, Remote access."
+                    thisPhoneNotice = "Your desktop did not unpair this \(Device.noun), and it is still paired. Unpair it in Kairos on your desktop, in Settings, Remote access."
                     return false
                 } catch {
                     if case .unauthorized? = error as? APIError {
@@ -738,20 +738,20 @@ final class YouAccessLive {
                         return true
                     }
                     guard stillLive(account) else { return false }
-                    thisPhoneNotice = "Your desktop did not unpair this phone. Check Paired phones in Kairos on your desktop, in Settings, Remote access."
+                    thisPhoneNotice = "Your desktop did not unpair this \(Device.noun). Check Paired phones in Kairos on your desktop, in Settings, Remote access."
                     return false
                 }
             }
             if !(error is YouAccessNotSent) { Connection.shared.note(error) }
             if Self.wasRefused(error) {
-                thisPhoneNotice = "This phone was not unpaired. " + Self.words(error)
+                thisPhoneNotice = "This \(Device.noun) was not unpaired. " + Self.words(error)
                 return false
             }
             // The answer was lost: ask the desktop whether this phone's token still works.
             do {
                 _ = try await liveClient().phoneSession()
                 guard stillLive(account) else { return false }
-                thisPhoneNotice = "Your desktop did not confirm, and this phone is still paired. " + error.plainWords
+                thisPhoneNotice = "Your desktop did not confirm, and this \(Device.noun) is still paired. " + error.plainWords
                 return false
             } catch {
                 if case .unauthorized? = error as? APIError {
@@ -759,7 +759,7 @@ final class YouAccessLive {
                     return true
                 }
                 guard stillLive(account) else { return false }
-                thisPhoneNotice = "Your desktop did not confirm, and it could not be checked. This phone may still be paired. Check Paired phones in Kairos on your desktop."
+                thisPhoneNotice = "Your desktop did not confirm, and it could not be checked. This \(Device.noun) may still be paired. Check Paired phones in Kairos on your desktop."
                 return false
             }
         }

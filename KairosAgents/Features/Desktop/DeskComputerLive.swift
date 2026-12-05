@@ -439,7 +439,7 @@ final class DeskComputerLive {
         }
         // Without an opening time the phone cannot tell this computer from one that replaced it: nothing is sent.
         guard expected.startedAt != nil else {
-            let line = "This phone has not read which computer this is yet. Pull to refresh, then stop it."
+            let line = "This \(Device.noun) has not read which computer this is yet. Pull to refresh, then stop it."
             noteMap[key] = line
             return .refused(line)
         }
@@ -526,7 +526,7 @@ final class DeskComputerLive {
         // The answer never arrived. The state stays under this account and computer, and the list is read until
         // it shows what happened. Stop stays off until then, and is never sent again.
         stopMap[key] = .checking
-        let line = "Your desktop did not confirm the stop, and this phone is checking. Stop stays off until it knows."
+        let line = "Your desktop did not confirm the stop, and this \(Device.noun) is checking. Stop stays off until it knows."
         noteMap[key] = line
         if live { watchStop(owner, account) }
         return .unconfirmed(line)
@@ -628,7 +628,7 @@ final class DeskComputerLive {
                 self.noteMap[key] = "Your desktop still lists this computer as running, so the stop may not have arrived. You can stop it again."
             } else {
                 self.stopMap[key] = .unchecked
-                self.noteMap[key] = "This phone could not read your desktop to check the stop. Look at your desktop, then Check again."
+                self.noteMap[key] = "This \(Device.noun) could not read your desktop to check the stop. Look at your desktop, then Check again."
             }
         }
     }

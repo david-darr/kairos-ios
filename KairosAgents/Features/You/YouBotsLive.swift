@@ -872,7 +872,7 @@ final class YouBotsLive {
             } else if let api = error as? APIError {
                 switch api {
                 case .notPaired, .badAddress, .unauthorized:
-                    tests[key] = .refused("Nothing was sent. This phone is not paired with your desktop.")
+                    tests[key] = .refused("Nothing was sent. This \(Device.noun) is not paired with your desktop.")
                     Self.unmark(key)
                 case .server(let status, _):
                     // The desktop answered. Its own words are never shown (they can carry an address).

@@ -631,6 +631,7 @@ struct VaultMapView: View {
             }
             .padding(.horizontal, 16)
         }
+        .kClearOfWindowControls()
         .padding(.bottom, 8)
         .background { HeaderFade() }
     }
