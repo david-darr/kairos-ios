@@ -67,8 +67,10 @@ final class IPadScreenshots: XCTestCase {
                 } else if windowed {
                     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame
                     let screen = max(home.width, home.height)
-                    for _ in 0..<3 where window.frame.width < 860 || window.frame.width > screen - 120 {
-                        resize(window, to: min(1040, screen - 160), lift: 0)
+                    // A relaunch can open the window at full size: shrink it from its corner the way the narrow
+                    // rows do, or grow a narrow one, until it is wide but clearly short of the screen.
+                    for _ in 0..<4 where window.frame.width < 860 || window.frame.width > screen - 120 {
+                        resize(window, to: min(1040, screen - 200))
                     }
                     waitForWindow(window, named: name) { frame in
                         frame.width >= 600 && frame.width < screen - 40
