@@ -91,6 +91,7 @@ struct BotsPage<Content: View, Trailing: View>: View {
                     trailing
                 }
             }
+            .kClearOfWindowControls()
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 10)

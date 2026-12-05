@@ -231,13 +231,13 @@ final class DeskChangesLive {
     func holdLine(_ sid: String) -> String? {
         switch hold(sid)?.phase {
         case .checking?:
-            return "Your desktop did not confirm the commit, and this phone is checking. Commit stays off until it knows."
+            return "Your desktop did not confirm the commit, and this \(Device.noun) is checking. Commit stays off until it knows."
         case .changed?:
             return "Your desktop's files changed after the commit was sent. The lists below show what it has now."
         case .quiet(let checked)?:
             return checked
-                ? "This phone did not see a commit appear. It may not have happened: look at your desktop's Git before you commit again."
-                : "This phone could not read your desktop to check the commit. Look at your desktop's Git before you commit again."
+                ? "This \(Device.noun) did not see a commit appear. It may not have happened: look at your desktop's Git before you commit again."
+                : "This \(Device.noun) could not read your desktop to check the commit. Look at your desktop's Git before you commit again."
         case nil:
             return nil
         }

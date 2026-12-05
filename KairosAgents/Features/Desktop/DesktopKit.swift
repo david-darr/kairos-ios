@@ -109,6 +109,7 @@ struct ScreenHeader<Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 10)

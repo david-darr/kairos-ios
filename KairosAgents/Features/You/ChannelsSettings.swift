@@ -1081,7 +1081,7 @@ struct AddChannelScreen: View {
     var body: some View {
         if YouBotsLive.isPaired {
             SettingsPage("Add a channel", subtitle: "A channel carries a token or an address, so it is added in Kairos on your desktop.") {
-                HintLine(text: "Add, edit and remove a channel in Kairos on your desktop, in Settings, Channels. A token, a topic or a server address never goes through this phone.",
+                HintLine(text: "Add, edit and remove a channel in Kairos on your desktop, in Settings, Channels. A token, a topic or a server address never goes through this \(Device.noun).",
                          symbol: "desktopcomputer")
                     .padding(.horizontal, 8)
                 SettingsGroup {
@@ -1510,7 +1510,7 @@ struct YouBotsChannelsScreen: View {
                     NoteText(text: "Status updates while this page is open. Checked at \(checked.formatted(date: .omitted, time: .standard)).", symbol: "arrow.clockwise")
                 }
 
-                YouBotsChannelHint(text: "Add, edit and remove a channel, its allowed senders, its token and the model it answers with in Kairos on your desktop. A token or an address never goes through this phone.")
+                YouBotsChannelHint(text: "Add, edit and remove a channel, its allowed senders, its token and the model it answers with in Kairos on your desktop. A token or an address never goes through this \(Device.noun).")
 
                 NoteText(text: "Two-way channels answer only the senders you allow, and those senders can reach your agents by name. Send-only channels carry task results and agent notifications.")
             }
@@ -1659,7 +1659,7 @@ struct YouBotsChannelScreen: View {
                 StatusRow(title: "Status", detail: channel.state == "error" ? "This channel has a problem. Check it in Kairos on your desktop." : nil,
                           symbol: "antenna.radiowaves.left.and.right", status: pill.text, tone: pill.tone)
                 if channel.webhook {
-                    YouBotsChannelHint(text: "This channel's webhook address is shown in Kairos on your desktop. It never goes through this phone.")
+                    YouBotsChannelHint(text: "This channel's webhook address is shown in Kairos on your desktop. It never goes through this \(Device.noun).")
                         .padding(.vertical, 10)
                 }
                 testRow(channel)
@@ -1674,18 +1674,18 @@ struct YouBotsChannelScreen: View {
                 .arrives(1)
             }
 
-            YouBotsChannelHint(text: "Its settings, senders, token and model, and removing it, are done in Kairos on your desktop. A token or an address never goes through this phone.")
+            YouBotsChannelHint(text: "Its settings, senders, token and model, and removing it, are done in Kairos on your desktop. A token or an address never goes through this \(Device.noun).")
         }
         .sheet(isPresented: $turningOff) {
             ConfirmSheet(title: "Turn off \(channel.name)?",
-                         detail: "Nothing is received or sent through it until it is turned on again in Kairos on your desktop. This phone cannot turn it back on.",
+                         detail: "Nothing is received or sent through it until it is turned on again in Kairos on your desktop. This \(Device.noun) cannot turn it back on.",
                          confirm: "Turn off") {
                 Task { await live.connectorOff(channel.id) }
             }
         }
         .sheet(isPresented: $testing) {
             ConfirmSheet(title: "Send a test message?",
-                         detail: "A real message goes through \(channel.name) to where it sends notifications. It is sent once. If your desktop does not answer, this phone will not send another.",
+                         detail: "A real message goes through \(channel.name) to where it sends notifications. It is sent once. If your desktop does not answer, this \(Device.noun) will not send another.",
                          confirm: "Send test", danger: false) {
                 Task { await live.sendTest(channel.id) }
             }
@@ -1734,7 +1734,7 @@ struct YouBotsChannelScreen: View {
         case .refused(let words)?:
             return words
         case .unconfirmed?:
-            return "Your desktop did not answer, so this phone cannot tell whether the test was sent. While this phone stays paired as it is now, it will not send another one until you say you checked. Look in the channel itself, and in Kairos on your desktop."
+            return "Your desktop did not answer, so this \(Device.noun) cannot tell whether the test was sent. While this \(Device.noun) stays paired as it is now, it will not send another one until you say you checked. Look in the channel itself, and in Kairos on your desktop."
         case .sending?:
             return nil
         case nil:
@@ -1863,7 +1863,7 @@ struct YouBotsDiscordScreen: View {
         }
         .sheet(isPresented: $clearingVoice) {
             ConfirmSheet(title: "Turn voice off?",
-                         detail: "\(bot.name) stops joining its voice channel. This phone cannot set one again: do that in Kairos on your desktop.",
+                         detail: "\(bot.name) stops joining its voice channel. This \(Device.noun) cannot set one again: do that in Kairos on your desktop.",
                          confirm: "Turn voice off") {
                 Task { await live.clearVoice(bot: bot.id) }
             }
@@ -1872,14 +1872,14 @@ struct YouBotsDiscordScreen: View {
 
     private static func changeWords(_ change: YouBotsModeChange) -> String {
         if change.to == .silent {
-            return "It will never reply there, whoever writes. It stays a delivery target for tasks. This phone cannot change it back."
+            return "It will never reply there, whoever writes. It stays a delivery target for tasks. This \(Device.noun) cannot change it back."
         }
         if change.hasAllowedUser { return "Only your allowed user is answered there now." }
         return "This bot has no allowed user, so it still answers anyone there. Set an allowed user in Kairos on your desktop to narrow it."
     }
 
     private static func removeWords(_ bot: YouBotsDiscord) -> String {
-        let base = "It goes back to the allow list and stops being a task delivery target. This phone cannot add it back: add one in Kairos on your desktop."
+        let base = "It goes back to the allow list and stops being a task delivery target. This \(Device.noun) cannot add it back: add one in Kairos on your desktop."
         if bot.hasAllowedUser { return base }
         return "This bot has no allowed user, so it answers anyone there after this. " + base
     }

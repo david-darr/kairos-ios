@@ -1161,7 +1161,7 @@ final class YouSettingsLive {
     /// What Pause all stops guarding, for its confirm.
     func pauseWords() -> String {
         let guards = hooks.filter { $0.enabled && $0.isGuard }.map(\.name)
-        let undo = "You can resume them from this phone."
+        let undo = "You can resume them from this \(Device.noun)."
         guard let last = guards.last else { return "Every hook stops until they are resumed. " + undo }
         let names = guards.count == 1 ? last : guards.dropLast().joined(separator: ", ") + " and " + last
         return "\(names) \(guards.count == 1 ? "stops" : "stop") checking tool calls before they run, so those calls go ahead unchecked. "
@@ -1170,7 +1170,7 @@ final class YouSettingsLive {
 
     /// What turning one hook off stops, for its confirm.
     nonisolated static func offWords(_ hook: YouSettingsHook) -> String {
-        let undo = "You can turn it back on from this phone."
+        let undo = "You can turn it back on from this \(Device.noun)."
         if hook.isGuard {
             let what = hook.toolPattern.isEmpty ? "every tool call" : "\(hook.toolPattern) tool calls"
             return "It stops checking \(what) before they run, so they go ahead unchecked. " + undo

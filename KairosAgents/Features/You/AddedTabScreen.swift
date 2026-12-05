@@ -86,6 +86,7 @@ struct AddedTabScreen: View {
                 }
                 .accessibilityLabel("Tab actions")
             }
+            .kClearOfWindowControls()
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 8)

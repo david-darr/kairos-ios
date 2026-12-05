@@ -1100,6 +1100,8 @@ final class BotChatState {
     let botID: String
     private(set) var bot: Bot
     private(set) var threadID: String?
+    /// What is typed and not sent. Lives here so a resize (the screen rebuilt) keeps it.
+    var draft = ""
     private(set) var threads: [BotThreadSummary] = []
     private(set) var entries: [BotEntry] = []
     private(set) var hasOlder = false

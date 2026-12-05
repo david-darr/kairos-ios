@@ -617,7 +617,7 @@ struct AddIntegrationScreen: View {
             return "The account also shows in Mail. The password is saved encrypted and never shown again."
         case .mcp:
             return mcpType == .local
-                ? "A local command runs on your desktop, not on this phone. Open chats pick up a change on their next message."
+                ? "A local command runs on your desktop, not on this \(Device.noun). Open chats pick up a change on their next message."
                 : "Open chats pick up a change on their next message. If the server needs a sign-in, start it from its page after adding."
         }
     }

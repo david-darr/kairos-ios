@@ -36,6 +36,7 @@ struct ConnectionScreen: View {
                 GlassIconButton(symbol: "chevron.left", label: "Back") { dismiss() }
                 Spacer()
             }
+            .kClearOfWindowControls()
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 8)
@@ -227,7 +228,7 @@ struct ConnectionScreen: View {
                     connection.forgetPairing()
                 }
             } else {
-                actionRow("Unpair this phone", symbol: "xmark.circle", danger: true) {
+                actionRow("Unpair this \(Device.noun)", symbol: "xmark.circle", danger: true) {
                     confirmUnpair = true
                 }
             }

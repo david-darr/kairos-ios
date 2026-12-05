@@ -175,7 +175,7 @@ struct AccountScreen: View {
             SettingsGroup {
                 YouNavRow(
                     title: "Accounts on this device",
-                    detail: store.accounts.count == 1 ? "1 signed in on this phone" : "\(store.accounts.count) signed in on this phone",
+                    detail: store.accounts.count == 1 ? "1 signed in on this \(Device.noun)" : "\(store.accounts.count) signed in on this \(Device.noun)",
                     symbol: "person.2",
                     to: .accounts
                 )
@@ -497,7 +497,7 @@ struct DeviceAccountsScreen: View {
     }
 
     private var sampleBody: some View {
-        SettingsPage("Accounts on this device", subtitle: "Every account signed in on this phone. Switch between them with one tap.") {
+        SettingsPage("Accounts on this device", subtitle: "Every account signed in on this \(Device.noun). Switch between them with one tap.") {
             SettingsGroup("Signed in", footer: "An account with a PIN asks it before it opens. A sign-in that ran out asks for the password again.") {
                 ForEach(store.accounts) { account in
                     accountRow(account)
@@ -507,11 +507,11 @@ struct DeviceAccountsScreen: View {
 
             SettingsGroup {
                 if store.accounts.count < 9 {
-                    YouNavRow(title: "Add another account", detail: "It joins the accounts on this phone.", symbol: "plus", to: .signIn)
+                    YouNavRow(title: "Add another account", detail: "It joins the accounts on this \(Device.noun).", symbol: "plus", to: .signIn)
                 } else {
                     ActionRow(
                         title: "Add another account",
-                        detail: "This phone already has 9 accounts signed in. Sign out of one first.",
+                        detail: "This \(Device.noun) already has 9 accounts signed in. Sign out of one first.",
                         symbol: "plus"
                     ) {
                         store.say("Sign out of one account first")
@@ -536,13 +536,13 @@ struct DeviceAccountsScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("It leaves this phone. Its chats and bots stay on the desktop.")
+            Text("It leaves this \(Device.noun). Its chats and bots stay on the desktop.")
         }
         .alert("Sign out of all accounts?", isPresented: $confirmAll) {
             Button("Sign out of all", role: .destructive) { signOutAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every account leaves this phone. Signing in again needs the password.")
+            Text("Every account leaves this \(Device.noun). Signing in again needs the password.")
         }
         .onAppear {
             guard !started else { return }
@@ -554,7 +554,7 @@ struct DeviceAccountsScreen: View {
     private func mark(_ account: DeviceAccount) -> (text: String, tone: StatusPill.Tone) {
         if account.expired { return ("Sign in again", .warn) }
         if account.id == store.currentID { return ("Open now", .ok) }
-        if account.pin != nil { return ("PIN on this phone", .muted) }
+        if account.pin != nil { return ("PIN on this \(Device.noun)", .muted) }
         return ("One tap", .muted)
     }
 
@@ -653,7 +653,7 @@ private struct AccountUnlockSheet: View {
                     title: unlock.account.expired ? "Sign in to \(name)" : "Switch to \(name)",
                     detail: unlock.account.expired
                         ? "That sign-in has expired. Enter the password."
-                        : (byPassword ? "Enter the password for \(name)." : "This account asks its PIN on this phone.")
+                        : (byPassword ? "Enter the password for \(name)." : "This account asks its PIN on this \(Device.noun).")
                 )
                 if byPassword {
                     SettingsGroup {
@@ -748,7 +748,7 @@ struct SignInScreen: View {
 
     private var subtitle: String {
         switch step {
-        case .signIn: "It joins the accounts on this phone. Switch between them with one tap."
+        case .signIn: "It joins the accounts on this \(Device.noun). Switch between them with one tap."
         case .forgot: "Enter your username and the email address connected in Mail. If they match, a code goes out to that address."
         case .code: "Check the inbox for the email you entered. The code expires in 15 minutes."
         }
@@ -756,8 +756,8 @@ struct SignInScreen: View {
 
     var body: some View {
         if YouAccessLive.isPaired {
-            SettingsPage("Add another account", subtitle: "This phone is paired as one account on your desktop.") {
-                YouAccessLine(text: "Passwords, PINs and accounts are managed in Kairos on your desktop. To use another account here, unpair this phone, then pair it again while that account is signed in on the desktop.")
+            SettingsPage("Add another account", subtitle: "This \(Device.noun) is paired as one account on your desktop.") {
+                YouAccessLine(text: "Passwords, PINs and accounts are managed in Kairos on your desktop. To use another account here, unpair this \(Device.noun), then pair it again while that account is signed in on the desktop.")
             }
         } else {
             sampleBody
@@ -842,10 +842,10 @@ struct SignInScreen: View {
         info = nil
         let typed = username.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty, !password.isEmpty else { fail("Enter your username and password."); return }
-        guard store.accounts.count < 9 else { fail("This phone already has 9 accounts signed in. Sign out of one first."); return }
+        guard store.accounts.count < 9 else { fail("This \(Device.noun) already has 9 accounts signed in. Sign out of one first."); return }
         let name: String = String(typed.prefix(1)).uppercased() + String(typed.dropFirst())
         if store.accounts.contains(where: { $0.name.lowercased() == typed.lowercased() }) {
-            fail("\(name) is already signed in on this phone. Switch to it from Accounts on this device.")
+            fail("\(name) is already signed in on this \(Device.noun). Switch to it from Accounts on this device.")
             return
         }
         guard password.count >= 4 else { fail("That username and password do not match."); return }
@@ -915,7 +915,7 @@ struct YouAccessAccountScreen: View {
     private let live = YouAccessLive.shared
 
     var body: some View {
-        SettingsPage("Account", subtitle: "Who this phone is paired as on your desktop.") {
+        SettingsPage("Account", subtitle: "Who this \(Device.noun) is paired as on your desktop.") {
             YouAccessLoadLine(part: .account, loading: "Reading your account from your desktop.")
 
             if let account = YouAccessLive.pairedAccount {
@@ -978,7 +978,7 @@ struct YouAccessAccountScreen: View {
 /// Accounts on this device while paired: the phone is paired as one account.
 struct YouAccessDeviceAccountsScreen: View {
     var body: some View {
-        SettingsPage("Accounts on this device", subtitle: "This phone is paired as one account on your desktop.") {
+        SettingsPage("Accounts on this device", subtitle: "This \(Device.noun) is paired as one account on your desktop.") {
             if let account = YouAccessLive.pairedAccount {
                 SettingsGroup("Paired as") {
                     HStack(spacing: 12) {
@@ -993,7 +993,7 @@ struct YouAccessDeviceAccountsScreen: View {
                                 .foregroundStyle(Palette.inkFaint)
                         }
                         Spacer(minLength: 8)
-                        StatusPill(text: "This phone", tone: .ok)
+                        StatusPill(text: "This \(Device.noun)", tone: .ok)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -1001,7 +1001,7 @@ struct YouAccessDeviceAccountsScreen: View {
                 }
                 .arrives(0)
             }
-            YouAccessLine(text: "Passwords, PINs and accounts are managed in Kairos on your desktop. To use another account here, unpair this phone from You, then pair it again while that account is signed in on the desktop.")
+            YouAccessLine(text: "Passwords, PINs and accounts are managed in Kairos on your desktop. To use another account here, unpair this \(Device.noun) from You, then pair it again while that account is signed in on the desktop.")
                 .arrives(1)
         }
     }

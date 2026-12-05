@@ -513,7 +513,7 @@ struct YouSettingsUsersScreen: View {
         SettingsPage("Users", subtitle: "Admin. Who can open this Kairos, and what they may do.") {
             SettingsGroup("People") {
                 if let account = YouAccessLive.pairedAccount {
-                    ValueRow(title: account.name, detail: "This phone is paired as this account", symbol: "person.crop.circle", value: account.role)
+                    ValueRow(title: account.name, detail: "This \(Device.noun) is paired as this account", symbol: "person.crop.circle", value: account.role)
                 }
                 YouSettingsDesktopRow(title: "Add people, reset passwords and change roles",
                                       reason: "A paired phone cannot change who can sign in, so people are managed in Kairos on your desktop, in Settings, Users.",
@@ -861,7 +861,7 @@ struct YouSettingsHooksScreen: View {
                 }
                 .arrives(0)
 
-                SettingsGroup("Your hooks", footer: "A command hook runs a program on your desktop, so it is turned on and tested there. One this phone turned off can be turned back on here.") {
+                SettingsGroup("Your hooks", footer: "A command hook runs a program on your desktop, so it is turned on and tested there. One this \(Device.noun) turned off can be turned back on here.") {
                     if live.hooks.isEmpty { EmptyRow(text: "No hooks yet.") }
                     ForEach(live.hooks) { hook in
                         hookRow(hook)
@@ -883,14 +883,14 @@ struct YouSettingsHooksScreen: View {
 
     private var pausedWords: String {
         if !live.canResumeHooks { return "A command hook is on, so hooks are resumed on your desktop." }
-        return live.hookUndo.paused ? "This phone paused them, so it can resume them." : "Nothing runs until you resume them."
+        return live.hookUndo.paused ? "This \(Device.noun) paused them, so it can resume them." : "Nothing runs until you resume them."
     }
 
     @ViewBuilder
     private func hookRow(_ hook: YouSettingsHook) -> some View {
         let backOn = live.canTurnBackOn(hook)
         YouSettingsItemRow(title: hook.name, detail: "\(hook.event) · \(hook.does.lowercased()) · \(hook.lastRun)"
-                           + (backOn ? "\nTurned off from this phone." : "")
+                           + (backOn ? "\nTurned off from this \(Device.noun)." : "")
                            + (live.hookResult[hook.id].map { "\n" + $0 } ?? ""),
                            status: hook.enabled ? (hook.runs.first?.word ?? "On") : "Off",
                            tone: hook.enabled ? (hook.runs.first?.tone ?? .ok) : .muted) {

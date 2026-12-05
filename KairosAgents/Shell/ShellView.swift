@@ -3,6 +3,7 @@ import SwiftUI
 /// The signed-in app: four tabs under one floating glass bar.
 struct ShellView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var router = AppRouter()
     @State private var chrome = ChromeState()
 
@@ -12,6 +13,41 @@ struct ShellView: View {
 
     var body: some View {
         @Bindable var router = router
+        let regular = sizeClass == .regular
+        Group {
+            if regular {
+                RegularShell()
+                    .environment(\.kRegular, true)
+            } else {
+                phoneShell
+            }
+        }
+        .onChange(of: regular, initial: true) { router.regular = regular }
+        .focusedSceneValue(\.shell, ShellActions(router: router, chrome: chrome))
+        // Wide layout: You is a page of the shell (list and detail), not a sheet.
+        .sheet(item: Binding(
+            get: { regular && router.sheet == .you ? nil : router.sheet },
+            set: { router.sheet = $0 }
+        )) { sheet in
+            Group {
+                switch sheet {
+                case .search: SearchView()
+                case .you: YouView()
+                }
+            }
+            .environment(router)
+            .environment(chrome)
+            .environment(app)
+        }
+        .nativeLinks()
+        .pairedAsk()
+        .environment(router)
+        .environment(chrome)
+        .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
+    }
+
+    /// Compact width (every iPhone, a narrow iPad window): the floating bar, exactly as it has always been.
+    private var phoneShell: some View {
         ZStack(alignment: .bottom) {
             ForEach(AppTab.allCases) { tab in
                 if router.visited.contains(tab) {
@@ -52,21 +88,6 @@ struct ShellView: View {
         .animation(Motion.gentle, value: router.tab)
         .animation(Motion.snappy, value: router.barHidden)
         .animation(Motion.gentle, value: chrome.jumpOpen)
-        .sheet(item: $router.sheet) { sheet in
-            Group {
-                switch sheet {
-                case .search: SearchView()
-                case .you: YouView()
-                }
-            }
-            .environment(router)
-            .environment(chrome)
-            .environment(app)
-        }
-        .nativeLinks()
-        .pairedAsk()
-        .environment(router)
-        .environment(chrome)
         .onChange(of: router.tab) { _, tab in
             if tab != .home { router.modelUsageOpen = false }
         }
@@ -76,19 +97,20 @@ struct ShellView: View {
                 router.modelUsageOpen = false
             }
         }
-        .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
     }
 }
 
-private struct TabRoot: View {
+struct TabRoot: View {
     let tab: AppTab
     @Environment(AppRouter.self) private var router
+    @Environment(\.kRegular) private var regular
 
     var body: some View {
         NavigationStack(path: router.path(tab)) {
             Group {
                 switch tab {
-                case .home: HomeView()
+                case .home:
+                    if regular { HomeOverview() } else { HomeView() }
                 case .make: MakeView()
                 case .library: LibraryView()
                 case .desktop: DesktopView()
@@ -96,12 +118,12 @@ private struct TabRoot: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .bot(let id): BotChatView(botID: id)
-                case .chat(let id): ModelChatView(chatID: id)
-                case .newChat: ModelChatView(chatID: nil)
-                case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id)
-                case .madeChat(let token): ModelChatView(chatID: nil, started: ChatStore.shared.madeChat(token))
-                case .project(let id): ProjectScreen(projectID: id)
+                case .bot(let id): BotChatView(botID: id).kReadable(regular)
+                case .chat(let id): ModelChatView(chatID: id).kReadable(regular)
+                case .newChat: ModelChatView(chatID: nil).kReadable(regular)
+                case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id).kReadable(regular)
+                case .madeChat(let token): ModelChatView(chatID: nil, started: ChatStore.shared.madeChat(token)).kReadable(regular)
+                case .project(let id): ProjectScreen(projectID: id).kReadable(regular)
                 case .area(let area): AreaScreens.view(for: area)
                 case .page(let slug): AddedTabRouteScreen(slug: slug)
                 }
@@ -162,6 +184,7 @@ enum DebugScreens {
             chrome.held = true
             chrome.collapsed = true
         case "jump": chrome.openJump()
+        case "ipad-sidebar-collapsed": router.sidebarCollapsed = true
         case "home-usage": router.modelUsageOpen = true
         case "bot", "botpanel", "botsettings", "call", "botmodel": router.push(.bot("kip"), on: .home)
         case "allbots": router.allBotsShown = true
@@ -172,6 +195,14 @@ enum DebugScreens {
         case "library": router.select(.library)
         case "desktop": router.select(.desktop)
         case "you": router.sheet = .you
+        case "ipad-mail":
+            router.librarySection = .mail
+            router.select(.library)
+        case "ipad-calendar":
+            router.librarySection = .calendar
+            router.select(.library)
+        // The Files section opens the Vault on a note when it sees this name.
+        case "ipad-vault": router.select(.library)
         case "search", "bots": router.sheet = .search
         default: break
         }

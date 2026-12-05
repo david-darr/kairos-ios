@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.scenePhase) private var scenePhase
+    /// Wide window: this is the chat list column beside the open page, and the faces live in the sidebar.
+    @Environment(\.kRegular) private var regular
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var usageFocused: Bool
 
@@ -25,28 +27,54 @@ struct HomeView: View {
                 if let banner = bannerText {
                     connectionBanner(banner).arrives(0)
                 }
-                if showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
+                if regular ? showsUsageCard : showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
                     glanceRow.arrives(0)
                 }
 
-                PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
-                    switch face {
-                    case .bot(let bot): router.push(.bot(bot.id), on: .home)
-                    case .allBots: router.allBotsShown = true
-                    case .team(let team): openTeam = team
+                if !regular {
+                    PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
+                        switch face {
+                        case .bot(let bot): router.push(.bot(bot.id), on: .home)
+                        case .allBots: router.allBotsShown = true
+                        case .team(let team): openTeam = team
+                        }
                     }
+                    .padding(.top, 2)
+                    .animation(Motion.snappy, value: store.pinnedIDs)
+                    .animation(Motion.snappy, value: store.pinnedTeamIDs)
                 }
-                .padding(.top, 2)
-                .animation(Motion.snappy, value: store.pinnedIDs)
-                .animation(Motion.snappy, value: store.pinnedTeamIDs)
 
                 if store.homeLoaded {
-                    ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
-                        .arrives(3)
+                    if regular {
+                        RegularProjects(projects: store.projects, selectedID: openProjectID) { router.push(.project($0.id), on: .home) }
+                            .arrives(3)
+                    } else {
+                        ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
+                            .arrives(3)
+                    }
                 }
 
                 if store.chats.isEmpty {
                     emptyState
+                } else if regular {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionLabel(text: "Recent").padding(.horizontal, 12)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
+                                Button {
+                                    router.open(conversation)
+                                } label: {
+                                    RegularChatRow(conversation: conversation,
+                                                   tag: conversation.projectID.flatMap { store.project($0)?.name },
+                                                   selected: openChatID == conversation.id)
+                                }
+                                .buttonStyle(PressStyle(scale: 0.985))
+                                .contextMenu { menu(for: conversation) }
+                                .arrives(min(index, 12) + 4)
+                            }
+                        }
+                    }
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
@@ -71,13 +99,15 @@ struct HomeView: View {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                         }
                         .foregroundStyle(Palette.inkFaint)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, regular ? 12 : 0)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: regular ? .leading : .center)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, regular ? 8 : 16)
             .padding(.top, 4)
             // No animation is tied to the chat rows. This list reloads on every status poll, and an animation bound to
             // the whole array made a working chat's row cross-fade and bounce each time. A person's own moves
@@ -91,7 +121,9 @@ struct HomeView: View {
             await store.refreshHome()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            TabHeader(title: "Home") {
+            TabHeader(title: regular ? "Chats" : "Home") {
+                // Wide layout: the gold button in the sidebar is the one New chat, so nothing is repeated here.
+                if !regular {
                 GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
                 Button { router.sheet = .you } label: {
                     Text(initial)
@@ -103,6 +135,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(PressStyle(scale: 0.9))
                 .accessibilityLabel("You, settings and accounts")
+                }
             }
         }
         .kScreen()
@@ -114,7 +147,8 @@ struct HomeView: View {
             NavigationStack { TeamScreen(teamID: team.id).botsDestinations() }
                 .tint(Palette.gold)
         }
-        .fullScreenCover(isPresented: Binding(get: { router.allBotsShown }, set: { router.allBotsShown = $0 })) {
+        // Wide layout: All bots opens in the detail column (see `RegularShell`), not over the whole window.
+        .fullScreenCover(isPresented: Binding(get: { !regular && router.allBotsShown }, set: { router.allBotsShown = $0 })) {
             NavigationStack { AllBotsScreen().botsDestinations() }
                 .tint(Palette.gold)
                 .environment(router)
@@ -188,6 +222,17 @@ struct HomeView: View {
                 await BotsStore.shared.refreshNeeds()
             }
         }
+    }
+
+    /// Wide layout: the chat or project open in the detail column, so its row in this list is lit.
+    private var openChatID: String? {
+        guard router.tab == .home, case .chat(let id)? = router.paths[.home]?.first else { return nil }
+        return id
+    }
+
+    private var openProjectID: String? {
+        guard router.tab == .home, case .project(let id)? = router.paths[.home]?.first else { return nil }
+        return id
     }
 
     private var renamingShown: Binding<Bool> {
@@ -344,7 +389,7 @@ struct HomeView: View {
                     .accessibilityFocused($usageFocused)
                 }
 
-                if let event = store.glance.nextEvent {
+                if !regular, let event = store.glance.nextEvent {
                     Button { router.open(.calendar) } label: {
                         HStack(spacing: 7) {
                             Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
@@ -358,14 +403,14 @@ struct HomeView: View {
 
                 // The bots' own counts once their roster is read, so the pill and the faces' badges agree.
                 let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
-                if !store.isSample && needs > 0 {
+                if !regular && !store.isSample && needs > 0 {
                     HStack(spacing: 7) {
                         Circle().fill(Palette.gold).frame(width: 8, height: 8)
                         Text(HomeFaceWords.needYou(needs)).foregroundStyle(Palette.ink)
                     }
                     .glancePill()
                 }
-                if !store.isSample && store.glance.running > 0 {
+                if !regular && !store.isSample && store.glance.running > 0 {
                     HStack(spacing: 7) {
                         CalmDot(color: Palette.working, size: 6).frame(width: 10)
                         Text("\(store.glance.running) running").foregroundStyle(Palette.ink)

@@ -102,6 +102,7 @@ struct FilesHeader<Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) { trailing }
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 10)

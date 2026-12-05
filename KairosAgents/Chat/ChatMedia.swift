@@ -267,6 +267,10 @@ struct ChatMediaPickers: ViewModifier {
                 guard case .success(let urls) = result, !urls.isEmpty else { return }
                 Task { await load(urls) }
             }
+            // Files and pictures dropped on the chat (iPad, Mac) go through the same rules as the pickers.
+            .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
+                drop(providers)
+            }
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { shot in
                     camera = false
@@ -274,6 +278,46 @@ struct ChatMediaPickers: ViewModifier {
                 }
                 .ignoresSafeArea()
             }
+    }
+
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        let wanted = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || $0.canLoadObject(ofClass: UIImage.self) }
+        guard !wanted.isEmpty else { return false }
+        let tray = tray
+        Task {
+            tray.beginPreparing(wanted.count)
+            var refusals: [String] = []
+            for provider in wanted {
+                let pick: MediaPick
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    let url: URL? = await withCheckedContinuation { done in
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+                    }
+                    guard let url else {
+                        tray.endPreparing()
+                        refusals.append("A file could not be read.")
+                        continue
+                    }
+                    let opened = url.startAccessingSecurityScopedResource()
+                    pick = await MediaPrep.file(at: url)
+                    if opened { url.stopAccessingSecurityScopedResource() }
+                } else {
+                    let data: Data? = await withCheckedContinuation { done in
+                        provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in done.resume(returning: data) }
+                    }
+                    let name = MediaNames.fresh("Photo")
+                    if let data {
+                        pick = await Task.detached { MediaPrep.picture(data, name: name, called: "This photo") }.value
+                    } else {
+                        pick = .refused("A picture could not be read.")
+                    }
+                }
+                tray.endPreparing()
+                if let refusal = hand(pick) { refusals.append(refusal) }
+            }
+            say(refusals)
+        }
+        return true
     }
 
     private func clearOnce() {

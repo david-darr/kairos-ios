@@ -1039,7 +1039,7 @@ final class DeskForgeLive {
         return (id, .unconfirmed(line))
     }
 
-    private static let startChecking = "Your desktop did not confirm the new session, and this phone is checking. Start stays off for this task until it knows."
+    private static let startChecking = "Your desktop did not confirm the new session, and this \(Device.noun) is checking. Start stays off for this task until it knows."
 
     /// A session that was not there before the start and carries this task's title.
     private nonisolated static func newSession(in rows: [DeskForgeSessionRowDTO], before: Set<String>, task: String) -> DeskForgeSessionRowDTO? {
@@ -1084,8 +1084,8 @@ final class DeskForgeLive {
         for check in startChecks.values {
             if case .over(let checked) = check.phase {
                 let text = checked
-                    ? "This phone did not see a new session for this task. It may still be in the making on your desktop. Check this project's sessions before you start again."
-                    : "This phone could not read your desktop to check. Look at this project's sessions in Kairos on your desktop before you start again."
+                    ? "This \(Device.noun) did not see a new session for this task. It may still be in the making on your desktop. Check this project's sessions before you start again."
+                    : "This \(Device.noun) could not read your desktop to check. Look at this project's sessions in Kairos on your desktop before you start again."
                 return DeskForgeStartNotice(text: text, sessionID: nil, checking: false)
             }
         }

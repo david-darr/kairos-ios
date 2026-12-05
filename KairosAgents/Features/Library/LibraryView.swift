@@ -4,10 +4,21 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
+    @Environment(\.kRegular) private var regular
 
     var body: some View {
+        if regular {
+            // Wide layout: Mail and Calendar are list and detail; the rest fill the column.
+            LibraryRegular()
+        } else {
+            phone
+        }
+    }
+
+    /// Compact width (every iPhone): one column, exactly as it has always been.
+    private var phone: some View {
         @Bindable var router = router
-        ScrollView {
+        return ScrollView {
             Group {
                 switch router.librarySection {
                 case .files: LibraryFilesSection()

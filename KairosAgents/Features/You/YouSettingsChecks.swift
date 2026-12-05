@@ -301,7 +301,7 @@ nonisolated enum YouSettingsChecks {
         guard let guardHook = live.hooks.first(where: { $0.id == "h2" }) else { throw SampleMismatch("no guard") }
         try expect(guardHook.isGuard && !live.hooks[0].isGuard, "guard flag")
         let pause = live.pauseWords()
-        try expect(pause.hasPrefix("Block deletes stops checking tool calls") && pause.contains("resume them from this phone"), "pause words")
+        try expect(pause.hasPrefix("Block deletes stops checking tool calls") && pause.contains("resume them from this \(Device.noun)"), "pause words")
         let offWords = YouSettingsLive.offWords(guardHook)
         try expect(offWords.contains("Bash tool calls") && offWords.contains("unchecked"), "off words")
 

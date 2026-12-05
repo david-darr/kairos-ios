@@ -187,7 +187,7 @@ struct UploadsScreen: View {
     private var sampleContent: some View {
         let list = shown
         if store.files.isEmpty {
-            FilesEmpty(symbol: "arrow.up.doc", title: "No uploads yet", detail: "Files you upload from this phone appear here.", action: "Upload files") {
+            FilesEmpty(symbol: "arrow.up.doc", title: "No uploads yet", detail: "Files you upload from this \(Device.noun) appear here.", action: "Upload files") {
                 startPick()
             }
             .kCard(radius: 20)

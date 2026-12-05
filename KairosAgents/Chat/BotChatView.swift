@@ -30,8 +30,12 @@ private struct BotChatScreen: View {
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.kHostTab) private var hostTab
     @Namespace private var faceSpace
-    @State private var draft = ""
+    private var draft: String {
+        get { chat.draft }
+        nonmutating set { chat.draft = newValue }
+    }
     @State private var showPanel = false
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
@@ -75,6 +79,15 @@ private struct BotChatScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
+        // Esc stops the reply while this chat shows Stop (hardware keyboard).
+        .onChange(of: showsStop, initial: true) {
+            if showsStop {
+                router.escapeStop = (hostTab, { Haptics.thud(); chat.interrupt() })
+            } else if router.escapeStop?.tab == hostTab {
+                router.escapeStop = nil
+            }
+        }
+        .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
         .fullScreenCover(isPresented: $showPanel) {
             BotPanelView(bot: bot, tab: panelTab)
                 .navigationTransition(.zoom(sourceID: "face", in: faceSpace))
@@ -309,6 +322,7 @@ private struct BotChatScreen: View {
             Spacer()
             GlassIconButton(symbol: "phone", label: "Call \(bot.name)") { showCall = true }
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)
@@ -369,11 +383,12 @@ private struct BotChatScreen: View {
             HStack(alignment: .bottom, spacing: 10) {
                 GlassIconButton(symbol: "plus", label: "Add a photo, file or tool", size: 46) { showTools = true }
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Message \(bot.name)", text: $draft, axis: .vertical)
+                    TextField("Message \(bot.name)", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                         .font(KFont.ui(16.5))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1...5)
                         .focused($typing)
+                        .accessibilityIdentifier("kairos-bot-composer")
                         .padding(.vertical, 12)
                     Button {
                         if showsStop {
@@ -395,6 +410,7 @@ private struct BotChatScreen: View {
                             .frame(width: 36, height: 46)
                     }
                     .buttonStyle(PressStyle(scale: 0.88))
+                    .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(showsStop ? "Stop the reply" : (hasContent ? (chat.isBusy ? "Add to the queue" : "Send") : "Dictate"))
                 }
                 .padding(.leading, 16)

@@ -174,6 +174,7 @@ struct BotPanelRoot: View {
             }
             botMenu(bot)
         }
+        .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 6)

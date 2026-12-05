@@ -253,6 +253,8 @@ struct SettingsPage<Content: View, Trailing: View>: View {
     var content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.youShowsLive) private var showsLive
+    /// Wide layout: this page fills the detail column on its own, so there is nothing to go back to.
+    @Environment(\.kPaneRoot) private var paneRoot
 
     init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -290,10 +292,14 @@ struct SettingsPage<Content: View, Trailing: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 8) {
-                GlassIconButton(symbol: "chevron.left", label: "Back") { dismiss() }
+                if !paneRoot {
+                    GlassIconButton(symbol: "chevron.left", label: "Back") { dismiss() }
+                }
                 Spacer()
                 trailing
             }
+            .kClearOfWindowControls()
+            .frame(minHeight: paneRoot ? 20 : 0)
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 8)
@@ -420,21 +426,45 @@ struct YouNavRow: View {
     var symbol: String?
     var value: String?
     let to: YouRoute
+    /// Wide layout, in the settings list: the row opens its page in the detail column, and is lit while it shows.
+    @Environment(\.youOpen) private var openInDetail
+    @Environment(\.youSelected) private var selected
 
     var body: some View {
-        NavigationLink(value: to) {
-            HStack(spacing: 8) {
-                RowLabel(title: title, detail: detail, symbol: symbol)
-                if let value {
-                    Text(value).font(KFont.ui(15)).foregroundStyle(Palette.inkFaint).lineLimit(1)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.inkFaint)
+        if let openInDetail {
+            Button {
+                Haptics.select()
+                openInDetail(to)
+            } label: {
+                label
+                    .background {
+                        if selected == to {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Palette.ink.opacity(0.1))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
+                        }
+                    }
             }
-            .rowFrame()
+            .buttonStyle(PressStyle(scale: 0.985))
+            .accessibilityAddTraits(selected == to ? .isSelected : [])
+        } else {
+            NavigationLink(value: to) { label }
+                .buttonStyle(PressStyle(scale: 0.985))
         }
-        .buttonStyle(PressStyle(scale: 0.985))
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            RowLabel(title: title, detail: detail, symbol: symbol)
+            if let value {
+                Text(value).font(KFont.ui(15)).foregroundStyle(Palette.inkFaint).lineLimit(1)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
+        }
+        .rowFrame()
     }
 }
 

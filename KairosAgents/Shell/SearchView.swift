@@ -71,7 +71,7 @@ struct SearchView: View {
             TourPresenter.start(after: 0.6)
         })
         for account in you.accounts where account.id != you.currentID {
-            hits.append(Hit(id: "a-switch-\(account.id)", section: "Actions", title: "Switch to \(account.name)", detail: "Account on this phone", symbol: "arrow.left.arrow.right", keywords: "account user", stays: true) {
+            hits.append(Hit(id: "a-switch-\(account.id)", section: "Actions", title: "Switch to \(account.name)", detail: "Account on this \(Device.noun)", symbol: "arrow.left.arrow.right", keywords: "account user", stays: true) {
                 you.pendingRoute = .accounts
                 router.sheet = .you
             })

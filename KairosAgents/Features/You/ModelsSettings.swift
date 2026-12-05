@@ -569,7 +569,7 @@ struct AddModelScreen: View {
     var body: some View {
         if YouVoiceLive.isPaired {
             YouVoiceDesktopOnlyPage(title: "Add a model", subtitle: "Connect a model your chats and bots can use.",
-                                    line: "Add and remove models in Kairos on your desktop. A key, an address or a sign-in never goes through this phone.")
+                                    line: "Add and remove models in Kairos on your desktop. A key, an address or a sign-in never goes through this \(Device.noun).")
         } else {
             sampleBody
         }
@@ -820,7 +820,7 @@ struct ModelGuideScreen: View {
     var body: some View {
         SettingsPage("Choose how Kairos thinks", subtitle: "Choose the option that fits you. Kairos helps you connect it, and you can change it any time.") {
             if YouVoiceLive.isPaired {
-                NoteText(text: "Setting up a model, signing in and saving a key happen in Kairos on your desktop. A key never goes through this phone.",
+                NoteText(text: "Setting up a model, signing in and saving a key happen in Kairos on your desktop. A key never goes through this \(Device.noun).",
                          symbol: "desktopcomputer")
             } else if let finishedTitle {
                 finishedCard(finishedTitle)
