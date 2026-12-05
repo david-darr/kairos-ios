@@ -355,6 +355,12 @@ nonisolated enum ChatSamples {
                 GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName).label
             }
             try expect(labels == ["Claude · Personal", "Claude · FedStack", "Codex"], "account labels \(labels)")
+            let pills = accounts.map {
+                GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName)
+            }
+            try expect(pills.map(\.modelMark) == ["model-claude", "model-claude", "model-openai"], "Home card logos")
+            try expect(pills.map(\.shownAccount) == ["Personal", "FedStack", nil], "Home card shows a name only beside several accounts")
+            try expect(GlanceUsage(provider: "Antigravity", percent: 1).modelMark == nil, "no logo falls back to the name")
             return "\(usage.count) providers, next \(try need(home.nextEvent?.title, "next_event.title"))"
         },
         DecodeCheck("phone.ring") {

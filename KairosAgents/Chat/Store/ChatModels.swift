@@ -18,6 +18,19 @@ nonisolated struct GlanceUsage: Identifiable, Hashable, Sendable {
         return "\(provider) · \(accountName)"
     }
     var id: String { label }
+    /// The account name to show beside the logo: only when the provider has several accounts (the desktop sends none
+    /// otherwise), so a single Claude reads as its logo alone.
+    var shownAccount: String? {
+        guard let name = accountName?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        return name
+    }
+    /// The provider's logo in the asset catalog (`model-<key>`, see Resources/ModelMarks-NOTICE.md), or nil when the
+    /// app has none, in which case the provider's name stands in for it.
+    var modelMark: String? {
+        let marks = ["claude": "model-claude", "codex": "model-openai", "chatgpt": "model-openai", "openai": "model-openai",
+                     "gemini": "model-gemini", "ollama": "model-ollama"]
+        return marks[provider.lowercased().trimmingCharacters(in: .whitespaces)]
+    }
 }
 
 /// The slim row at the top of Home.
