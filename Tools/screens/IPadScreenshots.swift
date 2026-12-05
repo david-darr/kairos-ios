@@ -67,11 +67,15 @@ final class IPadScreenshots: XCTestCase {
                 } else if windowed {
                     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame
                     let screen = max(home.width, home.height)
-                    // Windowed Apps mode, so the window controls sit in the window's corner. A narrow window is
-                    // widened; a wide one is kept as the system opens it (on the simulator a corner drag near full
-                    // width snaps back to full width), so the picture may be a full-width window with controls.
-                    if window.frame.width < 760 { resize(window, to: min(960, screen - 300)) }
-                    waitForWindow(window, named: name) { frame in frame.width >= 600 }
+                    // Windowed Apps mode, so the window controls sit in the window's corner. A relaunch opens at full
+                    // size (no controls), and a corner drag that stays near full width snaps back to it. So: down to
+                    // narrow first, as the narrow rows do, then out to a wide window short of the screen.
+                    if window.frame.width > screen - 200 {
+                        resize(window, to: 500)
+                        waitForWindow(window, named: name) { $0.width < 600 }
+                    }
+                    if window.frame.width < 760 { resize(window, to: min(960, screen - 300), lift: 0) }
+                    waitForWindow(window, named: name) { frame in frame.width >= 600 && frame.width < screen - 100 }
                     XCTAssertTrue(sidebar.waitForExistence(timeout: 10), "Missing regular-width sidebar for \(name)")
                 } else {
                     waitForWindow(window, named: name) { frame in
