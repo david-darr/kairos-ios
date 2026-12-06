@@ -37,7 +37,7 @@ final class ReachMeStore {
     static let shared = ReachMeStore()
 
     let messageChannels: [ReachMeChannel] = [
-        ReachMeChannel(id: "app", label: "Kairos app", detail: "A notification on this iPhone.", ready: true),
+        ReachMeChannel(id: "app", label: "Kairos app", detail: "A notification on this \(Device.noun).", ready: true),
         ReachMeChannel(id: "telegram", label: "Telegram", detail: "From your Telegram channel.", ready: true),
         ReachMeChannel(id: "discord", label: "Discord", detail: "A direct message from your Discord bot.", ready: true),
         ReachMeChannel(id: "whatsapp", label: "WhatsApp", detail: "From your WhatsApp channel.", ready: true),
@@ -48,7 +48,7 @@ final class ReachMeStore {
 
     /// Ids match the Discord page's "When a bot calls you" choices.
     let callChannels: [ReachMeChannel] = [
-        ReachMeChannel(id: "app", label: "In the Kairos app", detail: "A ring in this app. On a locked iPhone it is a notification.", ready: true),
+        ReachMeChannel(id: "app", label: "In the Kairos app", detail: "A ring in this app. On a locked \(Device.noun) it is a notification.", ready: true),
         ReachMeChannel(id: "phone", label: "On my phone", detail: "A real phone call to your mobile, from your phone line.", ready: true),
         ReachMeChannel(id: "discord", label: "In my Discord voice channel", detail: "Your Discord bot joins its voice channel.", ready: false),
         ReachMeChannel(id: "telegram", label: "As a Telegram voice message", detail: "A voice note in Telegram.", ready: true),
@@ -69,7 +69,7 @@ final class ReachMeStore {
     var botCall: [String: String] = ["wisp": "never"]
 
     var log: [ReachMeLogEntry] = [
-        ReachMeLogEntry(id: "l1", title: "Scout messaged you: Telegram", detail: "Today 9:12 · skipped Kairos app: this iPhone was offline", delivered: true),
+        ReachMeLogEntry(id: "l1", title: "Scout messaged you: Telegram", detail: "Today 9:12 · skipped Kairos app: this \(Device.noun) was offline", delivered: true),
         ReachMeLogEntry(id: "l2", title: "Kip called you: In the Kairos app", detail: "Today 8:01 · Morning brief", delivered: true),
         ReachMeLogEntry(id: "l3", title: "Ledger called you: not delivered", detail: "Yesterday 22:40 · quiet hours", delivered: false),
         ReachMeLogEntry(id: "l4", title: "Producer messaged you: not delivered", detail: "Mon 18:05 · skipped Telegram: the channel was off · skipped Discord: not connected", delivered: false),
@@ -184,7 +184,7 @@ struct ReachMeScreen: View {
             .arrives(4)
 
             SettingsGroup("What reaches you, honestly") {
-                Text("Only a real phone call (Phone line) rings like a call on a locked iPhone. A Kairos ring on a phone is a notification, a plain banner, not a call screen. Telegram, WhatsApp, Discord, iMessage, Signal and texts arrive as those apps' own notifications. Nothing works when your desktop is off or asleep: every message and call starts there.")
+                Text("Only a real phone call (Phone line) rings like a call on a locked \(Device.noun). A Kairos ring on a phone is a notification, a plain banner, not a call screen. Telegram, WhatsApp, Discord, iMessage, Signal and texts arrive as those apps' own notifications. Nothing works when your desktop is off or asleep: every message and call starts there.")
                     .font(KFont.ui(14.5, relativeTo: .subheadline))
                     .foregroundStyle(Palette.inkDim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -453,7 +453,7 @@ struct YouVoiceReachScreen: View {
                 .arrives(4)
 
                 SettingsGroup("What reaches you, honestly") {
-                    Text("Only a real phone call (Phone line) rings like a call on a locked iPhone. A Kairos ring on a phone is a notification, a plain banner, not a call screen. Telegram, WhatsApp, Discord, iMessage, Signal and texts arrive as those apps' own notifications. Nothing works when your desktop is off or asleep: every message and call starts there. A way that is not set up is set up in Kairos on your desktop.")
+                    Text("Only a real phone call (Phone line) rings like a call on a locked \(Device.noun). A Kairos ring on a phone is a notification, a plain banner, not a call screen. Telegram, WhatsApp, Discord, iMessage, Signal and texts arrive as those apps' own notifications. Nothing works when your desktop is off or asleep: every message and call starts there. A way that is not set up is set up in Kairos on your desktop.")
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(Palette.inkDim)
                         .fixedSize(horizontal: false, vertical: true)

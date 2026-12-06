@@ -1310,7 +1310,7 @@ extension EditorModel {
             Connection.shared.note(error)
             guard stillLive(live) else { return }
             if case .server(let status, _)? = error as? APIError, status == 409 || status == 404 {
-                live.renderLine = "To render from your iPhone, turn on Studio in Tool Store, Tabs, on your desktop. It is how this app sees which renders are running."
+                live.renderLine = "To render from your \(Device.noun), turn on Studio in Tool Store, Tabs, on your desktop. It is how this app sees which renders are running."
             } else {
                 live.renderLine = "Your desktop could not be asked about rendering. " + error.plainWords
             }
@@ -1647,7 +1647,7 @@ extension EditorModel {
     /// dropped connection is not in this list: the desktop may have got the request.)
     private static func neverSent(_ error: Error) -> Bool {
         guard case .offline(let text)? = error as? APIError else { return false }
-        return text.hasPrefix("This iPhone is offline") || text.hasPrefix("That address could not be found")
+        return text.hasPrefix("This \(Device.noun) is offline") || text.hasPrefix("That address could not be found")
             || text.hasPrefix("A secure connection could not be made") || text.hasPrefix("The address must be a secure one")
     }
 
@@ -2009,7 +2009,7 @@ struct EditorLiveRenderCard: View {
             ForEach(live.renders) { item in
                 renderRow(item, live: live)
             }
-            Text("Watch downloads the video to this iPhone for now. The player lets you save it to Photos or Files, and the copy is deleted when you close it.")
+            Text("Watch downloads the video to this \(Device.noun) for now. The player lets you save it to Photos or Files, and the copy is deleted when you close it.")
                 .font(KFont.ui(13, relativeTo: .footnote))
                 .foregroundStyle(Palette.inkFaint)
         }

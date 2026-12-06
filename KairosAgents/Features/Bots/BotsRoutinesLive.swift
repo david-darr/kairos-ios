@@ -224,7 +224,7 @@ final class BotsRoutinesLive {
     }
 
     private func unsure(_ what: String) -> String {
-        "Your desktop did not answer, so this iPhone could not confirm \(what). This list shows what your desktop has."
+        "Your desktop did not answer, so this \(Device.noun) could not confirm \(what). This list shows what your desktop has."
     }
 
     // MARK: What the screens ask
@@ -622,7 +622,7 @@ final class BotsRoutinesLive {
                 let answer = try await client().botRoutineRun(id, requestID: request)
                 guard stillLive(account) else { return }
                 runRequests[id] = nil
-                say(answer.duplicate == true ? "\(name) was already started from this iPhone." : "\(name) started on your desktop.")
+                say(answer.duplicate == true ? "\(name) was already started from this \(Device.noun)." : "\(name) started on your desktop.")
                 if let index = routines.firstIndex(where: { $0.id == routine.id }) { routines[index].lastRun = "Running now" }
                 try? await Task.sleep(for: .seconds(2))
                 guard stillLive(account) else { return }
@@ -814,7 +814,7 @@ final class BotsRoutinesLive {
                 Connection.shared.note(error)
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm the watch changed. This shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm the watch changed. This shows what your desktop has.")
                 } else if status(error) == 409 {
                     say("The watch changed on your desktop. This shows what your desktop has.")
                 } else {
@@ -850,7 +850,7 @@ final class BotsRoutinesLive {
                 Connection.shared.note(error)
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm the morning brief changed. This shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm the morning brief changed. This shows what your desktop has.")
                     await loadWatch()
                 } else {
                     watch?.morning = before
@@ -957,7 +957,7 @@ final class BotsRoutinesLive {
         let read = await refreshRoutines(force: true)
         guard stillLive(account) else { return .refused("Your desktop changed while the routine was being scheduled.") }
         guard read else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm it was scheduled. Try again to look for it before scheduling it a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm it was scheduled. Try again to look for it before scheduling it a second time.")
         }
         createCheck = nil
         if records.values.contains(where: { !check.before.contains($0.id) && $0.botId == check.botID && BotRoutineMap.cleanName($0.name ?? "") == check.name }) {
@@ -976,7 +976,7 @@ final class BotsRoutinesLive {
         guard active, let id = desktopIDs[routineID] else { return (.refused("Your desktop is not connected."), nil) }
         guard base.account == self.account, isCurrent else { return (.refused("Your desktop changed. Open this again to start over."), nil) }
         let account = self.account
-        let couldNotConfirm = "Your desktop did not answer, so this iPhone could not confirm the changes were saved. Try again to look before saving a second time."
+        let couldNotConfirm = "Your desktop did not answer, so this \(Device.noun) could not confirm the changes were saved. Try again to look before saving a second time."
         if recheck.contains(id) {
             // The last save got no answer: look first, never send it again blind.
             guard let fresh = await readOne(id, account: account) else { return (.unsure(couldNotConfirm), nil) }

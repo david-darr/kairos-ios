@@ -91,7 +91,7 @@ final class ChatStore {
             case .connected:
                 Task { await refreshHome() }
             case .signedOut:
-                homeError = "This iPhone is no longer paired. Pair it again to see your chats."
+                homeError = "This \(Device.noun) is no longer paired. Pair it again to see your chats."
             default:
                 break
             }

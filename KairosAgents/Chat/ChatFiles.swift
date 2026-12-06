@@ -416,7 +416,7 @@ private struct FilePage: View {
             } else if let url {
                 phase = .preview(url)
             } else {
-                phase = .failed("The file could not be opened on this iPhone.")
+                phase = .failed("The file could not be opened on this \(Device.noun).")
             }
         } catch {
             phase = .failed(error.plainWords)

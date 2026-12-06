@@ -13,13 +13,13 @@ nonisolated enum APIError: Error, Equatable, Sendable {
     var plain: String {
         switch self {
         case .notPaired:
-            return "This iPhone is not paired with a desktop yet."
+            return "This \(Device.noun) is not paired with a desktop yet."
         case .badAddress:
             return "That address does not look right. Use the one Kairos shows, like desk.example.com."
         case .offline(let reason):
             return reason
         case .unauthorized:
-            return "This iPhone is no longer paired. Pair it again from your desktop."
+            return "This \(Device.noun) is no longer paired. Pair it again from your desktop."
         case .server(let status, let detail):
             return detail.isEmpty ? "Your desktop answered with an error (\(status))." : detail
         case .unreadable:
@@ -43,7 +43,7 @@ nonisolated enum APIError: Error, Equatable, Sendable {
     static func from(_ error: URLError) -> APIError {
         switch error.code {
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
-            return .offline("This iPhone is offline. Check Wi-Fi or mobile data.")
+            return .offline("This \(Device.noun) is offline. Check Wi-Fi or mobile data.")
         case .timedOut:
             return .offline("Your desktop took too long to answer. Check that Kairos is open on it.")
         case .cannotFindHost, .dnsLookupFailed:

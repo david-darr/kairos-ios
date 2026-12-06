@@ -230,7 +230,7 @@ final class BotRoomLiveStore {
         // Unsent messages and drafts belong to the desktop they were typed for: they are not sent anywhere else.
         let typed = drafts.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if account != "sample" && (!outgoing.isEmpty || typed) {
-            say("Room messages and drafts not yet on your previous desktop were cleared from this iPhone.")
+            say("Room messages and drafts not yet on your previous desktop were cleared from this \(Device.noun).")
         }
         roomList = nil
         roomListLoad = .idle
@@ -755,7 +755,7 @@ final class BotRoomLiveStore {
                 Connection.shared.note(error)
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm the stop. This room shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm the stop. This room shows what your desktop has.")
                 } else {
                     say((who.map { "\($0) was not stopped. " } ?? "The room was not stopped. ") + error.plainWords)
                 }
@@ -786,7 +786,7 @@ final class BotRoomLiveStore {
                 Connection.shared.note(error)
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm \(who) was resumed. This room shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm \(who) was resumed. This room shows what your desktop has.")
                 } else {
                     say("\(who) was not resumed. " + error.plainWords)
                 }
@@ -812,7 +812,7 @@ final class BotRoomLiveStore {
                 Connection.shared.note(error)
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm the cancel. This list shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm the cancel. This list shows what your desktop has.")
                 } else if status(error) == 409 {
                     say("That message already started.")
                 } else if status(error) == 404 {
@@ -852,7 +852,7 @@ final class BotRoomLiveStore {
                     if let read, read.pinnedMessageId == messageID {
                         say(messageID == nil ? "Unpinned" : "Pinned")
                     } else {
-                        say("Your desktop did not answer, so this iPhone could not confirm the pin. This room shows what your desktop has.")
+                        say("Your desktop did not answer, so this \(Device.noun) could not confirm the pin. This room shows what your desktop has.")
                     }
                     return
                 }
@@ -871,7 +871,7 @@ final class BotRoomLiveStore {
     /// Save what changed in a settings or members sheet, with the revision the sheet was read at. Answers how it
     /// came back and, when the room was read again after it, what the desktop has now (for the sheet to rebase on).
     func save(_ roomID: String, form: BotRoomLiveForm, base: BotRoomLiveForm, revision: Int?) async -> (outcome: BotRmOutcome, room: BotRoomDTO?) {
-        guard active else { return (.refused("This iPhone is not paired with a desktop."), nil) }
+        guard active else { return (.refused("This \(Device.noun) is not paired with a desktop."), nil) }
         var fields = form.changes(from: base)
         guard !fields.isEmpty else { return (.done("Nothing changed."), nil) }
         if let revision { fields["expected_revision"] = revision }
@@ -883,16 +883,16 @@ final class BotRoomLiveStore {
         do {
             let saved = try await client().botRoomUpdate(roomID, fields)
             endWrite()
-            guard stillLive(account) else { return (.refused("This iPhone is now paired with another desktop."), nil) }
+            guard stillLive(account) else { return (.refused("This \(Device.noun) is now paired with another desktop."), nil) }
             rooms[roomID] = saved
             return (.done("Saved"), saved)
         } catch {
             endWrite()
             Connection.shared.note(error)
-            guard stillLive(account) else { return (.refused("This iPhone is now paired with another desktop."), nil) }
+            guard stillLive(account) else { return (.refused("This \(Device.noun) is now paired with another desktop."), nil) }
             if unconfirmed(error) {
                 guard let read = await loadRoom(roomID, force: true) else {
-                    return (.unsure("Your desktop did not answer, so this iPhone could not confirm the changes were saved, and could not read the room again. Check again before saving.", checked: false), nil)
+                    return (.unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the changes were saved, and could not read the room again. Check again before saving.", checked: false), nil)
                 }
                 if form.landed(in: read, from: base) { return (.done("Saved"), read) }
                 return (.unsure("Your desktop did not answer. It does not have these changes now. What you typed is still here; save again to send it.", checked: true), read)
@@ -959,14 +959,14 @@ final class BotRoomLiveStore {
     }
 
     func createThread(_ roomID: String, title: String) async -> BotRmOutcome {
-        guard active else { return .refused("This iPhone is not paired with a desktop.") }
+        guard active else { return .refused("This \(Device.noun) is not paired with a desktop.") }
         let account = self.account
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard BotRoomLiveMap.length(clean) <= 100 else { return .refused("A conversation name is at most 100 characters.") }
         // An earlier create whose answer was lost and could not be checked: look before sending anything.
         if let pending = threadCheck[roomID] {
             let read = await loadThreads(roomID)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             guard let read else {
                 return .unsure("An earlier conversation was not confirmed, and your desktop could not be read to check it. Nothing was sent.", checked: false)
             }
@@ -978,13 +978,13 @@ final class BotRoomLiveStore {
         var known = threadsLoad[roomID] == .loaded ? threads[roomID] : nil
         if known == nil {
             known = await loadThreads(roomID)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
         }
         guard let known else { return .refused("Your desktop's conversations could not be read, so nothing was sent. Try again.") }
         let before = Set(known.map(\.id))
         do {
             let made = try await client().botRoomThreadCreate(roomID, title: clean)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             await loadThreads(roomID)
             if threads[roomID]?.contains(where: { $0.id == made.id }) != true {
                 threads[roomID, default: []].append(made)
@@ -992,11 +992,11 @@ final class BotRoomLiveStore {
             return .done("Conversation created")
         } catch {
             Connection.shared.note(error)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             if unconfirmed(error) {
                 guard let read = await loadThreads(roomID) else {
                     threadCheck[roomID] = (title: clean, before: before)
-                    return .unsure("Your desktop did not answer, so this iPhone could not confirm the conversation was created. It checks before sending again.", checked: false)
+                    return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the conversation was created. It checks before sending again.", checked: false)
                 }
                 if read.contains(where: { !before.contains($0.id) && ($0.title ?? "") == clean }) {
                     return .done("Conversation created")
@@ -1028,7 +1028,7 @@ final class BotRoomLiveStore {
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
                     guard let read = await loadThreads(roomID) else {
-                        say("Your desktop did not answer, so this iPhone could not confirm the new name, and could not read the conversations again.")
+                        say("Your desktop did not answer, so this \(Device.noun) could not confirm the new name, and could not read the conversations again.")
                         return
                     }
                     if read.first(where: { $0.id == threadID })?.title == clean {
@@ -1081,7 +1081,7 @@ final class BotRoomLiveStore {
                         ? "Your desktop did not answer. It still has this conversation; delete it again if you want to."
                         : "Conversation deleted")
                 } else {
-                    say("Your desktop did not answer, so this iPhone could not confirm the delete, and could not read the conversations again.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm the delete, and could not read the conversations again.")
                 }
             }
             if let shown = threadOf[roomID], let read, !read.contains(where: { $0.id == shown }) {
@@ -1099,7 +1099,7 @@ final class BotRoomLiveStore {
     /// is sent again until a read of the desktop's rooms says whether it was made: a later call with the same
     /// name and bots looks first, and answers `.created` with the room it finds.
     func createRoom(name: String, context: String, memberIDs: [String]) async -> BotRmCreateOutcome {
-        guard active else { return .refused("This iPhone is not paired with a desktop.") }
+        guard active else { return .refused("This \(Device.noun) is not paired with a desktop.") }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let about = context.trimmingCharacters(in: .whitespacesAndNewlines)
         var ids: [String] = []
@@ -1118,13 +1118,13 @@ final class BotRoomLiveStore {
             listed = BotRoutineWire.items(try await client().botRoomList().rooms).items
         } catch {
             Connection.shared.note(error)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             if createCheck != nil {
                 return .unsure("An earlier room was not confirmed, and your desktop could not be read to check it. Nothing was sent. " + error.plainWords)
             }
             return .refused("The room was not created. " + error.plainWords)
         }
-        guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+        guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
         if let check = createCheck {
             if let found = Self.made(in: listed, check: check) {
                 createCheck = nil
@@ -1136,12 +1136,12 @@ final class BotRoomLiveStore {
         let before = Set(listed.map(\.id))
         do {
             let made = try await client().botRoomCreate(name: clean, context: about, botIDs: ids)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             if roomList != nil, roomList?.contains(where: { $0.id == made.id }) != true { roomList?.append(made) }
             return .created(made.id)
         } catch {
             Connection.shared.note(error)
-            guard stillLive(account) else { return .refused("This iPhone is now paired with another desktop.") }
+            guard stillLive(account) else { return .refused("This \(Device.noun) is now paired with another desktop.") }
             guard unconfirmed(error) else { return .refused("The room was not created. " + error.plainWords) }
             let check = BotRmCreateCheck(name: clean, members: wanted, before: before)
             createCheck = check
@@ -1153,7 +1153,7 @@ final class BotRoomLiveStore {
                 }
                 return .unsure("Your desktop did not answer and does not show this room now. Create it again to send it.")
             }
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the room was created. It checks before sending again.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the room was created. It checks before sending again.")
         }
     }
 

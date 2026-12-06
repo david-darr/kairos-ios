@@ -1051,7 +1051,7 @@ final class MakeLibraryLive {
     /// Open a character's edit form. Reads the character with its spec, so the form is filled from one desktop answer.
     /// Returns a plain sentence when it cannot be opened.
     func openCharacterForm(_ id: String) async -> String? {
-        guard isLive else { return "This iPhone is not paired with a desktop." }
+        guard isLive else { return "This \(Device.noun) is not paired with a desktop." }
         let key = account
         do {
             let answer = try await client().makeLibraryCharacter(id)

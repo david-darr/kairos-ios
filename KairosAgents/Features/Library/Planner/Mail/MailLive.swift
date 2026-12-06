@@ -386,9 +386,9 @@ extension MailStore {
             // No answer: look at the list before saying anything.
             if let now = await rereadAccounts(account) {
                 if now.contains(where: { $0.email.lowercased() == email.lowercased() }) { return .done("Account added") }
-                return .unknown("Your desktop did not answer, so this iPhone cannot tell whether \(email) was added. It is not on the list yet. Wait a moment before adding it again.")
+                return .unknown("Your desktop did not answer, so this \(Device.noun) cannot tell whether \(email) was added. It is not on the list yet. Wait a moment before adding it again.")
             }
-            return .unknown("Your desktop did not answer, so this iPhone cannot tell whether \(email) was added. Check the list on your desktop before adding it again.")
+            return .unknown("Your desktop did not answer, so this \(Device.noun) cannot tell whether \(email) was added. Check the list on your desktop before adding it again.")
         }
     }
 
@@ -415,7 +415,7 @@ extension MailStore {
                 if !now.contains(where: { $0.remoteID == id }) { return .done("Account removed") }
                 return .unknown("Your desktop did not answer. \(target.email) is still on its list, so it is not removed yet. Wait a moment and check the list before removing it again.")
             }
-            return .unknown("Your desktop did not answer, so this iPhone cannot tell whether \(target.email) was removed. Check the list on your desktop.")
+            return .unknown("Your desktop did not answer, so this \(Device.noun) cannot tell whether \(target.email) was removed. Check the list on your desktop.")
         }
     }
 
@@ -476,9 +476,9 @@ extension MailStore {
         let to = (item.account ?? "").trimmingCharacters(in: .whitespaces)
         if to.isEmpty { return "Kairos does not know which address this came to. Reply from your desktop." }
         if !isSample && replyMatches(to).count > 1 {
-            return "More than one account on your desktop uses \(to), so this iPhone cannot tell which to send from. Reply from your desktop."
+            return "More than one account on your desktop uses \(to), so this \(Device.noun) cannot tell which to send from. Reply from your desktop."
         }
-        return "This came to \(to), which cannot send from this iPhone. Reply from your desktop."
+        return "This came to \(to), which cannot send from this \(Device.noun). Reply from your desktop."
     }
 
     /// Check a reply before it goes. Nil when it can be sent, or the reason it cannot.

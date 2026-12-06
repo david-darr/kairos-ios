@@ -524,7 +524,7 @@ final class CallSession {
             } catch APIError.unauthorized {
                 guard current(mine) else { return }
                 Connection.shared.note(APIError.unauthorized)
-                fail("This iPhone is no longer paired with your desktop.")
+                fail("This \(Device.noun) is no longer paired with your desktop.")
                 return
             } catch APIError.server(let code, _) where code == 404 {
                 guard current(mine) else { return }
@@ -630,7 +630,7 @@ final class CallSession {
         case .deviceSentenceDone(let generation, let index, let ok):
             guard generation == playGeneration, sentences.indices.contains(index), !sentences[index].done else { return }
             sentences[index].done = true
-            if !ok { line = "This iPhone's voice could not speak. Set up Kairos Voice on your desktop." }
+            if !ok { line = "This \(Device.noun)'s voice could not speak. Set up Kairos Voice on your desktop." }
             pump()
         case .playbackLost(let generation):
             guard generation == playGeneration, active, mode == .speaking || voiceBusy else { return }

@@ -546,10 +546,10 @@ nonisolated enum DocsLiveImportFile {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let tooLarge = DocsLiveImportRead.problem(
-            "\(name) was not imported. Files over 5 MB cannot be imported from this iPhone; import it on your desktop.")
+            "\(name) was not imported. Files over 5 MB cannot be imported from this \(Device.noun); import it on your desktop.")
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes { return tooLarge }
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            return .problem("\(name) was not imported. It could not be read on this iPhone.")
+            return .problem("\(name) was not imported. It could not be read on this \(Device.noun).")
         }
         guard data.count <= maxBytes else { return tooLarge }
         if let text = String(data: data, encoding: .utf8) { return .text(text) }

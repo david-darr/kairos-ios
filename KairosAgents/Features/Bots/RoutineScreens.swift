@@ -602,7 +602,7 @@ struct RoutineEditorScreen: View {
     private var zoneLine: String? {
         guard isLive, let base, base.exact, draft.mode != .once, draft.mode != .limitReset, draft.mode != .custom else { return nil }
         let phone = TimeZone.current.identifier
-        if routineID == nil { return "Times are in this iPhone's time zone, \(phone)." }
+        if routineID == nil { return "Times are in this \(Device.noun)'s time zone, \(phone)." }
         if let zone = base.zone { return zone == phone ? nil : "Times are in \(zone), the time zone this routine keeps." }
         // No zone stored: the desktop uses its own. Quiet when its offset is known to match this iPhone's.
         if case .shown(_, _, let shown?) = check, shown.secondsFromGMT() == TimeZone.current.secondsFromGMT() { return nil }
@@ -896,9 +896,9 @@ struct RoutineEditorScreen: View {
     private var customZoneLine: String {
         let zone = BotRoutineMap.sendZone(form) ?? TimeZone.current.identifier
         if routineID != nil, base?.zone == nil {
-            return "A custom schedule needs a named time zone, so it uses this iPhone's, \(zone)."
+            return "A custom schedule needs a named time zone, so it uses this \(Device.noun)'s, \(zone)."
         }
-        return zone == TimeZone.current.identifier ? "It uses this iPhone's time zone, \(zone)." : "It runs in \(zone), the time zone this routine keeps."
+        return zone == TimeZone.current.identifier ? "It uses this \(Device.noun)'s time zone, \(zone)." : "It runs in \(zone), the time zone this routine keeps."
     }
 
     /// One unique label per usage limit the desktop reads.

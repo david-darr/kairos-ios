@@ -47,7 +47,7 @@ struct DesktopView: View {
                         areaTile("folder.badge.plus", "Projects", projectsDetail, id: "projects") { open(.forgeProjects) }
                     }
                     if paired && DeskForgeLive.desktopTilesWaiting {
-                        HintLine(text: "Computer, Browse, local models and PC files are not on this iPhone yet. Use them in Kairos on your desktop.")
+                        HintLine(text: "Computer, Browse, local models and PC files are not on this \(Device.noun) yet. Use them in Kairos on your desktop.")
                     }
                 }
                 .arrives(3)

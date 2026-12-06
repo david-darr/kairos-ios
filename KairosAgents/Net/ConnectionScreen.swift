@@ -48,11 +48,11 @@ struct ConnectionScreen: View {
                 .padding(.top, 18)
                 .kSheet()
         }
-        .confirmationDialog("Unpair this iPhone?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+        .confirmationDialog("Unpair this \(Device.noun)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { unpair() }
             Button("Keep it paired", role: .cancel) {}
         } message: {
-            Text("This iPhone will stop reaching your desktop and go back to sample data. You can pair it again with a new code.")
+            Text("This \(Device.noun) will stop reaching your desktop and go back to sample data. You can pair it again with a new code.")
         }
         .confirmationDialog("Unpair that phone?", isPresented: removingShown, titleVisibility: .visible) {
             Button("Unpair \(removing?.name ?? "phone")", role: .destructive) { removeOther() }
@@ -166,7 +166,7 @@ struct ConnectionScreen: View {
                         }
                         Spacer(minLength: 8)
                         if device.current == true {
-                            Chip(text: "This iPhone")
+                            Chip(text: "This \(Device.noun)")
                         } else {
                             Button { removing = device } label: {
                                 Text("Unpair")
@@ -220,7 +220,7 @@ struct ConnectionScreen: View {
                     }
                 }
             }
-            actionRow(connection.state == .signedOut ? "Pair this iPhone again" : "Pair again with a new code", symbol: "qrcode") {
+            actionRow(connection.state == .signedOut ? "Pair this \(Device.noun) again" : "Pair again with a new code", symbol: "qrcode") {
                 pairing = true
             }
             if connection.state == .signedOut {
@@ -257,7 +257,7 @@ struct ConnectionScreen: View {
 
     private var notPaired: some View {
         VStack(spacing: 16) {
-            Text("Pair this iPhone with your Kairos desktop to see your own chats and bots here. Until then the app shows sample data.")
+            Text("Pair this \(Device.noun) with your Kairos desktop to see your own chats and bots here. Until then the app shows sample data.")
                 .font(KFont.ui(16))
                 .foregroundStyle(Palette.inkDim)
                 .multilineTextAlignment(.center)

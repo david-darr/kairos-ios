@@ -331,7 +331,7 @@ struct CardSettledLine: View {
             HintLine(text: "Not confirmed yet. Checking with your desktop.", symbol: "arrow.triangle.2.circlepath")
         case .failed:
             VStack(alignment: .leading, spacing: 10) {
-                HintLine(text: "Not confirmed. This iPhone could not check with your desktop.", symbol: "exclamationmark.circle")
+                HintLine(text: "Not confirmed. This \(Device.noun) could not check with your desktop.", symbol: "exclamationmark.circle")
                 PillButton(title: "Try again", symbol: "arrow.clockwise") {
                     Haptics.tap()
                     store.recheckCard(card)

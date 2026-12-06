@@ -890,7 +890,7 @@ private struct DocsLivePage: View {
             if temp.urls[file.id] != nil {
                 HintLine(text: "Ready to share. Use the share button above.")
             } else if size > DocsWire.maxBytes {
-                HintLine(text: "It is too large to bring to this iPhone.")
+                HintLine(text: "It is too large to bring to this \(Device.noun).")
             } else {
                 QuietButton(title: fetching ? "Getting the file…" : "Get the file to share") { fetchForShare() }
                     .disabled(fetching)

@@ -1283,7 +1283,7 @@ struct SearchLiveView: View {
                 cover = .room(roomID)
             case .bot(let botID):
                 guard let bot = chats.bots.first(where: { $0.id == botID }) else {
-                    notice = "This conversation belongs to a bot this iPhone does not list."
+                    notice = "This conversation belongs to a bot this \(Device.noun) does not list."
                     return
                 }
                 notice = nil

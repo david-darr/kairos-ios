@@ -146,7 +146,7 @@ struct VoiceScreen: View {
 
             geminiGroup.arrives(5)
 
-            NoteText(text: "On this \(Device.noun), calls and dictation use the iPhone's own microphone and speaker.", symbol: "iphone")
+            NoteText(text: "On this \(Device.noun), calls and dictation use the \(Device.noun)'s own microphone and speaker.", symbol: "iphone")
 
             SettingsGroup {
                 YouNavRow(title: "Bot call voice", detail: "The live voice each bot uses on a call.", symbol: "phone", to: .botVoice)
@@ -882,7 +882,7 @@ struct YouVoiceVoiceScreen: View {
 
             geminiSection.arrives(5)
 
-            NoteText(text: "On this \(Device.noun), calls and dictation use the iPhone's own microphone and speaker.", symbol: "iphone")
+            NoteText(text: "On this \(Device.noun), calls and dictation use the \(Device.noun)'s own microphone and speaker.", symbol: "iphone")
 
             SettingsGroup {
                 YouNavRow(title: "Bot call voice", detail: "The live voice your bots use on a call.", symbol: "phone", to: .botVoice)

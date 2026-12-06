@@ -180,7 +180,7 @@ extension TasksStore {
 
     /// The sentence for a write whose answer was lost.
     private func unsure(_ what: String) -> String {
-        "Your desktop did not answer, so this iPhone could not confirm \(what). This list shows what your desktop has."
+        "Your desktop did not answer, so this \(Device.noun) could not confirm \(what). This list shows what your desktop has."
     }
 
     // MARK: What the screens ask
@@ -558,7 +558,7 @@ extension TasksStore {
                 guard stillLive(account) else { return }
                 if unconfirmed(error) {
                     // It may have gone: read the history again rather than offer a second send.
-                    problem = "Your desktop did not answer, so this iPhone could not confirm it was sent again. The history shows what your desktop has."
+                    problem = "Your desktop did not answer, so this \(Device.noun) could not confirm it was sent again. The history shows what your desktop has."
                     if found.isJob { await loadRuns([found.owner], account: account) } else { await loadCardRuns(found.owner) }
                     return
                 }
@@ -788,7 +788,7 @@ extension TasksStore {
         let read = await refreshTasks()
         guard stillLive(account) else { return .refused("Your desktop changed while the card was being added.") }
         guard read else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the card was added. Try again to look for it before adding it a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the card was added. Try again to look for it before adding it a second time.")
         }
         if cards.contains(where: { !before.contains($0.id) && $0.name == name && $0.instructions == instructions }) {
             column = ready ? .ready : .backlog
@@ -966,7 +966,7 @@ extension TasksStore {
         let read = await refreshTasks()
         guard stillLive(account) else { return .refused("Your desktop changed while the task was being scheduled.") }
         guard read else {
-            let text = "Your desktop did not answer, so this iPhone could not confirm it was scheduled. Try again to look for it before scheduling it a second time."
+            let text = "Your desktop did not answer, so this \(Device.noun) could not confirm it was scheduled. Try again to look for it before scheduling it a second time."
             scheduleCheck?.text = text
             return .unsure(text)
         }

@@ -100,7 +100,7 @@ final class Connection {
         case .connecting: return "Connecting to your desktop"
         case .connected: return "Connected"
         case .offline(let reason): return reason
-        case .signedOut: return "This iPhone is no longer paired."
+        case .signedOut: return "This \(Device.noun) is no longer paired."
         }
     }
 
@@ -198,7 +198,7 @@ final class Connection {
         }
         guard !claim.token.isEmpty else { throw APIError.unreadable("token") }
         guard Keychain.save(claim.token, account: Connection.tokenAccount) else {
-            throw APIError.server(status: 0, detail: "The pairing could not be saved on this iPhone. Try again.")
+            throw APIError.server(status: 0, detail: "The pairing could not be saved on this \(Device.noun). Try again.")
         }
         let paired = PairedDesktop(
             address: base.absoluteString,

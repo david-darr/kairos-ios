@@ -53,7 +53,7 @@ final class CallCenter {
         let message: String
     }
 
-    static let cannotStartLine = "This iPhone could not start the call. End any other call, then try again."
+    static let cannotStartLine = "This \(Device.noun) could not start the call. End any other call, then try again."
     static let notTakenLine = "Your desktop did not take the call. Check that Kairos is open on it, then try again."
     static let tooLateLine = "The ring ran out before your desktop got the answer."
 

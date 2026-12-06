@@ -1039,7 +1039,7 @@ struct BotKnowBrowserPage: View {
                     }
                 }
             } else {
-                HintLine(text: "Shared browser profiles need an admin account on your desktop, and this iPhone is paired with one that is not.", symbol: "lock")
+                HintLine(text: "Shared browser profiles need an admin account on your desktop, and this \(Device.noun) is paired with one that is not.", symbol: "lock")
                     .padding(.horizontal, 4)
             }
 

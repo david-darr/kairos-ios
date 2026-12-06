@@ -275,7 +275,7 @@ final class BotsKnowledgeLive {
     }
 
     private func unsure(_ what: String) -> String {
-        "Your desktop did not answer, so this iPhone could not confirm \(what). This page shows what your desktop has."
+        "Your desktop did not answer, so this \(Device.noun) could not confirm \(what). This page shows what your desktop has."
     }
 
     private func say(_ text: String) { BotsStore.shared.say(text) }
@@ -314,7 +314,7 @@ final class BotsKnowledgeLive {
                 if loads[key] == .loading { loads[key] = .idle }
             } else if status(error) == 403 {
                 loads[key] = .failed(isAdmin ? failed + " " + error.plainWords
-                                             : "This needs an admin account on your desktop, and this iPhone is paired with one that is not.")
+                                             : "This needs an admin account on your desktop, and this \(Device.noun) is paired with one that is not.")
             } else if prior == .loaded && !force {
                 // Shown already: keep it, and say the refresh failed.
                 say(failed + " " + error.plainWords)
@@ -469,7 +469,7 @@ final class BotsKnowledgeLive {
         // The desktop lists only its first 500 notes, and an added note goes at the end of its heading.
         let listed = BotKnowWire.items(memory[botID]?.index?.notes)
         if listed.items.count + listed.skipped >= 500 {
-            return .unsure("Your desktop did not answer, and it lists only its first 500 notes, so this iPhone cannot tell whether this one was added. Look on your desktop before adding it again. Your text is kept here.")
+            return .unsure("Your desktop did not answer, and it lists only its first 500 notes, so this \(Device.noun) cannot tell whether this one was added. Look on your desktop before adding it again. Your text is kept here.")
         }
         return .refused("Your desktop did not answer, and it does not have this note. Your text is kept here.")
     }
@@ -807,7 +807,7 @@ final class BotsKnowledgeLive {
         } catch {
             Connection.shared.note(error)
             guard stillLive(account) else { lostAbout(epoch); return }
-            aboutState = .unsure("Your desktop did not answer, so this iPhone could not confirm About you was saved. Your text is kept here.")
+            aboutState = .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm About you was saved. Your text is kept here.")
         }
     }
 
@@ -846,7 +846,7 @@ final class BotsKnowledgeLive {
     /// looked): the outcome is not known, and the next read settles it against what was sent.
     private func lostAbout(_ epoch: Int) {
         guard resets == epoch, aboutSent != nil else { return }
-        aboutState = .unsure("Your desktop did not answer, so this iPhone could not confirm About you was saved. Your text is kept here.")
+        aboutState = .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm About you was saved. Your text is kept here.")
     }
 
     /// The person chose to keep their text over the desktop's (or to try again after nothing was saved).
@@ -1069,7 +1069,7 @@ final class BotsKnowledgeLive {
         guard stillLive(account) else { return }
         guard let problem else { say("\(archived) archived."); return }
         let wanted = ids.filter { $0 != main }
-        guard read else { say(problem + " This iPhone could not read your desktop either, so it cannot say how many were archived."); return }
+        guard read else { say(problem + " This \(Device.noun) could not read your desktop either, so it cannot say how many were archived."); return }
         let rows = threads[botID] ?? []
         let done = wanted.filter { id in rows.contains { $0.id == id && $0.thread?.archivedAt != nil } }.count
         say(problem + " Your desktop has \(done) of the \(wanted.count) archived now.")
@@ -1079,7 +1079,7 @@ final class BotsKnowledgeLive {
     /// really still on the desktop.
     private func sayLeft(_ botID: String, ids: [String], first: String, read: Bool) {
         guard read else {
-            say(first + " This iPhone could not read your desktop either, so it cannot say which are left.")
+            say(first + " This \(Device.noun) could not read your desktop either, so it cannot say which are left.")
             return
         }
         let rows = threads[botID] ?? []

@@ -119,7 +119,7 @@ nonisolated final class MakeVideoFetch: NSObject, URLSessionDataDelegate, @unche
             FileManager.default.createFile(atPath: destination.path, contents: nil)
             handle = try? FileHandle(forWritingTo: destination)
             if handle == nil {
-                failure = APIError.offline("The video could not be saved on this iPhone. Free some space and try again.")
+                failure = APIError.offline("The video could not be saved on this \(Device.noun). Free some space and try again.")
                 allow = false
             }
         }
@@ -141,7 +141,7 @@ nonisolated final class MakeVideoFetch: NSObject, URLSessionDataDelegate, @unche
         do {
             try handle.write(contentsOf: data)
         } catch {
-            if failure == nil { failure = APIError.offline("The video could not be saved on this iPhone. Free some space and try again.") }
+            if failure == nil { failure = APIError.offline("The video could not be saved on this \(Device.noun). Free some space and try again.") }
             lock.unlock()
             dataTask.cancel()
             return
@@ -472,7 +472,7 @@ struct MakeVideoPlayerScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             VideoPlayer(player: player)
-            Text("Save Video puts it in Photos. Save to Files keeps it in Files. When you close this, the copy on this iPhone is deleted.")
+            Text("Save Video puts it in Photos. Save to Files keeps it in Files. When you close this, the copy on this \(Device.noun) is deleted.")
                 .font(KFont.ui(13, relativeTo: .footnote))
                 .foregroundStyle(Palette.inkFaint)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -560,7 +560,7 @@ final class MakeVideoSchemeHandler: NSObject, WKURLSchemeHandler {
         let path = parts.path
         let isPage = MakeVideoWebPaths.isPlayer(path, video: videoID)
         guard MakeVideoLive.accountKey == account, let client = Connection.shared.client else {
-            if isPage { onPageError?("The preview could not load. This iPhone is not connected to the desktop it was opened on.") }
+            if isPage { onPageError?("The preview could not load. This \(Device.noun) is not connected to the desktop it was opened on.") }
             finish(task, key, status: 404, type: "text/plain", body: Data())
             return
         }
@@ -775,7 +775,7 @@ struct MakeVideoPlayerWebView: UIViewRepresentable {
                 draw(want ?? 0)
             } catch {
                 if Task.isCancelled { return }
-                fail("The preview could not be drawn on this iPhone.")
+                fail("The preview could not be drawn on this \(Device.noun).")
             }
         }
 

@@ -416,7 +416,7 @@ struct MailRow: View {
                     TonePill(text: "Draft waiting", tone: .gold, symbol: "square.and.pencil")
                         .padding(.top, 3)
                 } else if replied {
-                    TonePill(text: "Replied from this iPhone", tone: .success, symbol: "checkmark")
+                    TonePill(text: "Replied from this \(Device.noun)", tone: .success, symbol: "checkmark")
                         .padding(.top, 3)
                 }
             }

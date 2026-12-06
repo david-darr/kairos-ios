@@ -918,7 +918,7 @@ struct BotKnowAboutPage: View {
         switch live.aboutState {
         case .changedOnDesktop:
             VStack(alignment: .leading, spacing: 10) {
-                HintLine(text: "About you changed on your desktop since this iPhone read it. Your text is kept here and has not been saved.", symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: "About you changed on your desktop since this \(Device.noun) read it. Your text is kept here and has not been saved.", symbol: "exclamationmark.circle", color: Palette.goldText)
                 HStack(spacing: 8) {
                     PillButton(title: "Keep mine", look: .filled, wide: true) { live.keepMyAbout() }
                     PillButton(title: "Use the desktop's", wide: true) { live.useDesktopAbout() }

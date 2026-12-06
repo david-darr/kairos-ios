@@ -498,7 +498,7 @@ final class BotsTeamsLive {
                         say((now.paused ?? false) == paused ? (paused ? "\(name) is paused." : "\(name) is back at work.")
                                                             : "Your desktop did not answer, and it still has \(name) \(paused ? "working" : "paused"). Nothing changed.")
                     } else {
-                        say("Your desktop did not answer, so this iPhone could not confirm \(name) was \(paused ? "paused" : "resumed"). Look again in a moment.")
+                        say("Your desktop did not answer, so this \(Device.noun) could not confirm \(name) was \(paused ? "paused" : "resumed"). Look again in a moment.")
                     }
                     return
                 }
@@ -552,7 +552,7 @@ final class BotsTeamsLive {
         guard active else { return .refused("Your desktop is not connected.") }
         let account = self.account
         guard await loadMap(), stillLive(account) else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the team was renamed. Look again before saving a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the team was renamed. Look again before saving a second time.")
         }
         guard let now = departments[teamID] else { return .refused("This team is not on your desktop any more.") }
         if BotTmMap.clean(now.name ?? "") == sent {
@@ -634,7 +634,7 @@ final class BotsTeamsLive {
         guard active else { return .refused("Your desktop is not connected.") }
         let account = self.account
         guard await loadMap(), stillLive(account) else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the chief changed. Look again before choosing a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the chief changed. Look again before choosing a second time.")
         }
         guard let now = departments[teamID] else { return .refused("This team is not on your desktop any more.") }
         await BotsStore.shared.loadRoster()
@@ -680,7 +680,7 @@ final class BotsTeamsLive {
         guard active else { return .refused("Your desktop is not connected.") }
         let account = self.account
         guard await loadMap(), stillLive(account) else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the team was deleted. Look again before deleting a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the team was deleted. Look again before deleting a second time.")
         }
         if departments[teamID] == nil {
             Task { await BotsStore.shared.loadRoster() }
@@ -726,7 +726,7 @@ final class BotsTeamsLive {
         guard active else { return .refused("Your desktop is not connected.") }
         let account = self.account
         guard await loadInstructions(teamID) == .loaded, stillLive(account), let now = instructions[teamID] else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm the instructions were saved. Look again before saving a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the instructions were saved. Look again before saving a second time.")
         }
         if now.text == sent { return .done("Instructions saved.") }
         if now.hash == expectedHash {
@@ -780,7 +780,7 @@ final class BotsTeamsLive {
             return .refused("There is no earlier entry to look for. Check the list before adding it.")
         }
         guard await loadMemory(teamID) == .loaded, stillLive(account) else {
-            return .unsure("Your desktop did not answer, so this iPhone could not confirm it was added. Look again before adding it a second time.")
+            return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm it was added. Look again before adding it a second time.")
         }
         addChecks[teamID] = nil
         let same = { (a: String?, b: String) in BotTmMap.clean(a ?? "").caseInsensitiveCompare(b) == .orderedSame }
@@ -816,7 +816,7 @@ final class BotsTeamsLive {
                     let read = await loadMemory(teamID)
                     guard stillLive(account) else { return }
                     if read != .loaded {
-                        say("Your desktop did not answer, so this iPhone could not confirm \(name) was deleted. Look again in a moment.")
+                        say("Your desktop did not answer, so this \(Device.noun) could not confirm \(name) was deleted. Look again in a moment.")
                     } else if (memory[teamID] ?? []).contains(where: { $0.id == entry.id }) {
                         say("Your desktop did not answer, and it still has \(name). Nothing was deleted.")
                     } else {

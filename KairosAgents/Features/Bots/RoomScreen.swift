@@ -1038,7 +1038,7 @@ struct BotRoomLiveOutgoingBubble: View {
         switch item.state {
         case .sending: return "Sending"
         case .checking: return "Not confirmed yet. Checking your desktop."
-        case .unchecked: return "Not confirmed yet. This iPhone could not reach your desktop to check."
+        case .unchecked: return "Not confirmed yet. This \(Device.noun) could not reach your desktop to check."
         case .notSent(let reason), .refused(let reason): return "Not sent. " + reason
         }
     }

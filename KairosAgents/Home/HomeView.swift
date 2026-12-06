@@ -256,7 +256,7 @@ struct HomeView: View {
         switch connection.state {
         case .connecting: return store.homeLoaded ? nil : "Connecting to your desktop"
         case .offline(let reason): return reason
-        case .signedOut: return "This iPhone is no longer paired. Tap to pair it again."
+        case .signedOut: return "This \(Device.noun) is no longer paired. Tap to pair it again."
         case .connected: return store.homeError
         case .sample: return nil
         }

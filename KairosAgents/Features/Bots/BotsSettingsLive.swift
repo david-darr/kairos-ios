@@ -639,7 +639,7 @@ final class BotsSettingsLive {
                         : .unsure("Your desktop did not answer, and it does not have \(what). Nothing was sent again. This page shows what it has.")
                 }
                 putBack()
-                let note = "Your desktop did not answer, so this iPhone could not confirm \(what). This page shows what your desktop had before. Read it again to check."
+                let note = "Your desktop did not answer, so this \(Device.noun) could not confirm \(what). This page shows what your desktop had before. Read it again to check."
                 unsure[botID] = note
                 return .unsure(note)
             }
@@ -708,7 +708,7 @@ final class BotsSettingsLive {
                         ? .done("Your desktop's answer was lost, but approval is \(level.title) now.")
                         : .unsure("Your desktop did not answer, and approval is still \(now?.title ?? "as it was"). Nothing was sent again.")
                 }
-                let note = "Your desktop did not answer, so this iPhone could not confirm approval was lowered. Read it again to check."
+                let note = "Your desktop did not answer, so this \(Device.noun) could not confirm approval was lowered. Read it again to check."
                 unsure[botID] = note
                 return .unsure(note)
             }
@@ -781,7 +781,7 @@ final class BotsSettingsLive {
                     return gone ? .done("That command is no longer remembered.")
                         : .unsure("Your desktop did not answer, and it still remembers that command. Nothing was sent again.")
                 }
-                return .unsure("Your desktop did not answer, so this iPhone could not confirm the command was removed.")
+                return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the command was removed.")
             }
             return .refused("The command was not removed. " + error.plainWords)
         }
@@ -806,7 +806,7 @@ final class BotsSettingsLive {
             guard stillLive(account) else { return .refused("") }
             if unconfirmed(error) {
                 await loadOtherModel(botID)
-                return .unsure("Your desktop did not answer, so this iPhone could not confirm the conversations were switched. This page shows what your desktop has.")
+                return .unsure("Your desktop did not answer, so this \(Device.noun) could not confirm the conversations were switched. This page shows what your desktop has.")
             }
             return .refused("The conversations were not switched. " + error.plainWords)
         }
@@ -862,7 +862,7 @@ final class BotsSettingsLive {
                     return back ? .done("Your desktop's answer was lost, but the earlier instructions are back.")
                         : .unsure("Your desktop did not answer, and it still has the newer instructions. Nothing was sent again.")
                 }
-                let note = "Your desktop did not answer, so this iPhone could not confirm the instructions were put back. Read it again to check."
+                let note = "Your desktop did not answer, so this \(Device.noun) could not confirm the instructions were put back. Read it again to check."
                 unsure[botID] = note
                 return .unsure(note)
             }

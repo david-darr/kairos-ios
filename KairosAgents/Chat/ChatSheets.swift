@@ -44,7 +44,7 @@ struct ToolsSheet: View {
                     if CameraPicker.available {
                         bigTile("camera", "Camera", "Take one now", .camera)
                     }
-                    bigTile("folder", "Files", "From this iPhone", .files)
+                    bigTile("folder", "Files", "From this \(Device.noun)", .files)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 34)

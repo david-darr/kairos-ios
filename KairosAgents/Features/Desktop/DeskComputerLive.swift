@@ -827,7 +827,7 @@ struct DeskComputerScreen: View {
         var lost = ""
         if watched?.recording == true { lost += " The recording in progress on your desktop is thrown away." }
         if watched?.takenOver == true { lost += " The person using it on your desktop loses control." }
-        return "\(what) closes on your desktop.\(page) Whatever it had open is lost.\(lost) The chat or bot keeps going and can open a new computer on its next step. The last picture stays here for a short while. You cannot undo this from your iPhone."
+        return "\(what) closes on your desktop.\(page) Whatever it had open is lost.\(lost) The chat or bot keeps going and can open a new computer on its next step. The last picture stays here for a short while. You cannot undo this from your \(Device.noun)."
     }
 
     // MARK: List
@@ -1001,7 +1001,7 @@ struct DeskComputerStepsSheet: View {
                     .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
-                HintLine(text: "Steps are kept on your desktop and can include what was typed. Their pictures are not kept on this iPhone.",
+                HintLine(text: "Steps are kept on your desktop and can include what was typed. Their pictures are not kept on this \(Device.noun).",
                          symbol: "eye")
                 content
                 HintLine(text: "Export and Make a skill are in Kairos on your desktop.")

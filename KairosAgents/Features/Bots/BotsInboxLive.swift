@@ -523,7 +523,7 @@ final class BotsInboxLive {
     }
 
     private func unsure(_ what: String) -> String {
-        "Your desktop did not answer, so this iPhone could not confirm \(what). This list shows what your desktop has."
+        "Your desktop did not answer, so this \(Device.noun) could not confirm \(what). This list shows what your desktop has."
     }
 
     /// Answer a question or a review. `action` is one of the row's own actions: "reply" or "close" for a
@@ -661,7 +661,7 @@ final class BotsInboxLive {
                 guard stillLive(account) else { return }
                 busyWork.remove(item.id)
                 if unconfirmed(error) {
-                    say("Your desktop did not answer, so this iPhone could not confirm \(item.title) will run again. It may be waiting to run; this list shows what your desktop has.")
+                    say("Your desktop did not answer, so this \(Device.noun) could not confirm \(item.title) will run again. It may be waiting to run; this list shows what your desktop has.")
                 } else {
                     Connection.shared.note(error)
                     say("\(item.title) was not sent back to run. " + error.plainWords)

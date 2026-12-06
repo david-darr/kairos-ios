@@ -33,7 +33,7 @@ enum AppLook: String, CaseIterable, Identifiable {
         switch self {
         case .night: "Night"
         case .light: "Light"
-        case .system: "Match iPhone"
+        case .system: Device.isPad ? "Match iPad" : "Match iPhone"
         }
     }
 

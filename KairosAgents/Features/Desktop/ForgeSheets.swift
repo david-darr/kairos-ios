@@ -524,7 +524,7 @@ struct DeskForgeAccessSheet: View {
                 if let problem {
                     HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.goldText)
                 }
-                HintLine(text: "Full access is given in Kairos on your desktop. This iPhone can only switch a session back to Supervised.")
+                HintLine(text: "Full access is given in Kairos on your desktop. This \(Device.noun) can only switch a session back to Supervised.")
                 QuietButton(title: "Close") { dismiss() }
                     .disabled(sending)
             }
