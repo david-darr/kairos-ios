@@ -12,6 +12,7 @@ enum BotsDebug {
         switch name {
         case "inbox": return page(BotPanelRoot(botID: "kip", startTab: .inbox, presented: true))
         case "kip-today": return page(BotPanelRoot(botID: "kip", presented: true))
+        case "kip-inbox": return page(KipInboxScreen())
         case "inbox-scout": return page(BotPanelRoot(botID: "scout", startTab: .inbox, presented: true))
         case "settings": return page(BotPanelRoot(botID: "scout", startTab: .access, presented: true))
         case "page-routines": return page(BotPanelRoot(botID: "scout", startTab: .routines, presented: true))

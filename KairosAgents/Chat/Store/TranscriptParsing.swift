@@ -374,6 +374,10 @@ nonisolated enum TranscriptParsing {
                     result.append(notice)
                     continue
                 }
+                if message.fdKind == "brief", let brief = KipBrief(message.fdData) {
+                    result.append(BotEntry(id: message.id, kind: .card(title: "Morning brief"), text: brief.lead, time: time, brief: brief))
+                    continue
+                }
                 let title = frontDeskTitle(message.fdKind)
                 let text = content.isEmpty ? (message.fdData?["text"]?.string ?? message.fdData?["title"]?.string ?? "") : content
                 if !text.isEmpty { result.append(BotEntry(id: message.id, kind: .card(title: title), text: text, time: time)) }

@@ -279,19 +279,19 @@ struct ConnectorsDrawer: View {
 }
 
 /// A connector's logo on a white 34 pt tile with 10 pt corners, so dark marks read in every look.
-/// The app does not carry the Simple Icons files yet (`connectorIcons.js` on the desktop): until an asset named
-/// `connector-<mark>` is added, the tile shows the product's first letter in its brand colour.
+/// A product with no bundled logo shows its first letter in its brand colour.
 struct ConnectorMark: View {
     let name: String
     let mark: String?
     let color: String?
 
     var body: some View {
-        let brand = color.flatMap(Self.hex).map { Color(hex: $0) } ?? Palette.inkDim
+        let logo = BrandLogo.of(mark, name)
+        let brand = (logo?.color ?? color.flatMap(Self.hex)).map { Color(hex: $0) } ?? Color(hex: 0x6B6257)
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white)
-            if let mark, UIImage(named: "connector-\(mark)") != nil {
-                Image("connector-\(mark)").renderingMode(.template).resizable().scaledToFit()
+            if let logo {
+                Image(logo.asset).renderingMode(.template).resizable().scaledToFit()
                     .foregroundStyle(brand).padding(7)
             } else {
                 Text(String(name.prefix(1)).uppercased())

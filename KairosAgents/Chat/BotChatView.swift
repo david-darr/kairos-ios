@@ -311,7 +311,9 @@ private struct BotChatScreen: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         case .card(let title):
-            if let notice = entry.notice {
+            if let brief = entry.brief {
+                KipBriefCard(brief: brief, working: chat.isBusy)
+            } else if let notice = entry.notice {
                 BotNoticeCard(notice: notice, text: entry.text, sample: chat.isSample)
             } else {
                 VStack(alignment: .leading, spacing: 6) {

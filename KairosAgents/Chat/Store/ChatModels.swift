@@ -595,6 +595,8 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var running = false
     /// A notice of Kip's (a reminder, a meeting's prep), drawn as a gold card.
     var notice: ChatNotice?
+    /// Kip's morning brief, drawn with its rows.
+    var brief: KipBrief?
     /// The model the bot picked for this reply, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?

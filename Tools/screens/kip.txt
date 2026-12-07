@@ -2,3 +2,18 @@
 today -kDebugView bots.kip-today -kAppearance night
 today-parchment -kDebugView bots.kip-today -kAppearance light
 today-night -kDebugView bots.kip-today -kAppearance black
+# Kip's notes, Inbox, brief and draft, and the connectors' logos on Access. All made up.
+today-large -kDebugView bots.kip-today -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+inbox -kDebugView bots.kip-inbox -kAppearance night
+inbox-parchment -kDebugView bots.kip-inbox -kAppearance light
+inbox-night -kDebugView bots.kip-inbox -kAppearance black
+inbox-large -kDebugView bots.kip-inbox -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+settings -kDebugView bots.kip-settings -kAppearance night
+settings-parchment -kDebugView bots.kip-settings -kAppearance light
+brief -kScreen botmore -kKipBrief YES -kAppearance night
+brief-parchment -kScreen botmore -kKipBrief YES -kAppearance light
+brief-night -kScreen botmore -kKipBrief YES -kAppearance black
+access -kDebugView bots.set-access -kAppearance night
+access-parchment -kDebugView bots.set-access -kAppearance light
+checks -kDebugView chat.kip-checks
+decoders -kDebugView chat.decoders

@@ -77,6 +77,33 @@ nonisolated enum WorkKind: Hashable, Sendable {
     }
 }
 
+/// The bundled product logos (Simple Icons, CC0, in the asset catalog as `brand-<key>`), with each product's own colour as
+/// the desktop has it (connectorIcons.js).
+nonisolated enum BrandLogo {
+    static func of(_ names: String?...) -> (asset: String, color: UInt32)? {
+        let aliases = ["n8nofficial": "n8n", "prismapostgres": "prisma", "wordpresscom": "wordpress"]
+        for name in names.compactMap({ $0 }) {
+            let plain = name.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            let key = aliases[plain] ?? plain
+            if let color = colors[key], UIImage(named: "brand-" + key) != nil { return ("brand-" + key, color) }
+        }
+        return nil
+    }
+
+    static let colors: [String: UInt32] = [
+        "airtable": 0x18BFFF, "algolia": 0x003DFF, "alltrails": 0x142800, "asana": 0xF06A6A, "atlassian": 0x0052CC, "betterstack": 0x000000, "box": 0x0061D5, 
+        "buildkite": 0x14CC80, "calendly": 0x006BFF, "circleci": 0x343434, "clickup": 0x7B68EE, "cloudflare": 0xF38020, "cloudinary": 0x3448C5, 
+        "confluence": 0x172B4D, "datadog": 0x632CA6, "discord": 0x5865F2, "dropbox": 0x0061FF, "figma": 0xF24E1E, "github": 0x181717, "gitlab": 0xFC6D26, 
+        "gmail": 0xEA4335, "google": 0x4285F4, "googlecalendar": 0x4285F4, "googledocs": 0x4285F4, "googledrive": 0x4285F4, "googleforms": 0x7248B9, 
+        "googlesheets": 0x34A853, "googleslides": 0xFBBC04, "grafana": 0xF46800, "hubspot": 0xFF7A59, "huggingface": 0xFFD21E, "imessage": 0x34DA50, 
+        "indeed": 0x003A9B, "intercom": 0x6AFDEF, "jira": 0x0052CC, "linear": 0x5E6AD2, "matrix": 0x000000, "mattermost": 0x0058CC, "miro": 0x050038, 
+        "mixpanel": 0x7856FF, "n8n": 0xFF91AC, "neon": 0x34D59A, "netlify": 0x00C7B7, "notion": 0x000000, "paypal": 0x002991, "postman": 0xFF6C37, 
+        "prisma": 0x2D3748, "railway": 0x0B0D0E, "robinhood": 0xCCFF00, "sentry": 0x362D59, "signal": 0x3B45FD, "square": 0x3E4348, "strava": 0xFC4C02, 
+        "stripe": 0x635BFF, "supabase": 0x3FCF8E, "telegram": 0x26A5E4, "todoist": 0xE44332, "trivago": 0xE32851, "unrealengine": 0x0E1128, "vercel": 0x000000, 
+        "webflow": 0x146EF5, "whatsapp": 0x25D366, "wolfram": 0xDD1100, "wordpress": 0x21759B, "zapier": 0xFF4F00
+    ]
+}
+
 extension StepLine {
     nonisolated var kind: WorkKind { WorkKind.of(name: name) }
 
@@ -93,12 +120,7 @@ extension StepLine {
     /// The bundled brand logo (Simple Icons, CC0, in the asset catalog as `brand-<key>`) for this connector, if the
     /// app has one. The tile with the product's first letter is the fallback.
     nonisolated var brandAsset: String? {
-        guard let product = connectorName else { return nil }
-        var key = product.lowercased().filter { $0.isLetter || $0.isNumber }
-        let aliases = ["n8nofficial": "n8n", "prismapostgres": "prisma", "wordpresscom": "wordpress", "googlecalendar": "googlecalendar"]
-        key = aliases[key] ?? key
-        let name = "brand-" + key
-        return UIImage(named: name) != nil ? name : nil
+        connectorName.flatMap { BrandLogo.of($0)?.asset }
     }
 
     /// A file's own name, only for a step that read or wrote one. Never a folder, a path or what a tool was given.

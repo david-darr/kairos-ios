@@ -430,7 +430,7 @@ extension LiveWork {
 
 extension AppRouter {
     /// Open what the pill names: that chat, that conversation of that bot, or the room the bot is working in.
-    func open(_ work: LiveWork, chrome: ChromeState) {
+    func open(_ work: LiveWork, chrome: ChromeState?) {
         guard let id = work.chatID else { return show(.bot(work.botID ?? "kip")) }
         let store = ChatStore.shared
         Task {
@@ -440,7 +440,7 @@ extension AppRouter {
                 store.botChat(botID).show(thread: id)
                 show(.bot(botID))
             case .room(let room, bot: _): self.room = room
-            case .gone: chrome.say("That chat was deleted.")
+            case .gone: chrome?.say("That chat was deleted.")
             }
         }
     }

@@ -26,8 +26,7 @@ struct AccessSettings: View {
             ForEach(Array(s.grants.enumerated()), id: \.element.id) { index, grant in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        Image(systemName: grant.symbol).font(.system(size: 17)).foregroundStyle(Palette.goldText)
-                            .frame(width: 38, height: 38).background(Palette.ink.opacity(0.07), in: Circle())
+                        ConnectorMark(name: grant.app, mark: nil, color: nil)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(grant.app).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink)
                             Text(grant.level == .off ? "Not allowed" : "\(grant.allowedTools) of \(grant.tools) tools allowed · \(grant.level == .read ? "Only looks" : "Can change things")")
@@ -836,8 +835,7 @@ struct BotKnowAccessPage: View {
         let tools = BotKnowWire.items(app.tools).items
         let allowed = tools.filter { $0.state == "on" }.count
         return HStack(spacing: 12) {
-            Image(systemName: app.kind == "mcp" ? "server.rack" : "app.badge").font(.system(size: 17)).foregroundStyle(Palette.goldText)
-                .frame(width: 38, height: 38).background(Palette.ink.opacity(0.07), in: Circle())
+            ConnectorMark(name: app.name ?? app.id, mark: app.id, color: nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(app.name ?? app.id).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink)
                 Text(tools.isEmpty ? levelWord(app, mode: mode, allowed: allowed) : "\(allowed) of \(tools.count) tools allowed · \(levelWord(app, mode: mode, allowed: allowed))")

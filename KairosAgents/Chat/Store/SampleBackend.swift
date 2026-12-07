@@ -252,6 +252,11 @@ final class SampleBackend: ChatBackend {
                                     notice: ChatNotice(kind: "Reminder", when: "3:00 PM", reminderID: "a")))
         }
         #endif
+        #if DEBUG
+        if botID == "kip", UserDefaults.standard.bool(forKey: "kKipBrief"), let brief = KipBrief(KipChecks.brief) {
+            entries.append(BotEntry(id: "kip-brief", kind: .card(title: "Morning brief"), text: brief.lead, brief: brief))
+        }
+        #endif
         var thread = BotThread(entries: entries)
         if botID == "scout" {
             thread.requests = [PendingRequest(

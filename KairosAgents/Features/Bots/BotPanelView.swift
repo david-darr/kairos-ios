@@ -74,6 +74,9 @@ struct BotPanelRoot: View {
     @State private var pulled: CGFloat = 0
 
     private var kipToday: KipTodayModel { .shared }
+    private var kipLive: KipLive { .shared }
+    /// Kip's Today has something of its own to show: reminders, his notes or his inbox.
+    private var hasToday: Bool { kipToday.available || kipLive.hasToday }
 
     var body: some View {
         let bot = store.bot(botID)
@@ -114,9 +117,11 @@ struct BotPanelRoot: View {
         .animation(Motion.snappy, value: shown)
         .task(id: BotsStore.connectionKey) {
             guard store.bot(botID).isKip else { return }
+            async let kip: Void = kipLive.loadAll(sample: !store.liveMode)
             await kipToday.load(sample: !store.liveMode)
+            await kip
             // Today is his page's first view; a page opened on another section stays there.
-            if kipToday.available, startTab == .inbox, tab == .details {
+            if hasToday, startTab == .inbox, tab == .details {
                 var still = Transaction()
                 still.disablesAnimations = true
                 withTransaction(still) {
@@ -151,7 +156,7 @@ struct BotPanelRoot: View {
             guard !started else { return }
             started = true
             // Kip's page opens on Today when the desktop is known to have it, so nothing moves once it is read.
-            let first = bot.isKip && startTab == .inbox && kipToday.available ? .today : startTab.on(kip: bot.isKip)
+            let first = bot.isKip && startTab == .inbox && hasToday ? .today : startTab.on(kip: bot.isKip)
             tab = first
             shown = first
             cameFrom = first
@@ -180,7 +185,7 @@ struct BotPanelRoot: View {
     }
 
     private func tabs(_ bot: Bot) -> [BotPanelView.Tab] {
-        bot.isKip ? BotPanelView.Tab.kips.filter { $0 != .today || kipToday.available } : BotPanelView.Tab.bots
+        bot.isKip ? BotPanelView.Tab.kips.filter { $0 != .today || hasToday } : BotPanelView.Tab.bots
     }
 
     private func close() {
@@ -232,7 +237,7 @@ struct BotPanelRoot: View {
         if bot.isKip {
             HeroPill(text: bot.status == .online ? "Here" : bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
             if let count = kipToday.reminders?.count { HeroPill(text: count == 1 ? "1 reminder" : "\(count) reminders") }
-            if kipToday.fullAccess == true { HeroPill(text: "Full access") }
+            if kipLive.shownCompanion?.fullAccess == true { HeroPill(text: "Full access") }
         } else {
             HeroPill(text: bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
             if let count = BotRoutineCount.of(botID) { HeroPill(text: count == 1 ? "1 routine" : "\(count) routines") }
@@ -270,6 +275,7 @@ struct BotPanelRoot: View {
                 ApprovalSettings(botID: botID)
             }
             .environment(\.botsPageEmbedded, true)
+            if store.bot(botID).isKip { KipNoteSettings() }
             NavigationLink(value: BotsRoute.allSettings(botID)) {
                 NavRow(title: "All settings", symbol: "gearshape")
             }
@@ -311,6 +317,7 @@ struct BotPanelRoot: View {
                     pick { store.togglePin(botID) }
                 }
             }
+            if bot.isKip, kipLive.hasInbox { PopupRow(symbol: "tray", title: kipLive.inboxUnread > 0 ? "Inbox · \(kipLive.inboxUnread) new" : "Inbox") { pick { goto = .kipInbox } } }
             PopupRow(symbol: "person.3", title: "All bots") { pick { goto = .allBots } }
             if let team = store.team(of: botID) {
                 PopupRow(symbol: "person.2", title: team.name) { pick { goto = .team(team.id) } }

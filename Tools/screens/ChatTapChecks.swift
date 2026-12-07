@@ -602,6 +602,63 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Kip's Today: a note answered, his Inbox opened from there and a notice put off, and a draft opened from his brief.
+    @MainActor
+    func testKipNotesInbox() {
+        open("-kDebugView", "bots.kip-today")
+        let app = XCUIApplication()
+        func reach(_ element: XCUIElement, _ what: String) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), what)
+            for _ in 0..<8 where !element.isHittable { app.swipeUp(velocity: .slow) }
+            sleep(1)
+        }
+        let inbox = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Inbox'")).firstMatch
+        reach(inbox, "No Inbox on Kip's Today")
+        inbox.tap()
+        let clash = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Two rides overlap'")).firstMatch
+        XCTAssertTrue(clash.waitForExistence(timeout: 10), "The Inbox is empty")
+        app.buttons["Ideas"].firstMatch.tap()
+        sleep(1)
+        XCTAssertFalse(clash.exists, "Ideas shows a notice that needs you")
+        app.buttons["All"].firstMatch.tap()
+        sleep(1)
+        clash.tap()
+        let later = app.buttons["Not now"].firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 5), "No Not now on an open notice")
+        sleep(1)
+        later.tap()
+        XCTAssertTrue(gone(clash, within: 5), "The notice stayed")
+        app.buttons["Back"].firstMatch.tap()
+        let doIt = app.buttons["Do it"].firstMatch
+        reach(doIt, "No note with Do it")
+        doIt.tap()
+        XCTAssertTrue(app.staticTexts["Kip is on it"].firstMatch.waitForExistence(timeout: 5), "The note was not answered")
+    }
+
+    /// Open draft in Kip's morning brief: every word of the reply, and Send asks once more before anything goes.
+    @MainActor
+    func testKipOpenDraft() {
+        open("-kScreen", "botmore", "-kKipBrief", "YES")
+        let app = XCUIApplication()
+        let openDraft = app.buttons["Open draft"].firstMatch
+        XCTAssertTrue(openDraft.waitForExistence(timeout: 25), "No Open draft in the brief")
+        for _ in 0..<6 where !openDraft.isHittable { app.swipeDown(velocity: .slow) }
+        sleep(1)
+        openDraft.tap()
+        XCTAssertTrue(app.staticTexts["sam@example.com"].firstMatch.waitForExistence(timeout: 5), "The draft does not say who it goes to")
+        sleep(1)
+        app.buttons["Send"].firstMatch.tap()
+        let ask = app.alerts.firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "It was sent without asking")
+        ask.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["sam@example.com"].firstMatch.exists, "Cancel closed the draft")
+        sleep(1)
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "No question the second time")
+        ask.buttons["Send"].tap()
+        XCTAssertTrue(gone(openDraft, within: 8), "A sent reply still offers its draft")
+    }
+
     /// The model VoiceOver reads in a chat's row on Home (its logo shows), and the row after the model is changed in the chat.
     @MainActor
     func testRowModel() {

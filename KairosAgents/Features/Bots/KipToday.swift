@@ -13,7 +13,6 @@ nonisolated struct KipReminderDTO: Decodable, Sendable, Identifiable {
 }
 
 nonisolated struct KipRemindersDTO: Decodable, Sendable { var reminders: [KipReminderDTO] }
-nonisolated struct KipCompanionDTO: Decodable, Sendable { var fullAccess: Bool? }
 
 struct KipEvent: Equatable {
     var title: String
@@ -47,7 +46,6 @@ final class KipTodayModel {
     /// nil until read, or for good on a desktop without reminders: the Today tab shows only with a list.
     private(set) var reminders: [KipReminderDTO]?
     private(set) var next: KipEvent?
-    private(set) var fullAccess: Bool?
     var problem: String?
 
     var available: Bool { reminders != nil }
@@ -56,7 +54,7 @@ final class KipTodayModel {
         // Another desktop or account: nothing read for the last one is kept.
         if key != BotsStore.connectionKey {
             key = BotsStore.connectionKey
-            (reminders, next, fullAccess) = (nil, nil, nil)
+            (reminders, next) = (nil, nil)
         }
         finished = []
         problem = nil
@@ -65,7 +63,6 @@ final class KipTodayModel {
                          KipReminderDTO(id: "b", title: "Call the bike shop", whenLabel: "Saturday · 10:00")]
             finished = [KipReminderDTO(id: "c", title: "Water the garden", whenLabel: "This morning")]
             next = KipEvent(title: "Team meeting", date: Date().addingTimeInterval(86_400), allDay: false)
-            fullAccess = true
             return
         }
         guard let client = Connection.shared.client else { return }
@@ -75,8 +72,6 @@ final class KipTodayModel {
             problem = error.plainWords
         }
         guard reminders != nil else { return }
-        let companion: KipCompanionDTO? = try? await client.get("/api/front-desk/companion")
-        fullAccess = companion?.fullAccess
         next = await Self.nextEvent(client)
     }
 
@@ -143,7 +138,9 @@ struct KipTodaySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let next = model.next { nextUp(next) }
-            reminders
+            KipInboxRows()
+            KipNotesSection()
+            if model.available { reminders }
             if let run, run.status == .processing { going(run) }
             if let problem = model.problem {
                 Text(problem).font(KFont.ui(13.5)).foregroundStyle(Palette.danger)
