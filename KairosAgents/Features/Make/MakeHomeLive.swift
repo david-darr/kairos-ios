@@ -198,6 +198,15 @@ final class MakeHomeLive {
 
     func item(_ id: String) -> MakeItem? { items.first { $0.id == id } }
 
+    /// Every made item of every kind, the most recently changed first. One the desktop gave no time sits last.
+    var recent: [MakeItem] {
+        items.enumerated().sorted { first, second in
+            let a = itemTimes[first.element.id] ?? .distantPast
+            let b = itemTimes[second.element.id] ?? .distantPast
+            return a == b ? first.offset < second.offset : a > b
+        }.map(\.element)
+    }
+
     /// The cards: this phone's tasks, then the desktop's other tasks still being made.
     var cards: [MakeHomeJob] {
         let mine = Set(tracked.map(\.id))
@@ -408,6 +417,7 @@ final class MakeHomeLive {
                 guard seen.insert("video:" + dto.id).inserted else { continue }
                 let item = Self.videoItem(dto)
                 fresh.append(item)
+                if let time = MakeHomeWire.time(dto.updated) { times[item.id] = time }
                 if MakeHomeWire.isHex(dto.id, 12) {
                     links[item.id] = .video(dto.id)
                     sources[item.id] = MakeThumbSource(id: dto.id, kind: .video(aspects: MakeThumbWire.videoAspects(dto.aspects)),
@@ -419,6 +429,7 @@ final class MakeHomeLive {
             for item in items where item.kind == .video {
                 guard seen.insert(item.id).inserted else { continue }
                 fresh.append(item)
+                if let time = itemTimes[item.id] { times[item.id] = time }
                 if let link = opens[item.id] { links[item.id] = link }
                 if let source = thumbSources[item.id] { sources[item.id] = source }
             }

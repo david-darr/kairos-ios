@@ -23,6 +23,10 @@ struct MakeView: View {
     @State private var newChat: ModelChatState?
     @State private var showModel = false
     @State private var showDetails = false
+    /// The New sheet behind the + button, "Design with a model", and why a blank design was not made.
+    @State private var creating = false
+    @State private var startingDesign = false
+    @State private var createProblem: String?
     private let live = MakeHomeLive.shared
 
     /// Paired with a desktop: only the desktop's real work and items show, never a sample.
@@ -63,6 +67,13 @@ struct MakeView: View {
         .shrinksBar(chrome)
         .safeAreaInset(edge: .top, spacing: 0) {
             TabHeader(title: "Make") {
+                GlassIconButton(symbol: "plus", label: "New") {
+                    typing = false
+                    if paired { creating = true } else { typing = true }
+                }
+                if paired {
+                    GlassIconButton(symbol: "square.grid.2x2", label: "Everything you made") { cover = .all }
+                }
                 GlassIconButton(symbol: "film.stack", label: "Studio") { cover = .studio }
                 GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
             }
@@ -77,9 +88,20 @@ struct MakeView: View {
             DocumentViewer(documents: start.items.map(\.document), index: start.index)
                 .kSheet()
         }
-        .sheet(item: $liveFile) { start in
-            DocsLiveViewer(files: start.files, index: start.index)
-                .kSheet()
+        .fullScreenCover(item: $liveFile) { start in
+            MakeFileCover(files: start.files, index: start.index)
+        }
+        .sheet(isPresented: $creating) {
+            MakeCreateSheet(canDescribe: !live.notYours, note: live.notYours ? MakeHomeLive.notYoursLine : nil) { choice in
+                creating = false
+                create(choice)
+            }
+        }
+        // Once a model has the request, the designs list shows how it is going.
+        .sheet(isPresented: $startingDesign, onDismiss: {
+            if MakeDesignLive.shared.turns[MakeDesignLive.startKey] != nil { cover = .designs }
+        }) {
+            MakeDesignStartLive()
         }
         // The chat prompt bar's own model sheet, for the chat this card is about to start.
         .sheet(isPresented: $showModel) {
@@ -368,6 +390,12 @@ struct MakeView: View {
             if let problem = live.sendProblem {
                 MakeHomeLine(text: problem)
             }
+            if MakeDesignLive.shared.creating {
+                MakeHomeLine(text: "Making a blank design on your desktop.")
+            }
+            if let createProblem {
+                MakeHomeLine(text: createProblem, action: "OK") { self.createProblem = nil }
+            }
 
             if !live.cards.isEmpty {
                 VStack(spacing: 10) {
@@ -485,6 +513,39 @@ struct MakeView: View {
         typing = false
         startChat("Make a \(liveKind.requestWord): \(liveText)")
         prompt = ""
+    }
+
+    /// What the New sheet's rows do. The sheet closes first, so the next screen can open over Make.
+    private func create(_ choice: MakeCreateChoice) {
+        switch choice {
+        case .blankDesign:
+            createProblem = nil
+            Task {
+                try? await Task.sleep(for: .seconds(0.45))
+                let made = await MakeDesignLive.shared.make()
+                switch made.outcome {
+                case .saved:
+                    Haptics.success()
+                    if let id = made.id { cover = .design(id) } else { cover = .designs }
+                    await live.loadLive()
+                case .busy:
+                    chrome.say("A design is already being made")
+                case .failed(let words), .unconfirmed(let words):
+                    createProblem = words
+                }
+            }
+        case .designWithModel:
+            Task {
+                try? await Task.sleep(for: .seconds(0.45))
+                startingDesign = true
+            }
+        case .describe(let kind):
+            withAnimation(Motion.snappy) { liveKind = kind }
+            Task {
+                try? await Task.sleep(for: .seconds(0.45))
+                typing = true
+            }
+        }
     }
 
     /// The unconfirmed tap again, with its own send id.

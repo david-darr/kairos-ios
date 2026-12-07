@@ -12,6 +12,7 @@ enum MakeDebug {
         case "result": return AnyView(MakeView(debugState: "result"))
         case "videos": return host(MadeListScreen(kind: .video))
         case "documents": return host(MadeListScreen(kind: .document))
+        case "gallery": return host(MakeGalleryScreen())
         case "trash": return host(MakeTrashScreen())
         case "trash-forever": return host(MakeTrashScreen(confirmFirst: true))
         #if DEBUG

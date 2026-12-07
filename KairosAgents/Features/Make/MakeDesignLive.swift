@@ -760,23 +760,26 @@ final class MakeDesignLive {
     }
 
     /// Export on the desktop. Answers the file's name, or the sentence to show.
-    func export(_ id: String, format: String, sessionID: String?) async -> (outcome: MakeDesignOutcome, name: String?) {
+    func export(_ id: String, format: String, sessionID: String?) async -> (outcome: MakeDesignOutcome, name: String?, url: String?) {
         var name: String?
+        var url: String?
         var needsDesktop = false
         let outcome = await write(id, "", { client in
             do {
-                name = try await client.makeDesignExport(id, format: format, sessionID: sessionID).filename?.string
+                let made = try await client.makeDesignExport(id, format: format, sessionID: sessionID)
+                name = made.filename?.string
+                url = made.url?.string
             } catch {
                 // 503 with the desktop's own sentence: this kind needs the desktop app's window.
                 if case .server(status: 503, _) = error as? APIError { needsDesktop = true }
                 throw error
             }
         })
-        if needsDesktop { return (.failed(MakeDesignWire.exportOnDesktop), nil) }
+        if needsDesktop { return (.failed(MakeDesignWire.exportOnDesktop), nil, nil) }
         if case .unconfirmed = outcome {
-            return (.unconfirmed("Your desktop did not confirm the export. Look in the chat's files before exporting again."), nil)
+            return (.unconfirmed("Your desktop did not confirm the export. Look in the chat's files before exporting again."), nil, nil)
         }
-        return (outcome, name)
+        return (outcome, name, url)
     }
 
     // MARK: Asking a model
@@ -1514,7 +1517,7 @@ nonisolated struct MakeDesignTarget: Hashable, Sendable {
 }
 
 nonisolated enum MakeDesignSheet: Identifiable, Hashable, Sendable {
-    case versions, comments, export, tokens, chat
+    case versions, comments, export, tokens, chat, more
     case compare(Int)
     case comment(MakeDesignTarget)
     case text(MakeDesignTarget)
@@ -1526,6 +1529,7 @@ nonisolated enum MakeDesignSheet: Identifiable, Hashable, Sendable {
         case .export: "export"
         case .tokens: "tokens"
         case .chat: "chat"
+        case .more: "more"
         case .compare(let number): "compare-\(number)"
         case .comment(let target): "comment-\(target.id)"
         case .text(let target): "text-\(target.id)"
@@ -1565,6 +1569,11 @@ struct MakeDesignScreenLive: View {
     @State private var openID: String?
     @State private var notice: String?
     @State private var started = false
+    /// The canvas zoom as the toolbar shows it, and the last zoom step the toolbar asked the canvas for.
+    @State private var zoomPercent: Int?
+    @State private var zoomAsk: MakeDesignZoomAsk?
+    /// A made file open full screen: an export the desktop just saved.
+    @State private var exported: MakeHomeFileViewing?
 
     private var live: MakeDesignLive { MakeDesignLive.shared }
     private var doc: MakeDesignDoc? { live.docs[designID] }
@@ -1590,6 +1599,7 @@ struct MakeDesignScreenLive: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .sheet(item: $sheet) { which in sheetView(which) }
             .sheet(item: $confirm) { which in confirmView(which) }
+            .fullScreenCover(item: $exported) { start in MakeFileCover(files: start.files, index: start.index) }
             .navigationDestination(item: $openID) { id in DesignScreen(designID: id) }
             .task(id: MakeDesignLive.connectionKey) {
                 live.follow()
@@ -1603,18 +1613,32 @@ struct MakeDesignScreenLive: View {
 
     // MARK: Header
 
+    /// Two rows of floating glass pills over the canvas. Row one: close on the left, then comments, share and
+    /// more on the right. Row two: the board and version pickers on the left, then present, layout and zoom.
     private var header: some View {
         VStack(spacing: 8) {
-            MakeHeader(title: doc?.title ?? "Design", subtitle: subtitle, back: { dismiss() }) {
-                if doc != nil {
-                    GlassIconButton(symbol: "arrow.uturn.backward", label: "Undo my last edit") { undo() }
-                        .disabled(working || previewing != nil)
-                        .opacity(working || previewing != nil ? 0.45 : 1)
-                    optionsMenu
+            HStack(spacing: 10) {
+                GlassIconButton(symbol: "xmark", label: "Close") { dismiss() }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(doc?.title ?? "Design")
+                        .font(KFont.ui(16, .semibold, relativeTo: .headline))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(KFont.ui(12.5, relativeTo: .caption))
+                            .foregroundStyle(Palette.inkFaint)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                if let doc { actionPill(doc) }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
             if let doc {
-                controls(doc)
+                toolRow(doc)
                 if working { MakeDesignLine(text: "Saving to your desktop...", working: true).padding(.horizontal, 16) }
                 if let notice {
                     MakeDesignLine(text: notice, action: "OK") { self.notice = nil }.padding(.horizontal, 16)
@@ -1629,36 +1653,15 @@ struct MakeDesignScreenLive: View {
 
     private var subtitle: String? {
         guard let doc else { return nil }
-        if let number = previewing { return "v\(doc.version) · previewing v\(number)" }
-        return "v\(doc.version)"
+        let boards = doc.boards.count == 1 ? "1 board" : "\(doc.boards.count) boards"
+        if let number = previewing { return "Previewing version \(number)" }
+        return "Design · \(boards)"
     }
 
-    private var optionsMenu: some View {
-        Menu {
-            Button { duplicate(version: nil) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-            Button { sheet = .export } label: { Label("Export", systemImage: "square.and.arrow.up") }
-            Button { openTokens() } label: { Label("Tokens", systemImage: "paintpalette") }
-            Button { sheet = .chat } label: { Label("Linked chat", systemImage: "bubble.left.and.bubble.right") }
-            Divider()
-            Button(role: .destructive) { confirm = .deleteDesign } label: { Label("Delete", systemImage: "trash") }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .kGlass(Circle(), interactive: true)
-        .disabled(working)
-        .accessibilityLabel("Design options")
-    }
-
-    private func controls(_ doc: MakeDesignDoc) -> some View {
-        HStack(spacing: 8) {
-            GlassSwitch(items: DesignLayout.allCases, selection: $layout) { $0.rawValue }
-            Spacer(minLength: 0)
-            GlassIconButton(symbol: "clock.arrow.circlepath", label: "Versions") { sheet = .versions }
-            GlassIconButton(symbol: "text.bubble", label: "Comments, \(doc.openComments) open") { sheet = .comments }
+    /// Comments, share and export, and everything else, in one pill.
+    private func actionPill(_ doc: MakeDesignDoc) -> some View {
+        HStack(spacing: 0) {
+            MakeViewerPillIcon(symbol: "bubble.left", label: "Comments, \(doc.openComments) open") { sheet = .comments }
                 .overlay(alignment: .topTrailing) {
                     if doc.openComments > 0 {
                         Text("\(doc.openComments)")
@@ -1666,14 +1669,104 @@ struct MakeDesignScreenLive: View {
                             .foregroundStyle(Palette.onGold)
                             .frame(minWidth: 18, minHeight: 18)
                             .background(Palette.gold, in: Capsule())
-                            .offset(x: 4, y: -4)
+                            .offset(x: -2, y: 4)
                             .allowsHitTesting(false)
                             .contentTransition(.numericText())
                     }
                 }
-            GlassIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Focus") { openFocus(0) }
+            MakeViewerPillIcon(symbol: "square.and.arrow.up", label: "Share and export") { sheet = .export }
+            MakeViewerPillIcon(symbol: "ellipsis", label: "More") { sheet = .more }
+        }
+        .padding(.horizontal, 4)
+        .kGlass(Capsule())
+    }
+
+    private func toolRow(_ doc: MakeDesignDoc) -> some View {
+        let boards = shownBoards
+        return HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                Menu {
+                    ForEach(Array(boards.enumerated()), id: \.element.id) { index, board in
+                        Button("\(index + 1). \(board.title)") { openFocus(index) }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(boards.count == 1 ? "1 board" : "\(boards.count) boards")
+                            .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                    }
+                    .foregroundStyle(Palette.ink)
+                    .padding(.leading, 14)
+                    .padding(.trailing, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .disabled(boards.isEmpty)
+                .accessibilityLabel("Go to a board")
+                Palette.line.frame(width: 1, height: 20)
+                Button {
+                    Haptics.tap()
+                    sheet = .versions
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(previewing.map { "v\($0)" } ?? "v\(doc.version)")
+                            .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                            .monospacedDigit()
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                    }
+                    .foregroundStyle(previewing == nil ? Palette.ink : Palette.goldText)
+                    .padding(.leading, 10)
+                    .padding(.trailing, 14)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Version \(previewing ?? doc.version). Open version history")
+            }
+            .kGlass(Capsule())
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 0) {
+                MakeViewerPillIcon(symbol: "play", label: "Show the boards one at a time") { openFocus(0) }
+                    .disabled(boards.isEmpty)
+                    .opacity(boards.isEmpty ? 0.4 : 1)
+                MakeViewerPillIcon(symbol: layout == .boards ? "square.grid.2x2" : "list.bullet",
+                                   label: layout == .boards ? "Show all boards on a canvas" : "Show the boards as a list") {
+                    withAnimation(Motion.snappy) { layout = layout == .boards ? .canvas : .boards }
+                }
+                if layout == .canvas {
+                    Menu {
+                        Button { ask(.zoomIn) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }
+                        Button { ask(.zoomOut) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }
+                        Button { ask(.fit) } label: { Label("Fit all boards", systemImage: "arrow.up.left.and.arrow.down.right") }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(zoomPercent.map { "\($0)%" } ?? "Zoom")
+                                .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.leading, 6)
+                        .padding(.trailing, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Zoom, \(zoomPercent ?? 0) percent")
+                }
+            }
+            .padding(.leading, 4)
+            .kGlass(Capsule())
         }
         .padding(.horizontal, 16)
+    }
+
+    private func ask(_ step: MakeDesignZoomStep) {
+        Haptics.tap()
+        zoomAsk = MakeDesignZoomAsk(step: step, serial: (zoomAsk?.serial ?? 0) + 1)
     }
 
     private func previewBanner(_ number: Int) -> some View {
@@ -1704,7 +1797,8 @@ struct MakeDesignScreenLive: View {
                 MakeDesignCanvasLive(designID: designID, boards: shownBoards, stamp: doc.version, version: previewing,
                                      pins: { pins($0) }, onTap: { index, point in tapped(index, point) },
                                      onPin: { sheet = .comments }, onFocus: { openFocus($0) },
-                                     onMove: { index, delta in move(index, by: delta) })
+                                     onMove: { index, delta in move(index, by: delta) },
+                                     zoomAsk: zoomAsk, onZoom: { zoomPercent = $0 }, showsControls: false)
             }
         } else {
             VStack {
@@ -1728,7 +1822,12 @@ struct MakeDesignScreenLive: View {
                 ForEach(Array(boards.enumerated()), id: \.element.id) { index, board in
                     boardCard(index, board, total: boards.count, stamp: doc.version)
                 }
-                if boards.isEmpty { EmptyLine(text: "This design has no boards yet.") }
+                if boards.isEmpty {
+                    MakeViewerEmpty(symbol: "rectangle.dashed", title: "No boards yet",
+                                    detail: sendChat == nil ? "Link a chat from the More menu, then ask a model to add boards."
+                                        : "Describe what you want below and a model on your desktop adds the boards.")
+                        .padding(.top, 80)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -1974,13 +2073,35 @@ struct MakeDesignScreenLive: View {
         case .compare(let number):
             MakeDesignCompareLive(designID: designID, number: number)
         case .comments:
-            MakeDesignCommentsLive(designID: designID, chat: sendChat, onLink: { sheet = .chat }, onSent: { sheet = nil })
+            MakeDesignCommentsLive(designID: designID, chat: sendChat, onLink: { sheet = .chat }, onSent: { sheet = nil },
+                                   onAdd: previewing == nil ? { addComment() } : nil)
         case .comment(let target):
             MakeDesignCommentLive(designID: designID, target: target)
         case .text(let target):
             MakeDesignTextLive(designID: designID, target: target)
         case .export:
-            MakeDesignExportLive(designID: designID, chat: sendChat)
+            MakeDesignExportLive(designID: designID, chat: sendChat, onLink: { sheet = .chat }, onOpen: { file in
+                sheet = nil
+                after { exported = file }
+            })
+        case .more:
+            MakeDesignMoreSheet(title: doc?.title ?? "Design", version: doc?.version ?? 0, canEdit: previewing == nil && !working,
+                                linked: sendChat?.title,
+                                onVersions: { sheet = .versions },
+                                onUndo: {
+                                    sheet = nil
+                                    undo()
+                                },
+                                onLook: { if previewing == nil { sheet = .tokens } },
+                                onChat: { sheet = .chat },
+                                onDuplicate: {
+                                    sheet = nil
+                                    duplicate(version: nil)
+                                },
+                                onDelete: {
+                                    sheet = nil
+                                    after { confirm = .deleteDesign }
+                                })
         case .tokens:
             MakeDesignTokensLive(designID: designID)
         case .chat:
@@ -2215,9 +2336,21 @@ struct MakeDesignScreenLive: View {
         }
     }
 
-    private func openTokens() {
+    /// Runs once the sheet on screen has closed, so the next sheet or cover can open.
+    private func after(_ work: @escaping () -> Void) {
+        Task {
+            try? await Task.sleep(for: .seconds(0.45))
+            work()
+        }
+    }
+
+    /// The comments sheet's +: close it and switch to Comment, where a tap on a board pins a new one.
+    private func addComment() {
+        sheet = nil
         guard !reading() else { return }
-        sheet = .tokens
+        Haptics.select()
+        withAnimation(Motion.snappy) { mode = .comment }
+        toast.say(shownBoards.isEmpty ? "Add a board first, then pin a comment to it." : "Tap a board where the comment belongs.")
     }
 }
 
@@ -2267,6 +2400,14 @@ struct MakeDesignElementRow: View {
 
 // MARK: - Canvas and focus, paired
 
+/// A zoom step the viewer's toolbar asks the canvas for.
+nonisolated enum MakeDesignZoomStep: Hashable, Sendable { case zoomIn, zoomOut, fit }
+
+nonisolated struct MakeDesignZoomAsk: Hashable, Sendable {
+    var step: MakeDesignZoomStep
+    var serial: Int
+}
+
 /// One row of the canvas: the boards of one format.
 nonisolated struct MakeDesignCanvasRow: Identifiable, Hashable, Sendable {
     let id: String
@@ -2284,6 +2425,12 @@ struct MakeDesignCanvasLive: View {
     let onPin: () -> Void
     let onFocus: (Int) -> Void
     let onMove: (Int, Int) -> Void
+    /// A zoom step asked for from outside (the viewer's toolbar). A new serial is a new ask.
+    var zoomAsk: MakeDesignZoomAsk? = nil
+    /// Told the zoom in percent each time it settles.
+    var onZoom: ((Int) -> Void)? = nil
+    /// The canvas's own zoom pill. Off when the screen around it draws the zoom control.
+    var showsControls = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -2324,7 +2471,16 @@ struct MakeDesignCanvasLive: View {
             }
             .gesture(panGesture)
             .simultaneousGesture(zoomGesture)
-            .overlay(alignment: .top) { controls }
+            .overlay(alignment: .top) { if showsControls { controls } }
+            .onChange(of: zoomAsk) {
+                guard let zoomAsk else { return }
+                switch zoomAsk.step {
+                case .zoomIn: setZoom(zoom * 1.25)
+                case .zoomOut: setZoom(zoom / 1.25)
+                case .fit: fit(animated: true)
+                }
+            }
+            .onChange(of: zoom) { onZoom?(Int((zoom * unit * 100).rounded())) }
             .overlay(alignment: .bottom) {
                 if boards.count > most {
                     MakeDesignLine(text: "The canvas shows the first \(most) boards. The rest are in Boards.").padding(12)
@@ -2432,6 +2588,7 @@ struct MakeDesignCanvasLive: View {
         guard !fitted, contentSize.width > 0, viewSize.width > 0 else { return }
         fitted = true
         fit(animated: false)
+        onZoom?(Int((zoom * unit * 100).rounded()))
     }
 
     private func fit(animated: Bool) {
@@ -3155,6 +3312,9 @@ struct MakeDesignCommentsLive: View {
     let chat: MakeDesignChat?
     let onLink: () -> Void
     let onSent: () -> Void
+    /// Starts a new comment: the screen closes this sheet and waits for a tap on a board. Nil while a version is previewed.
+    var onAdd: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var picks: Set<String> = []
     @State private var seeded = false
     @State private var deleting: MakeDesignComment?
@@ -3173,15 +3333,41 @@ struct MakeDesignCommentsLive: View {
         let canSend = !chosen.isEmpty && chosen.count <= 10 && chat != nil && !turnOpen && !turnLost && !working
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                MakeSheetTitle(title: "Comments", detail: openIDs.count == 1 ? "1 open" : "\(openIDs.count) open")
+                HStack(spacing: 10) {
+                    GlassIconButton(symbol: "xmark", label: "Close comments") { dismiss() }
+                    VStack(spacing: 1) {
+                        Text("Comments")
+                            .font(KFont.ui(18, .semibold, relativeTo: .headline))
+                            .foregroundStyle(Palette.ink)
+                        if !comments.isEmpty {
+                            Text(openIDs.count == 1 ? "1 open" : "\(openIDs.count) open")
+                                .font(KFont.ui(13, relativeTo: .footnote))
+                                .foregroundStyle(Palette.inkFaint)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    if let onAdd {
+                        GlassIconButton(symbol: "plus", label: "Add a comment") { onAdd() }
+                    } else {
+                        Color.clear.frame(width: 44, height: 44)
+                    }
+                }
+                .padding(.top, 26)
                 if working { MakeDesignLine(text: "Saving to your desktop...", working: true) }
                 if let problem { MakeDesignLine(text: problem, action: "OK") { self.problem = nil } }
-                if comments.isEmpty { EmptyLine(text: "No comments yet.") }
+                if comments.isEmpty {
+                    MakeViewerEmpty(symbol: "bubble.left", title: "No comments yet",
+                                    detail: onAdd == nil ? "Go back to the current version to add one."
+                                        : "Tap + and then tap a board to pin a comment where it belongs.")
+                        .padding(.vertical, 36)
+                }
                 ForEach(comments) { comment in
                     row(comment, boardTitle: doc?.boards.first(where: { $0.id == comment.board })?.title ?? comment.board,
                         current: doc?.version ?? 0, working: working)
                 }
-                if chat == nil {
+                if comments.isEmpty {
+                    EmptyView()
+                } else if chat == nil {
                     EmptyLine(text: "Link this design to a chat to send comments to a model.")
                     MakePillButton(title: "Link a chat", symbol: "link") { onLink() }
                 } else {
@@ -3190,10 +3376,12 @@ struct MakeDesignCommentsLive: View {
                              : "Sending starts a model on your desktop. That can use your plan or cost money.")
                 }
                 if chosen.count > 10 { HintLine(text: "At most 10 comments per message.") }
-                GoldButton(title: chosen.count == 1 ? "Send 1 comment" : "Send \(chosen.count) comments") { send(chosen, comments, doc) }
-                    .disabled(!canSend)
-                    .opacity(canSend ? 1 : 0.5)
-                    .padding(.top, 4)
+                if !comments.isEmpty {
+                    GoldButton(title: chosen.count == 1 ? "Send 1 comment to a model" : "Send \(chosen.count) comments to a model") { send(chosen, comments, doc) }
+                        .disabled(!canSend)
+                        .opacity(canSend ? 1 : 0.5)
+                        .padding(.top, 4)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 24)
@@ -3316,12 +3504,18 @@ struct MakeDesignCommentsLive: View {
     }
 }
 
-/// Export on the desktop. The HTML zip works anywhere; the rest need the desktop app's own window.
+/// Share and export. The desktop makes the file (the HTML zip works anywhere; the rest need the desktop app's own
+/// window) and saves it to the linked chat's files. Once made, the file opens here, where it can be shared or saved.
 struct MakeDesignExportLive: View {
     let designID: String
     let chat: MakeDesignChat?
+    var onLink: (() -> Void)? = nil
+    /// Opens a file the desktop just made.
+    var onOpen: ((MakeHomeFileViewing) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var sending: String?
     @State private var result: String?
+    @State private var made: DocsLiveFileRef?
     @State private var problem: String?
     @State private var onDesktop: Set<String> = []
 
@@ -3334,9 +3528,31 @@ struct MakeDesignExportLive: View {
 
     var body: some View {
         let doc = MakeDesignLive.shared.docs[designID]
-        FittedSheet(estimate: 560) {
+        FittedSheet(estimate: 600) {
             VStack(alignment: .leading, spacing: 14) {
-                MakeSheetTitle(title: "Export", detail: chat.map { "The file is saved to the files of \($0.title)." })
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(doc?.title ?? "Design")
+                            .font(KFont.ui(19, .semibold, relativeTo: .title3))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text("Share and export")
+                            .font(KFont.ui(14, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    GlassIconButton(symbol: "xmark", label: "Close") { dismiss() }
+                        .disabled(sending != nil)
+                }
+                .padding(.top, 26)
+
+                if let chat {
+                    HintLine(text: "Pick a format. Your desktop makes the file and saves it to the files of \(chat.title). Then open it here to share or save it.")
+                } else {
+                    MakeDesignLine(text: "An export is saved to a chat's files. Link a chat to this design first.",
+                                   action: onLink == nil ? nil : "Link a chat", perform: onLink)
+                }
+
                 VStack(spacing: 0) {
                     ForEach(Array(kinds.enumerated()), id: \.offset) { offset, kind in
                         let off = kind.format != "html" && (doc?.canRender != true || onDesktop.contains(kind.format))
@@ -3366,12 +3582,18 @@ struct MakeDesignExportLive: View {
                         }
                         .buttonStyle(PressStyle(scale: 0.985))
                         .disabled(!ready)
+                        .accessibilityLabel("Export as \(kind.title)")
                     }
                 }
                 .kCard(radius: 20)
-                if chat == nil { HintLine(text: "Link a chat first: an export is saved to that chat's files.") }
                 if sending != nil { MakeDesignLine(text: "Exporting on your desktop...", working: true) }
                 if let result { HintLine(text: result, symbol: "checkmark", color: Palette.success) }
+                if let made, let onOpen {
+                    GoldButton(title: "Open to share or save") {
+                        DocsLiveStore.shared.followConnection()
+                        onOpen(MakeHomeFileViewing(files: [made], index: 0))
+                    }
+                }
                 if let problem { HintLine(text: problem, color: Palette.danger) }
                 HintLine(text: "To build this design in Forge, use Kairos on your desktop.")
             }
@@ -3386,14 +3608,20 @@ struct MakeDesignExportLive: View {
         Haptics.tap()
         sending = format
         result = nil
+        made = nil
         problem = nil
         Task {
-            let made = await MakeDesignLive.shared.export(designID, format: format, sessionID: chat.id)
+            let out = await MakeDesignLive.shared.export(designID, format: format, sessionID: chat.id)
             sending = nil
-            switch made.outcome {
+            switch out.outcome {
             case .saved:
                 Haptics.success()
-                result = "Exported \(made.name ?? "the file"). It is in the files of \(chat.title)."
+                result = "Exported \(out.name ?? "the file"). It is in the files of \(chat.title)."
+                if let url = out.url, MakeHomeWire.isFilePath(url) {
+                    let name = out.name ?? String(url.split(separator: "/").last ?? "")
+                    made = DocsLiveFileRef(id: "export:" + url, sessionID: chat.id, url: url, name: name, bytes: 0,
+                                           sizeKnown: false, origin: .generated)
+                }
             case .busy:
                 problem = "Another change to this design is still on its way. Try again in a moment."
             case .failed(let words):
