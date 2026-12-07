@@ -144,6 +144,8 @@ nonisolated struct MakeDesignSourceDTO: Decodable, Sendable {
 /// POST /api/designs/{id}/export: {filename, url, size, notes}.
 nonisolated struct MakeDesignExportDTO: Decodable, Sendable {
     var filename: JSONValue?
+    /// Where the desktop saved it: "/generated-files/<name>".
+    var url: JSONValue?
     var notes: JSONValue?
 }
 
@@ -612,6 +614,7 @@ nonisolated enum MakeDesignSamples {
                   moved.message?.string != nil, moved.design?.id == "3f2a9c1b7d04", text.version?.int == 9,
                   comment.id == "0c1d2e3f", comment.status?.string == "open", gone.ok == true,
                   chat.sessionId == "5b9e2f0a4c18d7e6", export.filename?.string == "booking-page.zip",
+                  export.url?.string == "/generated-files/0a1b2c3d4e5f_booking-page.zip",
                   turn.turnId?.count == 32, refused.text.hasPrefix("PNG, PDF") else {
                 throw SampleMismatch("write fields")
             }

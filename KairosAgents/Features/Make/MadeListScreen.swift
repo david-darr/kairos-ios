@@ -113,9 +113,8 @@ struct MadeListScreen: View {
             DocumentViewer(documents: start.items.map(\.document), index: start.index)
                 .kSheet()
         }
-        .sheet(item: $liveFile) { start in
-            DocsLiveViewer(files: start.files, index: start.index)
-                .kSheet()
+        .fullScreenCover(item: $liveFile) { start in
+            MakeFileCover(files: start.files, index: start.index)
         }
         .task(id: MakeHomeLive.connectionKey) {
             live.followConnection()
