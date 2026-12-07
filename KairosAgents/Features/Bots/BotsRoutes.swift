@@ -8,6 +8,8 @@ enum BotSettingsPage: String, Hashable, CaseIterable {
 
 /// Every page in the Bots area. Push with `NavigationLink(value: BotsRoute.x)`.
 enum BotsRoute: Hashable {
+    // Kip the companion: notes, daily note switches, what it can read
+    case kip
     // One bot
     case botPage(String)
     case settings(String, BotSettingsPage)
@@ -56,6 +58,7 @@ struct BotsDestination: View {
 
     @ViewBuilder private var page: some View {
         switch route {
+        case .kip: KipScreen()
         case .botPage(let id): BotPanelRoot(botID: id, startTab: .inbox, presented: false)
         case .settings(let id, let page): BotSettingsScreen(botID: id, page: page)
         case .allSettings(let id): BotsPage("Settings", subtitle: BotsStore.shared.bot(id).name, live: true) { BotSettingsList(botID: id) }

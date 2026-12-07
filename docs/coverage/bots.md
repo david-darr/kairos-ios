@@ -55,6 +55,11 @@ Debug names are `bots.<name>`; the picture list is `Tools/screens/bots.txt`.
 | History with Undo | `HistorySettings` |
 | Routines list, switches, last run, failed in a row, needs-you fix, Run now, Pause, Delete with Bring it back | `RoutinesScreen`, `RoutineRow` (RoutineScreens.swift) |
 | Keep an eye on my day (Kip), morning brief time | `RoutinesScreen.watchCard` |
+| Kip the companion: face, name, state line (paused, working, needs you, last check), Message Kip | `KipScreen`, `KipEntryCard` at the top of All bots, `KipPageRow` on Kip's panel; the face is `KipFaceView` only (KipScreen.swift). Paired only: there is no sample Kip data |
+| Kip's daily notes (morning note, nudge, held): each suggestion with Do it, Not now, Don't suggest this | `KipNoteCard`; read from the proactive cards in the newest 200 messages of Kip's conversation, answered through `/api/front-desk/daily/notes/...` (KipLive.swift) |
+| Kip's daily note switches: leave me notes, morning note | `KipScreen.dailySection`; the model for notes and its cost line are desktop only |
+| What Kip can read, per account (mail, calendar, files, contacts) | `KipAccessCard`: a switch that is on can be turned off; turning one on and signing in to Google or Microsoft are desktop only (the phone never widens access) |
+| Kip onboarding, rename, look customizer and painted pictures, Details panel (quiet hours, devices, activity), Today brief rows and drafts | Not on the phone yet |
 | Routine editor: repeat chips, more options, days, time, interval, only between hours, stop after, custom schedule presets, time zone, limit reset, instructions, run limit, if still going, post results to, start with Kairos, remember last report, read and draft only, show as a call, live sentence and next 3 times, validation | `RoutineEditorScreen` |
 | 44 point repeat chips, weekday circles and time chips (phone gap closed) | `ChipPicker`, `dayCircles`, `TimeChip` |
 | Webhook trigger: name, events, most at once, run straight away warning, Connect it step with Copy, Send a test, Replace address, recent calls | `TriggerEditorScreen` |

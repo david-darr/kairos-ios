@@ -1,4 +1,6 @@
 # Bots area pictures: night, then light.
+kip -kDebugView bots.kip
+kip-light -kDebugView bots.kip -kAppearance light
 inbox -kDebugView bots.inbox
 inbox-light -kDebugView bots.inbox -kAppearance light
 inbox-scout -kDebugView bots.inbox-scout

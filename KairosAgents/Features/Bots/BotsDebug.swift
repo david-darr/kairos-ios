@@ -6,6 +6,7 @@ enum BotsDebug {
     static func view(_ name: String) -> AnyView? {
         let store = BotsStore.shared
         switch name {
+        case "kip": return page(KipScreen())
         case "inbox": return page(BotPanelRoot(botID: "kip", startTab: .inbox, presented: true))
         case "inbox-scout": return page(BotPanelRoot(botID: "scout", startTab: .inbox, presented: true))
         case "settings": return page(BotPanelRoot(botID: "scout", startTab: .access, presented: true))

@@ -49,6 +49,7 @@ struct BotPanelRoot: View {
         ScrollView {
             VStack(spacing: 16) {
                 hero(bot)
+                if bot.isKip && store.liveMode { KipPageRow() }
                 GlassSwitch(items: BotPanelView.Tab.allCases, selection: $tab, minHeight: 44) { switchTitle($0) }
                     .fixedSize()
                 Group {

@@ -28,6 +28,7 @@ struct AllBotsScreen: View {
             } else if editing {
                 reorderList
             } else {
+                KipEntryCard()
                 pinnedRow
                 needsYou
                 ForEach(store.teams) { team in
