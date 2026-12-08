@@ -119,7 +119,7 @@ jobs:
         if: always()
         run: |
           mkdir -p crashes
-          find "$HOME/Library/Logs/DiagnosticReports" -name 'KairosAgents*' -newer build.log -exec cp {} crashes/ \; 2>/dev/null || true
+          find "$HOME/Library/Logs/DiagnosticReports" \( -name 'KairosAgents*' -o -name 'JetsamEvent*' \) -newer build.log -exec cp {} crashes/ \; 2>/dev/null || true
           ls -l crashes
 
       - name: Upload crash reports

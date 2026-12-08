@@ -164,10 +164,20 @@ for list in Tools/screens/*.txt; do
   if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [ "$AREA" != "$area" ]; then continue; fi
   while read -r name args; do
     case "$name" in ""|\#*) continue ;; esac
-    # shellcheck disable=SC2086
-    shot "$area-$name" -onboarded YES $args
+    # "-kSlow YES" in a line gives that screen 30 seconds before its picture (a screen that builds a lot first).
+    if [[ " $args " == *" -kSlow YES "* ]]; then
+      # shellcheck disable=SC2086
+      WAIT=30 shot "$area-$name" -onboarded YES $args
+    else
+      # shellcheck disable=SC2086
+      shot "$area-$name" -onboarded YES $args
+    fi
   done < "$list"
 done
+
+# Notes a debug screen left in the app's Documents folder (a memory check's log, say) go with the pictures.
+CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
+if [ -n "$CONTAINER" ]; then cp "$CONTAINER"/Documents/*.log "$OUT"/ 2>/dev/null || true; fi
 
 xcrun simctl shutdown "$UDID" || true
 ls -la "$OUT"

@@ -30,7 +30,9 @@ struct DocMemoryViewer: View {
     var body: some View {
         Palette.ground.ignoresSafeArea()
             .task {
+                DocMemoryLog.write("start, memory \(FootprintBadge.megabytes()) MB")
                 files = await DocDebugFiles.heavy()
+                DocMemoryLog.write("made \(files.count) files, memory \(FootprintBadge.megabytes()) MB")
                 shown = true
             }
             .sheet(isPresented: $shown) {
@@ -38,6 +40,23 @@ struct DocMemoryViewer: View {
                     .overlay(alignment: .bottom) { FootprintBadge().padding(.bottom, 70) }
                     .kSheet()
             }
+    }
+}
+
+/// A line per step in Documents/doc-memory.log, which the screenshot script copies out with the pictures.
+enum DocMemoryLog {
+    static func write(_ line: String) {
+        guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let url = folder.appendingPathComponent("doc-memory.log")
+        let text = "\(Date().timeIntervalSince1970) \(line)
+"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
     }
 }
 
@@ -56,6 +75,7 @@ struct FootprintBadge: View {
             .task {
                 while !Task.isCancelled {
                     now = FootprintBadge.megabytes()
+                    if now > peak { DocMemoryLog.write("viewer peak \(now) MB") }
                     peak = max(peak, now)
                     try? await Task.sleep(for: .milliseconds(150))
                 }
