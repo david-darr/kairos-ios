@@ -1,0 +1,4 @@
+# Real documents opened in the chat file viewer (the system preview), one per file kind.
+doc-pdf -kDebugView chat.doc-pdf
+doc-text -kDebugView chat.doc-text
+doc-sheet -kDebugView chat.doc-sheet

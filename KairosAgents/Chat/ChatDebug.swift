@@ -34,6 +34,10 @@ enum ChatDebug {
         case "media-composer": return AnyView(MediaDebugBotChat(sent: false))
         case "media-sent": return AnyView(MediaDebugBotChat(sent: true))
         case "media-model": return AnyView(MediaDebugModelChat())
+        // Real documents (PDF, text, sheet) in the chat file viewer, through the system preview.
+        case "doc-pdf": return AnyView(DocDebugViewer(start: 0))
+        case "doc-text": return AnyView(DocDebugViewer(start: 1))
+        case "doc-sheet": return AnyView(DocDebugViewer(start: 2))
         case "media-checks": return AnyView(ChecksPage(title: "Chat media", run: ChatMediaChecks.run))
         case "media-checks-2": return AnyView(ChecksPage(title: "Chat media", page: 2, run: ChatMediaChecks.run))
         case "media-checks-3": return AnyView(ChecksPage(title: "Chat media", page: 3, run: ChatMediaChecks.run))

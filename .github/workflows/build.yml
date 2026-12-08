@@ -115,6 +115,21 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
+      - name: Save crash reports
+        if: always()
+        run: |
+          mkdir -p crashes
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'KairosAgents*' -newer build.log -exec cp {} crashes/ \; 2>/dev/null || true
+          ls -l crashes
+
+      - name: Upload crash reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crashes
+          path: crashes
+          if-no-files-found: ignore
+
       - name: Save the build log
         if: failure()
         uses: actions/upload-artifact@v4
