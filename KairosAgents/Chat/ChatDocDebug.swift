@@ -20,6 +20,58 @@ struct DocDebugViewer: View {
 
 private struct DocDebugStart: Identifiable { let id: Int }
 
+/// Memory check: a chat's Documents with 24 large photos (48 megapixels each, about 190 MB apiece once decoded
+/// at full size) and three PDFs, opened in the viewer. The badge shows the app's memory now and at its peak.
+/// iOS stops the app near 3 GB on a 6 GB phone; before the fix this chat would need about 4.6 GB for the photos alone.
+struct DocMemoryViewer: View {
+    @State private var shown = false
+    @State private var files: [ChatFile] = []
+
+    var body: some View {
+        Palette.ground.ignoresSafeArea()
+            .task {
+                files = await DocDebugFiles.heavy()
+                shown = true
+            }
+            .sheet(isPresented: $shown) {
+                FileViewer(files: files, index: 0, load: { _ in throw ChatFailure("Not paired.") })
+                    .overlay(alignment: .bottom) { FootprintBadge().padding(.bottom, 70) }
+                    .kSheet()
+            }
+    }
+}
+
+/// The app's own memory (what iOS counts against its limit), now and the highest seen while on screen.
+struct FootprintBadge: View {
+    @State private var now = 0
+    @State private var peak = 0
+
+    var body: some View {
+        Text("Memory \(now) MB, peak \(peak) MB")
+            .font(.system(size: 15, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(Color.black.opacity(0.75), in: Capsule())
+            .task {
+                while !Task.isCancelled {
+                    now = FootprintBadge.megabytes()
+                    peak = max(peak, now)
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
+    }
+
+    static func megabytes() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+    }
+}
+
 enum DocDebugFiles {
     static let all: [ChatFile] = [
         ChatFile(id: "debug-doc-pdf", name: "Quarterly plan.pdf", kind: .pdf, size: pdf.count, local: pdf),
@@ -39,6 +91,32 @@ enum DocDebugFiles {
             }
         }
     }()
+
+    /// 24 photos of 6000 by 8000 pixels (one JPEG made once, shared) and three PDFs.
+    static func heavy() async -> [ChatFile] {
+        let photo: Data = await Task.detached(priority: .userInitiated) {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let size = CGSize(width: 6000, height: 8000)
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                for row in 0..<16 {
+                    for column in 0..<12 {
+                        UIColor(hue: CGFloat((row * 12 + column) % 37) / 37, saturation: 0.5, brightness: 0.8, alpha: 1).setFill()
+                        context.fill(CGRect(x: column * 500, y: row * 500, width: 500, height: 500))
+                    }
+                }
+            }
+            return image.jpegData(compressionQuality: 0.85) ?? Data()
+        }.value
+        var files: [ChatFile] = []
+        for number in 1...24 {
+            files.append(ChatFile(id: "debug-photo-\(number)", name: "Photo \(number).jpg", kind: .image, size: photo.count, local: photo))
+        }
+        for number in 1...3 {
+            files.append(ChatFile(id: "debug-plan-\(number)", name: "Plan \(number).pdf", kind: .pdf, size: pdf.count, local: pdf))
+        }
+        return files
+    }
 
     static let text = Data(String(repeating: "A note from the desktop.\n", count: 30).utf8)
     static let csv = Data("Item,Cost\nRent,1200\nPower,90\nInternet,60\n".utf8)

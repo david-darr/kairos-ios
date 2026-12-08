@@ -82,7 +82,8 @@ struct IslandCompactDrawing: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            IslandCompactLeading(attributes: attributes, state: state).frame(width: 40, alignment: .leading)
+            // Clipped to its own size, as the system clips the island's leading side.
+            IslandCompactLeading(attributes: attributes, state: state).fixedSize().clipped().frame(width: 40, alignment: .leading)
             Color.black.frame(width: 126)
             IslandCompactTrailing(attributes: attributes, state: state).frame(minWidth: 40, alignment: .trailing)
         }
@@ -103,7 +104,7 @@ struct IslandMinimalDrawing: View {
     var body: some View {
         HStack(spacing: 6) {
             HStack(spacing: 0) {
-                IslandCompactLeading(attributes: other, state: otherState).frame(width: 36, alignment: .leading)
+                IslandCompactLeading(attributes: other, state: otherState).fixedSize().clipped().frame(width: 36, alignment: .leading)
                 Color.black.frame(width: 110)
                 IslandCompactTrailing(attributes: other, state: otherState).frame(minWidth: 36, alignment: .trailing)
             }

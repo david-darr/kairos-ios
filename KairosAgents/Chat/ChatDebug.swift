@@ -38,6 +38,7 @@ enum ChatDebug {
         case "doc-pdf": return AnyView(DocDebugViewer(start: 0))
         case "doc-text": return AnyView(DocDebugViewer(start: 1))
         case "doc-sheet": return AnyView(DocDebugViewer(start: 2))
+        case "doc-memory": return AnyView(DocMemoryViewer())
         case "media-checks": return AnyView(ChecksPage(title: "Chat media", run: ChatMediaChecks.run))
         case "media-checks-2": return AnyView(ChecksPage(title: "Chat media", page: 2, run: ChatMediaChecks.run))
         case "media-checks-3": return AnyView(ChecksPage(title: "Chat media", page: 3, run: ChatMediaChecks.run))

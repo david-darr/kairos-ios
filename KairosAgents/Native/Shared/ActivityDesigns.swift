@@ -81,6 +81,7 @@ struct ActivityFace: View {
     var size: CGFloat
     var stage: Color = .black
     var showsMark = true
+    var glow = true
 
     var body: some View {
         Group {
@@ -94,7 +95,7 @@ struct ActivityFace: View {
                 )
             } else {
                 MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: mood, size: size, stage: stage,
-                         island: true, showsMark: showsMark)
+                         island: true, showsMark: showsMark, glow: glow)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -525,8 +526,11 @@ struct IslandCompactLeading: View {
     let state: KairosActivityAttributes.ContentState
 
     var body: some View {
-        ActivityFace(attributes: attributes, mood: state.mood, size: 24, showsMark: false)
-            .padding(.leading, 2)
+        // The system clips the leading side to its own box: no glow, and room on both sides for the face's
+        // antenna dot, which sits a little outside the face itself.
+        ActivityFace(attributes: attributes, mood: state.mood, size: 22, showsMark: false, glow: false)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
     }
 }
 
@@ -571,7 +575,7 @@ struct IslandMinimal: View {
             if attributes.kind != .call, !state.phase.ended {
                 ProgressRing(progress: state.progress ?? stageProgress, color: MoodStyle.tint(state.mood, island: true), lineWidth: 2)
             }
-            ActivityFace(attributes: attributes, mood: state.mood, size: 17, showsMark: false)
+            ActivityFace(attributes: attributes, mood: state.mood, size: 16, showsMark: false, glow: false)
         }
         .frame(width: 24, height: 24)
         .accessibilityElement()

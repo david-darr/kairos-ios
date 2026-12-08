@@ -399,6 +399,7 @@ final class ChatStore {
             runs = next
             for (id, run) in ended { runEnded(id, run: run) }
             for (id, run) in fresh where run.isRunning { ConnectionSeam.runChanged(info(id, run)) }
+            ConnectionSeam.runsRunning(Set(fresh.values.filter(\.isRunning).map(\.turnID)))
         case .started(let chatID, let run):
             runs[chatID] = run
             modelChats[chatID]?.runStarted()
@@ -1067,6 +1068,11 @@ final class ModelChatState {
         return try await store.source.fileData(chatID: id, file: file)
     }
 
+    func fileURL(_ file: ChatFile) async throws -> URL {
+        guard let id else { throw ChatFailure("This file is not on the desktop yet.") }
+        return try await store.source.fileURL(chatID: id, file: file)
+    }
+
     /// The chat's id for real thumbnails and design cards, or nil while the phone shows sample chats.
     var thumbKey: String? { isSample ? nil : id }
 
@@ -1483,6 +1489,11 @@ final class BotChatState {
         if let local = file.local { return local }
         guard let threadID else { throw ChatFailure("This file is not on the desktop yet.") }
         return try await store.source.fileData(chatID: threadID, file: file)
+    }
+
+    func fileURL(_ file: ChatFile) async throws -> URL {
+        guard let threadID else { throw ChatFailure("This file is not on the desktop yet.") }
+        return try await store.source.fileURL(chatID: threadID, file: file)
     }
 }
 

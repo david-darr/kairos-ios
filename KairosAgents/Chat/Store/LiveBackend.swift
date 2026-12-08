@@ -692,6 +692,19 @@ final class LiveBackend: ChatBackend {
         }
     }
 
+    func fileURL(chatID: String, file: ChatFile) async throws -> URL {
+        if let local = file.local {
+            guard let url = FileCache.temporaryURL(for: file, data: local) else { throw ChatFailure("The file could not be opened on this \(Device.noun).") }
+            return url
+        }
+        let destination = FileCache.place(for: file)
+        try await desk { client in
+            try await client.chatArtifactFile(sessionId: chatID, url: file.id,
+                                              download: file.kind != .image && file.kind != .pdf && file.kind != .text, to: destination)
+        }
+        return destination
+    }
+
     // MARK: Bot conversations
 
     func openBotChat(botID: String, threadID: String?) async throws -> BotChatSnapshot {

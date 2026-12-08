@@ -669,6 +669,15 @@ extension APIClient {
         try await get("/api/chat/artifacts", query: ["session_id": sessionId, "url": url])
     }
 
+    /// GET /api/chat/artifacts/content written straight to `destination` on disk.
+    func chatArtifactFile(sessionId: String, url: String, download: Bool, to destination: URL) async throws {
+        try await self.download("/api/chat/artifacts/content", query: [
+            "session_id": sessionId,
+            "url": url,
+            "download": download ? "true" : nil,
+        ], to: destination)
+    }
+
     /// GET /api/chat/artifacts/content: the file's own bytes. `download` true always sends the original.
     func chatArtifactBytes(sessionId: String, url: String, download: Bool) async throws -> Data {
         try await bytes("/api/chat/artifacts/content", query: [

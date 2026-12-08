@@ -138,7 +138,7 @@ private struct ModelChatScreen: View {
             let files = chat.files
             if !files.isEmpty {
                 FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
-                           thumbChat: chat.thumbKey, close: { mediaViewer = nil })
+                           thumbChat: chat.thumbKey, close: { mediaViewer = nil }, fetch: chat.fileURL)
                     .background(Palette.ground.ignoresSafeArea())
             }
         }
@@ -147,7 +147,8 @@ private struct ModelChatScreen: View {
             if files.isEmpty {
                 DocumentViewer(documents: SampleData.documents, index: 0).kSheet()
             } else {
-                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData, thumbChat: chat.thumbKey).kSheet()
+                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData, thumbChat: chat.thumbKey,
+                           fetch: chat.fileURL).kSheet()
             }
         }
         .fullScreenCover(item: $openDesign) { design in

@@ -108,6 +108,26 @@ final class LiveActivities {
         return found.map(\.attributes.id)
     }
 
+    /// The desktop listed every turn it is running. A work activity for any other turn finished while the phone was
+    /// away (the app was closed, or no push reached it) and leaves at once, with no card: the phone cannot tell how
+    /// it ended. Calls are the phone's own and are not touched; an activity already showing its end card keeps it.
+    /// Answers the ids it ended.
+    @discardableResult
+    func endMissing(running ids: Set<String>) -> [String] {
+        let missed = Activity<KairosActivityAttributes>.activities.filter {
+            $0.attributes.kind != .call && !ids.contains($0.attributes.id)
+                && ($0.activityState == .active || $0.activityState == .stale) && !$0.content.state.phase.ended
+        }
+        for activity in missed {
+            let id = activity.attributes.id
+            running[id] = nil
+            tokenTasks[id]?.cancel()
+            tokenTasks[id] = nil
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        return missed.map(\.attributes.id)
+    }
+
     func markStopped(_ id: String) async {
         guard let activity = activity(id) else { return }
         var state = activity.content.state

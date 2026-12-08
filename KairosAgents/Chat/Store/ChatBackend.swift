@@ -58,6 +58,8 @@ protocol ChatBackend: AnyObject {
     /// Stage one file on the desktop for the next message, telling `progress` how much has gone (0 to 1). Answers its id.
     func upload(_ file: OutgoingFile, progress: @escaping @Sendable (Double) -> Void) async throws -> String
     func fileData(chatID: String, file: ChatFile) async throws -> Data
+    /// The file on this phone's disk, read from the desktop without holding it in memory where the backend can.
+    func fileURL(chatID: String, file: ChatFile) async throws -> URL
 
     // Bot conversations
     func openBotChat(botID: String, threadID: String?) async throws -> BotChatSnapshot
@@ -74,6 +76,14 @@ protocol ChatBackend: AnyObject {
     func markRead(threadID: String, messageID: String?) async throws
     /// The person has seen this model chat as it is now (it is on screen or just left it).
     func markChatSeen(_ chatID: String)
+}
+
+extension ChatBackend {
+    func fileURL(chatID: String, file: ChatFile) async throws -> URL {
+        let data = try await fileData(chatID: chatID, file: file)
+        guard let url = FileCache.temporaryURL(for: file, data: data) else { throw ChatFailure("The file could not be opened on this \(Device.noun).") }
+        return url
+    }
 }
 
 /// A plain-words failure from either backend.

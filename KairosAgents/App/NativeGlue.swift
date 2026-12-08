@@ -44,6 +44,15 @@ enum NativeGlue {
             LiveActivities.shared.finish(run.turnID, state(run))
             publishSoon()
         }
+        ConnectionSeam.runsRunning = { running in
+            // Turns the phone still thought were running, but the desktop no longer lists: their end was missed.
+            for id in live.keys where !running.contains(id) {
+                live[id] = nil
+                steps[id] = nil
+            }
+            LiveActivities.shared.endMissing(running: running)
+            publishSoon()
+        }
         ConnectionSeam.chatOpened = { chatID, botID in chatOpened(chatID: chatID, botID: botID) }
         ConnectionSeam.homeChanged = { _ in publishSoon() }
         ConnectionSeam.paired = { PairedAsk.shared.offer() }

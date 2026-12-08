@@ -99,6 +99,9 @@ struct MoodFace: View {
     /// Night colours, for the Lock Screen card and the island.
     var island = false
     var showsMark = true
+    /// The soft coloured glow behind the face. Off in the island's compact and minimal views: the system clips
+    /// each to its own small box, so a glow wider than the face shows as a grey square.
+    var glow = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -109,10 +112,12 @@ struct MoodFace: View {
         }
         .frame(width: size, height: size)
         .background {
+            if glow {
             Circle()
                 .fill(MoodStyle.tint(mood, island: island).opacity(mood == .idle || mood == .offline ? 0.18 : (island ? 0.42 : 0.3)))
                 .frame(width: size * 1.2, height: size * 1.2)
                 .blur(radius: size * 0.2)
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if showsMark, mood != .idle {

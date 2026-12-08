@@ -105,7 +105,7 @@ private struct BotChatScreen: View {
             let files = chat.files
             if !files.isEmpty {
                 FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
-                           thumbChat: chat.isSample ? nil : chat.threadID, close: { mediaViewer = nil })
+                           thumbChat: chat.isSample ? nil : chat.threadID, close: { mediaViewer = nil }, fetch: chat.fileURL)
                     .background(Palette.ground.ignoresSafeArea())
             }
         }

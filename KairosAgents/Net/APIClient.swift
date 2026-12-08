@@ -278,6 +278,34 @@ final class APIClient {
         return try await send(request)
     }
 
+    /// GET a file straight to disk at `destination` (replacing what is there), so a big file never sits in memory.
+    func download(_ path: String, query: [String: String?] = [:], to destination: URL) async throws {
+        var request = try urlRequest("GET", path, query: query)
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        let sending = request
+        let answer: (URL, URLResponse)
+        do {
+            answer = try await uploadSession.download(for: sending)
+        } catch let error as URLError {
+            if error.code == .cancelled { throw CancellationError() }
+            throw APIError.from(error)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline("Your desktop could not be reached. Try again in a moment.")
+        }
+        let (file, response) = answer
+        defer { try? FileManager.default.removeItem(at: file) }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            // An error's body is a few words of JSON: read only the start of it.
+            let body = (try? FileHandle(forReadingFrom: file)).flatMap { try? $0.read(upToCount: 64_000) } ?? Data()
+            try APIClient.check(response, body: body)
+        }
+        try APIClient.check(response, body: Data())
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: file, to: destination)
+    }
+
     /// Send one file as a form upload under the field name `file`. `progress` hears how much has gone, 0 to 1.
     func upload<T: Decodable>(_ path: String, file: OutgoingFile, progress: (@Sendable (Double) -> Void)? = nil) async throws -> T {
         var request = try urlRequest("POST", path)

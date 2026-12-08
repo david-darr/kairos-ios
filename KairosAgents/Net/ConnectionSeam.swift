@@ -44,6 +44,9 @@ enum ConnectionSeam {
     static var runChanged: (RunInfo) -> Void = { _ in }
     /// A turn ended: done, failed or stopped (`LiveActivities.shared.finish`).
     static var runEnded: (RunInfo) -> Void = { _ in }
+    /// The desktop's full list of running turns arrived (at every connect): any Live Activity for a turn not in it
+    /// finished while this phone was not listening, and goes (`LiveActivities.shared.endMissing`).
+    static var runsRunning: (Set<String>) -> Void = { _ in }
     /// Home's numbers changed (`WidgetSync.publish`).
     static var homeChanged: (HomeNumbers) -> Void = { _ in }
     /// This phone was just paired: a good moment to ask for notifications (`NotificationAskCard`).

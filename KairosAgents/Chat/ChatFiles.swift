@@ -1,40 +1,95 @@
 import SwiftUI
 import UIKit
 import QuickLook
+import ImageIO
 
 // Real files in a chat: the fanned stack in the conversation and the viewer sheet over it.
 // Sample files are drawn (`DocumentArt`); real ones are read from the desktop when first shown.
 
 /// Bytes of files already read from the desktop, kept while the app is open.
+/// Bounded by total size, not only by count: the phone stops an app that holds too much (a chat's Documents
+/// once took the app past iOS's limit). Bigger files are read from disk instead (`FileCache.place`).
 final class FileCache {
     static let shared = FileCache()
+    /// The most one file and all of them together may weigh in memory.
+    static let fileLimit = 8_000_000
+    static let totalLimit = 40_000_000
     private var store: [String: Data] = [:]
     private var order: [String] = []
+    private var total = 0
 
     func data(_ id: String) -> Data? { store[id] }
 
     func keep(_ data: Data, for id: String) {
-        // Small files only, and at most 40 of them.
-        guard data.count < 12_000_000 else { return }
-        if store[id] == nil { order.append(id) }
+        guard data.count < FileCache.fileLimit else { return }
+        if let old = store[id] { total -= old.count } else { order.append(id) }
         store[id] = data
-        while order.count > 40 { store[order.removeFirst()] = nil }
+        total += data.count
+        while total > FileCache.totalLimit || order.count > 40, !order.isEmpty {
+            let gone = order.removeFirst()
+            total -= store[gone]?.count ?? 0
+            store[gone] = nil
+        }
+    }
+
+    func drop() {
+        store = [:]
+        order = []
+        total = 0
+    }
+
+    /// Where a file of a chat lives on this phone while the app is open: its own folder, under its own name,
+    /// so QuickLook and the share sheet see the right type.
+    static func place(for file: ChatFile) -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chat-files", isDirectory: true)
+            .appendingPathComponent(String(UInt(bitPattern: file.id.hashValue)), isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let safe = file.name.replacingOccurrences(of: "/", with: "-")
+        return folder.appendingPathComponent(safe.isEmpty ? "file" : safe)
     }
 
     /// The file written where QuickLook and the share sheet can read it.
     static func temporaryURL(for file: ChatFile, data: Data) -> URL? {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chat-files", isDirectory: true)
-            .appendingPathComponent(String(abs(file.id.hashValue)), isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let safe = file.name.replacingOccurrences(of: "/", with: "-")
-        let url = folder.appendingPathComponent(safe.isEmpty ? "file" : safe)
+        let url = place(for: file)
         do {
             try data.write(to: url, options: .atomic)
             return url
         } catch {
             return nil
         }
+    }
+
+    /// A file already placed on this phone earlier while the app was open, if it is still there.
+    static func placed(_ file: ChatFile) -> URL? {
+        let url = place(for: file)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { return nil }
+        return url
+    }
+}
+
+/// Pictures decoded at the size they are shown, never at full size: a 48-megapixel photo is about 190 MB
+/// once decoded, and a chat can hold dozens of them.
+nonisolated enum ImageShrink {
+    static func image(_ data: Data, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return image(source, maxPixels: maxPixels)
+    }
+
+    static func image(at url: URL, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return image(source, maxPixels: maxPixels)
+    }
+
+    private static func image(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: picture)
     }
 }
 
@@ -51,6 +106,8 @@ struct FileArt: View {
     @State private var thumb: UIImage?
     @State private var thumbFile = ""
     @State private var onScreen = false
+    /// A card is at most 236 points wide: three pixels a point, with room to fill a taller card.
+    static let pixels = 900
 
     /// The thumbnail made for this file, or one already made earlier in this chat.
     private var shownThumb: UIImage? {
@@ -108,13 +165,13 @@ struct FileArt: View {
             guard file.sampleLook == nil, file.kind == .image, imageFile != file.id, !file.missing else { return }
             let reading = file.id
             if let data = file.local ?? FileCache.shared.data(file.id) {
-                image = UIImage(data: data)
+                image = ImageShrink.image(data, maxPixels: FileArt.pixels)
                 imageFile = reading
                 return
             }
             if let data = try? await load(file), reading == file.id {
                 FileCache.shared.keep(data, for: file.id)
-                image = UIImage(data: data)
+                image = ImageShrink.image(data, maxPixels: FileArt.pixels)
                 imageFile = reading
                 // A picture this phone cannot decode itself (an SVG, say): the system draws it, while paired.
                 if image == nil, let thumbChat,
@@ -218,6 +275,8 @@ struct FileViewer: View {
     var thumbChat: String? = nil
     /// Shown full screen (a photo or video from the conversation): a Close button, since there is no sheet to pull down.
     var close: (() -> Void)? = nil
+    /// Reads a file from the desktop straight to disk (big files never pass through memory). nil reads it with `load`.
+    var fetch: ((ChatFile) async throws -> URL)? = nil
 
     @State private var copied = false
     @State private var shareURL: URL?
@@ -275,7 +334,8 @@ struct FileViewer: View {
 
             TabView(selection: $index) {
                 ForEach(Array(files.enumerated()), id: \.offset) { offset, file in
-                    FilePage(file: file, load: load) { url in
+                    // Only the file on screen and its neighbours hold anything: the rest let go of their contents.
+                    FilePage(file: file, load: load, fetch: fetch, active: abs(offset - index) <= 1) { url in
                         if offset == index { shareURL = url }
                     }
                     .padding(.horizontal, 16)
@@ -335,6 +395,9 @@ struct FileViewer: View {
 private struct FilePage: View {
     let file: ChatFile
     let load: (ChatFile) async throws -> Data
+    let fetch: ((ChatFile) async throws -> URL)?
+    /// On screen or next to it. A page further away shows nothing and holds nothing.
+    let active: Bool
     let ready: (URL) -> Void
 
     private enum Phase { case loading, image(UIImage), preview(URL), failed(String) }
@@ -392,7 +455,9 @@ private struct FilePage: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .task(id: file.id) { await open() }
+        .task(id: "\(file.id)|\(active)") {
+            if active { await open() } else { phase = .loading }
+        }
     }
 
     private func open() async {
@@ -402,25 +467,40 @@ private struct FilePage: View {
             return
         }
         do {
-            let data: Data
-            if let known = file.local ?? FileCache.shared.data(file.id) {
-                data = known
-            } else {
-                data = try await load(file)
-                FileCache.shared.keep(data, for: file.id)
-            }
-            let url = FileCache.temporaryURL(for: file, data: data)
-            if let url { ready(url) }
-            if file.kind == .image, let image = UIImage(data: data) {
+            let url = try await placed()
+            guard !Task.isCancelled else { return }
+            ready(url)
+            if file.kind == .image, let image = await FilePage.shrink(url) {
+                guard !Task.isCancelled else { return }
                 phase = .image(image)
-            } else if let url {
-                phase = .preview(url)
             } else {
-                phase = .failed("The file could not be opened on this \(Device.noun).")
+                phase = .preview(url)
             }
+        } catch is CancellationError {
+            return
         } catch {
             phase = .failed(error.plainWords)
         }
+    }
+
+    /// The file on this phone's disk: bytes already here are written out, the rest is read from the desktop
+    /// straight to disk when it can be. Never held whole in memory for longer than it takes to write it.
+    private func placed() async throws -> URL {
+        if let known = file.local ?? FileCache.shared.data(file.id) {
+            guard let url = FileCache.temporaryURL(for: file, data: known) else { throw ChatFailure("The file could not be opened on this \(Device.noun).") }
+            return url
+        }
+        if let url = FileCache.placed(file) { return url }
+        if let fetch { return try await fetch(file) }
+        let data = try await load(file)
+        FileCache.shared.keep(data, for: file.id)
+        guard let url = FileCache.temporaryURL(for: file, data: data) else { throw ChatFailure("The file could not be opened on this \(Device.noun).") }
+        return url
+    }
+
+    /// A picture at up to 2,400 pixels on its long side (room to zoom on a phone screen), decoded off the main thread.
+    private static func shrink(_ url: URL) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { ImageShrink.image(at: url, maxPixels: 2400) }.value
     }
 }
 

@@ -2,3 +2,4 @@
 doc-pdf -kDebugView chat.doc-pdf
 doc-text -kDebugView chat.doc-text
 doc-sheet -kDebugView chat.doc-sheet
+doc-memory -kDebugView chat.doc-memory
