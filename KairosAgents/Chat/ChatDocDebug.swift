@@ -48,8 +48,7 @@ enum DocMemoryLog {
     static func write(_ line: String) {
         guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = folder.appendingPathComponent("doc-memory.log")
-        let text = "\(Date().timeIntervalSince1970) \(line)" + "
-"
+        let text = "\(Date().timeIntervalSince1970) \(line)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(Data(text.utf8))
