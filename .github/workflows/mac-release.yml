@@ -206,12 +206,16 @@ jobs:
             echo "IDENTITY_SHA1=$IDENTITY_SHA1"
           } >> "$GITHUB_ENV"
 
-      - name: Archive (Mac Catalyst, Developer ID)
+      # Apple silicon only (arm64), like the iPhone archive: a universal archive compiles the app
+      # twice on a three-core runner and ran past 50 minutes.
+      - name: Archive (Mac Catalyst, Developer ID, Apple silicon)
+        timeout-minutes: 70
         run: |
           set -o pipefail
-          # A line every 5 minutes so a long build shows it is moving (build step names only, never the log).
+          # A line every 5 minutes so a long build shows it is moving (step kind, target and CPU only, never the log).
           ( while sleep 300; do
-              echo "Still archiving: $(grep -cE '^(SwiftCompile|CompileSwift) ' archive.log 2>/dev/null || true) compile steps, last step: $(grep -E '^(SwiftCompile|CompileSwift|SwiftDriver|Ld|CodeSign|CopySwiftLibs|ProcessProductPackaging) ' archive.log 2>/dev/null | tail -1 | cut -d' ' -f1)"
+              echo "Still archiving: $(grep -cE '^(SwiftCompile|CompileSwift) ' archive.log 2>/dev/null || true) compile steps; last: $(grep -E '^(SwiftCompile|CompileSwift|Ld|CodeSign) ' archive.log 2>/dev/null | tail -1 | grep -oE "^[A-Za-z]+ [a-z]+ [a-z0-9_]+|in target '[^']+'" | tr '\n' ' ')"
+              ps -axo pcpu=,etime=,comm= | awk '/swift-frontend|clang|ld$/ {n=split($NF,a,"/"); printf "  %s%% cpu, running %s, %s\n", $1, $2, a[n]}' | head -6
             done ) &
           HEARTBEAT=$!
           trap 'kill $HEARTBEAT 2>/dev/null || true' EXIT
@@ -221,6 +225,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' \
             -archivePath "$ARCHIVE" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_IDENTITY="Developer ID Application" \
