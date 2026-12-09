@@ -2,7 +2,7 @@ name: Mac Release
 
 # Builds Kairos for Mac (Mac Catalyst) for direct download: signed with the Developer ID certificate, notarized by
 # Apple and stapled, in a DMG that is signed, notarized and stapled too. Then it checks everything the way Gatekeeper
-# will, launches the app from the mounted DMG, and publishes the DMG to a GitHub Release on kairos-ios with the
+# will, installs the app from the DMG as a quarantined download and launches it, and publishes the DMG to a GitHub Release on kairos-ios with the
 # Sparkle update feed beside it.
 #
 # Started by hand only, and it publishes only from main (like TestFlight). It never runs for pull requests, so code
@@ -32,10 +32,6 @@ on:
         description: "Publish the DMG and the update feed (off: build, sign, notarize and check only)"
         type: boolean
         default: true
-  # TEMPORARY, for proving the unit on its own branch before main has this file (a workflow cannot be started by
-  # hand until it is on main). Runs only for area/mac-release and never publishes. Removed before merging.
-  push:
-    branches: ['area/mac-release']
 
 permissions:
   contents: read
@@ -46,7 +42,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'david-darr/kairos-ios' && (github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref == 'refs/heads/area/mac-release'))
+    if: github.repository == 'david-darr/kairos-ios' && github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 120
     permissions:
