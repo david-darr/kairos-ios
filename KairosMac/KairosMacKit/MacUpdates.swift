@@ -88,6 +88,11 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
         NSLog("MacKit updates: Kairos is up to date")
     }
 
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        guard let error, (error as NSError).code != Int(SUError.noUpdateError.rawValue) else { return }
+        NSLog("%@", "MacKit update check ended (\((error as NSError).code)): \(error.localizedDescription)")
+    }
+
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         let code = (error as NSError).code
         // "No update" arrives here too; it is not a problem.
@@ -101,7 +106,13 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
     }
 
     /// Asks for updates as the "Check for updates" row does, then says which windows Sparkle put up.
+    /// With "-kMacUpdateQuiet YES" it only reads the feed, with no window: Sparkle's error alert is modal, and a
+    /// refused feed should be logged, not left waiting for a click.
     private func updateTest() {
+        if UserDefaults.standard.bool(forKey: "kMacUpdateQuiet") {
+            controller?.updater.checkForUpdateInformation()
+            return
+        }
         checkNow()
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             MainActor.assumeIsolated {

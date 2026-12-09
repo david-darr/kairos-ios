@@ -196,7 +196,8 @@ jobs:
           }
           run stable appcast.xml
           run beta appcast.xml -kairos.mac.betaUpdates YES
-          run changed appcast-changed.xml
+          # Quietly (no window): Sparkle's error alert is modal and would hold the app until someone clicks.
+          run changed appcast-changed.xml -kMacUpdateQuiet YES
           kill "$SERVER" 2>/dev/null || true
 
           ok=1
@@ -205,6 +206,6 @@ jobs:
           grep -q "MacKit update test: update window shown" "$RUNNER_TEMP/update-stable.txt" || { echo "::error::Sparkle's update window did not open inside Kairos."; ok=0; }
           grep -q "MacKit update found: 0.1.0 (9999) on beta" "$RUNNER_TEMP/update-beta.txt" || { echo "::error::With beta on, Sparkle did not offer the beta build."; ok=0; }
           if grep -q "MacKit update found" "$RUNNER_TEMP/update-changed.txt"; then echo "::error::Sparkle accepted a feed changed after signing."; ok=0; fi
-          grep -q "MacKit updates stopped.*improperly signed" "$RUNNER_TEMP/update-changed.txt" || { echo "::error::Sparkle did not refuse the changed feed as improperly signed."; ok=0; }
+          grep -q "MacKit update.*improperly signed" "$RUNNER_TEMP/update-changed.txt" || { echo "::error::Sparkle did not refuse the changed feed as improperly signed."; ok=0; }
           [ "$ok" = 1 ] || exit 1
           echo "MAC UPDATE OK"

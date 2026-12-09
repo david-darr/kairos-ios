@@ -209,6 +209,12 @@ jobs:
       - name: Archive (Mac Catalyst, Developer ID)
         run: |
           set -o pipefail
+          # A line every 5 minutes so a long build shows it is moving (build step names only, never the log).
+          ( while sleep 300; do
+              echo "Still archiving: $(grep -cE '^(SwiftCompile|CompileSwift) ' archive.log 2>/dev/null || true) compile steps, last step: $(grep -E '^(SwiftCompile|CompileSwift|SwiftDriver|Ld|CodeSign|CopySwiftLibs|ProcessProductPackaging) ' archive.log 2>/dev/null | tail -1 | cut -d' ' -f1)"
+            done ) &
+          HEARTBEAT=$!
+          trap 'kill $HEARTBEAT 2>/dev/null || true' EXIT
           if ! xcodebuild archive \
             -project KairosAgents.xcodeproj \
             -scheme KairosAgents \
