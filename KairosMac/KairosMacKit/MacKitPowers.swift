@@ -168,9 +168,9 @@ enum KeepInMenuBar {
         windows.forEach(patch)
         if windows.isEmpty { NSLog("MacKit window: none yet") }
         for window in windows {
-            let size = window.contentLayoutRect.size
-            let least = window.contentMinSize
-            NSLog("%@", "MacKit window \(Int(size.width))x\(Int(size.height)), at least \(Int(least.width))x\(Int(least.height))")
+            let size = window.frame.size
+            let least = window.minSize
+            NSLog("%@", "MacKit window \(Int(size.width))x\(Int(size.height)), frame at least \(Int(least.width))x\(Int(least.height))")
         }
     }
 

@@ -36,6 +36,7 @@ struct RegularShell: View {
                 .frame(width: collapsed ? RegularMetrics.rail : RegularMetrics.sidebar)
                 .padding(.leading, 10)
                 .padding(.vertical, 10)
+                .modifier(MacSidebarTop())
 
             ZStack {
                 HStack(spacing: 0) {
@@ -175,13 +176,32 @@ private struct RegularAllBots: View {
 
 // MARK: - Sidebar
 
+/// Mac: the window's title bar is hidden, so the sidebar runs up to the window's top edge (not below the title bar's
+/// strip) and the traffic lights sit over its top corner. iPhone and iPad are untouched.
+private struct MacSidebarTop: ViewModifier {
+    /// Room the traffic lights take at the top of the sidebar, in the app's points.
+    static let lights: CGFloat = 16
+
+    func body(content: Content) -> some View {
+        if Device.isMac {
+            content.ignoresSafeArea(.container, edges: .top)
+        } else {
+            content
+        }
+    }
+}
+
 /// The sidebar's brand row keeps clear of the window controls: it moves over beside them when the sidebar is open,
 /// and drops below them in the icon rail, which is too narrow to move over.
+/// On a Mac the traffic lights sit inside the sidebar's top corner (see `MacSidebarTop`), so the brand row drops
+/// below them.
 private struct BrandClearance: ViewModifier {
     let collapsed: Bool
 
     func body(content: Content) -> some View {
-        if collapsed {
+        if Device.isMac {
+            content.padding(.top, MacSidebarTop.lights)
+        } else if collapsed {
             content.kClearBelowWindowControls()
         } else {
             content.kClearOfWindowControls()

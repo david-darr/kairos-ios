@@ -45,7 +45,8 @@ enum MacWindow {
     }
 
     private static func appPoints(_ mac: CGSize) -> CGSize {
-        CGSize(width: (mac.width / scale).rounded(), height: (mac.height / scale).rounded())
+        // Rounded up, so the window is never a point smaller than asked.
+        CGSize(width: (mac.width / scale).rounded(.up), height: (mac.height / scale).rounded(.up))
     }
 
     #if DEBUG
