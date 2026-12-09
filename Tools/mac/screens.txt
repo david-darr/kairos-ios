@@ -1,9 +1,0 @@
-# The Mac app's main screens, pictured as a 1280 by 800 window in Night and Light by the Mac pictures workflow.
-# A name, then the debug launch arguments (as in Tools/screens).
-home -kScreen home
-chat -kScreen chat
-bot-chat -kScreen bot
-make -kScreen make
-library -kScreen library
-desktop -kScreen desktop
-you -kScreen you

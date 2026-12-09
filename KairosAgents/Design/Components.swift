@@ -67,14 +67,8 @@ nonisolated enum Radius {
 
 /// Words for the device the app runs on, so copy written for the phone reads right on an iPad.
 nonisolated enum Device {
-    /// The Mac app (Mac Catalyst). It runs the iPad layout, scaled, so it also counts as an iPad below.
-    #if targetEnvironment(macCatalyst)
-    static let isMac = true
-    #else
-    static let isMac = false
-    #endif
     /// Read from the hardware's model name, so any code can ask, on any thread.
-    static let isPad: Bool = isMac || {
+    static let isPad: Bool = {
         var info = utsname()
         uname(&info)
         let machine = withUnsafePointer(to: &info.machine) {
@@ -82,8 +76,8 @@ nonisolated enum Device {
         }
         return (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine).hasPrefix("iPad")
     }()
-    /// "phone", "iPad" or "Mac", for "this phone", "this iPad" and "this Mac".
-    static let noun = isMac ? "Mac" : isPad ? "iPad" : "phone"
+    /// "phone" or "iPad", for "this phone" and "this iPad".
+    static let noun = isPad ? "iPad" : "phone"
 }
 
 extension View {

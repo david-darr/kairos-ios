@@ -210,48 +210,7 @@ export function buildActivity(body, bundleId, nowSeconds) {
   return { message };
 }
 
-// A ring on a Mac. A Mac has no PushKit or CallKit, so the ring is an ordinary alert: time sensitive, with the
-// app's `kairos.ring` category (Answer and Decline, kairos-ios Mac/MacRing.swift) and the custom keys that app
-// reads, all strings. It goes out at once (priority 10), even with Kairos closed, and Apple drops it at the ring's
-// expiry, so a Mac is never told about a call that is over.
-export function buildMacRing(body, bundleId, nowSeconds) {
-  const ring = buildRing(body, bundleId, nowSeconds);
-  if (ring.error) return ring;
-  const bot = pick(body.agent_id, /^[A-Za-z0-9_-]{1,64}$/, 64) ?? "";
-  const caller = cleanLabel(body.who, "A bot");
-  const message = {
-    tokenField: "apns_token",
-    topic: bundleId,
-    pushType: "alert",
-    priority: 10,
-    expiration: body.expires_at,
-    payload: {
-      aps: {
-        alert: { title: `${caller} is calling`, body: "Answer to talk in Kairos." },
-        sound: "default",
-        category: "kairos.ring",
-        "thread-id": "ring",
-        "interruption-level": "time-sensitive",
-      },
-      kind: "ring",
-      link: `kairos-agents://ring/${body.ring_id}?bot=${bot}`,
-      ring_id: body.ring_id,
-      expires_at: String(body.expires_at),
-    },
-  };
-  return { message };
-}
-
-// `app` is the install's app: "mobile" (iPhone and iPad) or "mac".
-export function buildMessage(body, bundleId, nowSeconds, app = "mobile") {
-  if (app === "mac") {
-    switch (body.kind) {
-      case "alert": return buildAlert(body, bundleId, nowSeconds);
-      case "ring": return buildMacRing(body, bundleId, nowSeconds);
-      case "activity": return { error: "no_activities", message: "The Mac app has no Live Activities." };
-      default: return { error: "bad_kind", message: "kind must be alert, ring or activity." };
-    }
-  }
+export function buildMessage(body, bundleId, nowSeconds) {
   switch (body.kind) {
     case "alert": return buildAlert(body, bundleId, nowSeconds);
     case "ring": return buildRing(body, bundleId, nowSeconds);

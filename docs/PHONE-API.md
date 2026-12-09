@@ -140,9 +140,6 @@ for a user tab or `POST /api/system/tab-templates/{slug}` for a prebuilt tab.
 `detail` is optional: the phone's notice level, `generic` or `hideTitles`. The phone sends the registration again
 when the person changes it. With `hideTitles` the desktop leaves the chat's title out of every push; a missing or
 unknown value (an older phone) counts as `generic`.
-The Mac app also sends `"app": "mac"` (and `voip_token` null): it has its own bundle id, so the desktop must pass
-`app` on to the relay's `POST /v1/installs` and `PUT`, which then pushes to the Mac's own topic and sends a ring as a
-time-sensitive alert (see `relay/README.md`). The iPhone and iPad app sends no `app`, which means `mobile`.
 
 ### `POST /api/phone/push/activity`
 

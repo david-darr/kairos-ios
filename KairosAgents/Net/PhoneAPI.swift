@@ -108,10 +108,6 @@ extension APIClient {
     func phonePushRegister(apns: String, voip: String?, environment: String, locale: String, detail: String) async throws {
         var body: [String: Any] = ["apns_token": apns, "environment": environment, "locale": locale, "detail": detail]
         if let voip { body["voip_token"] = voip } else { body["voip_token"] = NSNull() }
-        #if targetEnvironment(macCatalyst)
-        // The Mac app has its own bundle id, so the relay sends its pushes to its own topic.
-        body["app"] = "mac"
-        #endif
         try await call("POST", "/api/phone/push/register", json: body)
     }
 

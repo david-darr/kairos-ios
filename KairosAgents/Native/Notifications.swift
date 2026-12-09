@@ -225,7 +225,7 @@ final class NativeNotifications {
         let callBack = UNNotificationAction(identifier: callBackAction, title: "Call back", options: [.foreground],
                                             icon: UNNotificationActionIcon(systemImageName: "phone.fill"))
 
-        let all = Set(NoticeKind.allCases.map { kind in
+        return Set(NoticeKind.allCases.map { kind in
             let actions: [UNNotificationAction]
             switch kind {
             case .approval: actions = [approve, deny, reply]
@@ -239,11 +239,6 @@ final class NativeNotifications {
                                           intentIdentifiers: kind.fromBot ? [INSendMessageIntentIdentifier] : [],
                                           hiddenPreviewsBodyPlaceholder: "Kairos", options: [.hiddenPreviewsShowTitle])
         })
-        #if targetEnvironment(macCatalyst)
-        return all.union([MacRing.category])
-        #else
-        return all
-        #endif
     }
 
     // MARK: Building content
@@ -338,12 +333,7 @@ final class NativeNotifications {
             }
         case Self.callBackAction:
             NativeLinks.shared.open(.call(link.botID ?? "kip"))
-        #if targetEnvironment(macCatalyst)
-        case MacRing.declineAction:
-            await MacRing.decline(info)
-        #endif
         default:
-            // A Mac ring's Answer lands here too: its link is the ring, which opens the app's own call screen.
             NativeLinks.shared.open(link)
         }
     }
@@ -366,15 +356,9 @@ nonisolated final class NotificationRelay: NSObject, UNUserNotificationCenterDel
     /// The completion handler form, answered on the main actor, for the same reason as below.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        #if targetEnvironment(macCatalyst)
-        // A ring on a Mac always shows: it is the only way the person hears it, even with Kairos in front.
-        let ring = notification.request.content.categoryIdentifier == MacRing.categoryID
-        #else
-        let ring = false
-        #endif
         Task { @MainActor in
             let onScreen = UIApplication.shared.applicationState == .active
-            completionHandler(onScreen && !ring ? [] : [.banner, .list, .sound])
+            completionHandler(onScreen ? [] : [.banner, .list, .sound])
         }
     }
 

@@ -70,8 +70,3 @@ build.log
 shots/
 build-release/
 *.log
-
-# The Mac bundle and the Mac builds
-KairosMac/KairosMacKit/Info.plist
-build-mac/
-shots-mac/

@@ -45,27 +45,14 @@ function parseJson(text) {
   }
 }
 
-// Validates a registration body; returns { fields } or { response }. `currentApp` is the stored install's app,
-// kept when a replacement leaves `app` out.
-function readTokens(body, currentApp = "mobile") {
+// Validates a registration body; returns { fields } or { response }.
+function readTokens(body) {
   if (!body) return { response: fail(400, "bad_json", "Send a JSON object.") };
   if (typeof body.apns_token !== "string" || !TOKEN_RE.test(body.apns_token)) return { response: fail(400, "bad_apns_token", "apns_token must be a hex device token.") };
   const voip = body.voip_token ?? null;
   if (voip !== null && (typeof voip !== "string" || !TOKEN_RE.test(voip))) return { response: fail(400, "bad_voip_token", "voip_token must be a hex token or null.") };
   if (body.environment !== "sandbox" && body.environment !== "production") return { response: fail(400, "bad_environment", "environment must be sandbox or production.") };
-  // Which app: the iPhone and iPad app ("mobile", the default for older senders) or the Mac app ("mac"), which has
-  // its own bundle id and so its own push topic.
-  const app = body.app ?? currentApp;
-  if (!APPS.includes(app)) return { response: fail(400, "bad_app", "app must be mobile or mac.") };
-  if (app === "mac" && voip !== null) return { response: fail(400, "bad_voip_token", "The Mac app has no call (VoIP) token.") };
-  return { fields: { apns_token: body.apns_token.toLowerCase(), voip_token: voip === null ? null : voip.toLowerCase(), environment: body.environment, app } };
-}
-
-export const APPS = ["mobile", "mac"];
-
-// The bundle id an install's pushes go to. Installs stored before the Mac app existed have no `app`: mobile.
-function bundleFor(record, env) {
-  return record.app === "mac" ? env.MAC_BUNDLE_ID : env.BUNDLE_ID;
+  return { fields: { apns_token: body.apns_token.toLowerCase(), voip_token: voip === null ? null : voip.toLowerCase(), environment: body.environment } };
 }
 
 export async function handle(request, env, deps = {}) {
@@ -120,7 +107,7 @@ export async function handle(request, env, deps = {}) {
   }
 
   if (request.method === "PUT") {
-    const { fields, response } = readTokens(parseJson(bodyText), record.app === "mac" ? "mac" : "mobile");
+    const { fields, response } = readTokens(parseJson(bodyText));
     if (response) return response;
     await kv.put(key, JSON.stringify({ ...record, ...fields }));
     return new Response(null, { status: 204 });
@@ -131,10 +118,7 @@ export async function handle(request, env, deps = {}) {
   if (!rl.ok) return tooMany(rl.retryAfter);
   const body = parseJson(bodyText);
   if (!body) return fail(400, "bad_json", "Send a JSON object.");
-  const app = record.app === "mac" ? "mac" : "mobile";
-  const bundleId = bundleFor(record, env);
-  if (!bundleId) return fail(502, "relay_misconfigured", "The relay has no bundle id for the Mac app. The relay owner needs to set MAC_BUNDLE_ID.");
-  const built = buildMessage(body, bundleId, nowSeconds, app);
+  const built = buildMessage(body, env.BUNDLE_ID, nowSeconds);
   if (built.error) return fail(built.status ?? 400, built.error, built.message);
   const { message } = built;
   if (body.kind === "ring") {

@@ -3,14 +3,8 @@ options:
   bundleIdPrefix: app.kairos-agents
   deploymentTarget:
     iOS: "26.0"
-    macOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
-packages:
-  # Updates for the Mac app (in KairosMacKit only; never linked into the iPhone and iPad app).
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    exactVersion: "2.10.1"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -26,15 +20,6 @@ targets:
       - path: KairosAgents
         excludes:
           - Info.plist
-      # The protocol the Mac app shares with its AppKit bundle (compiled for Mac Catalyst only).
-      - path: KairosMac/Shared
-    dependencies:
-      # Mac Catalyst only: the AppKit bundle with the Mac's own powers, in Contents/PlugIns.
-      - target: KairosMacKit
-        platformFilter: macOS
-        embed: true
-        copy:
-          destination: plugins
     info:
       path: KairosAgents/Info.plist
       properties:
@@ -67,18 +52,6 @@ targets:
         NSMicrophoneUsageDescription: Kairos uses the microphone when you talk to a bot on a call or by voice.
         NSCameraUsageDescription: Kairos uses the camera when you take a photo to send to a chat.
         NSPhotoLibraryAddUsageDescription: Kairos saves a finished video to your photos only when you choose Save Video.
-        # The Mac app (its sources come in later units): Messages by Apple Events, Photos, and contact names.
-        NSAppleEventsUsageDescription: Kairos sends a message in Messages only after you approve that exact message.
-        NSPhotoLibraryUsageDescription: Kairos reads your photos only after you turn on Photos for your bots. You can turn it off at any time.
-        NSContactsUsageDescription: Kairos shows your contacts' names instead of their numbers in Messages.
-        # The Mac app's updates (Sparkle, in KairosMacKit): the signed feed beside the DMG on kairos-ios GitHub
-        # Releases, and the public half of the update key. Sparkle accepts only a feed and a DMG signed with its
-        # private half (the SPARKLE_ED_PRIVATE_KEY secret, Mac Release workflow). Not read on iPhone and iPad.
-        SUFeedURL: https://github.com/david-darr/kairos-ios/releases/download/mac-appcast/appcast.xml
-        SUPublicEDKey: 12qUSyUjZKi7gIuyK7fpOJNhJ6bsou3NW7X9bh6FTF0=
-        SURequireSignedFeed: true
-        SUVerifyUpdateBeforeExtraction: true
-        SUEnableAutomaticChecks: true
         NSUserActivityTypes:
           - INSendMessageIntent
           - INStartCallIntent
@@ -97,12 +70,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile
-        # Mac Catalyst: the iPad layout, scaled ("1,2", not the Mac idiom), with its own bundle id and entitlements.
-        SUPPORTS_MACCATALYST: YES
-        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
-        "PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]": app.kairos-agents.mac
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": KairosMac/Support/KairosMac.entitlements
-        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        # No Mac Catalyst build: Kairos for Mac is the desktop app (jarvis-app). The Catalyst app was retired 2026-12-09.
+        SUPPORTS_MACCATALYST: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -122,35 +91,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile.ipadscreenshots
         TARGETED_DEVICE_FAMILY: "2"
         GENERATE_INFOPLIST_FILE: YES
-
-  KairosMacKit:
-    type: bundle
-    platform: macOS
-    deploymentTarget: "26.0"
-    sources:
-      - path: KairosMac/KairosMacKit
-        excludes:
-          - Info.plist
-      - path: KairosMac/Shared
-    dependencies:
-      # Sparkle.framework: Xcode embeds a package's binary framework itself (an explicit embed copies the wrong file).
-      - package: Sparkle
-    info:
-      path: KairosMac/KairosMacKit/Info.plist
-      properties:
-        CFBundleDisplayName: KairosMacKit
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSPrincipalClass: KairosMacKitPowers
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mac.kit
-        GENERATE_INFOPLIST_FILE: NO
-        SKIP_INSTALL: YES
-        ENABLE_HARDENED_RUNTIME: YES
-        # Sparkle.framework, wherever Xcode embeds it: the bundle's own Frameworks or the app's.
-        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/../Frameworks @executable_path/../Frameworks"
-
 schemes:
   KairosAgents:
     build:

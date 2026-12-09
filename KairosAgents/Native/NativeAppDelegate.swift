@@ -20,16 +20,7 @@ final class NativeAppDelegate: NSObject, UIApplicationDelegate {
     /// Quiet pushes: a ring that ended elsewhere, or a widget refresh.
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         switch userInfo["kind"] as? String {
-        #if targetEnvironment(macCatalyst)
-        case "ring":
-            // A Mac has no PushKit: a ring arrives as an ordinary push and becomes a time-sensitive notification.
-            await MacRing.show(userInfo)
-            return .newData
-        #endif
         case "bot_call_end":
-            #if targetEnvironment(macCatalyst)
-            MacRing.ended(userInfo["ring_id"] as? String ?? "")
-            #endif
             CallCenter.shared.ringEnded(userInfo["ring_id"] as? String ?? "", outcome: userInfo["outcome"] as? String ?? "")
             return .newData
         case "widgets":
@@ -48,10 +39,6 @@ enum NativeServices {
     static func start() {
         guard !started else { return }
         started = true
-        #if targetEnvironment(macCatalyst)
-        // The Mac's own powers (menu bar, open at login, the window kept in the menu bar) load before anything else.
-        MacKit.load()
-        #endif
         startConnection()
         NativeNotifications.shared.start()
         CallCenter.shared.start()

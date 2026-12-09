@@ -111,10 +111,8 @@ final class CallCenter {
     }
 
     /// CallKit is not on the simulator; there the call screen still works, drawn by the app alone.
-    /// The Mac app never uses CallKit or PushKit: a ring there is a time-sensitive notification whose Answer
-    /// opens the app's own call screen (`MacRing`), and every call is the app's own call screen.
     static var usesCallKit: Bool {
-        #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
+        #if targetEnvironment(simulator)
         false
         #else
         true
@@ -125,9 +123,7 @@ final class CallCenter {
 
     /// Call from `application(_:didFinishLaunchingWithOptions:)`: a ring can wake a closed app,
     /// and iOS needs the call reported before the push handler returns.
-    /// On a Mac it starts nothing: no CallKit provider and no PushKit registry.
     func start() {
-        #if !targetEnvironment(macCatalyst)
         guard Self.usesCallKit, provider == nil else { return }
         let configuration = CXProviderConfiguration()
         configuration.supportsVideo = false
@@ -144,7 +140,6 @@ final class CallCenter {
         registry.delegate = relay
         registry.desiredPushTypes = [.voIP]
         self.registry = registry
-        #endif
     }
 
     /// Kip's silhouette for the call screen's app button (CallKit tints it).

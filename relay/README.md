@@ -27,7 +27,6 @@ Registrations are removed when Apple says a token is no longer valid (status 410
 - **Alert:** who it is from as the title, and one fixed line for what kind: "Wants your approval", "Is waiting for your answer", "Your reply is ready", "Finished a task", "Couldn't finish". The line never repeats the name, since the title already says who. These are the phone's own lines, word for word, and a test checks them against the app. The chat's title, when the desktop sends one, is the subtitle. The relay builds the line from a fixed list, so a caller cannot send a message's text. It also sets the notification category (`kairos.<notice>`, which gives the phone its Allow, Deny and Reply buttons), a thread id so one chat's notifications group, and passes on a `kairos-agents://` link and opaque ids so a tap opens the right chat or approval.
 - **Old style alert:** a request with `what` and no `notice` still gets the original generic line ("Kip sent you a message", "Kip needs you", "Kip is waiting for your approval", "Kip finished a task") under the title "Kairos".
 - **Call (ring):** a ring id, an expiry time and a short caller label. The relay refuses a ring that has already expired, so the phone is never woken for a call that is over.
-- **Ring on a Mac:** a Mac has no call (VoIP) push, so a ring to a Mac install is an ordinary alert: "Kip is calling", "Answer to talk in Kairos.", time sensitive, category `kairos.ring` (Answer and Decline), with the ring link, ring id and expiry as custom keys. Apple drops it at the ring's expiry.
 - **Live Activity:** start, update, end, sent to that activity's own token with a small status object. Keep that object generic (a phase name, a percentage). Do not put message content in it.
 
 ## Routes
@@ -42,21 +41,21 @@ All bodies are JSON. Errors look like `{"error":"code","message":"plain sentence
 | `DELETE /v1/installs/{id}` | signed | remove the registration, `204` |
 | `POST /v1/installs/{id}/push` | signed | send a push |
 
-Register: `{"apns_token":"hex","voip_token":"hex or null","environment":"sandbox"|"production","app":"mobile"|"mac"}` returns `201 {"install_id":"...","secret":"..."}`. The secret is shown once. `app` is optional and defaults to `mobile` (the iPhone and iPad app); `mac` is the Mac app, which has its own bundle id (`MAC_BUNDLE_ID`), no call token, and no Live Activities (an activity push to it is `400`). A replacement (`PUT`) without `app` keeps the install's app.
+Register: `{"apns_token":"hex","voip_token":"hex or null","environment":"sandbox"|"production"}` returns `201 {"install_id":"...","secret":"..."}`. The secret is shown once.
 
 Push bodies:
 
 ```json
 {"kind":"alert","notice":"approval|question|replyReady|workDone|workFailed","who":"Kip","title":"optional chat title","link":"kairos-agents://chat/abc","request_id":"optional","thread_id":"optional","activity_id":"optional","activity_kind":"optional","collapse_id":"optional"}
 {"kind":"alert","what":"message|needs_you|approval|done","who":"Kip","collapse_id":"optional"}
-{"kind":"ring","ring_id":"abc","expires_at":1800000060,"who":"Kip","agent_id":"optional, Mac only: the bot's id for the ring link"}
+{"kind":"ring","ring_id":"abc","expires_at":1800000060,"who":"Kip"}
 {"kind":"activity","event":"start","push_token":"hex","activity_type":"ChatRunAttributes","attributes":{},"content_state":{},"who":"Kip"}
 {"kind":"activity","event":"update|end","push_token":"hex","content_state":{},"stale_date":0,"dismissal_date":0}
 ```
 
 Alert fields with `notice`: `who` is cut to 40 characters and `title` to 80, each made one line (control characters, line breaks and direction overrides become spaces); a missing `who` reads "Kairos". `link` must be a `kairos-agents://` link of a known kind, `request_id` and `activity_id` up to 128 letters, digits and `_ . : -`, `thread_id` and `collapse_id` up to 64. A field that fails its check is dropped, not sent; an unknown `notice` is refused with `400`. `activity_id` goes out only with `activity_kind`. Without `thread_id`, a chat link groups by chat (`chat-<id>`), anything else by kind. Approvals and questions are time sensitive. Any other field (such as message text) is ignored.
 
-Success is `200 {"ok":true,"apns_id":"..."}`. Other answers: `401` bad signature, `502 relay_misconfigured` a Mac install on a relay without `MAC_BUNDLE_ID`, `409` ring expired or no token of that kind, `410` token gone (and removed), `422` Apple rejected it, `429` slow down (see `retry-after`), `503` Apple busy.
+Success is `200 {"ok":true,"apns_id":"..."}`. Other answers: `401` bad signature, `409` ring expired or no token of that kind, `410` token gone (and removed), `422` Apple rejected it, `429` slow down (see `retry-after`), `503` Apple busy.
 
 ## How the desktop proves itself
 
@@ -76,7 +75,7 @@ Per phone: 30 pushes a minute, and 6 rings a minute. Per address: 10 registratio
 You need a Cloudflare account, Node 18 or newer, and the push key (`.p8`) from your Apple developer account. Run these from this `relay/` folder.
 
 1. Create the storage: `npx wrangler kv namespace create INSTALLS`. Copy the id it prints into `wrangler.toml` (`REPLACE_WITH_KV_NAMESPACE_ID`).
-2. In `wrangler.toml`, set `BUNDLE_ID` to the iPhone app's bundle identifier and `MAC_BUNDLE_ID` to the Mac app's. Do not commit your real values to a public repository. The same push key works for both apps.
+2. In `wrangler.toml`, set `BUNDLE_ID` to the iPhone app's bundle identifier. Do not commit your real values to a public repository.
 3. Set the three secrets. Each command asks you to paste the value:
    - `npx wrangler secret put APNS_KEY_P8` (paste the whole `.p8` file, including the BEGIN and END lines)
    - `npx wrangler secret put APNS_KEY_ID` (the key's 10 character id)

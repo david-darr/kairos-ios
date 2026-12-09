@@ -1,49 +1,5 @@
-import Foundation
-
-#if targetEnvironment(macCatalyst)
-/// A Mac has no Live Activities. The same calls are kept so the rest of the app does not change, and each does
-/// nothing: running work shows in the app's own sidebar and the menu bar instead.
-@Observable
-final class LiveActivities {
-    static let shared = LiveActivities()
-
-    typealias State = KairosActivityAttributes.ContentState
-
-    private(set) var running: [String: KairosActivityAttributes.ContentState] = [:]
-
-    var enabled: Bool { false }
-
-    func start() {}
-
-    @discardableResult
-    func begin(_ attributes: KairosActivityAttributes, _ state: State) -> Bool { false }
-
-    func update(_ id: String, _ state: State) {}
-
-    func finish(_ id: String, _ state: State) {}
-
-    @discardableResult
-    func dismiss(where matches: (KairosActivityAttributes) -> Bool) -> [String] { [] }
-
-    @discardableResult
-    func endMissing(running ids: Set<String>) -> [String] { [] }
-
-    func markStopped(_ id: String) async {}
-
-    func markRetrying(_ id: String) async {}
-
-    func startCall(bot: Bot, ringID: String) {}
-
-    func updateCall(muted: Bool) {}
-
-    func endCall(failed: Bool = false) {}
-
-    nonisolated static func hex(_ data: Data) -> String {
-        data.map { String(format: "%02x", $0) }.joined()
-    }
-}
-#else
 import ActivityKit
+import Foundation
 
 /// Starts, updates and ends Live Activities, and sends each one's push token to the desktop
 /// so it keeps updating while the app is closed.
@@ -258,4 +214,3 @@ final class LiveActivities {
         data.map { String(format: "%02x", $0) }.joined()
     }
 }
-#endif

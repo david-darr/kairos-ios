@@ -1,6 +1,4 @@
-#if !targetEnvironment(macCatalyst)
 import ActivityKit
-#endif
 import Foundation
 
 /// The kinds of live work the phone shows on the Lock Screen and in the Dynamic Island (brief section 5).
@@ -67,8 +65,7 @@ nonisolated struct ActivityHelper: Codable, Hashable, Sendable, Identifiable {
     var id: String { name }
 }
 
-/// A Live Activity's fixed details. On a Mac (no Live Activities) it is a plain type with the same fields.
-nonisolated struct KairosActivityAttributes {
+nonisolated struct KairosActivityAttributes: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable, Sendable {
         var phase: ActivityPhase = .running
         /// What is happening now, in a few words: "Reading your notes".
@@ -106,10 +103,6 @@ nonisolated struct KairosActivityAttributes {
 
     var url: URL { URL(string: link) ?? NativeLink.home.url }
 }
-
-#if !targetEnvironment(macCatalyst)
-nonisolated extension KairosActivityAttributes: ActivityAttributes {}
-#endif
 
 extension KairosActivityAttributes.ContentState {
     /// The state language every surface shares.
