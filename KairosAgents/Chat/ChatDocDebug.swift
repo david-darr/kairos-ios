@@ -24,19 +24,22 @@ private struct DocDebugStart: Identifiable { let id: Int }
 /// at full size) and three PDFs, opened in the viewer. The badge shows the app's memory now and at its peak.
 /// iOS stops the app near 3 GB on a 6 GB phone; before the fix this chat would need about 4.6 GB for the photos alone.
 struct DocMemoryViewer: View {
-    @State private var shown = false
-    @State private var files: [ChatFile] = []
+    private struct Shown: Identifiable {
+        let id = 0
+        let files: [ChatFile]
+    }
+    @State private var shown: Shown?
 
     var body: some View {
         Palette.ground.ignoresSafeArea()
             .task {
                 DocMemoryLog.write("start, memory \(FootprintBadge.megabytes()) MB")
-                files = await DocDebugFiles.heavy()
+                let files = await DocDebugFiles.heavy()
                 DocMemoryLog.write("made \(files.count) files, memory \(FootprintBadge.megabytes()) MB")
-                shown = true
+                shown = Shown(files: files)
             }
-            .sheet(isPresented: $shown) {
-                FileViewer(files: files, index: 0, load: { _ in throw ChatFailure("Not paired.") })
+            .sheet(item: $shown) { shown in
+                FileViewer(files: shown.files, index: 0, load: { _ in throw ChatFailure("Not paired.") })
                     .overlay(alignment: .bottom) { FootprintBadge().padding(.bottom, 70) }
                     .kSheet()
             }

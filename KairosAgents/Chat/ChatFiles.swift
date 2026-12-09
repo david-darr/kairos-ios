@@ -284,6 +284,15 @@ struct FileViewer: View {
     private var current: ChatFile { files[min(max(0, index), files.count - 1)] }
 
     var body: some View {
+        // An empty list (the chat's files changed while the viewer was opening) shows nothing instead of failing.
+        if files.isEmpty {
+            Color.clear
+        } else {
+            viewer
+        }
+    }
+
+    private var viewer: some View {
         VStack(spacing: 12) {
             ZStack {
                 Text("\(index + 1) of \(files.count)")
