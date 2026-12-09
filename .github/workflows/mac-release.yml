@@ -356,7 +356,7 @@ jobs:
           xcrun stapler validate "$APP" 2>&1 | sed "s#$DIST/##"
           xcrun stapler validate "$DMG" 2>&1 | sed "s#$DIST/##"
 
-      - name: Launch from the mounted DMG, quarantined as a download
+      - name: Install from the downloaded DMG, quarantined, and launch
         run: |
           set -euo pipefail
           # A copy of the DMG marked as downloaded by a browser, as it will be on a Mac.
@@ -369,16 +369,24 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DL/$DMG_NAME" > /dev/null
           echo "In the DMG: $(ls "$MNT" | tr '\n' ' ')"
           [ "$(readlink "$MNT/Applications")" = /Applications ] || { echo "::error::The DMG has no Applications link."; exit 1; }
-          echo "App quarantined on the mounted DMG: $(xattr -p com.apple.quarantine "$MNT/Kairos.app" > /dev/null 2>&1 && echo yes || echo no)"
-          OUT=$({ spctl -a -vv "$MNT/Kairos.app" 2>&1 || true; } | { grep -v '^origin=' || true; } | sed "s#$MNT/##")
+          # A command-line mount does not pass the DMG's quarantine flag on to the app (Finder does),
+          # so do what dragging to Applications does: copy the app out and mark the copy as downloaded.
+          APPS="$RUNNER_TEMP/Applications"
+          mkdir -p "$APPS"
+          ditto "$MNT/Kairos.app" "$APPS/Kairos.app"
+          hdiutil detach "$MNT" > /dev/null || hdiutil detach -force "$MNT" > /dev/null || true
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$APPS/Kairos.app"
+          echo "Copied out of the DMG and quarantined: $(xattr -p com.apple.quarantine "$APPS/Kairos.app" > /dev/null 2>&1 && echo yes || echo no)"
+          OUT=$({ spctl -a -vv "$APPS/Kairos.app" 2>&1 || true; } | { grep -v '^origin=' || true; } | sed "s#$APPS/##")
           echo "$OUT"
-          echo "$OUT" | grep -q ': accepted' || { echo "::error::Gatekeeper does not accept the app on the downloaded DMG."; exit 1; }
+          echo "$OUT" | grep -q ': accepted' || { echo "::error::Gatekeeper does not accept the quarantined app copied from the DMG."; exit 1; }
+          echo "$OUT" | grep -q 'source=Notarized Developer ID' || { echo "::error::Gatekeeper does not see the copied app as notarized."; exit 1; }
           if command -v syspolicy_check > /dev/null; then
             echo "-- syspolicy_check distribution"
-            syspolicy_check distribution "$MNT/Kairos.app" 2>&1 | sed "s#$MNT/##" | head -40 || true
+            { syspolicy_check distribution "$APPS/Kairos.app" 2>&1 || true; } | { grep -v -i 'team\|origin' || true; } | sed "s#$APPS/##" | head -40
           fi
           SMOKE="$RUNNER_TEMP/release-smoke.txt"
-          "$MNT/Kairos.app/Contents/MacOS/KairosAgents" -onboarded YES > "$SMOKE" 2>&1 &
+          "$APPS/Kairos.app/Contents/MacOS/KairosAgents" -onboarded YES > "$SMOKE" 2>&1 &
           PID=$!
           sleep 15
           ALIVE=no
@@ -386,7 +394,6 @@ jobs:
           wait "$PID" 2>/dev/null || true
           grep "MacKit" "$SMOKE" | sed -E 's/^.*(MacKit)/\1/' | grep -v "MacKit window" || true
           echo "Still running after 15 seconds: $ALIVE"
-          hdiutil detach "$MNT" > /dev/null || hdiutil detach -force "$MNT" > /dev/null || true
           if [ "$ALIVE" != yes ] || ! grep -q "MacKit loaded" "$SMOKE" || ! grep -q "MacKit updates ready" "$SMOKE"; then
             echo "::error::The signed app did not stay up from the DMG with its AppKit bundle and updates loaded."
             grep -E "Fatal error|Terminating|Assertion|Code Signature|Library not loaded" "$SMOKE" | sed -E 's/^[^]]*\] //' | head -20 || true
