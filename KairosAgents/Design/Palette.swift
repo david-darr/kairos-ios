@@ -144,11 +144,20 @@ nonisolated enum Motion {
     static let holdToConfirm: Double = 0.9
 }
 
+/// A Mac has no taptic engine for these, so on a Mac they do nothing.
 enum Haptics {
+    #if targetEnvironment(macCatalyst)
+    static func tap() {}
+    static func thud() {}
+    static func select() {}
+    static func success() {}
+    static func warning() {}
+    #else
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func thud() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
     static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     /// For a no: Reject, Request changes.
     static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    #endif
 }

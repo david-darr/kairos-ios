@@ -7,6 +7,7 @@ options:
   bundleIdPrefix: app.kairos-agents
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
 settings:
@@ -24,9 +25,19 @@ targets:
       - path: KairosAgents
         excludes:
           - Info.plist
+      # The protocol the Mac app shares with its AppKit bundle (compiled for Mac Catalyst only).
+      - path: KairosMac/Shared
     dependencies:
+      # The widget extension is iPhone and iPad only: the Mac build leaves it out.
       - target: KairosWidgets
+        platformFilter: iOS
         embed: true
+      # Mac Catalyst only: the AppKit bundle with the Mac's own powers, in Contents/PlugIns.
+      - target: KairosMacKit
+        platformFilter: macOS
+        embed: true
+        copy:
+          destination: plugins
     info:
       path: KairosAgents/Info.plist
       properties:
@@ -60,6 +71,10 @@ targets:
         NSMicrophoneUsageDescription: Kairos uses the microphone when you talk to a bot on a call or by voice.
         NSCameraUsageDescription: Kairos uses the camera when you take a photo to send to a chat.
         NSPhotoLibraryAddUsageDescription: Kairos saves a finished video to your photos only when you choose Save Video.
+        # The Mac app (its sources come in later units): Messages by Apple Events, Photos, and contact names.
+        NSAppleEventsUsageDescription: Kairos sends a message in Messages only after you approve that exact message.
+        NSPhotoLibraryUsageDescription: Kairos reads your photos only after you turn on Photos for your bots. You can turn it off at any time.
+        NSContactsUsageDescription: Kairos shows your contacts' names instead of their numbers in Messages.
         NSUserActivityTypes:
           - INSendMessageIntent
           - INStartCallIntent
@@ -78,6 +93,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile
+        # Mac Catalyst: the iPad layout, scaled ("1,2", not the Mac idiom), with its own bundle id and entitlements.
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        "PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]": app.kairos-agents.mac
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": KairosMac/Support/KairosMac.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         # The TestFlight workflow passes each target's own profile name; empty in every other build.
         PROVISIONING_PROFILE_SPECIFIER: "$(KAIROS_APP_PROFILE)"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -131,6 +152,29 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KAIROS_EXTENSION"
+
+  KairosMacKit:
+    type: bundle
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: KairosMac/KairosMacKit
+        excludes:
+          - Info.plist
+      - path: KairosMac/Shared
+    info:
+      path: KairosMac/KairosMacKit/Info.plist
+      properties:
+        CFBundleDisplayName: KairosMacKit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSPrincipalClass: KairosMacKitPowers
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mac.kit
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
 
 schemes:
   KairosAgents:

@@ -1,6 +1,7 @@
 name: Compile
 
-# A quick check that a work branch compiles (about four minutes, no screenshots).
+# A quick check that a work branch compiles, for iPhone and iPad and for the Mac (Mac Catalyst), then launches
+# the Mac app once to see it stay up and load its AppKit bundle. No screenshots.
 # Runs on every push to an area/ branch, or by hand on any branch. No secrets.
 
 on:
@@ -57,3 +58,77 @@ jobs:
           fi
           echo "COMPILE OK"
           grep -E "warning:" build.log | sed -E 's#/Users/runner/work/kairos-ios/kairos-ios/##' | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
+
+      - name: Compile for Mac (Mac Catalyst)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          if ! xcodebuild \
+            -project KairosAgents.xcodeproj \
+            -scheme KairosAgents \
+            -configuration Debug \
+            -destination 'platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build-mac \
+            CODE_SIGNING_ALLOWED=NO \
+            build > build-mac.log 2>&1; then
+            echo "MAC COMPILE FAILED"
+            grep -E "error:" build-mac.log | sed -E 's#/Users/runner/work/kairos-ios/kairos-ios/##' | sort -u | head -120
+            echo "---- with context ----"
+            grep -E "error:" -A 5 build-mac.log | sed -E 's#/Users/runner/work/kairos-ios/kairos-ios/##' | head -400
+            exit 1
+          fi
+          echo "MAC COMPILE OK"
+          grep -E "warning:" build-mac.log | sed -E 's#/Users/runner/work/kairos-ios/kairos-ios/##' | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
+
+      - name: Mac launch smoke (stays up 10 seconds, loads KairosMacKit)
+        run: |
+          APP=build-mac/Build/Products/Debug-maccatalyst/KairosAgents.app
+          KIT="$APP/Contents/PlugIns/KairosMacKit.bundle"
+          if [ ! -d "$KIT" ]; then
+            echo "::error::KairosMacKit.bundle is not inside the Mac app."
+            find "$APP/Contents" -maxdepth 2 | head -40
+            exit 1
+          fi
+          if [ -d build/Build/Products/Debug-iphonesimulator/KairosAgents.app/PlugIns/KairosMacKit.bundle ]; then
+            echo "::error::KairosMacKit.bundle must not be in the iPhone and iPad build."
+            exit 1
+          fi
+          echo "App id: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+          echo "Kit class: $(/usr/libexec/PlistBuddy -c 'Print :NSPrincipalClass' "$KIT/Contents/Info.plist")"
+          ls "$APP/Contents/PlugIns"
+          OUT="$RUNNER_TEMP/mac-smoke.txt"
+          "$APP/Contents/MacOS/KairosAgents" -onboarded YES > "$OUT" 2>&1 &
+          PID=$!
+          sleep 10
+          if ! kill -0 "$PID" 2>/dev/null; then
+            echo "::error::The Mac app did not stay up for 10 seconds."
+            grep -E "MacKit|Fatal error|Terminating|Assertion" "$OUT" | sed -E 's/^[^]]*\] //' | head -40 || true
+            find "$HOME/Library/Logs/DiagnosticReports" -name 'KairosAgents*' -exec head -c 3000 {} \; 2>/dev/null || true
+            exit 1
+          fi
+          echo "The Mac app is still up after 10 seconds."
+          kill "$PID"
+          # Only the app's own MacKit lines go in the log (the date and process prefix taken off).
+          grep "MacKit" "$OUT" | sed -E 's/^.*(MacKit)/\1/' || true
+          if ! grep -q "MacKit loaded" "$OUT"; then
+            echo "::error::KairosMacKit did not say it loaded."
+            exit 1
+          fi
+          echo "MAC SMOKE OK"
+
+      - name: Mac close check (closing the window keeps Kairos running)
+        run: |
+          APP=build-mac/Build/Products/Debug-maccatalyst/KairosAgents.app
+          OUT="$RUNNER_TEMP/mac-close.txt"
+          "$APP/Contents/MacOS/KairosAgents" -onboarded YES -kMacCloseTest YES > "$OUT" 2>&1 &
+          PID=$!
+          sleep 12
+          ALIVE=no
+          if kill -0 "$PID" 2>/dev/null; then ALIVE=yes; kill "$PID"; fi
+          grep "MacKit" "$OUT" | sed -E 's/^.*(MacKit)/\1/' || true
+          echo "Still running after the close: $ALIVE"
+          if [ "$ALIVE" != yes ] || ! grep -q "MacKit close test: window hidden" "$OUT" || ! grep -q "MacKit close test: window back" "$OUT"; then
+            echo "::error::Closing the Mac window did not keep Kairos running with its window ready to come back."
+            exit 1
+          fi
+          echo "MAC CLOSE OK"

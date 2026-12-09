@@ -144,6 +144,10 @@ struct YouHome: View {
                     }
                     .arrives(3)
 
+                    #if targetEnvironment(macCatalyst)
+                    MacSettingsGroup().arrives(3)
+                    #endif
+
                     ForEach(Array(YouIndex.groups.enumerated()), id: \.offset) { index, group in
                         SettingsGroup(group.title) {
                             ForEach(group.entries.filter { YouIndex.shown($0, paired: paired, admin: YouAccessLive.isAdmin) }) { entry in

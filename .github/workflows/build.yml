@@ -14,9 +14,9 @@ on:
         required: false
         default: ""
       device:
-        description: "Simulators to photograph"
+        description: "Simulators to photograph, or mac for the Mac app's window (1280 by 800, Tools/mac/screens.txt)"
         type: choice
-        options: [both, iphone, ipad]
+        options: [both, iphone, ipad, mac]
         default: both
 
 permissions:
@@ -50,6 +50,7 @@ jobs:
           xcodegen generate
 
       - name: Build
+        if: inputs.device != 'mac'
         run: |
           set -o pipefail
           if ! xcodebuild \
@@ -74,6 +75,7 @@ jobs:
           grep -E "warning:" build.log | sort -u | head -60 || true
 
       - name: Release build check (unsigned)
+        if: inputs.device != 'mac'
         run: |
           set -o pipefail
           if ! xcodebuild \
@@ -92,7 +94,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' build-release/Build/Products/Release-iphoneos/KairosAgents.app/Info.plist
 
       - name: iPhone screenshots
-        if: inputs.device != 'ipad'
+        if: inputs.device != 'ipad' && inputs.device != 'mac'
         env:
           # A push photographs only the base set (the area lists together take too long for every push).
           # Run by hand with an area name for one area, or with area 'all' for everything.
@@ -101,11 +103,36 @@ jobs:
         run: bash Tools/screenshots.sh
 
       - name: iPad screenshots
-        if: inputs.device != 'iphone'
+        if: inputs.device != 'iphone' && inputs.device != 'mac'
         env:
           DEVICE: ipad
         run: |
           bash Tools/screenshots.sh
+
+      - name: Build for Mac (Mac Catalyst)
+        if: inputs.device == 'mac'
+        run: |
+          xcodegen generate --spec project-widgets.yml
+          set -o pipefail
+          if ! xcodebuild \
+            -project KairosAgents.xcodeproj \
+            -scheme KairosAgents \
+            -configuration Debug \
+            -destination 'platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build-mac \
+            CODE_SIGNING_ALLOWED=NO \
+            build > build-mac.log 2>&1; then
+            grep -E "error:" -A 6 build-mac.log | head -300
+            exit 1
+          fi
+          echo "Mac build compiles"
+
+      - name: Mac window pictures
+        if: inputs.device == 'mac'
+        run: |
+          bash Tools/mac/shots.sh
+          mkdir -p shots
+          cp -R shots-mac shots/mac
 
       - name: Save the screenshots
         if: always()
@@ -116,7 +143,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save crash reports
-        if: always()
+        if: always() && inputs.device != 'mac'
         run: |
           mkdir -p crashes
           find "$HOME/Library/Logs/DiagnosticReports" \( -name 'KairosAgents*' -o -name 'JetsamEvent*' \) -newer build.log -exec cp {} crashes/ \; 2>/dev/null || true
@@ -125,7 +152,7 @@ jobs:
           find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -newer build.log -type f 2>/dev/null | head -50 || true
 
       - name: Upload crash reports
-        if: always()
+        if: always() && inputs.device != 'mac'
         uses: actions/upload-artifact@v4
         with:
           name: crashes
