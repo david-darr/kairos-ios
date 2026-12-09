@@ -32,6 +32,11 @@ on:
         description: "Publish the DMG and the update feed (off: build, sign, notarize and check only)"
         type: boolean
         default: true
+  # TEMPORARY, for proving the unit on its own branch before main has this file (a workflow cannot be started by
+  # hand until it is on main). Runs only for area/mac-release and never publishes. Removed before merging.
+  push:
+    branches: ['area/mac-release']
+    paths: ['.github/workflows/mac-release.yml']
 
 permissions:
   contents: read
@@ -42,7 +47,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'david-darr/kairos-ios' && github.ref == 'refs/heads/main'
+    if: github.repository == 'david-darr/kairos-ios' && (github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref == 'refs/heads/area/mac-release'))
     runs-on: macos-26
     timeout-minutes: 120
     permissions:
