@@ -1,4 +1,8 @@
 import AVFoundation
+#if targetEnvironment(macCatalyst)
+// On a Mac, AVFoundation does not bring in the Swift helpers for audio buffer lists.
+import CoreAudio
+#endif
 import Foundation
 
 // The audio of a call with a bot: the microphone, end-of-speech detection, the bot's voice and the levels.
