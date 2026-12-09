@@ -36,7 +36,6 @@ on:
   # hand until it is on main). Runs only for area/mac-release and never publishes. Removed before merging.
   push:
     branches: ['area/mac-release']
-    paths: ['.github/workflows/mac-release.yml']
 
 permissions:
   contents: read

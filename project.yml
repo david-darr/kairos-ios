@@ -133,9 +133,8 @@ targets:
           - Info.plist
       - path: KairosMac/Shared
     dependencies:
-      # Sparkle.framework goes in the bundle's own Contents/Frameworks.
+      # Sparkle.framework: Xcode embeds a package's binary framework itself (an explicit embed copies the wrong file).
       - package: Sparkle
-        embed: true
     info:
       path: KairosMac/KairosMacKit/Info.plist
       properties:
@@ -149,7 +148,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         ENABLE_HARDENED_RUNTIME: YES
-        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/../Frameworks"
+        # Sparkle.framework, wherever Xcode embeds it: the bundle's own Frameworks or the app's.
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/../Frameworks @executable_path/../Frameworks"
 
 schemes:
   KairosAgents:
