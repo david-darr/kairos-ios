@@ -168,6 +168,8 @@ for list in Tools/screens/*.txt; do
     if [[ " $args " == *" -kSlow YES "* ]]; then
       # shellcheck disable=SC2086
       WAIT=30 shot "$area-$name" -onboarded YES $args
+      # The app's own log lines for the last two minutes, and any fault, to see why such a screen ended.
+      xcrun simctl spawn "$UDID" log show --last 2m --style compact         --predicate 'process == "KairosAgents" OR (eventMessage CONTAINS[c] "KairosAgents" AND (messageType == fault OR messageType == error))'         > "$OUT/$area-$name.syslog.txt" 2>&1 || true
     else
       # shellcheck disable=SC2086
       shot "$area-$name" -onboarded YES $args

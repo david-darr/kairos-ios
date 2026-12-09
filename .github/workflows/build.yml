@@ -121,6 +121,8 @@ jobs:
           mkdir -p crashes
           find "$HOME/Library/Logs/DiagnosticReports" \( -name 'KairosAgents*' -o -name 'JetsamEvent*' \) -newer build.log -exec cp {} crashes/ \; 2>/dev/null || true
           ls -l crashes
+          echo "All reports since the build:"
+          find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -newer build.log -type f 2>/dev/null | head -50 || true
 
       - name: Upload crash reports
         if: always()
