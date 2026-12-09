@@ -12,6 +12,9 @@ enum MacKit {
     private(set) static var problem: String?
     private static var tried = false
 
+    /// Where people download Kairos for Mac (GitHub Releases on kairos-ios), for when it cannot update itself.
+    static let downloadPage = URL(string: "https://github.com/david-darr/kairos-ios/releases/latest")!
+
     /// The four sources the Mac app will offer, in menu order. Each is off until its own unit is built.
     static let sources = ["Messages", "Photos", "iCloud Drive", "iPhone"]
 

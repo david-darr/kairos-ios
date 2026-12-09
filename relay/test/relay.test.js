@@ -82,7 +82,7 @@ test("register returns an install id and secret; KV holds tokens and a hash, nev
   assert.match(inst.secret, /^[A-Za-z0-9_-]{43}$/);
   const stored = env.INSTALLS.map.get(`install:${inst.id}`);
   const rec = JSON.parse(stored);
-  assert.deepEqual(Object.keys(rec).sort(), ["apns_token", "environment", "v", "verifier", "voip_token"]);
+  assert.deepEqual(Object.keys(rec).sort(), ["apns_token", "app", "environment", "v", "verifier", "voip_token"]);
   assert.equal(rec.apns_token, APNS_TOKEN);
   assert.equal(rec.verifier, inst.verifier);
   assert.ok(!stored.includes(inst.secret), "plain secret must not be stored");
@@ -341,6 +341,95 @@ test("ring: an expired or nearly expired ring sends nothing; missing voip token 
   assert.equal(world.calls.length, 0);
 });
 
+// ---------- the Mac app ----------
+
+const MAC_ENV = async () => {
+  const made = await makeEnv();
+  made.env.MAC_BUNDLE_ID = "com.example.kairos.mac";
+  return made;
+};
+
+test("mac: registration stores the app; no call token; unknown app refused; old installs are mobile", async () => {
+  const world = makeWorld();
+  const { env } = await MAC_ENV();
+  const mac = await register(world, env, { app: "mac", voip_token: null });
+  assert.equal(JSON.parse(env.INSTALLS.map.get(`install:${mac.id}`)).app, "mac");
+  const phone = await register(world, env);
+  assert.equal(JSON.parse(env.INSTALLS.map.get(`install:${phone.id}`)).app, "mobile");
+  for (const bad of [{ app: "watch" }, { app: 1 }, { app: "mac", voip_token: VOIP_TOKEN }]) {
+    const res = await call(world, env, "POST", "/v1/installs", { apns_token: APNS_TOKEN, voip_token: VOIP_TOKEN, environment: "sandbox", ...bad }, { "cf-connecting-ip": "203.0.113.9" });
+    assert.equal(res.status, 400, JSON.stringify(bad));
+  }
+  // A record from before the Mac app (no `app`) pushes to the iPhone and iPad topic.
+  const stored = JSON.parse(env.INSTALLS.map.get(`install:${phone.id}`));
+  delete stored.app;
+  env.INSTALLS.map.set(`install:${phone.id}`, JSON.stringify(stored));
+  assert.equal((await push(world, env, phone, { kind: "alert", notice: "workDone", who: "Kip" })).status, 200);
+  assert.equal(world.calls.at(-1).init.headers["apns-topic"], "com.example.kairos");
+});
+
+test("mac: a replacement without app keeps the Mac; alerts go to the Mac topic", async () => {
+  const world = makeWorld();
+  const { env } = await MAC_ENV();
+  const mac = await register(world, env, { app: "mac", voip_token: null, environment: "production" });
+  const fresh = "d4".repeat(32);
+  assert.equal((await signed(world, env, mac, "PUT", { apns_token: fresh, voip_token: null, environment: "production" })).status, 204);
+  assert.equal(JSON.parse(env.INSTALLS.map.get(`install:${mac.id}`)).app, "mac");
+  assert.equal((await signed(world, env, mac, "PUT", { apns_token: fresh, voip_token: VOIP_TOKEN, environment: "production" })).status, 400);
+  const res = await push(world, env, mac, { kind: "alert", notice: "approval", who: "Kip", link: "kairos-agents://approval/req1?bot=kip" });
+  assert.equal(res.status, 200);
+  const { url, init } = world.calls[0];
+  assert.equal(url, `https://api.push.apple.com/3/device/${fresh}`);
+  assert.equal(init.headers["apns-topic"], "com.example.kairos.mac");
+  assert.equal(init.headers["apns-push-type"], "alert");
+  assert.equal(JSON.parse(init.body).aps.category, "kairos.approval");
+});
+
+test("mac: a ring is a time-sensitive alert with Answer and Decline, sent at once, gone at the ring's expiry", async () => {
+  const world = makeWorld();
+  const { env } = await MAC_ENV();
+  const mac = await register(world, env, { app: "mac", voip_token: null });
+  const res = await push(world, env, mac, { kind: "ring", ring_id: "ring_abc-1", expires_at: T0 + 55, who: "Kip", agent_id: "kip" });
+  assert.equal(res.status, 200);
+  const { url, init } = world.calls[0];
+  assert.equal(url, `https://api.sandbox.push.apple.com/3/device/${APNS_TOKEN}`);
+  assert.equal(init.headers["apns-topic"], "com.example.kairos.mac");
+  assert.equal(init.headers["apns-push-type"], "alert");
+  assert.equal(init.headers["apns-priority"], "10");
+  assert.equal(init.headers["apns-expiration"], String(T0 + 55));
+  assert.deepEqual(JSON.parse(init.body), {
+    aps: {
+      alert: { title: "Kip is calling", body: "Answer to talk in Kairos." },
+      sound: "default",
+      category: "kairos.ring",
+      "thread-id": "ring",
+      "interruption-level": "time-sensitive",
+    },
+    kind: "ring",
+    link: "kairos-agents://ring/ring_abc-1?bot=kip",
+    ring_id: "ring_abc-1",
+    expires_at: String(T0 + 55),
+  });
+  // No bot id (or a bad one): the app takes the bot from the desktop's answer. Expired rings still send nothing.
+  assert.equal((await push(world, env, mac, { kind: "ring", ring_id: "r2", expires_at: T0 + 30, agent_id: "bad id!" })).status, 200);
+  assert.equal(JSON.parse(world.calls[1].init.body).link, "kairos-agents://ring/r2?bot=");
+  assert.equal((await push(world, env, mac, { kind: "ring", ring_id: "r3", expires_at: T0 })).status, 409);
+  assert.equal((await push(world, env, mac, { kind: "activity", event: "update", push_token: ACTIVITY_TOKEN })).status, 400);
+  assert.equal(world.calls.length, 2);
+});
+
+test("mac: a relay without MAC_BUNDLE_ID refuses Mac pushes and still serves phones", async () => {
+  const world = makeWorld();
+  const { env } = await makeEnv();
+  const mac = await register(world, env, { app: "mac", voip_token: null });
+  const res = await push(world, env, mac, { kind: "alert", notice: "workDone", who: "Kip" });
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error, "relay_misconfigured");
+  const phone = await register(world, env);
+  assert.equal((await push(world, env, phone, { kind: "alert", notice: "workDone", who: "Kip" })).status, 200);
+  assert.equal(world.calls.length, 1);
+});
+
 test("ring: capped per minute", async () => {
   const world = makeWorld();
   const { env } = await makeEnv();
@@ -567,7 +656,10 @@ test("nothing sensitive is ever logged", async () => {
     const world = makeWorld();
     const { env } = await makeEnv();
     const inst = await register(world, env);
-    sensitive.push(inst.secret, inst.verifier, inst.id, APNS_TOKEN, VOIP_TOKEN, ACTIVITY_TOKEN, "SECRET MESSAGE BODY", "Kip", "ring_zzz", env.APNS_KEY_P8, "TEAMID1234", "203.0.113.5", "com.example.kairos");
+    env.MAC_BUNDLE_ID = "com.example.kairos.mac";
+    const mac = await register(world, env, { app: "mac", voip_token: null });
+    sensitive.push(inst.secret, inst.verifier, inst.id, mac.secret, mac.id, APNS_TOKEN, VOIP_TOKEN, ACTIVITY_TOKEN, "SECRET MESSAGE BODY", "Kip", "ring_zzz", env.APNS_KEY_P8, "TEAMID1234", "203.0.113.5", "com.example.kairos");
+    await push(world, env, mac, { kind: "ring", ring_id: "ring_zzz", expires_at: T0 + 30, who: "Kip" });
     await push(world, env, inst, { kind: "alert", what: "message", who: "Kip", text: "SECRET MESSAGE BODY" });
     await push(world, env, inst, { kind: "ring", ring_id: "ring_zzz", expires_at: T0 + 30, who: "Kip" });
     await push(world, env, inst, { kind: "activity", event: "update", push_token: ACTIVITY_TOKEN });

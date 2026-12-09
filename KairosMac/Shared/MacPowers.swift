@@ -20,5 +20,12 @@ protocol MacPowers: NSObjectProtocol {
     func setOpensAtLogin(_ on: Bool) -> String?
     /// Brings the window to the front, or asks for a new one.
     func showWindow()
+    /// Looks for a newer Kairos now, in Sparkle's own window.
+    func checkForUpdates()
+    /// Whether Kairos also offers beta versions.
+    var betaUpdates: Bool { get }
+    func setBetaUpdates(_ on: Bool)
+    /// Why Kairos cannot update itself, in one plain sentence. nil when it can.
+    var updatesProblem: String? { get }
 }
 #endif

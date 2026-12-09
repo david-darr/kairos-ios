@@ -10,6 +10,9 @@ compatibility_date = "2025-01-01"
 # The iPhone app's bundle identifier, for example com.yourname.kairos.
 # Not secret. The relay builds the APNs topics from it.
 BUNDLE_ID = "REPLACE_WITH_BUNDLE_ID"
+# The Mac app's bundle identifier (its own id, so its own push topic). Not secret. Without it, pushes to a Mac
+# install are refused with relay_misconfigured and the iPhone and iPad app is unaffected.
+MAC_BUNDLE_ID = "REPLACE_WITH_MAC_BUNDLE_ID"
 
 [[kv_namespaces]]
 binding = "INSTALLS"

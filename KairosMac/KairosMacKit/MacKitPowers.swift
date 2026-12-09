@@ -2,8 +2,8 @@ import AppKit
 import ServiceManagement
 
 /// Kairos's AppKit side on a Mac, loaded once at launch from `Contents/PlugIns/KairosMacKit.bundle`.
-/// It does what Mac Catalyst cannot: the menu-bar item, opening at login, and keeping Kairos running in the
-/// menu bar when its window is closed. The app reaches it only through `MacPowers`.
+/// It does what Mac Catalyst cannot: the menu-bar item, opening at login, keeping Kairos running in the
+/// menu bar when its window is closed, and updates (Sparkle, `MacUpdates`). The app reaches it only through `MacPowers`.
 @objc(KairosMacKitPowers)
 final class MacKitPowers: NSObject, MacPowers {
     private var started = false
@@ -11,6 +11,7 @@ final class MacKitPowers: NSObject, MacPowers {
     private var openWindowHandler: (() -> Void)?
     private var sourceNames: [String] = []
     private var sourceStates: [String] = []
+    private let updates = MacUpdates()
 
     func start(icon: Data?, openWindow: @escaping () -> Void) {
         guard !started else { return }
@@ -23,6 +24,7 @@ final class MacKitPowers: NSObject, MacPowers {
             self, andSelector: #selector(reopen(_:withReply:)),
             forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEReopenApplication))
         NSLog("MacKit loaded")
+        updates.start()
         // Once the window is up: make sure closing it hides it (a window that never became key is caught here),
         // and say its size, so the build can check the window is the size the app asked for.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -77,6 +79,18 @@ final class MacKitPowers: NSObject, MacPowers {
             openWindowHandler?()
         }
     }
+
+    func checkForUpdates() {
+        updates.checkNow()
+    }
+
+    var betaUpdates: Bool { updates.beta }
+
+    func setBetaUpdates(_ on: Bool) {
+        updates.setBeta(on)
+    }
+
+    var updatesProblem: String? { updates.problem }
 
     // MARK: The menu-bar item
 

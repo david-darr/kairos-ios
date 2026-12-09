@@ -1,7 +1,8 @@
 name: Compile
 
 # A quick check that a work branch compiles, for iPhone and iPad and for the Mac (Mac Catalyst), then launches
-# the Mac app once to see it stay up and load its AppKit bundle. No screenshots.
+# the Mac app to see it stay up and load its AppKit bundle, and to see Sparkle's update window open inside it from a
+# signed test feed. No screenshots.
 # Runs on every push to an area/ branch, or by hand on any branch. No secrets.
 
 on:
@@ -132,3 +133,78 @@ jobs:
             exit 1
           fi
           echo "MAC CLOSE OK"
+
+      - name: Mac update check (Sparkle's window inside Kairos, the signed feed, the beta channel)
+        run: |
+          set -euo pipefail
+          APP=build-mac/Build/Products/Debug-maccatalyst/KairosAgents.app
+          SPARKLE=$(find "$APP/Contents" -maxdepth 5 -name Sparkle.framework -type d | head -1)
+          if [ -z "$SPARKLE" ]; then
+            echo "::error::Sparkle.framework is not inside the Mac app."
+            exit 1
+          fi
+          echo "Sparkle: ${SPARKLE#"$APP"/}"
+          if [ -n "$(find build/Build/Products/Debug-iphonesimulator -name 'Sparkle*' | head -1)" ]; then
+            echo "::error::Sparkle must not be in the iPhone and iPad build."
+            exit 1
+          fi
+
+          python3 -m venv "$RUNNER_TEMP/feedenv"
+          "$RUNNER_TEMP/feedenv/bin/pip" install --quiet cryptography==50.0.2
+          PY="$RUNNER_TEMP/feedenv/bin/python"
+
+          # A copy of the app that trusts a throwaway update key: the real key's private half is only a release
+          # secret. The feed and two "DMGs" are signed with Tools/mac/appcast.py, the same script the release uses,
+          # so Sparkle accepting them proves the script signs the way Sparkle checks.
+          TEST_APP="$RUNNER_TEMP/update-test/KairosAgents.app"
+          mkdir -p "$(dirname "$TEST_APP")"
+          ditto "$APP" "$TEST_APP"
+          PUB=$("$PY" Tools/mac/appcast.py keygen "$RUNNER_TEMP/test-update-key.txt")
+          /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $PUB" "$TEST_APP/Contents/Info.plist"
+          # The test feed is served on this runner over plain http.
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" \
+            -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$TEST_APP/Contents/Info.plist"
+
+          FEED="$RUNNER_TEMP/feed"
+          mkdir -p "$FEED"
+          head -c 200000 /dev/urandom > "$FEED/Kairos-0.1.0-9998.dmg"
+          head -c 200000 /dev/urandom > "$FEED/Kairos-0.1.0-9999.dmg"
+          BASE=http://127.0.0.1:8765
+          "$PY" Tools/mac/appcast.py make --key-file "$RUNNER_TEMP/test-update-key.txt" --dmg "$FEED/Kairos-0.1.0-9998.dmg" \
+            --url "$BASE/Kairos-0.1.0-9998.dmg" --version 0.1.0 --build 9998 --channel stable --link "$BASE/" --out "$FEED/appcast.xml"
+          "$PY" Tools/mac/appcast.py make --key-file "$RUNNER_TEMP/test-update-key.txt" --dmg "$FEED/Kairos-0.1.0-9999.dmg" \
+            --url "$BASE/Kairos-0.1.0-9999.dmg" --version 0.1.0 --build 9999 --channel beta --link "$BASE/" \
+            --old "$FEED/appcast.xml" --out "$FEED/appcast.xml"
+          "$PY" Tools/mac/appcast.py verify --public-key "$PUB" --dmg "$FEED/Kairos-0.1.0-9999.dmg" "$FEED/appcast.xml"
+          # The same feed with one word changed after signing.
+          sed 's#<title>Kairos for Mac</title>#<title>Kairos for Mac!</title>#' "$FEED/appcast.xml" > "$FEED/appcast-changed.xml"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$FEED" > "$RUNNER_TEMP/feed-server.txt" 2>&1 &
+          SERVER=$!
+          sleep 1
+
+          # run <name> <feed file> [extra args...]: launch the copy, let it check for updates, keep its MacKit lines.
+          run() {
+            local name=$1 feed=$2
+            shift 2
+            "$TEST_APP/Contents/MacOS/KairosAgents" -onboarded YES -kMacUpdateFeed "$BASE/$feed" "$@" > "$RUNNER_TEMP/update-$name.txt" 2>&1 &
+            local pid=$!
+            sleep 14
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            echo "-- $name"
+            grep "MacKit" "$RUNNER_TEMP/update-$name.txt" | sed -E 's/^.*(MacKit)/\1/' | grep -v "MacKit window\|keeps the window" || true
+          }
+          run stable appcast.xml
+          run beta appcast.xml -kairos.mac.betaUpdates YES
+          run changed appcast-changed.xml
+          kill "$SERVER" 2>/dev/null || true
+
+          ok=1
+          grep -q "MacKit updates ready" "$RUNNER_TEMP/update-stable.txt" || { echo "::error::Sparkle did not start."; ok=0; }
+          grep -q "MacKit update found: 0.1.0 (9998)$" "$RUNNER_TEMP/update-stable.txt" || { echo "::error::With beta off, Sparkle did not offer the stable build."; ok=0; }
+          grep -q "MacKit update test: update window shown" "$RUNNER_TEMP/update-stable.txt" || { echo "::error::Sparkle's update window did not open inside Kairos."; ok=0; }
+          grep -q "MacKit update found: 0.1.0 (9999) on beta" "$RUNNER_TEMP/update-beta.txt" || { echo "::error::With beta on, Sparkle did not offer the beta build."; ok=0; }
+          if grep -q "MacKit update found" "$RUNNER_TEMP/update-changed.txt"; then echo "::error::Sparkle accepted a feed changed after signing."; ok=0; fi
+          grep -q "MacKit updates stopped.*improperly signed" "$RUNNER_TEMP/update-changed.txt" || { echo "::error::Sparkle did not refuse the changed feed as improperly signed."; ok=0; }
+          [ "$ok" = 1 ] || exit 1
+          echo "MAC UPDATE OK"
