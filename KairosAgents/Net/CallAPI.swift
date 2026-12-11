@@ -205,11 +205,13 @@ extension APIClient {
         return try await callJSON(request)
     }
 
-    /// A streamed call route, line by line: /turn, /opening, /work/{task}/update, /watch and /speak.
-    /// `idle` is the longest wait for the next bytes; `limit` caps the whole stream.
+    /// A streamed call route, one JSON document at a time: /turn, /opening, /work/{task}/update, /watch and /speak.
+    /// `idle` is the longest wait for the next bytes; `limit` caps the whole stream. It asks for an event stream,
+    /// which a Cloudflare address passes on as it comes (it holds anything else back until the end); an older desktop
+    /// answers with lines, which are read as before.
     func callLines(_ path: String, json: [String: Any], idle: Double, limit: Double) throws -> AsyncThrowingStream<Data, Error> {
         var request = try callRequest("POST", path, json: json, timeout: idle)
-        request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        request.setValue(CallStreams.accept, forHTTPHeaderField: "Accept")
         return CallStreams.lines(request, limit: limit)
     }
 
@@ -241,6 +243,8 @@ extension APIClient {
 nonisolated enum CallStreams {
     /// The longest one line may be (the web client's limit).
     static let lineLimit = 3_000_000
+    /// What a streamed call request asks for: an event stream first (Cloudflare plan U3), lines from an older desktop.
+    static let accept = "text/event-stream, application/x-ndjson;q=0.9"
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -289,24 +293,32 @@ nonisolated enum CallStreams {
                     body.append(byte)
                     if body.count >= 65_536 { break }
                 }
-                throw failure(status: http.statusCode, body: body)
+                throw failure(status: http.statusCode, body: body, contentType: http.value(forHTTPHeaderField: "Content-Type"))
             }
-            var buffer = NDJSONLineBuffer()
+            let eventStream = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("text/event-stream")
+            var lines = NDJSONLineBuffer()
+            var events = EventStreamBuffer()
             for try await byte in bytes {
-                if let line = try buffer.append(byte) { continuation.yield(line) }
+                let done: Data?
+                if eventStream { done = try events.append(byte) } else { done = try lines.append(byte) }
+                if let done { continuation.yield(done) }
             }
-            if let last = buffer.finish() { continuation.yield(last) }
+            let last: Data?
+            if eventStream { last = try events.finish() } else { last = lines.finish() }
+            if let last { continuation.yield(last) }
         } catch let error as URLError {
             if error.code == .cancelled { throw CancellationError() }
             throw APIError.from(error)
         }
     }
 
-    static func failure(status: Int, body: Data) -> APIError {
+    static func failure(status: Int, body: Data, contentType: String? = nil) -> APIError {
+        // Cloudflare's own error answers (520 to 527, 530, its HTML pages): the desktop was not reached (plan U11).
+        if APIClient.cloudflareFailure(status: status, contentType: contentType, body: body) { return .offline(APIError.noAnswer) }
         if status == 401 { return .unauthorized }
         let detail = (try? KJSON.decode(APIErrorBody.self, from: body))?.text ?? ""
         if detail.isEmpty, [502, 503, 504].contains(status) {
-            return .offline("Your desktop did not answer. Check that Kairos is open and remote access is on.")
+            return .offline(APIError.noAnswer)
         }
         return .server(status: status, detail: detail)
     }
@@ -349,6 +361,67 @@ nonisolated struct NDJSONLineBuffer {
 
     private static func blank(_ data: Data) -> Bool {
         data.allSatisfy { $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }
+    }
+}
+
+/// Cuts an event stream into its events' data (Cloudflare plan U3): `data:` lines (one space after the colon is
+/// dropped), a blank line ending each event; comments (`:`) and other fields are skipped. The desktop sends one
+/// `data:` line of JSON per event; several are joined with a newline, as the event stream format says.
+nonisolated struct EventStreamBuffer {
+    private var line = Data()
+    private var data: Data?
+    let limit: Int
+
+    init(limit: Int = CallStreams.lineLimit) {
+        self.limit = limit
+    }
+
+    /// One more byte. Returns an event's data when this byte ended one.
+    mutating func append(_ byte: UInt8) throws -> Data? {
+        if byte == 0x0A {
+            let done = line
+            line = Data()
+            return try field(done)
+        }
+        line.append(byte)
+        if line.count > limit { throw APIError.unreadable("A call stream line was too long.") }
+        return nil
+    }
+
+    /// Several bytes at once (the checks use this). Returns every event they completed.
+    mutating func append(contentsOf bytes: Data) throws -> [Data] {
+        var out: [Data] = []
+        for byte in bytes { if let done = try append(byte) { out.append(done) } }
+        return out
+    }
+
+    /// The stream ended: an event with no blank line after it still counts.
+    mutating func finish() throws -> Data? {
+        if !line.isEmpty {
+            let done = line
+            line = Data()
+            if let event = try field(done) { return event }
+        }
+        return dispatch()
+    }
+
+    private mutating func field(_ raw: Data) throws -> Data? {
+        var bytes = Data(raw)
+        if bytes.last == 0x0D { bytes.removeLast() }
+        if bytes.isEmpty { return dispatch() }
+        let prefix = Data("data:".utf8)
+        guard bytes.starts(with: prefix) else { return nil }   // a comment, or a field the call does not use
+        var value = Data(bytes.dropFirst(prefix.count))
+        if value.first == 0x20 { value = Data(value.dropFirst()) }
+        if data == nil { data = value } else { data?.append(0x0A); data?.append(value) }
+        if (data?.count ?? 0) > limit { throw APIError.unreadable("A call stream line was too long.") }
+        return nil
+    }
+
+    private mutating func dispatch() -> Data? {
+        defer { data = nil }
+        guard let done = data, !done.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D || $0 == 0x0A }) else { return nil }
+        return done
     }
 }
 
@@ -685,6 +758,8 @@ nonisolated enum CallSamples {
         DecodeCheck("calls.voices") { try checkVoices() },
         DecodeCheck("calls.speech") { try checkSpeech() },
         DecodeCheck("calls.lines") { try checkLines() },
+        DecodeCheck("calls.eventStream") { try checkEventStream() },
+        DecodeCheck("calls.cloudflare") { try checkCloudflare() },
         DecodeCheck("calls.speak") { try checkSpeak() },
         DecodeCheck("calls.wav") { try checkWAV() },
         DecodeCheck("calls.segments") { try checkSegments() },
@@ -797,6 +872,54 @@ nonisolated enum CallSamples {
             throw SampleMismatch("an over-long line was not refused")
         } catch is APIError {}
         return "split lines, blank lines, watch events, line cap"
+    }
+
+    /// The same events as an event stream (Cloudflare plan U3), split anywhere, with a comment, a CRLF and an event
+    /// at the very end with no blank line after it.
+    static func checkEventStream() throws -> String {
+        var buffer = EventStreamBuffer(limit: 200)
+        var events: [Data] = []
+        events += try buffer.append(contentsOf: Data("data: {\"type\":\"text\",\"delta\":\"Hi, \",\"first_output_ms\":420}\n".utf8))
+        events += try buffer.append(contentsOf: Data("\n: keepalive\n\ndata: {\"type\":\"te".utf8))
+        events += try buffer.append(contentsOf: Data("xt\",\"delta\":\"the shop opens at nine.\"}\r\n\r\n".utf8))
+        events += try buffer.append(contentsOf: Data("data:{\"type\":\"done\",\"text\":\"Hi, the shop opens at nine.\",\"reply_ms\":1300}".utf8))
+        if let last = try buffer.finish() { events.append(last) }
+        let decoded = try events.map { try KJSON.decode(CallLineDTO.self, from: $0) }
+        guard decoded.count == 3, decoded[0].firstOutputMs == 420, decoded[1].delta == "the shop opens at nine.",
+              decoded[2].type == "done", decoded[2].replyMs == 1300 else { throw SampleMismatch("event stream events") }
+        var tight = EventStreamBuffer(limit: 8)
+        do {
+            _ = try tight.append(contentsOf: Data("data: 0123456789".utf8))
+            throw SampleMismatch("an over-long event was not refused")
+        } catch is APIError {}
+        return "split events, comment, CRLF, last event, cap"
+    }
+
+    /// Cloudflare's own error answers mean the desktop was not reached (plan U11); the desktop's own errors do not.
+    static func checkCloudflare() throws -> String {
+        let page = Data("<!DOCTYPE html><title>example.com | 502: Bad gateway</title><p>Cloudflare Ray ID: 1a2b</p>".utf8)
+        for status in [520, 521, 522, 523, 524, 525, 526, 527, 530] {
+            guard APIClient.cloudflareFailure(status: status, contentType: "application/json", body: Data()),
+                  CallStreams.failure(status: status, body: Data()) == .offline(APIError.noAnswer) else {
+                throw SampleMismatch("\(status) is not \"did not answer\"")
+            }
+        }
+        guard APIClient.cloudflareFailure(status: 403, contentType: "text/html; charset=UTF-8", body: page),
+              APIClient.cloudflareFailure(status: 502, contentType: "text/html", body: Data("<html>Bad gateway</html>".utf8)),
+              !APIClient.cloudflareFailure(status: 403, contentType: "application/json", body: Data(#"{"detail":"Admins only."}"#.utf8)),
+              !APIClient.cloudflareFailure(status: 404, contentType: "text/html", body: Data("<html>Not here</html>".utf8)),
+              !APIClient.cloudflareFailure(status: 500, contentType: "application/json", body: Data(#"{"detail":"Boom"}"#.utf8)) else {
+            throw SampleMismatch("which pages are Cloudflare's")
+        }
+        guard APIClient.failure(status: 524, contentType: nil, body: Data(), method: "POST") == .offline(APIError.unconfirmed),
+              APIError.offline(APIError.unconfirmed).isUnconfirmed,
+              APIClient.failure(status: 524, contentType: nil, body: Data(), method: "GET") == .offline(APIError.noAnswer),
+              APIClient.failure(status: 522, contentType: nil, body: Data(), method: "POST") == .offline(APIError.noAnswer),
+              APIClient.failure(status: 403, contentType: "text/html", body: page, method: "PUT") == .offline(APIError.noAnswer),
+              APIClient.failure(status: 409, contentType: "application/json", body: Data(#"{"detail":"Busy."}"#.utf8), method: "POST") == .server(status: 409, detail: "Busy.") else {
+            throw SampleMismatch("524 on a write")
+        }
+        return "520-527, 530, HTML pages, 524 on a write"
     }
 
     static func checkSpeak() throws -> String {

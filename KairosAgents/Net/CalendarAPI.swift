@@ -418,8 +418,10 @@ extension APIClient {
     }
 
     /// How long the phone waits for a Google write. The desktop's own wait is longer than the phone's usual 30 s:
-    /// google_workspace.request allows 45 s for Google's answer, after a token refresh of up to 30 s, and tries once
-    /// more after a refused token, so up to 150 s. The phone waits longer than that, so it does not give up first.
+    /// a desktop with Cloudflare plan U4 answers within 100 s (google_workspace.WRITE_BUDGET_SECONDS); an older one
+    /// allows 45 s for Google's answer, after a token refresh of up to 30 s, and tries once more after a refused token,
+    /// so up to 150 s. The phone waits longer than that, so it does not give up first. Through a Cloudflare address an
+    /// answer slower than about 125 s comes back as a 524, shown as "could not be confirmed".
     /// The session's 180 s limit on a whole request still applies.
     static let googleWriteTimeout: TimeInterval = 170
 

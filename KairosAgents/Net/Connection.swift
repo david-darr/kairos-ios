@@ -285,7 +285,8 @@ final class Connection {
         case .unauthorized:
             tokenRefused()
         case .offline(let reason):
-            if state == .connected { set(.offline(reason)) }
+            // A write whose answer timed out on the way (Cloudflare's 524) reached the desktop: it is not offline.
+            if state == .connected, !error.isUnconfirmed { set(.offline(reason)) }
         default:
             break
         }

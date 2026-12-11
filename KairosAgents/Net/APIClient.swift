@@ -33,6 +33,15 @@ nonisolated enum APIError: Error, Equatable, Sendable {
         return false
     }
 
+    /// The desktop did not answer (it is off, asleep, or its address is not running).
+    static let noAnswer = "Your desktop did not answer. Check that Kairos is open and remote access is on."
+    /// A change was sent but its answer never came back in time (Cloudflare's 524 on a write): the desktop may have
+    /// made it. Never shown as "failed"; the screen checks what the desktop has (Cloudflare plan U4, U11).
+    static let unconfirmed = "Your desktop took too long to answer, so this \(Device.noun) could not confirm the change. Checking what your desktop has."
+
+    /// A write that may have gone through: look before trying again.
+    var isUnconfirmed: Bool { self == .offline(APIError.unconfirmed) }
+
     /// Any thrown error as one plain sentence.
     static func plain(_ error: Error) -> String {
         if let error = error as? APIError { return error.plain }
@@ -181,11 +190,11 @@ final class APIClient {
 
     /// Send a request and hand back the answer's bytes, or throw an `APIError`.
     func send(_ request: URLRequest) async throws -> Data {
-        try await exchange { try await self.session.data(for: request) }
+        try await exchange(method: request.httpMethod) { try await self.session.data(for: request) }
     }
 
     /// Run one exchange with the desktop and hand back the answer's bytes, every failure as an `APIError`.
-    private func exchange(_ work: () async throws -> (Data, URLResponse)) async throws -> Data {
+    private func exchange(method: String? = nil, _ work: () async throws -> (Data, URLResponse)) async throws -> Data {
         let answer: (Data, URLResponse)
         do {
             answer = try await work()
@@ -197,35 +206,55 @@ final class APIClient {
         } catch {
             throw APIError.offline("Your desktop could not be reached. Try again in a moment.")
         }
-        try APIClient.check(answer.1, body: answer.0)
+        try APIClient.check(answer.1, body: answer.0, method: method)
         return answer.0
     }
 
-    static func check(_ response: URLResponse, body: Data) throws {
+    /// `method` is the request's (a 524 on a write is "could not confirm", not "did not answer").
+    nonisolated static func check(_ response: URLResponse, body: Data, method: String? = nil) throws {
         guard let http = response as? HTTPURLResponse else {
             throw APIError.offline("Your desktop could not be reached. Try again in a moment.")
         }
         guard !(200..<300).contains(http.statusCode) else { return }
+        throw failure(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), body: body, method: method)
+    }
+
+    /// Cloudflare's own answers when it got none from the desktop (Cloudflare plan U11): 520 to 527 and 530 (a tunnel
+    /// with nothing behind it), and its HTML error pages, which never carry the desktop's JSON. The desktop itself
+    /// answers in JSON, so an HTML error page with a 5xx, or one that names Cloudflare, came from on the way.
+    nonisolated static func cloudflareFailure(status: Int, contentType: String?, body: Data) -> Bool {
+        if (520...527).contains(status) || status == 530 { return true }
+        guard status >= 400, (contentType ?? "").lowercased().contains("text/html") else { return false }
+        if status >= 500 { return true }
+        return String(decoding: body.prefix(8_192), as: UTF8.self).lowercased().contains("cloudflare")
+    }
+
+    /// The error for one answer that was not a success.
+    nonisolated static func failure(status: Int, contentType: String?, body: Data, method: String?) -> APIError {
+        if cloudflareFailure(status: status, contentType: contentType, body: body) {
+            let write = !["GET", "HEAD"].contains((method ?? "GET").uppercased())
+            return .offline(status == 524 && write ? APIError.unconfirmed : APIError.noAnswer)
+        }
         let detail = (try? KJSON.decode(APIErrorBody.self, from: body))?.text ?? ""
-        if http.statusCode == 401 {
+        if status == 401 {
             // Only the desktop's own sign-in check means this iPhone is no longer paired. The desktop also
             // answers 401 for other things (a Google sign-in that expired, for one): that is the feature's
             // error to show, and must never delete the pairing.
             let words = detail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if words.isEmpty || words == "authentication required" { throw APIError.unauthorized }
-            throw APIError.server(status: 401, detail: detail)
+            if words.isEmpty || words == "authentication required" { return .unauthorized }
+            return .server(status: 401, detail: detail)
         }
         if detail.isEmpty {
-            switch http.statusCode {
-            case 403: throw APIError.server(status: 403, detail: "Your account on the desktop is not allowed to do that.")
-            case 404: throw APIError.server(status: 404, detail: "Your desktop does not have that. It may need a newer Kairos.")
-            case 413: throw APIError.server(status: 413, detail: "That file is too large to send.")
-            case 429: throw APIError.server(status: 429, detail: "Too many tries. Wait a moment and try again.")
-            case 502, 503, 504: throw APIError.offline("Your desktop did not answer. Check that Kairos is open and remote access is on.")
+            switch status {
+            case 403: return .server(status: 403, detail: "Your account on the desktop is not allowed to do that.")
+            case 404: return .server(status: 404, detail: "Your desktop does not have that. It may need a newer Kairos.")
+            case 413: return .server(status: 413, detail: "That file is too large to send.")
+            case 429: return .server(status: 429, detail: "Too many tries. Wait a moment and try again.")
+            case 502, 503, 504: return .offline(APIError.noAnswer)
             default: break
             }
         }
-        throw APIError.server(status: http.statusCode, detail: detail)
+        return .server(status: status, detail: detail)
     }
 
     private func body(_ json: [String: Any]?) throws -> Data? {
@@ -321,7 +350,7 @@ final class APIClient {
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         let sending = request, form = body
         let watcher = progress.map { UploadProgress($0) }
-        return try decode(try await exchange { try await self.uploadSession.upload(for: sending, from: form, delegate: watcher) })
+        return try decode(try await exchange(method: "POST") { try await self.uploadSession.upload(for: sending, from: form, delegate: watcher) })
     }
 
     /// Open a server-sent event stream. The caller reads its lines until it ends or throws.

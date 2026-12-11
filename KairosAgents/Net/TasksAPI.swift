@@ -152,6 +152,16 @@ nonisolated struct TaskOKDTO: Decodable, Sendable {
 
 // MARK: - Reading the wire
 
+/// How Run now waits for an answer-at-once desktop (Cloudflare plan U4).
+nonisolated enum TasksRunWait {
+    /// The longest the phone waits for a run, as before the desktop answered at once.
+    static let total: TimeInterval = 175
+    /// How often it reads the task's runs while the run goes.
+    static let every: Double = 2
+    /// The run has not ended yet.
+    static func going(_ run: TaskRunDTO) -> Bool { run.outcome == "running" || run.outcome == "queued" }
+}
+
 nonisolated enum TasksWire {
     /// An ISO date-time as the desktop writes it: with or without fractional seconds (Python writes six
     /// digits), with an offset or "Z", or with no offset at all (read as this phone's local time).
@@ -257,12 +267,33 @@ extension APIClient {
         try await call("DELETE", "/api/tasks/\(id)")
     }
 
-    /// POST /api/tasks/{id}/run. The desktop answers only once the run has ended, so this waits as long as
-    /// this phone allows (about three minutes). A timeout does not mean the run failed.
+    /// POST /api/tasks/{id}/run with `Prefer: respond-async` (Cloudflare plan U4): a desktop that knows it answers
+    /// 202 with the run's record as soon as it starts, because a Cloudflare address gives up on an answer after about
+    /// 125 s; this then reads the task's runs until that one has ended, and returns it as before. An older desktop
+    /// answers only when the run ends, as it always did. Either way this waits about three minutes at most, and
+    /// running out of time (a "timed out" offline error) does not mean the run failed.
     func taskRunNow(_ id: String) async throws -> TaskRunDTO {
         var request = try urlRequest("POST", "/api/tasks/\(id)/run")
-        request.timeoutInterval = 175
-        return try TasksWire.decode(TaskRunDTO.self, try await send(request))
+        request.timeoutInterval = TasksRunWait.total
+        request.setValue("respond-async", forHTTPHeaderField: "Prefer")
+        let started = Date()
+        let first = try TasksWire.decode(TaskRunDTO.self, try await send(request))
+        guard TasksRunWait.going(first) else { return first }
+        // A desktop that had no record yet sends no id: then the newest run, once one started after this request.
+        let since = started.timeIntervalSince1970 - 5
+        var last = first
+        while Date().timeIntervalSince(started) < TasksRunWait.total {
+            try await Task.sleep(for: .seconds(TasksRunWait.every))
+            // One unanswered read (a 5xx, a 524) is not the run failing: read again until the time is up.
+            guard let runs = try? await taskRuns(id) else { continue }
+            let run = first.id.map { runID in runs.first(where: { $0.id == runID }) }
+                ?? runs.first(where: { ($0.startedAt ?? $0.ranAt ?? 0) >= since })
+            guard let run else { continue }
+            if !TasksRunWait.going(run) { return run }
+            last = run
+        }
+        // Still going when the phone stops waiting: the run's own record says so ("running"), not an error.
+        return last
     }
 
     /// POST /api/tasks/{id}/stop: 409 when it is not running.
@@ -422,6 +453,20 @@ nonisolated enum TasksSamples {
             guard ran.outcome == "succeeded", ran.delivery?.attempts == 1, bare.ok == true, bare.id == nil,
                   refused.text.hasPrefix("this card") else { throw SampleMismatch("run now fields") }
             return "a run, a bare ok, a refusal"
+        },
+        DecodeCheck("tasks.runAtOnce") {
+            // The desktop's 202 (routes/task_routes.py, Prefer: respond-async): the run's own record, still going.
+            let accepted = try KJSON.decode(TaskRunDTO.self, from: """
+            {"id": "a1b2c3d4e5f6", "task_id": "t1", "task_name": "Morning brief", "started_at": 1796000000.0,
+             "admitted_at": 1796000000.0, "ran_at": 1796000000.0, "duration_seconds": null, "outcome": "running",
+             "output": "", "error": null, "delivered": null, "delivery_id": null, "run_id": null, "source": "manual",
+             "scheduled_for": null, "late_seconds": null, "model": null, "attempt": null, "automation_status": "running"}
+            """)
+            let early = try KJSON.decode(TaskRunDTO.self, from: #"{"id": null, "task_id": "t1", "outcome": "running"}"#)
+            let ended = try KJSON.decode(TaskRunDTO.self, from: TasksSamples.ranNow)
+            guard TasksRunWait.going(accepted), accepted.id == "a1b2c3d4e5f6", TasksRunWait.going(early), early.id == nil,
+                  !TasksRunWait.going(ended), TasksRunWait.total < 180 else { throw SampleMismatch("run at once") }
+            return "running record, no id yet, ended"
         },
         DecodeCheck("tasks.library") {
             let library = try KJSON.decode([TaskBuiltinDTO].self, from: TasksSamples.builtin)

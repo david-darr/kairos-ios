@@ -257,7 +257,21 @@ extension CalStore {
 
     /// One plain sentence for a write that did not go through. A write the desktop never answered may still
     /// have happened, so it says to look before trying again rather than sending it again.
+    /// The desktop's own 504 when Google answered too slowly (google_workspace.NOT_CONFIRMED): the change may exist.
+    nonisolated static func googleUnconfirmed(_ error: APIError) -> Bool {
+        if case .server(504, let detail) = error { return detail.contains("could not be confirmed") }
+        return false
+    }
+
     private func writeProblem(_ error: Error, what: String) -> String {
+        // Cloudflare plan U4: a write whose answer took too long may have been made. Never "failed"; the calendar
+        // is read again right after, so the screen shows what the desktop has.
+        if let error = error as? APIError, error.isUnconfirmed {
+            return "Your desktop took too long to answer, so this change could not be confirmed. Checking your calendar now."
+        }
+        if let error = error as? APIError, Self.googleUnconfirmed(error) {
+            return error.plain      // the desktop's own: Google was too slow (google_workspace.NOT_CONFIRMED)
+        }
         if let error = error as? APIError, error.isOffline {
             return "Your desktop did not confirm the change. Check your calendar before you try again."
         }
@@ -348,7 +362,7 @@ extension CalStore {
         } catch {
             Connection.shared.note(error)
             guard stillLive(account) else { return .failed("Your calendar changed while this was saving.") }
-            if editing == nil, let failure = error as? APIError, failure.isOffline {
+            if editing == nil, let failure = error as? APIError, failure.isOffline || Self.googleUnconfirmed(failure) {
                 // The desktop may have made it. Look before saying anything; nothing is sent again from here.
                 let found = await findCreated(draft, google: google, excluding: alreadyThere)
                 guard stillLive(account) else { return .failed("Your calendar changed while this was saving.") }

@@ -638,11 +638,15 @@ extension TasksStore {
         Task {
             defer { if stillLive(account) { starting.remove(id) } }
             do {
-                _ = try await liveClient().taskRunNow(id)
+                let run = try await liveClient().taskRunNow(id)
                 watch.cancel()
                 guard stillLive(account) else { return }
                 await refreshTasks()
                 await loadCardRuns(id)
+                if TasksRunWait.going(run) {
+                    say("\(card.name) is still running. This board shows the result when it ends.")
+                    return
+                }
                 switch self.card(id)?.column {
                 case .review?: say("\(card.name) finished. The result is in Review.")
                 case .blocked?: say("\(card.name) did not finish. It is in Blocked.")
@@ -816,7 +820,9 @@ extension TasksStore {
                 guard stillLive(account) else { return }
                 await refreshTasks()
                 await loadJobRuns(id)
-                if run.outcome == "stopped" {
+                if TasksRunWait.going(run) {
+                    onResult("\(job.name) is still running. Its result shows here when it ends.")
+                } else if run.outcome == "stopped" {
                     onResult("\(job.name) was stopped.")
                 } else if let error = run.error, !error.isEmpty {
                     onResult("\(job.name) failed. \(error)")
