@@ -4,6 +4,8 @@ import UIKit
 
 /// The desktop this phone is paired with. Nothing secret: the token is in the Keychain.
 nonisolated struct PairedDesktop: Codable, Hashable, Sendable {
+    /// The address the phone was paired at. It names this pairing (screens tell one desktop's data from another's by it),
+    /// so it never changes; where the phone connects is `addresses`.
     var address: String
     var username: String
     var isAdmin: Bool
@@ -11,10 +13,49 @@ nonisolated struct PairedDesktop: Codable, Hashable, Sendable {
     var serverName: String
     var serverVersion: String
     var deviceId: String
+    /// Every way to reach the desktop the phone knows, best first (Cloudflare plan U8). A pairing saved before the list
+    /// existed holds only its own address here.
+    var addresses: [DesktopAddress]
+    /// The desktop's install fingerprint (SHA-256 of its identity key, hex), kept from pairing or from the first signed-in
+    /// `session`. nil until learned; while nil, only `address` is ever used.
+    var identity: String?
 
     /// The address without its scheme, for showing.
     var host: String {
         address.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+    }
+
+    init(address: String, username: String, isAdmin: Bool, color: String, serverName: String, serverVersion: String,
+         deviceId: String, addresses: [DesktopAddress]? = nil, identity: String? = nil) {
+        self.address = address
+        self.username = username
+        self.isAdmin = isAdmin
+        self.color = color
+        self.serverName = serverName
+        self.serverVersion = serverVersion
+        self.deviceId = deviceId
+        self.addresses = addresses ?? AddressBook.migrated(from: address)
+        self.identity = identity
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address, username, isAdmin, color, serverName, serverVersion, deviceId, addresses, identity
+    }
+
+    /// Reads a pairing saved by any version of the app: the older ones have no `addresses` or `identity`, and get the one
+    /// address they had (so an existing pairing keeps working with no new pairing).
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        address = try values.decode(String.self, forKey: .address)
+        username = try values.decode(String.self, forKey: .username)
+        isAdmin = try values.decode(Bool.self, forKey: .isAdmin)
+        color = try values.decode(String.self, forKey: .color)
+        serverName = try values.decode(String.self, forKey: .serverName)
+        serverVersion = try values.decode(String.self, forKey: .serverVersion)
+        deviceId = try values.decode(String.self, forKey: .deviceId)
+        let saved = try values.decodeIfPresent([DesktopAddress].self, forKey: .addresses) ?? []
+        addresses = saved.isEmpty ? AddressBook.migrated(from: address) : saved
+        identity = try values.decodeIfPresent(String.self, forKey: .identity)
     }
 
     static let sample = PairedDesktop(
@@ -58,6 +99,9 @@ final class Connection {
     private let stream = LiveEventStream()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var checking = false
+    /// The live stream is being stopped on purpose, to move to another address: not a drop.
+    @ObservationIgnored private var switching = false
+    @ObservationIgnored private var lastRecovery = Date.distantPast
     @ObservationIgnored private var pushTokens: (apns: String, voip: String?)?
     @ObservationIgnored private var activityTokens: [String: (kind: String, token: String)] = [:]
     private let isPreview: Bool
@@ -200,6 +244,15 @@ final class Connection {
         guard Keychain.save(claim.token, account: Connection.tokenAccount) else {
             throw APIError.server(status: 0, detail: "The pairing could not be saved on this \(Device.noun). Try again.")
         }
+        // The addresses the desktop announced (an unsigned answer: a Tailscale entry only for the address the code was
+        // claimed at), and its identity, kept only once that address has signed a fresh question with that very key.
+        let known = AddressBook.migrated(from: base.absoluteString)
+        let accepted = AddressBook.accept(claim.addresses ?? [], known: known, fromSession: false, claimedAt: base.absoluteString)
+        var identity: String?
+        if let install = claim.identity?.install?.lowercased(), DesktopIdentity.isFingerprint(install),
+           await AddressProbe.identity(of: base, pinned: install) == .same {
+            identity = install
+        }
         let paired = PairedDesktop(
             address: base.absoluteString,
             username: claim.account?.username ?? "you",
@@ -207,7 +260,9 @@ final class Connection {
             color: claim.account?.color ?? "",
             serverName: claim.server?.name ?? "Kairos",
             serverVersion: claim.server?.version ?? "",
-            deviceId: claim.deviceId ?? ""
+            deviceId: claim.deviceId ?? "",
+            addresses: AddressBook.merge(accepted: accepted, saved: known),
+            identity: identity
         )
         save(paired)
         client = makeClient(base: base, token: claim.token)
@@ -246,36 +301,131 @@ final class Connection {
 
     // MARK: Health
 
-    /// `GET /api/phone/session`: is the token still good, and who is this.
+    /// `GET /api/phone/session`: is the token still good, and who is this. Also where the address list is read, on every
+    /// connect: the address in use is asked first when it is the best one; otherwise (or when it does not answer) the
+    /// saved addresses are tried in order, and the first that answers becomes the one every request, the live stream and a
+    /// call use (`client`). An address the phone has not used before gets the token only after it proves it is the desktop
+    /// this phone paired with (`AddressProbe.identity`).
     func checkSession() async {
         guard !isPreview, let client, !checking else { return }
         checking = true
         defer { checking = false }
-        do {
-            let session = try await client.phoneSession()
-            lastContact = Date()
-            if var current = desktop {
-                current.username = session.account?.username ?? current.username
-                current.isAdmin = session.account?.isAdmin ?? current.isAdmin
-                current.color = session.account?.color ?? current.color
-                current.serverName = session.server?.name ?? current.serverName
-                current.serverVersion = session.server?.version ?? current.serverVersion
-                if let id = session.deviceId, !id.isEmpty { current.deviceId = id }
-                if current != desktop { save(current) }
+        let order = candidates()
+        let inUseIsBest = order.first.map { AddressBook.sameOrigin($0.url, client.base.absoluteString) } ?? true
+        var lastError: Error?
+        if inUseIsBest || order.count < 2 {
+            do {
+                answered(try await client.phoneSession())
+                // The list or identity just learned may have put a better address first: look at it once.
+                if let best = candidates().first, !AddressBook.sameOrigin(best.url, client.base.absoluteString) {
+                    Task { await checkSession() }
+                }
+                return
+            } catch APIError.unauthorized {
+                tokenRefused()
+                return
+            } catch {
+                lastError = error
+                if order.count < 2 { reportOffline(error); return }
             }
-            let wasConnected = state == .connected
-            set(.connected)
-            if !wasConnected || !stream.isRunning { becameReady() }
-        } catch APIError.unauthorized {
-            tokenRefused()
-        } catch let error as APIError {
-            set(.offline(error.isOffline ? error.plain : "Your desktop answered, but not as expected. " + error.plain))
-            // Keep knocking: the stream retries with a growing wait and flips the state when it opens.
-            if !stream.isRunning { stream.start(client: client) }
-        } catch {
-            set(.offline("Your desktop could not be reached. Trying again."))
-            if !stream.isRunning { stream.start(client: client) }
         }
+        guard case .found(let token) = Keychain.lookup(account: Connection.tokenAccount) else {
+            reportOffline(lastError ?? APIError.offline(APIError.noAnswer))
+            return
+        }
+        let pinned = desktop?.identity
+        var walker = AddressWalker(order)
+        while let address = walker.next() {
+            guard let base = APIClient.baseURL(from: address.url) else { walker.skip("not an address"); continue }
+            if inUseIsBest, AddressBook.sameOrigin(address.url, client.base.absoluteString) { walker.skip("did not answer"); continue }
+            if let pinned {
+                switch await AddressProbe.identity(of: base, pinned: pinned) {
+                case .same: break
+                case .different: walker.skip("another desktop"); continue
+                case .unreachable: walker.skip("did not answer"); continue
+                }
+            }
+            let trial = base == client.base ? client : makeClient(base: base, token: token)
+            do {
+                let session = try await trial.phoneSession()
+                use(trial)
+                answered(session)
+                return
+            } catch APIError.unauthorized {
+                tokenRefused()
+                return
+            } catch {
+                lastError = error
+                walker.skip("did not answer")
+            }
+        }
+        if !walker.skipped.isEmpty, walker.skipped.allSatisfy({ $0.reason == "another desktop" }) {
+            reportOffline(APIError.offline(Connection.notThisDesktop))
+        } else {
+            reportOffline(lastError ?? APIError.offline(APIError.noAnswer))
+        }
+    }
+
+    /// Said when every saved address answered as some other Kairos: nothing was sent to any of them.
+    static let notThisDesktop = "That address now answers as a different Kairos, so nothing was sent to it. Pair this \(Device.noun) again from your desktop."
+
+    /// The addresses to try for this pairing, in order (`AddressBook.candidates`).
+    private func candidates() -> [DesktopAddress] {
+        guard let desktop else { return [] }
+        return AddressBook.candidates(desktop.addresses, paired: desktop.address, pinned: desktop.identity != nil)
+    }
+
+    /// The desktop answered `session` with a good token: keep what it says about the account, take in its address list and
+    /// identity, and go on.
+    private func answered(_ session: PhoneSessionDTO) {
+        lastContact = Date()
+        if var current = desktop {
+            current.username = session.account?.username ?? current.username
+            current.isAdmin = session.account?.isAdmin ?? current.isAdmin
+            current.color = session.account?.color ?? current.color
+            current.serverName = session.server?.name ?? current.serverName
+            current.serverVersion = session.server?.version ?? current.serverVersion
+            if let id = session.deviceId, !id.isEmpty { current.deviceId = id }
+            // The list the desktop reads out now (from its signed-in session) replaces the saved one's order; what it no
+            // longer mentions stays at the end as a fall-back.
+            let accepted = AddressBook.accept(session.addresses ?? [], known: current.addresses, fromSession: true)
+            current.addresses = AddressBook.merge(accepted: accepted, saved: current.addresses)
+            // The identity is learned once, over an address that already held this phone's token; after that it is only compared.
+            if current.identity == nil, let install = session.identity?.install?.lowercased(), DesktopIdentity.isFingerprint(install) {
+                current.identity = install
+            }
+            if current != desktop { save(current) }
+        }
+        let wasConnected = state == .connected
+        set(.connected)
+        if !wasConnected || !stream.isRunning { becameReady() }
+    }
+
+    /// Every request, the live stream and a call read `client`: the one place the address in use changes.
+    private func use(_ new: APIClient) {
+        guard new.base != client?.base else { return }
+        switching = true
+        stream.stop()
+        switching = false
+        client = new
+    }
+
+    private func reportOffline(_ error: Error) {
+        if let error = error as? APIError {
+            set(.offline(error.isOffline ? error.plain : "Your desktop answered, but not as expected. " + error.plain))
+        } else {
+            set(.offline("Your desktop could not be reached. Trying again."))
+        }
+        // Keep knocking: the stream retries with a growing wait and flips the state when it opens.
+        if let client, !stream.isRunning { stream.start(client: client) }
+    }
+
+    /// The address in use stopped answering: look at the other saved addresses, soon but not in a tight loop.
+    private func recover() {
+        guard !isPreview, !checking, state != .signedOut, state != .sample,
+              Date().timeIntervalSince(lastRecovery) > 10 else { return }
+        lastRecovery = Date()
+        Task { await checkSession() }
     }
 
     /// A request elsewhere in the app failed; let the state follow.
@@ -286,7 +436,7 @@ final class Connection {
             tokenRefused()
         case .offline(let reason):
             // A write whose answer timed out on the way (Cloudflare's 524) reached the desktop: it is not offline.
-            if state == .connected, !error.isUnconfirmed { set(.offline(reason)) }
+            if state == .connected, !error.isUnconfirmed { set(.offline(reason)); recover() }
         default:
             break
         }
@@ -341,8 +491,9 @@ final class Connection {
                 }
             }
             onStreamOpen?()
-        } else if state == .connected {
+        } else if state == .connected, !switching {
             set(.offline("Your desktop stopped answering. Trying again."))
+            recover()
         }
     }
 

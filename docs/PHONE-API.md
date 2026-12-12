@@ -13,11 +13,13 @@ A phone is paired once, with a code shown in the desktop app (Settings, Remote a
 Signed-in desktop session only. Makes a code.
 
 ```json
-{ "code": "482913", "expires_at": "2026-11-12T08:10:00Z", "address": "https://example-host:8422" }
+{ "code": "482913", "expires_at": "2026-11-12T08:10:00Z", "address": "https://example-host:8422",
+  "addresses": [ { "kind": "cloudflare", "url": "https://example.kairos-agents.com" } ], "identity": { "install": "<64 hex>", "public_key": "<base64url>" } }
 ```
 
 - Six digits, valid 10 minutes, works once. Starting a new code cancels the old one for that account.
-- `address` is the desktop's current remote address, or `null` when remote access is off.
+- `address` is the desktop's current Tailscale address, or `null` when it is off. Older apps use only this.
+- `addresses` and `identity`: see "The address list".
 
 ### `POST /api/phone/pair/claim`
 
@@ -34,7 +36,9 @@ Answers `200`:
   "token": "kph_...",
   "device_id": "d_3f9c...",
   "account": { "username": "alex", "is_admin": true, "color": "teal" },
-  "server": { "name": "Kairos", "version": "2.3.0" }
+  "server": { "name": "Kairos", "version": "2.3.0" },
+  "addresses": [ { "kind": "cloudflare", "url": "https://example.kairos-agents.com" } ],
+  "identity": { "install": "<64 hex>", "public_key": "<base64url>" }
 }
 ```
 
@@ -51,8 +55,27 @@ Every later request carries `Authorization: Bearer kph_...`. The desktop treats 
 Who am I, and is the token still good.
 
 ```json
-{ "account": { "username": "alex", "is_admin": true, "color": "teal" }, "device_id": "d_3f9c...", "server": { "name": "Kairos", "version": "2.3.0" } }
+{ "account": { "username": "alex", "is_admin": true, "color": "teal" }, "device_id": "d_3f9c...", "server": { "name": "Kairos", "version": "2.3.0" },
+  "addresses": [ { "kind": "cloudflare", "url": "https://example.kairos-agents.com" }, { "kind": "tailscale", "url": "https://example-host:8422" } ],
+  "identity": { "install": "<64 hex>", "public_key": "<base64url>" } }
 ```
+
+### The address list
+
+`addresses` (in `pair/start`, `pair/claim` and `session`) is every way to reach the desktop that is up now, best first. The app reads it on
+every connect, keeps it, and tries it in order; when it is offline it uses the saved list. Missing from an older desktop.
+
+- `kind` is `home`, `cloudflare` or `tailscale`; `url` is an https origin with no path. `home` (the same-network shortcut, a later unit)
+  will also carry `fingerprint`; the app ignores `home` and any kind it does not know until then.
+- The app keeps only https. A `cloudflare` entry only for `<name>.kairos-agents.com` on port 443. A `tailscale` entry only when the app
+  already holds that address, or the list came through its own signed-in `session`, or it is the address the code was claimed at.
+- `identity` is the desktop's install key: `install` is the SHA-256 of its Ed25519 public key (hex), `public_key` the key (base64url).
+  The app keeps `install` from the pairing answer (after the claimed address signs a fresh question with that key) or, for an older
+  pairing, from the first `session` over the address it already used. Before it sends the token to any address it has not used before, it asks
+  `GET /api/phone/identity?nonce=<16 to 64 letters, digits, - or _>` there with no token. The answer is `{install, public_key, signature}`: the
+  app checks that `install` is the saved one, that the key hashes to it, and that `signature` (base64url, Ed25519) is over the text
+  `kairos-identity-v1:` plus the nonce. A different answer, or none, and the token is not sent there.
+- A pairing keeps its first address as its name (`PairedDesktop.address`); the list says where to connect. An older pairing is read as a list of that one address, so it never needs pairing again.
 
 ### `GET /api/phone/devices`
 

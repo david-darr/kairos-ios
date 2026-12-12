@@ -272,8 +272,10 @@ final class APIClient {
     }
 
     /// Any method. A JSON body is sent when `json` is given, even an empty one.
-    func request<T: Decodable>(_ method: String, _ path: String, query: [String: String?] = [:], json: [String: Any]? = nil) async throws -> T {
+    func request<T: Decodable>(_ method: String, _ path: String, query: [String: String?] = [:], json: [String: Any]? = nil,
+                               timeout: TimeInterval? = nil) async throws -> T {
         var request = try urlRequest(method, path, query: query)
+        if let timeout { request.timeoutInterval = timeout }
         if let data = try body(json) {
             request.httpBody = data
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -281,8 +283,8 @@ final class APIClient {
         return try decode(try await send(request))
     }
 
-    func get<T: Decodable>(_ path: String, query: [String: String?] = [:]) async throws -> T {
-        try await request("GET", path, query: query)
+    func get<T: Decodable>(_ path: String, query: [String: String?] = [:], timeout: TimeInterval? = nil) async throws -> T {
+        try await request("GET", path, query: query, timeout: timeout)
     }
 
     func post<T: Decodable>(_ path: String, json: [String: Any] = [:]) async throws -> T {

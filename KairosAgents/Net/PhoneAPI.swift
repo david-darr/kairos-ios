@@ -20,6 +20,10 @@ nonisolated struct PhonePairClaimDTO: Decodable, Sendable {
     var deviceId: String?
     var account: PhoneAccountDTO?
     var server: PhoneServerDTO?
+    /// Every way to reach the desktop that is up now, best first (Cloudflare plan U8). Missing from an older desktop.
+    var addresses: [AnnouncedAddress]?
+    /// The desktop's install key, which the phone keeps to check an address it has not used before.
+    var identity: PhoneIdentityDTO?
 }
 
 /// GET /api/phone/session.
@@ -27,6 +31,8 @@ nonisolated struct PhoneSessionDTO: Decodable, Hashable, Sendable {
     var account: PhoneAccountDTO?
     var deviceId: String?
     var server: PhoneServerDTO?
+    var addresses: [AnnouncedAddress]?
+    var identity: PhoneIdentityDTO?
 }
 
 nonisolated struct PhoneDeviceDTO: Decodable, Hashable, Sendable, Identifiable {
@@ -86,8 +92,15 @@ extension APIClient {
         ])
     }
 
-    func phoneSession() async throws -> PhoneSessionDTO {
-        try await get("/api/phone/session")
+    func phoneSession(timeout: TimeInterval? = nil) async throws -> PhoneSessionDTO {
+        try await get("/api/phone/session", timeout: timeout)
+    }
+
+    /// GET /api/phone/identity: the desktop signs `nonce` with its install key. Asked of an address the phone has not
+    /// used before, with no token (the client is made without one), and with a short wait so a dead address is passed
+    /// over quickly.
+    func phoneIdentity(nonce: String, timeout: TimeInterval = 4) async throws -> PhoneIdentityDTO {
+        try await get("/api/phone/identity", query: ["nonce": nonce], timeout: timeout)
     }
 
     func phoneDevices() async throws -> PhoneDevicesDTO {

@@ -90,7 +90,9 @@ final class CallSession {
 
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var info: CallAudioStart?
-    @ObservationIgnored private var client: APIClient?
+    /// The desktop's client right now. Read fresh each time (never kept), so a call follows the address that is working
+    /// when the phone moves between the Kairos address and Tailscale (Cloudflare plan U8).
+    private var client: APIClient? { Connection.shared.client }
     @ObservationIgnored private var audio: CallAudio?
     @ObservationIgnored private var audioAllowed = false
     @ObservationIgnored private var audioRunning = false
@@ -230,7 +232,6 @@ final class CallSession {
             fail("Your desktop is not connected. Try again once it is.")
             return
         }
-        self.client = client
         switch AVAudioApplication.shared.recordPermission {
         case .denied:
             fail("Allow the microphone for Kairos in Settings to talk on a call.")
@@ -469,7 +470,6 @@ final class CallSession {
         }
         recordEnded = true
         recordID = nil
-        client = nil
         audioQueue = []; texts = []; workUpdates = []; announced = []; deferredReply = nil
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
