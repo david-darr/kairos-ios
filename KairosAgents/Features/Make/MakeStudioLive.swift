@@ -972,7 +972,8 @@ final class MakeStudioLive {
                                  guard state?.str("status") == "awaiting_approval", state?.int("version") == shown else {
                                      throw MakeStudioChanged(words: "This plan changed on your desktop since you read it. It is shown again now. Read it, then decide.")
                                  }
-                                 try await client.makeStudioPlanDecide(videoID, approve: approve, reason: reason.isEmpty ? "No reason given" : reason)
+                                 try await client.makeStudioPlanDecide(videoID, approve: approve, reason: reason.isEmpty ? "No reason given" : reason,
+                                                                       seenHash: state?.str("current_hash"))
                                  return nil
                              })
     }

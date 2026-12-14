@@ -130,6 +130,12 @@ nonisolated enum MakeStudioWire {
     /// The most the desktop takes for a reason (ReasonBody).
     static let reasonLimit = 500
     static let notesLimit = 1000
+
+    /// A plan's `current_hash` as the desktop writes it (video_plan.py: 24 lowercase hex characters). The desktop takes
+    /// up to 64; anything else is not sent.
+    static func planHash(_ hash: String) -> Bool {
+        (1...64).contains(hash.count) && hash.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+    }
 }
 
 // MARK: - Answers
@@ -608,9 +614,14 @@ extension APIClient {
         try await call("POST", Self.studio + "/posts/\(id)/prepare", json: [:])
     }
 
-    func makeStudioPlanDecide(_ videoID: String, approve: Bool, reason: String) async throws {
+    /// `seenHash` is the plan's `current_hash` from the plan read just before (a 2.4.0 desktop gives it; an older one
+    /// does not, and refuses fields it does not know, so nothing is sent then). The desktop refuses the decision with a
+    /// conflict if the plan changed after that read.
+    func makeStudioPlanDecide(_ videoID: String, approve: Bool, reason: String, seenHash: String? = nil) async throws {
         let path = "/api/videos/" + (try MakeStudioWire.pathID(videoID)) + "/plan/" + (approve ? "approve" : "reject")
-        try await call("POST", path, json: approve ? [:] : ["reason": String(reason.prefix(MakeStudioWire.reasonLimit))])
+        var body: [String: Any] = approve ? [:] : ["reason": String(reason.prefix(MakeStudioWire.reasonLimit))]
+        if let seenHash, MakeStudioWire.planHash(seenHash) { body["expected_hash"] = seenHash }
+        try await call("POST", path, json: body)
     }
 
     func makeStudioSheetDecide(_ characterID: String, version: Int, approve: Bool, reason: String) async throws {
@@ -794,7 +805,8 @@ nonisolated enum MakeStudioSamples {
     """#
 
     static let planState = #"""
-    {"chaptered": true, "status": "awaiting_approval", "hash": "0a1b2c3d4e5f60718293a4b5", "version": 3, "text": "Shot plan", "current": "Shot plan"}
+    {"chaptered": true, "status": "awaiting_approval", "hash": "0a1b2c3d4e5f60718293a4b5", "version": 3, "text": "Shot plan", "current": "Shot plan",
+     "current_hash": "0a1b2c3d4e5f60718293a4b5"}
     """#
 
     static let batch = #"""
@@ -878,6 +890,11 @@ nonisolated enum MakeStudioSamples {
             let detail = MakeStudioDetailDTO(try KJSON.decode(JSONValue.self, from: MakeStudioSamples.detail))
             let packs = MakeStudioWire.rows(MakeStudioRow(try KJSON.decode(JSONValue.self, from: MakeStudioSamples.packs))?.list("stylePacks") ?? [], MakeStudioPackChoiceDTO.init)
             let plan = MakeStudioRow(try KJSON.decode(JSONValue.self, from: MakeStudioSamples.planState))
+            // A 2.4.0 desktop's plan names the hash to send back; only a well-formed one is sent.
+            guard plan?.str("current_hash").map(MakeStudioWire.planHash) == true, !MakeStudioWire.planHash(""),
+                  !MakeStudioWire.planHash("0A1B"), !MakeStudioWire.planHash(String(repeating: "a", count: 65)) else {
+                throw SampleMismatch("plan hash")
+            }
             let batch = try KJSON.decode(JSONValue.self, from: MakeStudioSamples.batch)
             let clash = try KJSON.decode(APIErrorBody.self, from: MakeStudioSamples.conflict)
             let watch = MakeStudioWire.rows(try KJSON.decode(JSONValue.self, from: MakeStudioSamples.watch).object?["findings"]?.array ?? []) { row -> MakeStudioWarningDTO? in

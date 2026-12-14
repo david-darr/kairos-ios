@@ -94,18 +94,22 @@ nonisolated enum MakeVideoWire {
     /// The desktop's names for the aspect in a render's file name (video_render.py: the aspect with ":" as "-").
     static let renderSlugs: [(slug: String, aspect: String)] = [("16-9", "16:9"), ("9-16", "9:16"), ("1-1", "1:1")]
 
-    /// A finished MP4's file name as the desktop writes it, "9-16-v2.mp4": its aspect and its number (the render's own
-    /// counter, not the video's version). Any other file in the renders folder (a thumbnail, a sheet, a WebM) is nil.
-    static func renderName(_ name: String) -> (aspect: String, number: Int)? {
+    /// A finished MP4's file name as the desktop writes it, "9-16-v2.mp4" for a master or "9-16-w1.mp4" for a
+    /// workprint (video_render.py: the fast half-size draft): its aspect, its number (the render's own counter, one per
+    /// kind, not the video's version) and whether it is a workprint. Any other file in the renders folder (a thumbnail,
+    /// a sheet, a WebM) is nil.
+    static func renderName(_ name: String) -> (aspect: String, number: Int, workprint: Bool)? {
         guard name.hasSuffix(".mp4"), name.count <= 40 else { return nil }
         let stem = String(name.dropLast(4))
-        guard let mark = stem.range(of: "-v", options: .backwards) else { return nil }
-        let slug = String(stem[..<mark.lowerBound])
-        let digits = String(stem[mark.upperBound...])
+        guard let dash = stem.lastIndex(of: "-") else { return nil }
+        let slug = String(stem[..<dash])
+        let rest = stem[stem.index(after: dash)...]
+        guard let letter = rest.first, letter == "v" || letter == "w" else { return nil }
+        let digits = String(rest.dropFirst())
         guard let aspect = renderSlugs.first(where: { $0.slug == slug })?.aspect,
               !digits.isEmpty, digits.count <= 6, !digits.hasPrefix("0"),
               digits.allSatisfy({ $0 >= "0" && $0 <= "9" }), let number = Int(digits) else { return nil }
-        return (aspect, number)
+        return (aspect, number, letter == "w")
     }
 }
 
@@ -115,6 +119,8 @@ nonisolated struct MakeVideoRenderFile: Equatable, Identifiable, Sendable {
     var file: String
     /// The render's own counter in its file name.
     var number: Int
+    /// A workprint: the desktop's fast half-size draft ("-w" in its name), not the full master.
+    var workprint: Bool
     /// The saved version of the video it was drawn from, when the desktop's job says.
     var version: Int?
     /// The size, when the desktop's job gives one. Otherwise the download tells it once it starts.
@@ -126,6 +132,7 @@ nonisolated struct MakeVideoRenderFile: Equatable, Identifiable, Sendable {
         self.file = file
         aspect = parsed.aspect
         number = parsed.number
+        workprint = parsed.workprint
         self.version = version
         self.bytes = bytes
     }
@@ -393,7 +400,7 @@ nonisolated struct MakeVideoResourcesDTO: Equatable {
         longRenders = MakeVideoWire.dicts(raw["long_renders"]).map { MakeVideoLongRenderDTO($0) }
     }
 
-    /// The newest finished MP4 for each aspect, named by the desktop's own folder listing, with the version it was
+    /// The newest finished MP4 for each aspect (the newest master, or the newest workprint when there is no master yet), named by the desktop's own folder listing, with the version it was
     /// drawn from where a job or a stored long render says so. Nothing is started to read this.
     func latestRenders() -> [MakeVideoRenderFile] {
         var best: [String: MakeVideoRenderFile] = [:]
@@ -407,7 +414,9 @@ nonisolated struct MakeVideoResourcesDTO: Equatable {
                 version = long.version
             }
             guard let item = MakeVideoRenderFile(file: name, version: version, bytes: bytes) else { continue }
-            if let old = best[item.aspect], old.number >= item.number { continue }
+            // A master always wins over a workprint; within one kind the higher number is the newer.
+            if let old = best[item.aspect],
+               (!old.workprint && item.workprint) || (old.workprint == item.workprint && old.number >= item.number) { continue }
             best[item.aspect] = item
         }
         let order = MakeVideoWire.renderSlugs.map(\.aspect)
@@ -560,9 +569,14 @@ extension APIClient {
     }
 
     /// POST /api/videos/{id}/render for an MP4. Starts minutes of work on the desktop and answers the job at once.
-    func makeVideoRenderStart(_ id: String, aspect: String) async throws -> MakeVideoJobDTO {
+    /// `workprint` asks for the fast half-size draft. `mode` is sent only then: a master is the desktop's default, so
+    /// the body for a master is the one every desktop accepts. Desktops before 2.3.0 refuse `mode`; only offer a
+    /// workprint to a desktop at 2.3.0 or later.
+    func makeVideoRenderStart(_ id: String, aspect: String, workprint: Bool = false) async throws -> MakeVideoJobDTO {
         let video = try MakeVideoWire.pathID(id)
-        let data = try await makeVideoSend("POST", "/api/videos/\(video)/render", json: ["aspect": aspect, "format": "mp4"])
+        var body: [String: Any] = ["aspect": aspect, "format": "mp4"]
+        if workprint { body["mode"] = "workprint" }
+        let data = try await makeVideoSend("POST", "/api/videos/\(video)/render", json: body)
         guard let job = MakeVideoJobDTO(try MakeVideoWire.object(data)) else { throw APIError.unreadable("job") }
         return job
     }
@@ -746,6 +760,11 @@ nonisolated enum MakeVideoSamples {
      "long_renders": [{"aspect": "16:9", "status": "ready", "file": "16-9-v1.mp4", "version": 5, "chapters": []}, "not a render"]}
     """#
 
+    /// Workprints beside masters: 9:16 has a master and a later workprint, 1:1 only workprints.
+    static let workprintsListed = #"""
+    {"assets": [], "renders": ["9-16-v1.mp4", "9-16-w1.mp4", "9-16-w2.mp4", "1-1-w1.mp4", "1-1-w3.mp4"], "jobs": []}
+    """#
+
     static let review = #"""
     {"comments": [{"id": "m1a2b3c4d5", "t": 3.5, "x": 0.5, "y": 0.4, "text": "The caption feels long here.", "under": "", "status": "open", "created": 1793000100.0},
                   {"id": "m6e7f8a9b0", "t": 9, "x": 0.2, "y": 0.8, "text": "Music could dip lower.", "under": "", "status": "resolved", "created": 1793000200.0}],
@@ -831,9 +850,18 @@ nonisolated enum MakeVideoSamples {
             let export = list.jobs.first { $0.isExport }
             guard export?.bytes == 123456, export.flatMap({ MakeVideoRenderFile(job: $0) }) == nil else { throw SampleMismatch("export size") }
             guard MakeVideoWire.renderName("1-1-v12.mp4")?.number == 12, MakeVideoWire.renderName("9-16-v0.mp4") == nil,
+                  MakeVideoWire.renderName("9-16-w1.mp4")?.workprint == true, MakeVideoWire.renderName("9-16-v1.mp4")?.workprint == false,
+                  MakeVideoWire.renderName("9-16-w0.mp4") == nil, MakeVideoWire.renderName("9-16-x1.mp4") == nil,
+                  MakeVideoWire.renderName("9-16-w1.webm") == nil, MakeVideoWire.renderName("9-16-1.mp4") == nil,
                   MakeVideoWire.renderName("9-16-v1.webm") == nil, MakeVideoWire.renderName("thumb-9-16.png") == nil,
                   MakeVideoWire.renderName("../9-16-v1.mp4") == nil, MakeVideoWire.renderName("4-3-v1.mp4") == nil else {
                 throw SampleMismatch("render names")
+            }
+            // A workprint is readable, and a master is offered over any workprint of its aspect.
+            let mixed = MakeVideoResourcesDTO(try MakeVideoWire.object(Data(MakeVideoSamples.workprintsListed.utf8))).latestRenders()
+            guard mixed.count == 2, mixed[0].aspect == "9:16", mixed[0].file == "9-16-v1.mp4", !mixed[0].workprint,
+                  mixed[1].aspect == "1:1", mixed[1].file == "1-1-w3.mp4", mixed[1].workprint, mixed[1].number == 3 else {
+                throw SampleMismatch("workprints")
             }
             // What the preview's web view may ask the desktop for.
             let video = "a1b2c3d4e5f6"

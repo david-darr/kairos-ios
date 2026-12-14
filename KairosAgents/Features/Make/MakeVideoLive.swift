@@ -2026,7 +2026,7 @@ struct EditorLiveRenderCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(item.aspect) video")
+                    Text(item.workprint ? "\(item.aspect) workprint" : "\(item.aspect) video")
                         .font(KFont.ui(16, .medium, relativeTo: .body))
                         .foregroundStyle(Palette.ink)
                     Text(rowDetail(item, live: live))
@@ -2067,6 +2067,7 @@ struct EditorLiveRenderCard: View {
 
     private func rowDetail(_ item: MakeVideoRenderFile, live: MakeVideoLive) -> String {
         var parts: [String] = []
+        if item.workprint { parts.append("Workprint \(item.number), a quick half-size draft") }
         if let version = item.version {
             parts.append("Rendered from version \(version)")
             if let now = live.doc?.version, version < now { parts.append("the video has changed since") }
