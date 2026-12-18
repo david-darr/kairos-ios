@@ -44,6 +44,10 @@ final class CallCenter {
         var viaCallKit = false
         /// The call is really open: CallKit was told it connected and its Live Activity began.
         var opened = false
+        /// A call in a Chats session (the desktop's host feature chat_calls), not with a bot: `chatID` is that
+        /// session and `bot` is only the stand-in that names it ("Kairos", CallCenter.chatCallBot). Set only by
+        /// startChatCall, never inferred from an empty bot id (an answered ring has one until the desktop names it).
+        var chatCall = false
     }
 
     /// A call that could not connect or could not go on: the call screen stays up and says why, with Try again.
@@ -51,6 +55,8 @@ final class CallCenter {
         let bot: Bot
         let chatID: String?
         let message: String
+        /// The failed call was a Chats session's (Session.chatCall).
+        var chatCall = false
     }
 
     static let cannotStartLine = "This \(Device.noun) could not start the call. End any other call, then try again."
@@ -303,14 +309,35 @@ final class CallCenter {
     /// `present` asks the shell to show the call screen; a call screen that is already up passes false.
     /// `chatID` is the bot's conversation the call was started from: the call and its summary belong to it.
     func startCall(with bot: Bot, present: Bool = true, chatID: String? = nil) {
-        if let session, session.bot.id == bot.id {
+        if let session, !session.chatCall, session.bot.id == bot.id {
             if present { showingCall = true }
             return
         }
+        begin(Session(uuid: UUID(), bot: bot, chatID: chatID, viaCallKit: Self.usesCallKit), present: present)
+    }
+
+    /// Who a Chats call is with: Kairos itself, as the desktop's call bar names it. Its empty id is what the desktop
+    /// expects as `agent_id` for a Chats call (call_routes.py: Start.agent_id).
+    static let chatCallBot = Bot(id: "", name: "Kairos", role: "", colorHex: Palette.botGold, status: .online)
+
+    /// A call in a Chats session (`sessionID`, a chat with no bot), as the desktop's call bar starts one. The desktop
+    /// answers it only while its host feature chat_calls is on; otherwise the call fails with the desktop's words.
+    func startChatCall(sessionID: String, present: Bool = true) {
+        guard !sessionID.isEmpty else { return }
+        if let session, session.chatCall, session.chatID == sessionID {
+            if present { showingCall = true }
+            return
+        }
+        var made = Session(uuid: UUID(), bot: Self.chatCallBot, chatID: sessionID, viaCallKit: Self.usesCallKit)
+        made.chatCall = true
+        begin(made, present: present)
+    }
+
+    private func begin(_ made: Session, present: Bool) {
         if session != nil { endCall() }
         dropFailure()
-        let uuid = UUID()
-        session = Session(uuid: uuid, bot: bot, chatID: chatID, viaCallKit: Self.usesCallKit)
+        let uuid = made.uuid, bot = made.bot
+        session = made
         muted = false
         speaker = Self.speakerAtStart
         if present { showingCall = true }
@@ -319,7 +346,7 @@ final class CallCenter {
             Task { _ = await AVAudioApplication.requestRecordPermission() }
         }
         if Self.usesCallKit {
-            let handle = CXHandle(type: .generic, value: "kairos-bot-" + bot.id)
+            let handle = CXHandle(type: .generic, value: made.chatCall ? "kairos-chat-" + (made.chatID ?? "") : "kairos-bot-" + bot.id)
             let action = CXStartCallAction(call: uuid, handle: handle)
             action.contactIdentifier = bot.name
             controller.request(CXTransaction(action: action)) { error in
@@ -619,7 +646,7 @@ final class CallCenter {
         muted = false
         if let message {
             dropFailure()
-            failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message)
+            failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message, chatCall: ended.chatCall)
             // No call screen up (the call was minimized): bring one up to say so. If none comes up in time (the
             // shell cannot present over another full-screen view), the failure is dropped, not left behind.
             if !screenVisible {

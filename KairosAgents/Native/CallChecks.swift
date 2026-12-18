@@ -156,6 +156,31 @@ enum CallChecks {
                 try expect(calls.session == nil && calls.failure == nil && !calls.showingCall, "the end left something behind")
                 return "the other side ending closes cleanly"
             }),
+            // A call in a Chats session (no bot): its own kind of session, never mixed up with a bot's.
+            ("call.chats-session", {
+                let calls = CallCenter.shared
+                let wasVisible = calls.screenVisible
+                calls.screenVisible = true
+                defer { calls.screenVisible = wasVisible }
+                calls.startChatCall(sessionID: "check-session", present: false)
+                try expect(calls.session != nil, "no call started")
+                guard let first = calls.session else { return "" }
+                try expect(first.chatCall && first.chatID == "check-session" && first.bot.id.isEmpty && first.bot.name == "Kairos",
+                           "not a Chats call for that session")
+                calls.startChatCall(sessionID: "check-session", present: false)
+                try expect(calls.session?.uuid == first.uuid, "calling the same session again started a second call")
+                calls.endFromCall(failure: CallCenter.notTakenLine)
+                try expect(calls.failure?.chatCall == true && calls.failure?.chatID == "check-session", "the failure forgot it was a Chats call")
+                calls.startCall(with: SampleData.kip, present: false)
+                try expect(calls.session?.chatCall == false && calls.session?.bot.id == SampleData.kip.id && calls.failure == nil,
+                           "a bot call after it was not a plain bot call")
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                calls.endFromCall(failure: nil)
+                calls.clearFailure()
+                calls.showingCall = false
+                return "a Chats call is its own; a bot call after it is as before"
+            }),
             // Review fixes: each would have failed before them.
             ("M-2 call.unseen-failure-does-not-block", {
                 let calls = CallCenter.shared

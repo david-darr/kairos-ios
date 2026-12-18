@@ -258,8 +258,11 @@ final class CallSession {
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard let session = CallCenter.shared.session, session.uuid == info.callID else { return }
-        let botID = session.bot.id
-        guard !botID.isEmpty else {
+        // A Chats session's call (CallCenter.startChatCall) has no bot: agent_id is "", the parent is that session, and
+        // the connection and voice are the defaults with no bot's own, as the desktop's call bar picks them.
+        let chatCall = session.chatCall
+        let botID = chatCall ? "" : session.bot.id
+        guard chatCall || !botID.isEmpty else {
             fail("The call could not start. Try again.")
             return
         }
@@ -272,7 +275,8 @@ final class CallSession {
             let speech = try await status, connections = try await choices, bots = try await roster
             let voices = await catalog, live = await settings
             guard current(mine) else { return }
-            guard let agent = bots.first(where: { $0.id == botID }) else {
+            let agent = chatCall ? nil : bots.first(where: { $0.id == botID })
+            if !chatCall && agent == nil {
                 fail("This bot is not on your desktop any more.")
                 return
             }
@@ -280,18 +284,27 @@ final class CallSession {
                 fail(Self.setUpSpeechLine)
                 return
             }
-            guard let conversation = CallDefaults.conversation(connections, botEndpoint: agent.endpointId, botModel: agent.modelOverride) else {
+            guard let conversation = CallDefaults.conversation(connections, botEndpoint: agent?.endpointId, botModel: agent?.modelOverride) else {
                 fail("Add a model in Kairos on your desktop to talk on a call.")
                 return
             }
             speechModel = model
-            voice = CallDefaults.voice(voices, botVoice: agent.voiceId)
+            voice = CallDefaults.voice(voices, botVoice: agent?.voiceId)
             idleMinutes = max(1, min(60, live?.idleMinutes ?? 5))
             smartTurn = speech.turnDetect?.ready == true
-            if agent.callMode == "realtime" || agent.callMode == "live" {
+            if agent?.callMode == "realtime" || agent?.callMode == "live" {
                 line = "Realtime voice is not on the \(Device.noun), so this call uses Kairos Voice."
             }
-            let parent = try await conversationID(client, botID: botID, known: session.chatID)
+            let parent: String
+            if chatCall {
+                guard let sessionID = session.chatID, !sessionID.isEmpty else {
+                    fail("The call could not start. Try again.")
+                    return
+                }
+                parent = sessionID
+            } else {
+                parent = try await conversationID(client, botID: botID, known: session.chatID)
+            }
             guard current(mine) else { return }
             // The ring's reason becomes the bot's first words. A ring the desktop no longer offers still gets a call.
             let ring = info.ringID.flatMap { Self.isRingID($0) ? $0 : nil }
