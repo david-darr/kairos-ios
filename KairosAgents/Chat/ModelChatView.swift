@@ -91,6 +91,8 @@ private struct ModelChatScreen: View {
     @State private var usageLoading = true
     /// The new chat's heading and placeholder, drawn once per opening (HomeWords).
     @State private var words: (heading: String, placeholder: String)?
+    /// A new chat's three starts from your work (GET /api/chat/suggestions); empty on a desktop without it.
+    @State private var suggestions: [ChatSuggestionDTO] = []
     @State private var dictation = ChatDictation()
     /// Where the conversation is: near the bottom or not (Jump to latest).
     @State private var nearBottom = true
@@ -100,6 +102,8 @@ private struct ModelChatScreen: View {
     @State private var afterDrawer: AfterDrawer?
     /// Wait on the Limit card: the bar comes back.
     @State private var limitWaived = false
+    /// GET /api/sessions/{id}/limit: nil until read, and on a desktop without it (then the usage rings decide).
+    @State private var limit: ChatLimitDTO?
     /// Your message being edited (C-Msg-edit): the next send cuts the chat back to before it and sends the new words.
     @State private var editing: TranscriptEntry?
 
@@ -192,7 +196,17 @@ private struct ModelChatScreen: View {
         .overlay { popupLayer }
         .animation(Motion.bouncy, value: popup)
         .task { await loadUsage() }
-        .onAppear { if words == nil && chat.isEmpty { words = HomeWords.next() } }
+        .onChange(of: chat.isBusy) { if !chat.isBusy { Task { await loadLimit() } } }
+        .onAppear {
+            guard words == nil, chat.isEmpty else { return }
+            words = HomeWords.next(served: chat.isSample ? nil : HomeWordsServed.stored)
+            if !chat.isSample { Task { await HomeWordsServed.refresh() } }
+        }
+        .task {
+            guard chat.isEmpty, !chat.isSample, let client = Connection.shared.client,
+                  let read = try? await client.chatSuggestions() else { return }
+            withAnimation(Motion.snappy) { suggestions = read }
+        }
         .onChange(of: dictation.phase) {
             if case .failed(let reason) = dictation.phase {
                 chrome.say(reason)
@@ -432,6 +446,31 @@ private struct ModelChatScreen: View {
         usageLoading = true
         usage = (try? await store.loadModelUsage()) ?? []
         usageLoading = false
+        await loadLimit()
+    }
+
+    private func loadLimit() async {
+        guard let id = chat.id, !chat.isSample, let client = Connection.shared.client else { return }
+        if let read = try? await client.chatLimit(sessionID: id) { limit = read }
+    }
+
+    /// The limit card's "Use …": the existing model change, to the connection the desktop suggests.
+    private func switchModel(_ to: ChatLimitDTO.Switch) {
+        Haptics.tap()
+        chat.apply { settings in
+            settings.modelID = to.endpointId
+            settings.modelName = to.name ?? to.model ?? "Model"
+            settings.source = to.kind ?? ""
+            settings.versionID = nil
+            settings.versionName = nil
+            settings.effort = nil
+            settings.efforts = []
+        }
+        withAnimation(Motion.snappy) { limit = nil }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            await loadLimit()
+        }
     }
 
     private func startRename() {
@@ -658,10 +697,30 @@ private struct ModelChatScreen: View {
                     .frame(height: 32)
                     .kGlass(Capsule())
             }
+            if !suggestions.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(suggestions) { suggestion in
+                        SuggestionRow(suggestion: suggestion) { pick(suggestion) }
+                    }
+                }
+                .padding(.top, 18)
+                .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 150)
+        .padding(.top, suggestions.isEmpty ? 150 : 110)
         .padding(.horizontal, 20)
+    }
+
+    /// A chat suggestion opens that chat; a calendar one puts its words in the box to send or change.
+    private func pick(_ suggestion: ChatSuggestionDTO) {
+        Haptics.tap()
+        if suggestion.kind == "chat", let id = suggestion.sessionId {
+            router.push(.chat(id), on: hostTab ?? router.tab)
+        } else {
+            chat.typed(suggestion.text)
+            typing = true
+        }
     }
 
     private var projectName: String? {
@@ -817,15 +876,22 @@ private struct ModelChatScreen: View {
     }
 
     /// This chat's model is used up (its 5-hour reading at 100%), and the person has not chosen to wait.
-    private var limited: ModelUsageGroup? {
-        guard !limitWaived, let row = usageRow, (row.hour ?? 0) >= 100 || (row.week ?? 0) >= 100 else { return nil }
-        return row
+    private var limited: LimitShown? {
+        guard !limitWaived else { return nil }
+        if let limit {
+            guard limit.limited == true else { return nil }
+            return LimitShown(name: limit.name ?? chat.settings.modelName,
+                              resets: limit.resetsAt.map { Date(timeIntervalSince1970: $0) }, switches: limit.switchTo ?? [])
+        }
+        guard let row = usageRow, (row.hour ?? 0) >= 100 || (row.week ?? 0) >= 100 else { return nil }
+        return LimitShown(name: row.name, resets: row.hourReset ?? row.weekReset, switches: [])
     }
 
     private var chatBottom: some View {
         VStack(spacing: 8) {
             if let limited {
-                LimitCard(usage: limited, otherModel: { popup = .model }, wait: { withAnimation(Motion.snappy) { limitWaived = true } })
+                LimitCard(shown: limited, use: switchModel, otherModel: { popup = .model },
+                          wait: { withAnimation(Motion.snappy) { limitWaived = true } })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !chat.queue.isEmpty {

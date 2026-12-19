@@ -218,6 +218,15 @@ nonisolated struct StepLine: Identifiable, Hashable, Sendable {
     /// The tool's own name ("Read", "Bash", "mcp__server__tool"), so the chat can say what it did in plain words.
     /// Empty for a line that is already plain (the sample desktop's).
     var name = ""
+    /// When the step began and ended, where the desktop says (step times). nil on an older desktop.
+    var started: Date?
+    var ended: Date?
+
+    /// How long it took, or has taken so far.
+    func duration(now: Date = Date()) -> TimeInterval? {
+        guard let started else { return nil }
+        return max(0, (ended ?? (done ? nil : now) ?? started).timeIntervalSince(started))
+    }
 }
 
 /// One thing in a model chat's transcript.

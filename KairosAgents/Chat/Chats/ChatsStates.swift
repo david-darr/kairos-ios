@@ -39,7 +39,11 @@ struct WorkCard: View {
                     Text("Step \(steps.count)")
                     if running {
                         Text("·")
-                        Text(started, style: .timer).monospacedDigit()
+                        // From the first step's own start when the desktop gives step times.
+                        Text(steps.first?.started ?? started, style: .timer).monospacedDigit()
+                    } else if let total = WorkCard.total(steps) {
+                        Text("·")
+                        Text(WorkCard.clock(total)).monospacedDigit()
                     }
                 }
                 .font(KFont.ui(13, relativeTo: .footnote))
@@ -62,6 +66,20 @@ struct WorkCard: View {
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(step.done ? Palette.inkDim : Palette.ink)
                         .lineLimit(1)
+                    Spacer(minLength: 6)
+                    // Step times (gold): a finished step's length; the running one counts up.
+                    if let begun = step.started {
+                        Group {
+                            if step.done, let length = step.duration() {
+                                Text(WorkCard.clock(length))
+                            } else if !step.done {
+                                Text(begun, style: .timer)
+                            }
+                        }
+                        .font(KFont.ui(12.5, .medium, relativeTo: .caption))
+                        .foregroundStyle(Palette.goldText)
+                        .monospacedDigit()
+                    }
                 }
             }
             if steps.count > 3 {
@@ -79,6 +97,19 @@ struct WorkCard: View {
         }
         .padding(14)
         .kCard(radius: Radius.card)
+    }
+
+    /// From the first step's start to the last step's end, when the desktop gives step times.
+    static func total(_ steps: [StepLine]) -> TimeInterval? {
+        guard let first = steps.compactMap(\.started).min(), let last = steps.compactMap(\.ended).max() else { return nil }
+        return max(0, last.timeIntervalSince(first))
+    }
+
+    /// "0:42", "12:05", "1:02:10".
+    static func clock(_ seconds: TimeInterval) -> String {
+        let whole = Int(seconds.rounded())
+        let hours = whole / 3600, minutes = (whole % 3600) / 60, secs = whole % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
     }
 }
 
@@ -220,12 +251,20 @@ struct FailedCard: View {
 
 // MARK: - Limit
 
-/// Limit: a card over the bar: the full ring, "Claude · Personal is used up", when it resets, then Use another model
-/// (accent) and Wait. The bar is dimmed until a choice is made.
-/// The board's "Use Codex · Work" names a second account's model; no read says which model that would be, so the
-/// accent button opens the model card instead (ChatsGaps.limitSwitch).
+/// What the limit card says: the used-up model, when it starts again, and what the desktop suggests instead
+/// (GET /api/sessions/{id}/limit; from the usage rings, with no suggestions, on a desktop without it).
+struct LimitShown {
+    var name: String
+    var resets: Date?
+    var switches: [ChatLimitDTO.Switch]
+}
+
+/// Limit: a card over the bar: the full ring, "<model> is used up", when it resets, then "Use <suggested>" (accent,
+/// the desktop's first suggestion, another account of the same kind first), Other (the model card) and Wait. With no
+/// suggestion, the accent button is "Use another model". The bar is dimmed until a choice is made.
 struct LimitCard: View {
-    let usage: ModelUsageGroup
+    let shown: LimitShown
+    let use: (ChatLimitDTO.Switch) -> Void
     let otherModel: () -> Void
     let wait: () -> Void
 
@@ -233,19 +272,36 @@ struct LimitCard: View {
         HStack(alignment: .top, spacing: 14) {
             UsageRing(percent: 100, size: 40, showsNumber: false)
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(usage.name) is used up").font(KFont.ui(16, .semibold)).foregroundStyle(Palette.ink)
-                if let reset = usage.hourReset ?? usage.weekReset {
+                Text("\(shown.name) is used up").font(KFont.ui(16, .semibold)).foregroundStyle(Palette.ink)
+                if let reset = shown.resets {
                     Text("It starts again \(reset.formatted(.relative(presentation: .named))).")
                         .font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
                 }
                 HStack(spacing: 10) {
-                    Button(action: otherModel) {
-                        Text("Use another model")
-                            .font(KFont.ui(15, .semibold))
-                            .foregroundStyle(ChatsAccent.ink)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(ChatsAccent.fill, in: Capsule())
+                    if let first = shown.switches.first {
+                        Button { use(first) } label: {
+                            Text("Use \(first.name ?? first.model ?? "another")")
+                                .font(KFont.ui(15, .semibold))
+                                .foregroundStyle(ChatsAccent.ink)
+                                .lineLimit(1)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(ChatsAccent.fill, in: Capsule())
+                        }
+                        .accessibilityHint(first.sameKind == true ? "Another account of the same kind" : "")
+                        Button(action: otherModel) {
+                            Text("Other").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                        }
+                    } else {
+                        Button(action: otherModel) {
+                            Text("Use another model")
+                                .font(KFont.ui(15, .semibold))
+                                .foregroundStyle(ChatsAccent.ink)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(ChatsAccent.fill, in: Capsule())
+                        }
                     }
                     Button(action: wait) {
                         Text("Wait").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
@@ -357,5 +413,48 @@ struct EditingStrip: View {
         .kGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Editing your message: \(words)")
+    }
+}
+
+// MARK: - New chat suggestions
+
+/// One of a new chat's starts from your work: "Get ready for …" (your next event today) or "Pick up …" (a chat from
+/// this week). A quiet glass row; no motion of its own.
+struct SuggestionRow: View {
+    let suggestion: ChatSuggestionDTO
+    let pick: () -> Void
+
+    private var symbol: String { suggestion.kind == "calendar" ? "calendar" : "bubble.left.and.bubble.right" }
+
+    private var when: String? {
+        guard let at = suggestion.at else { return nil }
+        let date = Date(timeIntervalSince1970: at)
+        return suggestion.kind == "calendar" ? date.formatted(date: .omitted, time: .shortened) : FilesDrawer.when(date)
+    }
+
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Palette.goldText)
+                    .frame(width: 22)
+                Text(suggestion.text)
+                    .font(KFont.ui(15, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                if let when {
+                    Text(when).font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: 420, minHeight: 50)
+            .kGlass(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: true)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.98))
+        .accessibilityHint(suggestion.kind == "chat" ? "Opens that chat" : "Puts it in the message box")
     }
 }

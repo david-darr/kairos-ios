@@ -237,16 +237,44 @@ nonisolated enum HomeWords {
         return lastValid && at >= last ? at + 1 : at
     }
 
-    /// One opening's words: draws from both lists and remembers what it drew.
-    static func next(defaults: UserDefaults = .standard, date: Date = Date()) -> (heading: String, placeholder: String) {
+    /// The served greeting for `date`: the text of the last entry whose hour is at or before the local hour.
+    static func greeting(_ date: Date, served: [HomeWordsDTO.Greeting], calendar: Calendar = .current) -> String? {
+        let hour = calendar.component(.hour, from: date)
+        return served.sorted { $0.fromHour < $1.fromHour }.last { $0.fromHour <= hour }?.text
+    }
+
+    /// One opening's words: draws from both lists and remembers what it drew. `served`: the desktop's lists
+    /// (GET /api/home/words), used where they have lines; else the copy here.
+    static func next(defaults: UserDefaults = .standard, date: Date = Date(), served: HomeWordsDTO? = nil) -> (heading: String, placeholder: String) {
+        let headingList = served?.headings.flatMap { $0.isEmpty ? nil : $0 } ?? headings
+        let placeholderList = served?.placeholders.flatMap { $0.isEmpty ? nil : $0 } ?? placeholders
         func draw(_ list: [String], _ key: String) -> String {
             let last = defaults.object(forKey: key) as? Int ?? -1
             let at = pickIndex(list.count, last: last, random: Double.random(in: 0..<1))
             defaults.set(at, forKey: key)
             let line = list[at]
-            return line == "{greeting}" ? greeting(date) : line
+            guard line == "{greeting}" else { return line }
+            return served?.greetings.flatMap { greeting(date, served: $0) } ?? greeting(date)
         }
-        return (draw(headings, "kairos.home-heading"), draw(placeholders, "kairos.home-placeholder"))
+        return (draw(headingList, "kairos.home-heading"), draw(placeholderList, "kairos.home-placeholder"))
+    }
+}
+
+/// The desktop's home words (GET /api/home/words), kept per desktop and account for the next new chat, so a chat never
+/// changes its heading after it appears. A desktop without the route leaves the copy in HomeWords.
+@MainActor
+enum HomeWordsServed {
+    private static func key() -> String? { ChatThumbAccount.key.map { "chats.homeWords|" + $0 } }
+
+    static var stored: HomeWordsDTO? {
+        guard let key = key(), let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? KJSON.decode(HomeWordsDTO.self, from: data)
+    }
+
+    static func refresh() async {
+        guard let key = key(), let client = Connection.shared.client,
+              let read = try? await client.homeWords(), let data = try? JSONEncoder().encode(read) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }
 

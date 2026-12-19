@@ -119,6 +119,7 @@ struct ConnectorsDrawer: View {
     /// The chat's list: nil means every ordinary connector (enabled_integration_ids).
     @State private var chatIDs: [String]?
     @State private var saving = false
+    @State private var reconnecting: String?
     @State private var problem: String?
     @State private var told: String?
 
@@ -176,7 +177,12 @@ struct ConnectorsDrawer: View {
                     .accessibilityLabel("\(item.name) in this chat")
             }
             if item.needsSignIn {
-                Button("Reconnect") { told = ChatsGaps.reconnect }
+                Button {
+                    reconnect(item)
+                } label: {
+                    if reconnecting == item.id { ProgressView().controlSize(.small).tint(Palette.goldText) } else { Text("Reconnect") }
+                }
+                .disabled(reconnecting != nil)
                     .font(KFont.ui(14, .semibold, relativeTo: .footnote))
                     .foregroundStyle(Palette.goldText)
                     .padding(.horizontal, 12)
@@ -206,6 +212,37 @@ struct ConnectorsDrawer: View {
             }
         } catch {
             problem = error.plainWords
+        }
+    }
+
+    /// Reconnect: the desktop makes the provider's sign-in link and the phone opens it in Safari. Its last step returns
+    /// to the desktop's own address, which a phone cannot reach yet, so the line says where to finish if it stops there.
+    /// A desktop without the route keeps the plain line.
+    private func reconnect(_ item: ChatConnector) {
+        guard let accountID = item.reconnectID, let client = Connection.shared.client else {
+            told = ChatsGaps.reconnect
+            return
+        }
+        reconnecting = item.id
+        Task {
+            defer { reconnecting = nil }
+            do {
+                guard let answer = try await client.connectorReconnect(accountID: accountID) else {
+                    told = ChatsGaps.reconnect
+                    return
+                }
+                if answer.signedIn == true {
+                    told = "\(item.name) is signed in."
+                    await load()
+                } else if let link = answer.signInUrl, let url = URL(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+                    await UIApplication.shared.open(url)
+                    told = "Sign in to \(item.name) in Safari. If the last step does not finish, finish on your computer in Settings › Connectors."
+                } else {
+                    told = ChatsGaps.reconnect
+                }
+            } catch {
+                told = error.plainWords
+            }
         }
     }
 
@@ -432,9 +469,16 @@ struct CompactDrawer: View {
     let chat: ModelChatState
     let done: (Bool) -> Void
     @State private var working = false
+    /// GET .../context/compact-estimate; nil while unread or on a desktop without it.
+    @State private var estimate: CompactEstimateDTO?
+
+    private var now: Double? {
+        if let estimate, estimate.available == true, let percent = estimate.percentNow { return percent }
+        return chat.contextPercent
+    }
 
     var body: some View {
-        ChatDrawer(title: "Compact this chat", estimate: 320) {
+        ChatDrawer(title: "Compact this chat", estimate: 340) {
             Text("Kairos replaces the older messages with a summary, so the chat has room again. Recent messages stay as they are.")
                 .font(KFont.ui(15.5, relativeTo: .subheadline))
                 .foregroundStyle(Palette.inkDim)
@@ -443,12 +487,27 @@ struct CompactDrawer: View {
                 HStack {
                     Text("Now").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
                     Spacer()
-                    Text(chat.contextPercent.map { "\(Int($0.rounded()))% of context" } ?? "Not reported")
+                    Text(now.map { "\(Int($0.rounded()))% of context" } ?? "Not reported")
                         .font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim).monospacedDigit()
                 }
-                meter(chat.contextPercent ?? 0)
-                Text("After: much less, about the size of the summary.")
-                    .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                meter(now ?? 0)
+                if let estimate, estimate.available == true, let after = estimate.percentAfter {
+                    HStack {
+                        Text("After").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Text("about \(Int(after.rounded()))%")
+                            .font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.goldText).monospacedDigit()
+                    }
+                    .padding(.top, 4)
+                    meter(after)
+                    if estimate.canCompact == false {
+                        Text("There is not enough new conversation to fold yet.")
+                            .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                    }
+                } else {
+                    Text("After: much less, about the size of the summary.")
+                        .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                }
             }
             .padding(16)
             .kDrawerCard()
@@ -470,7 +529,11 @@ struct CompactDrawer: View {
                 .background(ChatsAccent.fill, in: Capsule())
             }
             .buttonStyle(PressStyle(scale: 0.97))
-            .disabled(working)
+            .disabled(working || estimate?.canCompact == false)
+        }
+        .task {
+            guard let id = chat.id, !chat.isSample, let client = Connection.shared.client else { return }
+            estimate = try? await client.compactEstimate(sessionID: id)
         }
     }
 

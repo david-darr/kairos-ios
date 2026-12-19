@@ -57,6 +57,27 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     /// A line written by a command typed in words (`kind` "text_control"): the change itself, as an object.
     /// The typed command's own message carries `true` here.
     var textControl: JSONValue?
+    /// A reply's work strip: the steps its turn took (core/work_steps.py). With the desktop's step_times on, each step
+    /// carries `started_at` and `ended_at`.
+    var work: ChatWorkDTO?
+}
+
+/// `work` on a saved reply.
+nonisolated struct ChatWorkDTO: Decodable, Hashable, Sendable {
+    var steps: [ChatWorkStepDTO]?
+    var seconds: Double?
+}
+
+nonisolated struct ChatWorkStepDTO: Decodable, Hashable, Sendable {
+    var name: String?
+    var kind: String?
+    var target: String?
+    var ok: Bool?
+    var seconds: Double?
+    var at: Double?
+    var startedAt: Double?
+    /// nil for a call that never finished.
+    var endedAt: Double?
 }
 
 /// `context_state` on a session and GET /api/sessions/{id}/context (core/token_usage.py: context_state).
@@ -143,6 +164,9 @@ nonisolated struct ChatToolStepDTO: Decodable, Hashable, Sendable {
     var output: String?
     var at: Double?
     var seconds: Double?
+    /// With the desktop's step_times on: when the step began, and (on "finished") when it ended. Unix seconds.
+    var startedAt: Double?
+    var endedAt: Double?
 }
 
 /// One answer an approval offers (core/permissions.py).

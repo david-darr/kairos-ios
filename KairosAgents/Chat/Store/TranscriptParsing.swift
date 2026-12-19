@@ -181,6 +181,7 @@ nonisolated enum TranscriptParsing {
             entry.files = parsed.files
             entry.sources = parsed.sources
             entry.designs = parsed.designs
+            entry.steps = savedSteps(message.work)
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
             }
@@ -264,6 +265,22 @@ nonisolated enum TranscriptParsing {
         let id = step.id ?? "step-\(steps.count)"
         let finished = step.phase == "finished"
         apply(id: id, name: step.name ?? "", text: stepText(name: step.name, summary: step.summary), finished: finished, failed: finished && step.ok == false, to: &steps)
+        if let index = steps.firstIndex(where: { $0.id == id }) {
+            if let started = step.startedAt { steps[index].started = Date(timeIntervalSince1970: started) }
+            if let ended = step.endedAt { steps[index].ended = Date(timeIntervalSince1970: ended) }
+        }
+    }
+
+    /// A saved reply's steps (`work.steps`), all finished.
+    static func savedSteps(_ work: ChatWorkDTO?) -> [StepLine] {
+        (work?.steps ?? []).enumerated().map { index, step in
+            let target = step.target?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var line = StepLine(id: "w\(index)", text: stepText(name: step.name, summary: target.isEmpty ? nil : target),
+                                done: true, failed: step.ok == false, name: step.name ?? "")
+            line.started = step.startedAt.map { Date(timeIntervalSince1970: $0) }
+            line.ended = step.endedAt.map { Date(timeIntervalSince1970: $0) }
+            return line
+        }
     }
 
     static func apply(id: String, name: String = "", text: String, finished: Bool, failed: Bool, to steps: inout [StepLine]) {

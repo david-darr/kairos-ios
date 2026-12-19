@@ -120,6 +120,8 @@ nonisolated struct ChatConnector: Identifiable, Hashable, Sendable {
     var everyChatIDs: [String] = []
     /// Whether it is on in this chat, once the chat's list is known.
     var onHere: Bool?
+    /// The account that needs signing in again (POST /api/mcp-connectors/{id}/reconnect).
+    var reconnectID: String?
 
     var toggles: Bool { !accountIDs.isEmpty }
 
@@ -133,6 +135,7 @@ nonisolated struct ChatConnector: Identifiable, Hashable, Sendable {
                                      line: "", needsSignIn: signedOut)
             item.accountIDs = on.map(\.id)
             item.everyChatIDs = on.filter { $0.rea != true && $0.optIn != true }.map(\.id)
+            item.reconnectID = accounts.first { $0.state == "signed_out" || $0.state == "error" }?.id
             if let chatIDs {
                 let here = chatIDs.map { Set($0) } ?? Set(item.everyChatIDs)
                 item.onHere = item.accountIDs.contains { here.contains($0) }
@@ -216,8 +219,6 @@ nonisolated enum ChatsGaps {
     static let folderPath = "This chat's folder"
     /// Connectors › Reconnect: signing a connector in again is a desktop-only write.
     static let reconnect = "Sign in again on your desktop, in Settings › Connectors."
-    /// Limit card: the account's reset time and a switch to another account need a usage-by-account read per chat.
-    static let limitSwitch = "Switching accounts from here is not available yet. Pick another model instead."
 }
 
 // MARK: - Live words while dictating
@@ -277,5 +278,142 @@ nonisolated enum PartialWAV {
         text("fmt "); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
         text("data"); u32(bytes)
         return out
+    }
+}
+
+// MARK: - Phone Chats routes (specs/phone-api.md "Phone Chats", routes/phone_chats_routes.py)
+//
+// Each answers 404 while its feature is off on the desktop (or the desktop is older): then these calls give nil and
+// the screen keeps its plain line, so an older desktop still works.
+
+/// GET /api/sessions/{id}/workspace/summary: the folder's display name (never its path) and how many files changed.
+nonisolated struct WorkspaceSummaryDTO: Decodable, Sendable {
+    var folder: String?
+    var kind: String?
+    var branch: String?
+    var filesChanged: Int?
+    var folders: Int?
+}
+
+/// GET /api/sessions/{id}/workspace/website: the running site, and `preview` (a path) while the phone may open it.
+nonisolated struct WorkspaceWebsiteDTO: Decodable, Sendable {
+    var running: Bool?
+    var ready: Bool?
+    /// A desktop app, not a website: nothing to preview.
+    var desktop: Bool?
+    var appName: String?
+    var startedAt: Double?
+    var exitCode: Int?
+    var preview: String?
+}
+
+/// POST /api/mcp-connectors/{id}/reconnect.
+nonisolated struct ConnectorReconnectDTO: Decodable, Sendable {
+    nonisolated struct Connector: Decodable, Sendable {
+        var id: String?
+        var name: String?
+        var accountLabel: String?
+    }
+    var connector: Connector?
+    var signedIn: Bool?
+    var signInUrl: String?
+}
+
+/// GET /api/chat/suggestions: at most three starts from the person's own work.
+nonisolated struct ChatSuggestionsDTO: Decodable, Sendable {
+    var suggestions: [ChatSuggestionDTO]?
+}
+
+nonisolated struct ChatSuggestionDTO: Decodable, Hashable, Sendable, Identifiable {
+    /// "calendar" or "chat".
+    var kind: String?
+    var text: String
+    var at: Double?
+    var sessionId: String?
+    var eventId: String?
+    var id: String { (sessionId ?? eventId ?? "") + "|" + text }
+}
+
+/// GET /api/sessions/{id}/context/compact-estimate.
+nonisolated struct CompactEstimateDTO: Decodable, Sendable {
+    var available: Bool?
+    var estimated: Bool?
+    var percentNow: Double?
+    var percentAfter: Double?
+    var usedTokens: Int?
+    var tokensAfter: Int?
+    var capacityTokens: Int?
+    var canCompact: Bool?
+}
+
+/// GET /api/sessions/{id}/limit: whether the chat's model is used up, when it starts again, and what to switch to.
+nonisolated struct ChatLimitDTO: Decodable, Sendable {
+    nonisolated struct Switch: Decodable, Hashable, Sendable, Identifiable {
+        var endpointId: String
+        var name: String?
+        var kind: String?
+        var model: String?
+        /// Another sign-in of the same kind (another account).
+        var sameKind: Bool?
+        var nearLimit: Bool?
+        var shared: Bool?
+        var id: String { endpointId }
+    }
+    var limited: Bool?
+    var endpointId: String?
+    var name: String?
+    var resetsAt: Double?
+    var switchTo: [Switch]?
+}
+
+/// GET /api/home/words: the new chat's headings and placeholders, shared with the desktop.
+nonisolated struct HomeWordsDTO: Codable, Sendable {
+    nonisolated struct Greeting: Codable, Sendable {
+        var fromHour: Int
+        var text: String
+    }
+    var headings: [String]?
+    var placeholders: [String]?
+    var greetings: [Greeting]?
+}
+
+extension APIClient {
+    /// nil when the desktop answers 404 (the feature is off, or the desktop is older).
+    static func unlessMissing<T>(_ work: () async throws -> T) async throws -> T? {
+        do {
+            return try await work()
+        } catch APIError.server(let status, _) where status == 404 {
+            return nil
+        }
+    }
+
+    func workspaceSummary(sessionID: String) async throws -> WorkspaceSummaryDTO? {
+        try await APIClient.unlessMissing { try await get("/api/sessions/\(sessionID)/workspace/summary") }
+    }
+
+    func workspaceWebsite(sessionID: String) async throws -> WorkspaceWebsiteDTO? {
+        try await APIClient.unlessMissing { try await get("/api/sessions/\(sessionID)/workspace/website") }
+    }
+
+    func connectorReconnect(accountID: String) async throws -> ConnectorReconnectDTO? {
+        let path = "/api/mcp-connectors/\(accountID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? accountID)/reconnect"
+        return try await APIClient.unlessMissing { try await request("POST", path, json: [:]) }
+    }
+
+    func chatSuggestions() async throws -> [ChatSuggestionDTO]? {
+        let answer: ChatSuggestionsDTO? = try await APIClient.unlessMissing { try await get("/api/chat/suggestions") }
+        return answer.map { Array(($0.suggestions ?? []).prefix(3)) }
+    }
+
+    func compactEstimate(sessionID: String) async throws -> CompactEstimateDTO? {
+        try await APIClient.unlessMissing { try await get("/api/sessions/\(sessionID)/context/compact-estimate") }
+    }
+
+    func chatLimit(sessionID: String) async throws -> ChatLimitDTO? {
+        try await APIClient.unlessMissing { try await get("/api/sessions/\(sessionID)/limit") }
+    }
+
+    func homeWords() async throws -> HomeWordsDTO? {
+        try await APIClient.unlessMissing { try await get("/api/home/words") }
     }
 }

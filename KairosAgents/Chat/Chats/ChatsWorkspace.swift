@@ -3,7 +3,9 @@ import SwiftUI
 /// Workspace (from •••): the chat's folder and how many files changed, then Files / Changes / Website.
 /// - Files: the folder as a tree in one card; folders gold; a changed file shows +n −n, a new one NEW.
 /// - Changes: one file at a time: its name and +n −n, then numbered lines with a + or − column on a soft ground.
-/// - Website: not readable from the phone yet (ChatsGaps.website), so it shows its unavailable state.
+/// - Website: the running site's state (GET .../workspace/website); Open website shows it full screen through the
+///   desktop's preview (WebsitePreview). A desktop without those routes keeps the plain line (ChatsGaps.website).
+/// Header: the folder's name and branch from GET .../workspace/summary (never its path), else the plain label.
 /// Foot: Open website, and Review changes (Next file while in Changes).
 struct WorkspaceDrawer: View {
     let sessionID: String
@@ -17,6 +19,11 @@ struct WorkspaceDrawer: View {
     @State private var problem: String?
     @State private var fileIndex = 0
     @State private var told: String?
+    @State private var summary: WorkspaceSummaryDTO?
+    @State private var website: WorkspaceWebsiteDTO?
+    /// The website read: nil while unread or on a desktop without it.
+    @State private var websiteProblem: String?
+    @State private var showingSite = false
 
     private var changedFiles: [WorkspaceChangeDTO] { changes?.files ?? [] }
     private var byPath: [String: WorkspaceChangeDTO] {
@@ -33,8 +40,9 @@ struct WorkspaceDrawer: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 26)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(ChatsGaps.folderPath)
+                        Text(folderLine)
                             .font(.system(size: 13, design: .monospaced)).foregroundStyle(Palette.inkFaint)
+                            .lineLimit(1)
                         Text(changedLine).font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
                     }
                     Picker("View", selection: $tab) {
@@ -47,7 +55,7 @@ struct WorkspaceDrawer: View {
                         switch tab {
                         case .files: filesView
                         case .changes: changesView
-                        case .website: DrawerUnavailable(line: ChatsGaps.website)
+                        case .website: websiteView
                         }
                     }
                     if let told {
@@ -63,11 +71,71 @@ struct WorkspaceDrawer: View {
         }
         .kDrawer([.large])
         .task { await load() }
+        .fullScreenCover(isPresented: $showingSite) {
+            if let client = Connection.shared.client, let preview = website?.preview {
+                WebsitePreview(client: client, previewPath: preview, title: website?.appName ?? summary?.folder ?? "Website") {
+                    showingSite = false
+                }
+            }
+        }
+    }
+
+    private var folderLine: String {
+        guard let summary, let folder = summary.folder, !folder.isEmpty else { return ChatsGaps.folderPath }
+        var parts = [folder]
+        if let branch = summary.branch, !branch.isEmpty { parts.append(branch) }
+        if let folders = summary.folders, folders > 1 { parts.append("\(folders) folders") }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Website
+
+    @ViewBuilder
+    private var websiteView: some View {
+        if let website {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Circle().fill(siteColor(website)).frame(width: 9, height: 9)
+                    Text(siteLine(website)).font(KFont.ui(16, .medium)).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 0)
+                }
+                if let name = website.appName, !name.isEmpty {
+                    Text(name).font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                }
+                if website.running == true, let started = website.startedAt {
+                    Text("Started \(Date(timeIntervalSince1970: started).formatted(.relative(presentation: .named)))")
+                        .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                }
+                if website.running == true, website.preview == nil, website.desktop != true {
+                    Text(ChatsGaps.website).font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                }
+                if website.running != true {
+                    Text("Start it on your desktop. Starting and stopping stay on the computer.")
+                        .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .kDrawerCard()
+        } else {
+            DrawerUnavailable(line: websiteProblem ?? ChatsGaps.website)
+        }
+    }
+
+    private func siteLine(_ site: WorkspaceWebsiteDTO) -> String {
+        if site.running == true { return site.desktop == true ? "The app is running on your desktop" : (site.ready == true ? "Running" : "Starting") }
+        if let code = site.exitCode, code != 0 { return "Stopped with an error (\(code))" }
+        return "Not running"
+    }
+
+    private func siteColor(_ site: WorkspaceWebsiteDTO) -> Color {
+        if site.running == true { return site.ready == true ? Palette.success : Palette.gold }
+        return site.exitCode.map { $0 != 0 } == true ? Palette.danger : Palette.inkFaint
     }
 
     private var changedLine: String {
         guard let changes else { return "Reading the folder…" }
-        let count = changes.totals?.files ?? changedFiles.count
+        let count = summary?.filesChanged ?? changes.totals?.files ?? changedFiles.count
         return count == 1 ? "1 file changed this chat" : "\(count) files changed this chat"
     }
 
@@ -215,7 +283,9 @@ struct WorkspaceDrawer: View {
 
     private var foot: some View {
         HStack(spacing: 10) {
-            Button { told = ChatsGaps.website } label: {
+            Button {
+                if website?.preview != nil { showingSite = true } else { told = websiteProblem ?? ChatsGaps.website }
+            } label: {
                 Text("Open website")
                     .font(KFont.ui(15.5, .semibold))
                     .foregroundStyle(ChatsAccent.ink)
@@ -255,6 +325,14 @@ struct WorkspaceDrawer: View {
             changes = try await changed
         } catch {
             problem = error.plainWords
+        }
+        // The header and the Website tab: a desktop without these reads keeps the plain lines.
+        summary = try? await client.workspaceSummary(sessionID: sessionID)
+        do {
+            website = try await client.workspaceWebsite(sessionID: sessionID)
+        } catch {
+            // 403: only an administrator sees the running site, as on the desktop.
+            websiteProblem = error.plainWords
         }
     }
 
