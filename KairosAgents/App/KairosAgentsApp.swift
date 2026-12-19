@@ -121,7 +121,8 @@ final class AppModel {
     func applyLook() {
         let neutral = appearance.neutralNight
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows where window.traitOverrides[NeutralNightTrait.self] != neutral {
+            // Only set, never read: reading an override that was never set is an assertion in UIKit.
+            for window in scene.windows where window.traitCollection[NeutralNightTrait.self] != neutral {
                 window.traitOverrides[NeutralNightTrait.self] = neutral
             }
         }
