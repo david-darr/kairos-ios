@@ -1,19 +1,22 @@
 import SwiftUI
 
 // Chat projects (core/projects.py on the desktop): shared instructions and documents for the chats in
-// them. Home shows them as a row of tiles; a project opens to its own chats.
+// them. Home shows them as a row of chips; a project opens to its own chats.
 
-/// The projects as tiles in one row, then New project.
+/// The projects as one row of 34-point chips (folder, name, chat count), then a round + for a new project.
+/// The row scrolls sideways when the chips are wider than the screen.
 struct ProjectsRow: View {
     let projects: [ChatProject]
     let open: (ChatProject) -> Void
 
     @State private var creating = false
+    @ScaledMetric(relativeTo: .footnote) private var chipHeight: CGFloat = 34
     private var store: ChatStore { ChatStore.shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Projects")
+        // 3 + the chips' own 5 above their 34 points of 44 make the board's 8.
+        VStack(alignment: .leading, spacing: 3) {
+            SectionLabel(text: "Projects").padding(.horizontal, 4)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(projects) { project in
@@ -21,50 +24,61 @@ struct ProjectsRow: View {
                             Haptics.tap()
                             open(project)
                         } label: {
-                            tile(symbol: "folder", title: project.name, detail: count(project))
+                            chip(project)
                         }
                         .buttonStyle(PressStyle(scale: 0.96))
-                        .accessibilityLabel("\(project.name), \(count(project))")
+                        .accessibilityLabel("\(project.name), \(countWords(project))")
                     }
                     Button {
                         Haptics.tap()
                         creating = true
                     } label: {
-                        tile(symbol: "plus", title: "New project", detail: "Shared instructions", faint: true)
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.inkDim)
+                            .frame(width: chipHeight, height: chipHeight)
+                            .overlay(Circle().strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(PressStyle(scale: 0.96))
+                    .buttonStyle(PressStyle(scale: 0.92))
+                    .accessibilityLabel("New project")
                 }
             }
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
+            .frame(minHeight: 44)
         }
         .sheet(isPresented: $creating) {
             NewProjectSheet { open($0) }
         }
     }
 
-    private func count(_ project: ChatProject) -> String {
-        let chats = store.chats(inProject: project.id).count
-        return chats == 1 ? "1 chat" : "\(chats) chats"
+    private func chats(_ project: ChatProject) -> Int { store.chats(inProject: project.id).count }
+
+    private func countWords(_ project: ChatProject) -> String {
+        chats(project) == 1 ? "1 chat" : "\(chats(project)) chats"
     }
 
-    private func tile(symbol: String, title: String, detail: String, faint: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(faint ? Palette.inkDim : Palette.goldText)
-            Text(title)
-                .font(KFont.ui(15, .medium, relativeTo: .subheadline))
-                .foregroundStyle(faint ? Palette.inkDim : Palette.ink)
+    private func chip(_ project: ChatProject) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "folder")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.goldText)
+            Text(project.name)
+                .foregroundStyle(Palette.ink)
                 .lineLimit(1)
-            Text(detail)
-                .font(KFont.ui(12.5, relativeTo: .caption))
+            Text("\(chats(project))")
                 .foregroundStyle(Palette.inkFaint)
-                .lineLimit(1)
+                .monospacedDigit()
         }
-        .frame(width: 132, alignment: .leading)
-        .padding(12)
-        .kCard(radius: 18, raised: !faint)
+        .font(KFont.ui(13.5, relativeTo: .footnote))
+        .padding(.horizontal, 12)
+        .frame(height: chipHeight)
+        .background(Palette.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 

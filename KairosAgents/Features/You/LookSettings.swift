@@ -182,7 +182,7 @@ struct LookScreen: View {
         } content: {
             if !paired {
                 // The page's own mark is off: the look and the app icon are real on this phone.
-                YouSampleMark(text: "Night, Light and the app icon are real on this \(Device.noun). Backgrounds, Kip and chat style are sample data until you pair your desktop.")
+                YouSampleMark(text: "Kairos, Parchment, Night and the app icon are real on this \(Device.noun). Backgrounds, Kip and chat style are sample data until you pair your desktop.")
                 LookPreview()
                     .arrives(0)
             }
@@ -190,7 +190,7 @@ struct LookScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The look").padding(.leading, 6)
                 GlassSwitch(items: AppLook.allCases, selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
-                Text("Night is deep brown with cream ink. Light is parchment with bistre ink.")
+                Text("Kairos is deep brown with cream ink. Parchment is light with bistre ink. Night is black and grey.")
                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 8)
             }
 

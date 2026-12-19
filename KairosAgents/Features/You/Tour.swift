@@ -20,12 +20,14 @@ enum TourPresenter {
         guard window == nil else { return }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-        let style = scene.windows.first(where: \.isKeyWindow)?.traitCollection.userInterfaceStyle ?? .dark
+        let key = scene.windows.first(where: \.isKeyWindow)
+        let style = key?.traitCollection.userInterfaceStyle ?? .dark
         let host = UIHostingController(rootView: TourOverlay(finish: { end() }))
         host.view.backgroundColor = .clear
         let overlay = UIWindow(windowScene: scene)
         overlay.windowLevel = .alert
         overlay.overrideUserInterfaceStyle = style
+        overlay.traitOverrides[NeutralNightTrait.self] = key?.traitCollection[NeutralNightTrait.self] ?? false
         overlay.backgroundColor = .clear
         overlay.rootViewController = host
         overlay.isHidden = false

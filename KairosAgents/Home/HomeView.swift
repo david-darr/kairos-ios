@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Home feels like Messages: a slim glance row; Kip, All bots and the pinned bots and teams as big
-/// round faces; the chat projects; then every model chat, starred first. Every bot is in All bots.
+/// Home feels like Messages. On the phone (version D of the 2.4.0 design): the "Home" title with the next event
+/// under it, always in view; one glass pill of usage rings beside "n need you"; Kip, All bots and the pinned bots
+/// and teams as big round faces; the projects as a row of chips; then every chat, starred first.
 /// Everything here comes from `ChatStore`: sample data until a desktop is paired, the desktop after.
 struct HomeView: View {
     @Environment(AppRouter.self) private var router
@@ -28,7 +29,7 @@ struct HomeView: View {
                     connectionBanner(banner).arrives(0)
                 }
                 // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
-                if regular ? showsUsageCard : showsUsageCard || !store.glance.isEmpty || (!store.isSample && (BotsStore.shared.needsTotal ?? 0) > 0) {
+                if regular ? showsUsageCard : showsUsageCard || needsYou > 0 {
                     glanceRow.arrives(0)
                 }
 
@@ -51,6 +52,8 @@ struct HomeView: View {
                             .arrives(3)
                     } else {
                         ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
+                            // The board's 10 to the first chat, with the chips' 5 below their 34 points of 44.
+                            .padding(.bottom, -13)
                             .arrives(3)
                     }
                 }
@@ -121,21 +124,11 @@ struct HomeView: View {
             await store.refreshHome()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            TabHeader(title: regular ? "Chats" : "Home") {
+            if regular {
                 // Wide layout: the gold button in the sidebar is the one New chat, so nothing is repeated here.
-                if !regular {
-                GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
-                Button { router.sheet = .you } label: {
-                    Text(initial)
-                        .font(KFont.ui(16, .semibold))
-                        .foregroundStyle(Palette.ink)
-                        .frame(width: 44, height: 44)
-                        .background(Palette.surface2, in: Circle())
-                        .overlay(Circle().strokeBorder(Palette.gold, lineWidth: 2))
-                }
-                .buttonStyle(PressStyle(scale: 0.9))
-                .accessibilityLabel("You, settings and accounts")
-                }
+                TabHeader(title: "Chats") { EmptyView() }
+            } else {
+                phoneHeader
             }
         }
         .kScreen()
@@ -248,6 +241,59 @@ struct HomeView: View {
         return store.isSample || name.isEmpty ? "Y" : String(name.prefix(1)).uppercased()
     }
 
+    // MARK: Header
+
+    /// The phone's header: "Home" with the next event under it (pinned, so it never scrolls away), Search and You.
+    private var phoneHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Home")
+                    .font(KFont.ui(32, .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                if let event = store.glance.nextEvent {
+                    Button { router.open(.calendar) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.goldText)
+                            Text("Next: \(event)")
+                                .font(KFont.ui(13.5, relativeTo: .footnote))
+                                .foregroundStyle(Palette.inkDim)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .frame(minHeight: 20)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Next event: \(event)")
+                    .accessibilityHint("Opens Calendar")
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            GlassIconButton(symbol: "magnifyingglass", label: "Search") { router.sheet = .search }
+            Button { router.sheet = .you } label: {
+                Text(initial)
+                    .font(KFont.ui(16, .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Palette.glassTintStrong, in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.gold, lineWidth: 2))
+            }
+            .buttonStyle(PressStyle(scale: 0.9))
+            .accessibilityLabel("You, settings and accounts")
+        }
+        .kClearOfWindowControls()
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+        .animation(Motion.gentle, value: store.glance.nextEvent)
+        .background { HeaderFade() }
+    }
+
     // MARK: Connection
 
     /// One line when the desktop is not simply connected, or Home could not be read.
@@ -283,7 +329,7 @@ struct HomeView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .kCard(radius: 18, raised: true)
+            .kCard(radius: 12, raised: true)
         }
         .buttonStyle(PressStyle(scale: 0.985))
         .accessibilityHint("Opens your desktop connection")
@@ -339,6 +385,9 @@ struct HomeView: View {
         !store.glance.usage.isEmpty || (!store.isSample && store.homeLoaded)
     }
 
+    /// The bots' own counts once their roster is read, so the pill and the faces' badges agree.
+    private var needsYou: Int { BotsStore.shared.needsTotal ?? store.glance.needsYou }
+
     @ViewBuilder
     private var glanceRow: some View {
         if Device.isPad {
@@ -356,16 +405,89 @@ struct HomeView: View {
             }
             .font(KFont.ui(13.5, relativeTo: .footnote))
         } else {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    if showsUsageCard { usageCard }
-                    otherGlances
-                }
-                .font(KFont.ui(13.5, relativeTo: .footnote))
+            // The phone: one pill of rings and "n need you". Never a sideways scroll: the rings that do not fit
+            // fold into "+n", and at very large text "n need you" moves under the rings.
+            PhoneGlanceRow(ringCount: showsUsageCard ? max(1, store.glance.usage.count) : 0,
+                           hasNeeds: needsYou > 0) { shown in
+                phoneUsagePill(shown: shown)
+            } needs: {
+                needsPill
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
+            .font(KFont.ui(13.5, relativeTo: .footnote))
+            .animation(reduceMotion ? nil : Motion.bouncy, value: router.modelUsageOpen)
         }
+    }
+
+    /// The phone's usage pill: one ring per account (only the first `shown`, then "+n").
+    private func phoneUsagePill(shown: Int) -> some View {
+        Button {
+            Haptics.thud()
+            router.modelUsageOpen = true
+        } label: {
+            HStack(spacing: 6) { ringItems(shown: shown) }
+                .padding(.horizontal, 6)
+                .frame(height: 40)
+                .kGlass(Capsule())
+                // The rings go in the first quarter of the opening; on close the pill is back as the glass folds in.
+                .opacity(router.modelUsageOpen ? 0 : 1)
+                .animation(router.modelUsageOpen ? .easeOut(duration: 0.12) : Motion.gentle.delay(reduceMotion ? 0 : 0.24),
+                           value: router.modelUsageOpen)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    router.modelUsageCardFrame = frame.isEmpty ? nil : frame
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
+        .accessibilityLabel("Model usage")
+        .accessibilityValue(Text(usageReading))
+        .accessibilityHint("Opens usage details")
+        .accessibilityFocused($usageFocused)
+    }
+
+    /// Every account with its percent, for VoiceOver: "Claude · Personal 79 percent used, …".
+    private var usageReading: String {
+        store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private func ringItems(shown: Int) -> some View {
+        let usage = store.glance.usage
+        if usage.isEmpty {
+            Image(systemName: "chart.bar")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 28, height: 28)
+        } else {
+            let rings = shown >= usage.count ? usage.count : max(0, shown - 1)
+            ForEach(usage.prefix(rings)) { item in
+                UsageRing(percent: item.percent, size: 28, lineWidth: 2.4) {
+                    ModelMarkGlyph(item: item)
+                }
+            }
+            if rings < usage.count {
+                Text("+\(usage.count - rings)")
+                    .font(KFont.ui(12, .medium, relativeTo: .caption))
+                    .foregroundStyle(Palette.inkDim)
+                    .frame(minWidth: 28, minHeight: 28)
+            }
+        }
+    }
+
+    private var needsPill: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Palette.gold).frame(width: 8, height: 8)
+            Text(HomeFaceWords.needYou(needsYou))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 13)
+        .frame(minHeight: 40)
+        .kGlass(Capsule())
+        // As the + does when Jump to opens: it shrinks to half and fades while the usage panel is open.
+        .scaleEffect(router.modelUsageOpen && !reduceMotion ? 0.5 : 1)
+        .opacity(router.modelUsageOpen ? 0 : 1)
+        .accessibilityElement(children: .combine)
     }
 
     private var usageCard: some View {
@@ -384,27 +506,20 @@ struct HomeView: View {
         }
         .buttonStyle(PressStyle(scale: reduceMotion ? 1 : 0.95))
         .accessibilityLabel("Model usage")
-        .accessibilityValue(Text(store.glance.usage.map { "\($0.label) \($0.percent) percent used" }.joined(separator: ", ")))
+        .accessibilityValue(Text(usageReading))
         .accessibilityHint("Opens usage details")
         .accessibilityFocused($usageFocused)
     }
 
-    /// One pill on the phone. On iPad the same pill when it fits, and otherwise a rounded card whose accounts
-    /// wrap onto as many lines as they need.
-    @ViewBuilder
+    /// iPad: one pill when it fits, and otherwise a rounded card whose accounts wrap onto as many lines as they need.
     private var usageShape: some View {
-        if Device.isPad {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { usageItems }
-                    .glancePill()
-                FlowLayout(spacing: 10) { usageItems }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 10)
-                    .kGlass(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-            }
-        } else {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) { usageItems }
                 .glancePill()
+            FlowLayout(spacing: 10) { usageItems }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 10)
+                .kGlass(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
         }
     }
 
@@ -436,33 +551,19 @@ struct HomeView: View {
         }
     }
 
-    /// Next event, needs you and running: the phone layout only (the wide layout shows them as Home tiles).
+    /// iPad in a narrow window: needs you and running (the wide layout shows them as Home tiles; the next event is
+    /// in the header).
     private var hasOtherGlances: Bool {
         guard !regular else { return false }
-        let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
-        return store.glance.nextEvent != nil || (!store.isSample && (needs > 0 || store.glance.running > 0))
+        return !store.isSample && (needsYou > 0 || store.glance.running > 0)
     }
 
     @ViewBuilder
     private var otherGlances: some View {
-        if !regular, let event = store.glance.nextEvent {
-            Button { router.open(.calendar) } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
-                    Text(event).foregroundStyle(Palette.ink)
-                }
-                .glancePill()
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Next event: \(event). Opens Calendar")
-        }
-
-        // The bots' own counts once their roster is read, so the pill and the faces' badges agree.
-        let needs = BotsStore.shared.needsTotal ?? store.glance.needsYou
-        if !regular && !store.isSample && needs > 0 {
+        if !regular && !store.isSample && needsYou > 0 {
             HStack(spacing: 7) {
                 Circle().fill(Palette.gold).frame(width: 8, height: 8)
-                Text(HomeFaceWords.needYou(needs)).foregroundStyle(Palette.ink)
+                Text(HomeFaceWords.needYou(needsYou)).foregroundStyle(Palette.ink)
             }
             .glancePill()
         }
@@ -476,6 +577,86 @@ struct HomeView: View {
     }
 }
 
+/// The phone's glance row: the usage pill sized to the rings that fit beside "n need you". It reads its own width,
+/// so a small phone, a large one and large text each get as many rings as fit, and nothing scrolls or overlaps.
+private struct PhoneGlanceRow<Usage: View, Needs: View>: View {
+    /// How many rings the pill would show with room for all (0: no usage pill).
+    let ringCount: Int
+    let hasNeeds: Bool
+    @ViewBuilder let usage: (Int) -> Usage
+    @ViewBuilder let needs: () -> Needs
+
+    @State private var width: CGFloat = 0
+    @State private var needsWidth: CGFloat = 0
+
+    /// One ring is 28 points and the gap after it 6; the pill adds 6 a side, and 8 sits between the pills.
+    private func fitting(in room: CGFloat) -> Int {
+        let slots = Int(((room - 12 + 6) / 34).rounded(.down))
+        return max(1, min(ringCount, slots))
+    }
+
+    var body: some View {
+        let beside = width - (hasNeeds ? needsWidth + 8 : 0)
+        let stacked = hasNeeds && ringCount > 0 && width > 0 && beside < 12 + 34 * CGFloat(min(2, ringCount))
+        let shown = width == 0 ? ringCount : fitting(in: stacked ? width : beside)
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 8) {
+                    usage(shown)
+                    needs().fixedSize()
+                }
+            } else {
+                HStack(spacing: 8) {
+                    if ringCount > 0 { usage(shown).fixedSize() }
+                    if hasNeeds { needs().fixedSize() }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .background(alignment: .leading) {
+            // The needs pill measured on its own, at its natural size, whatever the row shows.
+            if hasNeeds {
+                needs()
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { needsWidth = $0 }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A provider's mark inside its usage ring, in its own colour where it has one.
+private struct ModelMarkGlyph: View {
+    let item: GlanceUsage
+
+    var body: some View {
+        if let mark = item.modelMark {
+            Image(mark)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 13, height: 13)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+        } else {
+            Text(String(item.provider.prefix(1)).uppercased())
+                .font(KFont.ui(12, .semibold, relativeTo: .caption))
+                .foregroundStyle(Palette.ink)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var tint: Color {
+        switch item.modelMark ?? "" {
+        case "model-claude": Color(hex: 0xD97757)
+        case "model-gemini": Color(hex: 0x7FA7E8)
+        default: Palette.ink
+        }
+    }
+}
+
 private extension View {
     func glancePill() -> some View {
         padding(.horizontal, 13)
@@ -484,19 +665,32 @@ private extension View {
     }
 }
 
-struct UsageRing: View {
+/// How much of a provider's 5-hour limit is used, as a ring: gold, red past 80. Home's pill draws it at 28 points
+/// with the provider's mark inside; the iPad card at 14 on its own.
+struct UsageRing<Inside: View>: View {
     let percent: Int
+    var size: CGFloat = 14
+    var lineWidth: CGFloat = 2.5
+    @ViewBuilder var inside: Inside
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.ink.opacity(0.15), lineWidth: 2.5)
+            Circle().stroke(Palette.ink.opacity(0.15), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: CGFloat(min(100, max(0, percent))) / 100)
-                .stroke(percent > 80 ? Palette.danger : Palette.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(percent > 80 ? Palette.danger : Palette.gold, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+            inside
         }
-        .frame(width: 14, height: 14)
+        .padding(lineWidth / 2)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+extension UsageRing where Inside == EmptyView {
+    init(percent: Int, size: CGFloat = 14, lineWidth: CGFloat = 2.5) {
+        self.init(percent: percent, size: size, lineWidth: lineWidth) { EmptyView() }
     }
 }
 
@@ -569,7 +763,7 @@ struct ConversationRow: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 4)
         .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { Palette.line.frame(height: 1).padding(.leading, 74) }
+        .overlay(alignment: .bottom) { Palette.line.frame(height: 1).padding(.leading, 78) }
     }
 
     @ViewBuilder

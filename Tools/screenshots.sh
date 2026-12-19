@@ -24,6 +24,18 @@ UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
 family = sys.argv[1]
+# IPHONE="name|name": the first of these simulators that is available, by exact name (any iOS runtime).
+wanted = [name for name in sys.argv[2].split("|") if name] if len(sys.argv) > 2 else []
+if family == "iphone" and wanted:
+    for name in wanted:
+        for runtime in sorted((r for r in devices if ".iOS-" in r), reverse=True):
+            for device in devices[runtime]:
+                if device["name"] == name:
+                    print(device["udid"])
+                    print("Simulator:", name, runtime, file=sys.stderr)
+                    sys.exit(0)
+    names = sorted({d["name"] for r in devices if ".iOS-" in r for d in devices[r] if d["name"].startswith("iPhone")})
+    sys.exit("None of " + ", ".join(wanted) + " is available. iPhones: " + ", ".join(names))
 best = None
 runtimes = [runtime for runtime in devices if ".iOS-" in runtime]
 if family == "ipad":
@@ -50,7 +62,7 @@ if best is None:
     sys.exit(f"No available iOS simulator matching {required}.")
 print(best[1])
 print("Simulator:", best[2], best[3], file=sys.stderr)
-' "$DEVICE")
+' "$DEVICE" "${IPHONE:-}")
 
 if [ "$DEVICE" = "ipad" ]; then
   # XCTest supplies the device rotation and checks the window before each capture.

@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// The Home usage card opened up: the Jump to panel's glass, corner and spring, grown down from the card's own
-/// top-left corner and sized to its rows. It shows only what the desktop Home "Model usage" card shows.
+/// The Home usage pill opened up, as Jump to opens from the bar: one glass shape. The pill's own glass grows into
+/// the panel, down and right from the pill's top-left corner, its corner going from the pill's 20 to
+/// `Radius.chromePanel`. The rows are laid out at full size and revealed as the glass grows, never stretched; they
+/// fade in with the bar panel's opacity and 0.9 scale. No title and no X: a tap on the dim, a swipe or Escape
+/// closes it, and VoiceOver has a Close action.
 struct ModelUsageOverlay: View {
     let isOpen: Bool
     let cardFrame: CGRect?
@@ -9,6 +12,10 @@ struct ModelUsageOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Wide enough for "Weekly 64% · resets Thu, Dec 10" on one line beside the meter.
     @ScaledMetric(relativeTo: .footnote) private var contentWidth: CGFloat = 318
+    /// The rows' own height at full size, so the glass knows what to grow to.
+    @State private var contentHeight: CGFloat = 0
+    /// The last place the pill was, so the glass can fold back into it after the pill has gone.
+    @State private var lastFrame: CGRect?
 
     var body: some View {
         GeometryReader { geometry in
@@ -27,75 +34,65 @@ struct ModelUsageOverlay: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(Motion.gentle, value: isOpen)
 
-                ZStack(alignment: .topLeading) {
-                    if isOpen, let cardFrame {
-                        let source = cardFrame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
-                        let inset: CGFloat = 16
-                        let available = max(1, bounds.width - 2 * inset)
-                        // Never narrower than the card; as wide as the rows need, inside the screen.
-                        let width = min(available, max(source.width, contentWidth))
-                        let leading = min(max(inset, source.minX), inset + available - width)
-                        let shape = RoundedRectangle(cornerRadius: Radius.chromePanel, style: .continuous)
-
-                        BottomChromePanel(title: "Model usage", close: close, swipeToClose: true) {
-                            ModelUsageRows(close: close)
-                        }
-                        .padding(6)
-                        .frame(width: width, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .kGlass(shape)
-                        .contentShape(shape)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityAddTraits(.isModal)
-                        .accessibilityAction(.escape) { close() }
-                        .transition(panelTransition(from: source, leading: leading))
-                        .offset(x: leading, y: source.minY)
-                    }
+                if let frame = cardFrame ?? lastFrame {
+                    panel(source: frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY), bounds: bounds.size)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                // The same spring as Jump to opening from the bar.
-                .animation(reduceMotion ? Motion.gentle : Motion.bouncy, value: isOpen)
             }
         }
+        .onChange(of: cardFrame) { _, frame in if let frame { lastFrame = frame } }
+        .onAppear { if let cardFrame { lastFrame = cardFrame } }
     }
 
-    private func panelTransition(from source: CGRect, leading: CGFloat) -> AnyTransition {
-        if reduceMotion { return .opacity }
-        return .modifier(
-            active: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - leading, progress: 0),
-            identity: UsageCardTransform(cardSize: source.size, horizontalOffset: source.minX - leading, progress: 1)
-        )
-        .combined(with: .opacity)
-    }
-}
+    private func panel(source: CGRect, bounds: CGSize) -> some View {
+        let inset: CGFloat = 16
+        let available = max(1, bounds.width - 2 * inset)
+        // Never narrower than the pill; as wide as the rows need, inside the screen.
+        let width = min(available, max(source.width, contentWidth))
+        let leading = min(max(inset, source.minX), inset + available - width)
+        let open = isOpen
+        let glassWidth = open ? width : source.width
+        let glassHeight = open ? max(source.height, contentHeight) : source.height
+        let corner = open ? Radius.chromePanel : min(source.height / 2, 20)
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let spring = reduceMotion ? Motion.gentle : Motion.bouncy
 
-/// The panel lays out at full size; what is drawn runs from the card's bounds to the panel's, pinned at the top-left,
-/// so it grows down and out of the card and folds back into it on close.
-private nonisolated struct UsageCardTransform: GeometryEffect {
-    let cardSize: CGSize
-    let horizontalOffset: CGFloat
-    var progress: CGFloat
+        return ZStack(alignment: .topLeading) {
+            Color.clear
+                .frame(width: glassWidth, height: glassHeight)
+                .kGlass(shape, tint: Palette.glassTintStrong)
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let progress = max(0, self.progress)
-        let width = cardSize.width + (size.width - cardSize.width) * progress
-        let height = cardSize.height + (size.height - cardSize.height) * progress
-        return ProjectionTransform(CGAffineTransform(
-            a: max(1, width) / max(1, size.width), b: 0,
-            c: 0, d: max(1, height) / max(1, size.height),
-            tx: horizontalOffset * (1 - progress), ty: 0
-        ))
+            ModelUsageRows(isOpen: open, close: close)
+                .frame(width: width, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+                .opacity(open ? 1 : 0)
+                .scaleEffect(open || reduceMotion ? 1 : Motion.chromePanelScale, anchor: .topLeading)
+                // Each animated on its own: the rows fade in a little after the glass starts, and out at once.
+                .animation(open ? Motion.gentle.delay(reduceMotion ? 0 : 0.06) : .easeOut(duration: 0.16), value: open)
+                .frame(width: glassWidth, height: glassHeight, alignment: .topLeading)
+                .clipShape(shape)
+        }
+        .contentShape(shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Model usage")
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { close() }
+        .accessibilityAction(named: "Close") { close() }
+        .accessibilityHidden(!open)
+        .offset(x: open ? leading : source.minX, y: source.minY)
+        .animation(spring, value: open)
+        .animation(Motion.snappy, value: contentHeight)
+        // The glass sits on the pill only while it is open or folding back; once folded, the pill shows again.
+        .opacity(open ? 1 : 0)
+        .animation(open ? nil : .easeIn(duration: 0.1).delay(reduceMotion ? 0.1 : 0.3), value: open)
+        .allowsHitTesting(open)
     }
 }
 
 /// One row per model group, as the desktop card: the two-ring meter, the name, then "5-hour n% · resets …" and
 /// "Weekly n% · resets …". The desktop card lists at most five.
 private struct ModelUsageRows: View {
+    let isOpen: Bool
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var groups: [ModelUsageGroup]?
@@ -120,11 +117,15 @@ private struct ModelUsageRows: View {
                 note("Reading usage…")
             }
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .simultaneousGesture(PanelDismissSwipe(close: close))
-        .task {
+        .task(id: isOpen) {
+            // Read each time the panel opens; nothing is read while it is folded away.
+            guard isOpen else { return }
             do {
                 let loaded = try await store.loadModelUsage()
                 withAnimation(reduceMotion ? nil : Motion.snappy) { groups = loaded }
