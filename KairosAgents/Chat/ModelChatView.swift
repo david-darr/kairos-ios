@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A chat with a model: a title pill, the work strip, live work as cards in the
 /// conversation, and a composer with the model chip and the approval chip.
@@ -62,9 +63,6 @@ private struct ModelChatScreen: View {
     /// The composer's selection, so a whole-text replacement is known to be one the person made.
     @State private var selection: TextSelection?
     @State private var showModel = false
-    @State private var showTools = false
-    /// What the + sheet asked for; it runs once the sheet has gone.
-    @State private var toolChoice: ToolsSheet.Action?
     @State private var showPhotos = false
     @State private var showCamera = false
     @State private var showFiles = false
@@ -76,6 +74,32 @@ private struct ModelChatScreen: View {
     @State private var showDetails = false
     @State private var confirmFull = false
     @FocusState private var typing: Bool
+    /// The glass popup over the chat (usage, •••, +, model), one at a time.
+    @State private var popup: ChatPopupKind?
+    /// The drawer a menu choice opens. It opens once the popup has gone.
+    @State private var drawer: ChatDrawerKind?
+    /// Rename edits the title in place in the capsule.
+    @State private var renaming = false
+    @State private var renameText = ""
+    @FocusState private var renameFocus: Bool
+    /// Find in chat.
+    @State private var finding = false
+    @State private var findQuery = ""
+    @State private var findAt = 0
+    /// The account's usage readings, for the header ring and its drawer.
+    @State private var usage: [ModelUsageGroup] = []
+    @State private var usageLoading = true
+    /// The new chat's heading and placeholder, drawn once per opening (HomeWords).
+    @State private var words: (heading: String, placeholder: String)?
+    @State private var dictation = ChatDictation()
+    /// Where the conversation is: near the bottom or not (Jump to latest).
+    @State private var nearBottom = true
+    /// Replies that arrived while the person was reading higher up ("2 new").
+    @State private var unseenFrom: Int?
+    /// What a drawer asked for once it has gone (open a file, ask a follow-up): a sheet cannot open over a closing one.
+    @State private var afterDrawer: AfterDrawer?
+    /// Wait on the Limit card: the bar comes back.
+    @State private var limitWaived = false
 
     private var store: ChatStore { ChatStore.shared }
 
@@ -93,12 +117,44 @@ private struct ModelChatScreen: View {
             }
             .defaultScrollAnchor(chat.id == nil ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
+            // Jump to latest shows once the person is 160 pt from the bottom. Measured from the scroll geometry, which
+            // changes only when the place does, not on every token.
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY < JumpToLatest.showsAfter
+            } action: { _, near in
+                nearBottom = near
+                if near { unseenFrom = nil }
+            }
+            // A reply that grows keeps the end in view only while the person is already there: reading higher up,
+            // their place never moves.
             .onChange(of: transcript.last?.text.count) {
-                proxy.scrollTo("end", anchor: .bottom)
+                if nearBottom { proxy.scrollTo("end", anchor: .bottom) }
             }
-            .onChange(of: transcript.count) {
-                withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: transcript.count) { before, after in
+                if nearBottom || transcript.last?.role == .user {
+                    withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                } else if after > before, unseenFrom == nil {
+                    unseenFrom = before
+                }
             }
+            .onChange(of: findAt) { scrollToMatch(proxy) }
+            .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
+            .overlay(alignment: .bottom) {
+                if !nearBottom && !chat.isEmpty {
+                    JumpToLatest(streaming: chat.isBusy, arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
+                                 newCount: unseenFrom.map { newReplies(since: $0) } ?? 0,
+                                 steps: transcript.last?.steps ?? []) {
+                        let target = unseenFrom.flatMap { index in transcript.indices.contains(index) ? transcript[index].id : nil }
+                        withAnimation(Motion.snappy) {
+                            if let target { proxy.scrollTo(target, anchor: .top) } else { proxy.scrollTo("end", anchor: .bottom) }
+                        }
+                        unseenFrom = nil
+                    }
+                    .padding(.bottom, 12)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.snappy, value: nearBottom)
             // A card that arrives is brought into view; its second starts only once it is actually on screen.
             .onChange(of: chat.request?.id) {
                 guard chat.request != nil else { return }
@@ -129,8 +185,16 @@ private struct ModelChatScreen: View {
         } message: {
             Text("The model will act on your desktop without asking, also after reading outside content. You can switch back at any time.")
         }
-        .sheet(isPresented: $showTools, onDismiss: runToolChoice) {
-            ToolsSheet(onAction: { toolChoice = $0 })
+        .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
+        .overlay { popupLayer }
+        .animation(Motion.bouncy, value: popup)
+        .task { await loadUsage() }
+        .onAppear { if words == nil && chat.isEmpty { words = HomeWords.next() } }
+        .onChange(of: dictation.phase) {
+            if case .failed(let reason) = dictation.phase {
+                chrome.say(reason)
+                dictation.cancel()
+            }
         }
         .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: chat.tray,
                           refuse: { chrome.say($0) })
@@ -196,8 +260,9 @@ private struct ModelChatScreen: View {
         .onChange(of: chat.waitingCard) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onAppear {
             switch router.debugScreen {
-            case "modelsheet": router.debugScreen = nil; showModel = true
-            case "tools": router.debugScreen = nil; showTools = true
+            case "modelsheet": router.debugScreen = nil; popup = .model
+            case "tools": router.debugScreen = nil; popup = .plus
+            case "chatmore": router.debugScreen = nil; popup = .more
             case "docviewer": router.debugScreen = nil; viewer = ViewerStart(id: 0)
             default: break
             }
@@ -218,8 +283,8 @@ private struct ModelChatScreen: View {
 
     /// The person can see this chat: the app in front, the screen up, and no sheet or cover over it.
     private var canSeeChat: Bool {
-        let covered = showModel || showDetails || showTools || confirmFull || showPhotos || showCamera || showFiles
-            || viewer != nil || mediaViewer != nil || openDesign != nil
+        let covered = showModel || showDetails || confirmFull || showPhotos || showCamera || showFiles
+            || viewer != nil || mediaViewer != nil || openDesign != nil || popup != nil || drawer != nil || renaming
         // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
         // settings, the notification ask.
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
@@ -249,49 +314,44 @@ private struct ModelChatScreen: View {
 
     // MARK: Header
 
+    /// Back · the chat's name in its capsule (the field while renaming) · one glass capsule with the usage ring for this
+    /// chat's model and •••. The header blur stays HeaderFade, exactly as before. Call is in the prompt bar now.
     private var header: some View {
-        HStack(alignment: .top) {
-            GlassIconButton(symbol: "chevron.left", label: "Back to Home") { dismiss() }
-            Spacer(minLength: 8)
-            VStack(spacing: 5) {
-                Text(chat.title)
-                    .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .padding(.horizontal, 15)
-                    .frame(height: 44)
-                    .kGlass(Capsule())
-                if let line = statusLine {
-                    HStack(spacing: 6) {
-                        CalmDot(color: Palette.working, size: 6)
-                        Text(line).font(KFont.ui(12.5, .medium, relativeTo: .caption)).foregroundStyle(Palette.ink)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .kGlass(Capsule())
-                }
-            }
-            Spacer(minLength: 8)
-            if let id = chat.id, !chat.isSample {
-                callButton(id)
-            }
-            Menu {
-                Button("Documents", systemImage: "doc.on.doc") {
-                    if chat.files.isEmpty && !chat.isSample {
-                        chrome.say("This chat has no files yet.")
-                    } else {
-                        viewer = ViewerStart(id: 0)
+        VStack(spacing: 8) {
+            HStack(alignment: .top) {
+                GlassIconButton(symbol: "chevron.left", label: "Back to Home") { dismiss() }
+                Spacer(minLength: 8)
+                VStack(spacing: 5) {
+                    titleCapsule
+                    if let line = statusLine {
+                        HStack(spacing: 6) {
+                            CalmDot(color: Palette.working, size: 6)
+                            Text(line).font(KFont.ui(12.5, .medium, relativeTo: .caption)).foregroundStyle(Palette.ink)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .kGlass(Capsule())
                     }
                 }
-                Button("Model and details", systemImage: "chart.bar") { showModel = true }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .kGlass(Circle(), interactive: true)
+                Spacer(minLength: 8)
+                headerCapsule
             }
-            .accessibilityLabel("More: documents, model and details")
+            if finding {
+                FindBar(query: $findQuery, position: findMatches.isEmpty ? 0 : findAt + 1, count: findMatches.count,
+                        previous: { if !findMatches.isEmpty { findAt = (findAt - 1 + findMatches.count) % findMatches.count } },
+                        next: { if !findMatches.isEmpty { findAt = (findAt + 1) % findMatches.count } },
+                        close: { withAnimation(Motion.snappy) { finding = false; findQuery = "" } })
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if offline {
+                Text("Your desktop is offline")
+                    .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .kGlass(Capsule())
+                    .transition(.opacity)
+            }
         }
         .kClearOfWindowControls()
         .padding(.horizontal, 16)
@@ -300,15 +360,219 @@ private struct ModelChatScreen: View {
         .background { HeaderFade() }
     }
 
-    /// Call (iPhone redesign, Calls): a call with Kairos in this chat, Call B. During this chat's call it has a gold ring
-    /// and opens the call screen again.
-    private func callButton(_ id: String) -> some View {
-        let mine = CallCenter.shared.session.map { $0.chatCall && $0.chatID == id } ?? false
-        return GlassIconButton(symbol: "phone", label: mine ? "Open the call" : "Call Kairos in this chat") {
-            Haptics.tap()
-            if mine { CallCenter.shared.showingCall = true } else { CallCenter.shared.startChatCall(sessionID: id) }
+    @ViewBuilder
+    private var titleCapsule: some View {
+        if renaming {
+            TextField("Chat name", text: $renameText)
+                .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+                .focused($renameFocus)
+                .submitLabel(.done)
+                .onSubmit(finishRename)
+                .padding(.horizontal, 15)
+                .frame(minWidth: 140, maxWidth: 240)
+                .frame(height: 44)
+                .kGlass(Capsule())
+                .overlay(Capsule().strokeBorder(Palette.gold, lineWidth: 1.5))
+                .onAppear { renameFocus = true }
+                .onChange(of: renameFocus) { if !renameFocus { finishRename() } }
+        } else {
+            Text(chat.title)
+                .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 15)
+                .frame(height: 44)
+                .kGlass(Capsule())
         }
-        .overlay { if mine { Circle().strokeBorder(Palette.gold, lineWidth: 1.5) } }
+    }
+
+    /// The usage ring (34 pt, gold, the 5-hour percent inside) and •••, in one glass capsule.
+    private var headerCapsule: some View {
+        HStack(spacing: 0) {
+            Button { Haptics.tap(); popup = .usage } label: {
+                UsageRing(percent: usageRow?.hour)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(usageLabel)
+            Button { Haptics.tap(); popup = .more } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More: files, workspace, project, summary and more")
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .padding(.horizontal, 2)
+        .kGlass(Capsule(), interactive: true)
+    }
+
+    private var usageRow: ModelUsageGroup? { ChatUsageMatch.row(for: chat.settings, in: usage) }
+
+    private var usageLabel: String {
+        guard let row = usageRow, let hour = row.hour else { return "Model usage" }
+        return "Model usage, \(row.name), \(Int(hour.rounded())) percent of 5-hour used"
+    }
+
+    private var offline: Bool { !chat.isSample && !Connection.shared.isConnected }
+
+    private func loadUsage() async {
+        usageLoading = true
+        usage = (try? await store.loadModelUsage()) ?? []
+        usageLoading = false
+    }
+
+    private func startRename() {
+        renameText = chat.title
+        withAnimation(Motion.snappy) { renaming = true }
+    }
+
+    private func finishRename() {
+        guard renaming else { return }
+        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        withAnimation(Motion.snappy) { renaming = false }
+        if !name.isEmpty, name != chat.title { chat.rename(name) }
+    }
+
+    /// The entries whose words hold the query, oldest first.
+    private var findMatches: [String] {
+        let query = findQuery.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        return chat.transcript.filter { $0.text.localizedCaseInsensitiveContains(query) }.map(\.id)
+    }
+
+    private func scrollToMatch(_ proxy: ScrollViewProxy) {
+        let matches = findMatches
+        guard !matches.isEmpty else { return }
+        withAnimation(Motion.snappy) { proxy.scrollTo(matches[min(findAt, matches.count - 1)], anchor: .center) }
+    }
+
+    /// How many replies arrived since `index` (the first entry the person had not seen).
+    private func newReplies(since index: Int) -> Int {
+        let transcript = chat.transcript
+        guard index < transcript.count else { return 0 }
+        return transcript[index...].filter { $0.role == .assistant }.count
+    }
+
+    // MARK: Popups and drawers
+
+    @ViewBuilder
+    private var popupLayer: some View {
+        if let popup {
+            switch popup {
+            case .usage:
+                ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), width: 320, close: closePopup) {
+                    ChatUsagePanel(group: usageRow, modelLine: usageRow?.name.appending(" · \(chat.settings.versionName ?? chat.settings.modelName)")
+                                   ?? chat.settings.chip, loading: usageLoading)
+                }
+            case .more:
+                ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), close: closePopup) {
+                    ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample, choose: moreChoice)
+                }
+            case .plus:
+                ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), close: closePopup) {
+                    ChatPlusMenu(choose: plusChoice)
+                }
+            case .model:
+                ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), width: 340, close: closePopup) {
+                    ChatModelCard(chat: chat, usage: usageRow, askFullAccess: {
+                        closePopup()
+                        confirmFull = true
+                    }, say: { chrome.say($0) })
+                }
+            }
+        }
+    }
+
+    private func closePopup() { popup = nil }
+
+    private func moreChoice(_ choice: ChatMoreMenu.Choice) {
+        closePopup()
+        switch choice {
+        case .newChat: router.push(.newChat, on: hostTab ?? router.tab)
+        case .rename: startRename()
+        case .find: withAnimation(Motion.snappy) { finding = true }
+        case .files:
+            if chat.files.isEmpty && !chat.isSample { chrome.say("This chat has no files yet.") } else { drawer = .files }
+        case .workspace: drawer = .workspace
+        case .project: drawer = .project
+        case .summary: drawer = .summary
+        case .compact: drawer = .compact
+        case .delete: drawer = .delete
+        }
+    }
+
+    private func plusChoice(_ choice: ChatPlusMenu.Choice) {
+        closePopup()
+        if choice != .connectors, let full = chat.tray.fullRefusal {
+            chrome.say(full)
+            return
+        }
+        switch choice {
+        case .camera: showCamera = true
+        case .photos: showPhotos = true
+        case .files: showFiles = true
+        case .connectors: drawer = .connectors
+        }
+    }
+
+    @ViewBuilder
+    private func drawerView(_ kind: ChatDrawerKind) -> some View {
+        switch kind {
+        case .files:
+            FilesDrawer(files: chat.files) { file in
+                afterDrawer = .open(file)
+                drawer = nil
+            }
+        case .workspace:
+            if let id = chat.id { WorkspaceDrawer(sessionID: id) }
+        case .project:
+            SendToProjectDrawer(chat: chat) { problem in
+                drawer = nil
+                chrome.say(problem ?? "Sent to the project.")
+            }
+        case .summary:
+            SummaryDrawer(chat: chat) {
+                afterDrawer = .followUp
+                drawer = nil
+            }
+        case .compact:
+            CompactDrawer(chat: chat) { ok in
+                drawer = nil
+                if !ok { chrome.say("The chat could not be compacted.") }
+            }
+        case .delete:
+            DeleteDrawer(title: chat.title, delete: {
+                Task {
+                    if await chat.delete() {
+                        drawer = nil
+                        dismiss()
+                    }
+                }
+            }, cancel: { drawer = nil })
+        case .connectors:
+            ConnectorsDrawer {
+                afterDrawer = .connectorsSettings
+                drawer = nil
+            }
+        }
+    }
+
+    private enum AfterDrawer { case open(ChatFile), followUp, connectorsSettings }
+
+    private func runAfterDrawer() {
+        guard let next = afterDrawer else { return }
+        afterDrawer = nil
+        switch next {
+        case .open(let file): open(file)
+        case .followUp: typing = true
+        // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
+        case .connectorsSettings: router.sheet = .you
+        }
     }
 
     /// "Waiting for you", "Stopping", "2 running".
@@ -369,20 +633,32 @@ private struct ModelChatScreen: View {
         }
     }
 
+    /// A new chat (C-New-chat): the heading in the serif and the box's placeholder drawn from HomeWords, never the same
+    /// line as last time, and the project chip when the chat joins one. The board's three suggestions "from your work"
+    /// have no desktop read yet, so they are not drawn.
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            BotFace(bot: SampleData.kip, size: 104, blinks: true)
-            Text("What should we work on?")
-                .font(KFont.display(32))
+        VStack(spacing: 14) {
+            Text(words?.heading ?? "What should we work on?")
+                .font(KFont.display(34))
                 .foregroundStyle(Palette.ink)
-            Text("Ask anything, or tap + to add a file, browse the web or use your computer.")
-                .font(KFont.ui(15.5, relativeTo: .subheadline))
-                .foregroundStyle(Palette.inkDim)
                 .multilineTextAlignment(.center)
+            if let name = projectName {
+                Text("In \(name)")
+                    .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.inkDim)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .kGlass(Capsule())
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 90)
+        .padding(.top, 150)
         .padding(.horizontal, 20)
+    }
+
+    private var projectName: String? {
+        guard let projectID = projectID ?? chat.id.flatMap({ id in store.conversations.first { $0.id == id }?.projectID }) else { return nil }
+        return store.projects.first { $0.id == projectID }?.name
     }
 
     @ViewBuilder
@@ -396,6 +672,7 @@ private struct ModelChatScreen: View {
                 // A message of files alone has no words to show.
                 if let words = entry.userWords {
                     UserLine(text: words)
+                        .contextMenu { messageMenu(entry, mine: true) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -430,7 +707,11 @@ private struct ModelChatScreen: View {
                     .foregroundStyle(Palette.inkFaint)
             }
             if !entry.steps.isEmpty {
-                WorkStrip(steps: entry.steps, notes: entry.workNotes, running: entry.streaming)
+                if ChatWorkStyle.current == .card && entry.streaming {
+                    WorkCard(steps: entry.steps, running: entry.streaming, notes: entry.workNotes)
+                } else {
+                    WorkStrip(steps: entry.steps, notes: entry.workNotes, running: entry.streaming)
+                }
             }
             if !entry.text.isEmpty {
                 MarkdownText(text: entry.text, streaming: entry.streaming)
@@ -446,20 +727,38 @@ private struct ModelChatScreen: View {
                 SourceCard(site: source.site, title: source.title)
             }
             if let failure = entry.failure {
-                HStack(spacing: 10) {
-                    Text(failure)
-                        .font(KFont.ui(14.5, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.inkDim)
-                    if !chat.isBusy, entry.id == chat.transcript.last?.id {
-                        Button("Try again") { chat.retryLast() }
-                            .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
-                            .foregroundStyle(Palette.goldText)
-                            .frame(minHeight: 44)
-                    }
-                }
+                FailedCard(reason: failure, canRetry: !chat.isBusy && entry.id == chat.transcript.last?.id,
+                           retry: { chat.retryLast() }, otherModel: { popup = .model })
+            } else if !entry.streaming && !entry.text.isEmpty {
+                ReplyFooter(text: entry.text)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu { messageMenu(entry, mine: false) }
+    }
+
+    /// Holding a message (C-Msg-menu): Copy, Read aloud, Select text, then Retry and Branch from here. Holding your own
+    /// message adds Edit, which has no phone route yet (ChatsGaps.editMessage).
+    @ViewBuilder
+    private func messageMenu(_ entry: TranscriptEntry, mine: Bool) -> some View {
+        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+        if !mine {
+            Button("Read aloud", systemImage: "speaker.wave.2") { ReadAloud.shared.toggle(entry.text) }
+        }
+        if mine {
+            Button("Edit", systemImage: "pencil") { chrome.say(ChatsGaps.editMessage) }
+        }
+        Divider()
+        if !mine, !chat.isBusy, entry.id == chat.transcript.last?.id {
+            Button("Retry", systemImage: "arrow.clockwise") { chat.retryLast() }
+        }
+        if chat.id != nil, !chat.isSample {
+            Button("Branch from here", systemImage: "arrow.triangle.branch") {
+                Task {
+                    if let id = await chat.fork(at: entry) { router.push(.chat(id), on: hostTab ?? router.tab) }
+                }
+            }
+        }
     }
 
     private func open(_ file: ChatFile) {
@@ -470,26 +769,6 @@ private struct ModelChatScreen: View {
     private func openMedia(_ file: ChatFile) {
         let index = chat.files.firstIndex(where: { $0.id == file.id }) ?? 0
         mediaViewer = ViewerStart(id: index)
-    }
-
-    /// The + sheet's choice, once the sheet is gone (a picker cannot open over a closing sheet).
-    private func runToolChoice() {
-        guard let choice = toolChoice else { return }
-        toolChoice = nil
-        switch choice {
-        case .photos, .camera, .files:
-            // A message already carrying all it can take says so, instead of opening a picker it cannot use.
-            if let full = chat.tray.fullRefusal {
-                chrome.say(full)
-                return
-            }
-            if choice == .photos { showPhotos = true } else if choice == .camera { showCamera = true } else { showFiles = true }
-        case .starter(let words):
-            chat.fill(words)
-            typing = true
-        case .compact, .summary:
-            break
-        }
     }
 
     // MARK: Composer
@@ -512,8 +791,18 @@ private struct ModelChatScreen: View {
         }
     }
 
+    /// This chat's model is used up (its 5-hour reading at 100%), and the person has not chosen to wait.
+    private var limited: ModelUsageGroup? {
+        guard !limitWaived, let row = usageRow, (row.hour ?? 0) >= 100 || (row.week ?? 0) >= 100 else { return nil }
+        return row
+    }
+
     private var chatBottom: some View {
         VStack(spacing: 8) {
+            if let limited {
+                LimitCard(usage: limited, otherModel: { popup = .model }, wait: { withAnimation(Motion.snappy) { limitWaived = true } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if !chat.queue.isEmpty {
                 QueueStrip(
                     items: chat.queue, paused: chat.queuePaused,
@@ -532,82 +821,61 @@ private struct ModelChatScreen: View {
     }
     private var showsStop: Bool { buttons.stop }
 
+    /// The box's words for where the chat is.
+    private var placeholder: String {
+        if chat.waitingCard != nil { return "Or tell it what to do instead" }
+        if chat.isBusy { return "Reply while it works" }
+        if chat.isEmpty { return words?.placeholder ?? "Ask anything, or type / for commands" }
+        return "Reply"
+    }
+
+    private var inOwnCall: Bool {
+        CallCenter.shared.session.map { $0.chatCall && $0.chatID == chat.id } ?? false
+    }
+
+    @ViewBuilder
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !chat.tray.isEmpty {
-                StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
-                            remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
-                            retry: { chat.tray.retry($0) })
-                    .padding(.trailing, 8)
-            }
-            TextField("Reply", text: draftBinding, selection: selectionBinding, axis: .vertical)
-                .font(KFont.ui(16.5))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1...6)
-                .focused($typing)
-                .padding(.top, 4)
-            HStack(spacing: 8) {
-                Button { showTools = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(Palette.inkDim)
-                        .frame(width: 34, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Add photos, files and tools")
-                Button { showModel = true } label: { Chip(text: chat.settings.chip).lineLimit(1) }
-                    .accessibilityLabel("Model: \(chat.settings.chip)")
-                Button {
-                    Haptics.select()
-                    cycleApproval()
-                } label: {
-                    Chip(text: chat.settings.approval, filled: false)
-                        .contentTransition(.numericText())
-                }
-                .accessibilityLabel("Approval: \(chat.settings.approval)")
-                Spacer(minLength: 0)
-                if buttons.stopBeside {
-                    // Words held under a card keep Send; Stop stays one tap away.
-                    Button(action: stop) {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(Palette.ink)
-                            .frame(width: 36, height: 36)
-                            .background(Palette.ink.opacity(0.12), in: Circle())
-                            .opacity(chat.isStopping ? 0.5 : 1)
-                            .frame(width: 40, height: 44)
+        if dictation.isOn {
+            DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
+                Task {
+                    if let words = await dictation.stop() {
+                        let before = chat.composer.text
+                        chat.typed(before.isEmpty ? words : before + " " + words)
                     }
-                    .disabled(chat.isStopping)
-                    .accessibilityLabel("Stop the reply")
-                    .transition(.scale.combined(with: .opacity))
                 }
-                Button(action: showsStop ? stop : send) {
-                    Image(systemName: showsStop ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .contentTransition(.symbolEffect(.replace))
-                        .foregroundStyle(Palette.onGold)
-                        .frame(width: 36, height: 36)
-                        .background(Palette.gold, in: Circle())
-                        .opacity(chat.isStopping ? 0.5 : 1)
-                        .frame(width: 44, height: 44)
-                }
-                .disabled(chat.isStopping || chat.answeringInWords)
-                .keyboardShortcut(.return, modifiers: .command)
-                .accessibilityLabel(ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard))
-            }
-            .buttonStyle(PressStyle(scale: 0.93))
+            })
+        } else {
+            ChatPromptBar(
+                text: draftBinding, selection: selectionBinding, focus: $typing, placeholder: placeholder,
+                hasDraft: hasDraft, showsStop: showsStop, stopBeside: buttons.stopBeside, stopping: chat.isStopping,
+                sendDisabled: chat.isStopping || chat.answeringInWords,
+                sendLabel: ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard),
+                modelName: chat.settings.versionName ?? chat.settings.modelName,
+                modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
+                canCall: chat.id != nil && !chat.isSample, inCall: inOwnCall, dimmed: limited != nil,
+                tray: {
+                    if !chat.tray.isEmpty {
+                        StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
+                                    remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
+                                    retry: { chat.tray.retry($0) })
+                            .padding(.trailing, 8)
+                    }
+                },
+                onPlus: { Haptics.tap(); popup = .plus },
+                onModel: { Haptics.tap(); popup = .model },
+                onMic: { Haptics.tap(); Task { await dictation.start() } },
+                onCall: call,
+                onSend: send,
+                onStop: stop)
+            .animation(Motion.snappy, value: chat.staged.isEmpty)
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
-        .kGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
-        .animation(Motion.snappy, value: chat.settings.approval)
-        .animation(Motion.snappy, value: showsStop)
-        .animation(Motion.snappy, value: chat.staged.isEmpty)
+    }
+
+    /// Call (spec section 1): a call with Kairos in this chat, Call B. During this chat's call it opens the call again.
+    private func call() {
+        guard let id = chat.id, !chat.isSample else { return }
+        Haptics.tap()
+        if inOwnCall { CallCenter.shared.showingCall = true } else { CallCenter.shared.startChatCall(sessionID: id) }
     }
 
     private func send() {
@@ -619,22 +887,6 @@ private struct ModelChatScreen: View {
         Haptics.tap()
         // The store decides: send, queue, answer the card the draft began under, or hold the words.
         withAnimation(Motion.bouncy) { chat.sendComposer() }
-    }
-
-    /// The approval chip steps through what the desktop allows; full access asks first.
-    private func cycleApproval() {
-        let all = chat.settings.approvals
-        guard all.count > 1 else {
-            chrome.say("Only an admin of the desktop can give a chat full access.")
-            return
-        }
-        let index = all.firstIndex(of: chat.settings.approval) ?? 0
-        let next = all[(index + 1) % all.count]
-        if next == "Full access" {
-            confirmFull = true
-        } else {
-            chat.apply { $0.approval = next }
-        }
     }
 
     private func stop() {
