@@ -7,14 +7,11 @@ import SwiftUI
 
 /// Call (not typing), Send, Stop, Allow once, Open website: gold in Kairos brown and Parchment, white with a black icon
 /// in Night (David, 2026-12-19).
-///
-/// The app has two looks today (AppLook.night is the Kairos brown dark look, .light is Parchment); the boards' black
-/// Night look is not in the app yet. `blackNight` is where it plugs in: the day it exists, set it from the look.
 nonisolated enum ChatsAccent {
-    static let blackNight = false
-
-    static var fill: Color { blackNight ? Color(hex: 0xF5F5F7) : Palette.gold }
-    static var ink: Color { blackNight ? Color.black : Palette.onGold }
+    /// Gold in Kairos brown and Parchment; near-white in Night (dark with NeutralNightTrait), as the boards draw it.
+    static let fill = Palette.dyn(0xE2B154, 0xB8893B, night: 0xF5F5F7)
+    /// The words and marks on `fill`: dark on gold, black on Night's white.
+    static let ink = Palette.dyn(0x1B1612, 0x1B1612, night: 0x000000)
 }
 
 // MARK: - Glass popup
@@ -281,7 +278,7 @@ enum HomeWordsServed {
 // MARK: - Usage ring
 
 /// The usage ring for this chat's model: gold, with the 5-hour percent inside. nil percent draws an empty ring.
-struct UsageRing: View {
+struct ChatUsageRing: View {
     let percent: Double?
     var size: CGFloat = 34
     var line: CGFloat = 3.5

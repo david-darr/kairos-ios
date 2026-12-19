@@ -73,8 +73,8 @@ struct ChatUsagePanel: View {
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                UsageRing(percent: group?.week, size: 48, line: 3.5, showsNumber: false)
-                UsageRing(percent: group?.hour, size: 36, line: 3.5, showsNumber: false)
+                ChatUsageRing(percent: group?.week, size: 48, line: 3.5, showsNumber: false)
+                ChatUsageRing(percent: group?.hour, size: 36, line: 3.5, showsNumber: false)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {

@@ -270,7 +270,7 @@ struct LimitCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            UsageRing(percent: 100, size: 40, showsNumber: false)
+            ChatUsageRing(percent: 100, size: 40, showsNumber: false)
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(shown.name) is used up").font(KFont.ui(16, .semibold)).foregroundStyle(Palette.ink)
                 if let reset = shown.resets {

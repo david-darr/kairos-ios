@@ -414,7 +414,7 @@ private struct ModelChatScreen: View {
     private var headerCapsule: some View {
         HStack(spacing: 0) {
             Button { Haptics.tap(); popup = .usage } label: {
-                UsageRing(percent: usageRow?.hour)
+                ChatUsageRing(percent: usageRow?.hour)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

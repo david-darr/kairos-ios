@@ -40,7 +40,7 @@ struct ChatModelCard: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                UsageRing(percent: usage?.hour)
+                ChatUsageRing(percent: usage?.hour)
             }
 
             if options.count > 1 {
