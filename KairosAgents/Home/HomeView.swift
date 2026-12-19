@@ -99,7 +99,6 @@ struct HomeView: View {
                             Image(systemName: "desktopcomputer").font(.system(size: 13, weight: .medium))
                             Text("This is sample data. Pair your desktop to see your own.")
                                 .font(KFont.ui(13.5, relativeTo: .footnote))
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                         }
                         .foregroundStyle(Palette.inkFaint)
                         .multilineTextAlignment(.leading)
@@ -324,7 +323,6 @@ struct HomeView: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.inkFaint)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
