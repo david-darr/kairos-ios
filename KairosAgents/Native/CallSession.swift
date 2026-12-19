@@ -211,23 +211,23 @@ final class CallSession {
         hold()
     }
 
-    /// Mute stops capture and stops sending. It comes from CallKit's mute action, which the call screen's key asks for.
-    /// Text typed into the live call (Call B's "Type to Kairos"). The desktop reads it into the call and sends it back on
-    /// the call's push channel as "typed", which this session answers like spoken words. Returns false when there is
-    /// no live call on the desktop to take it.
+    /// Call B's "Type to Kairos": the words join the call as the person's next turn, marked typed in the transcript
+    /// (POST .../turn with typed, as the desktop's call bar sends it). The phone holds no event feed for the call, so
+    /// .../typed (for a bridge that does) would reach nothing here. While Kairos speaks it waits for the reply to end.
     @discardableResult
     func type(_ raw: String) async -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, !text.isEmpty, let id = recordID, let client else { return false }
-        do {
-            try await client.callTyped(id, text: text)
-            caption = text; captionIsYou = true
-            return true
-        } catch {
-            line = "Your message did not reach the call. Try again."
-            return false
-        }
+        guard active, !text.isEmpty, recordID != nil else { return false }
+        texts.append(Self.clip(text, turnLimit))
+        batchTyped = true
+        caption = text; captionIsYou = true
+        scheduleFlush()
+        return true
     }
+
+    /// Whether the words waiting to be sent were typed, spoken, or both (a turn is marked typed only if all were typed).
+    private var batchTyped = false
+    private var batchSpoken = false
 
     /// Tell the desktop what Call settings say about this call's transcript. At the start only what differs from the
     /// desktop's default (kept until deleted) is sent; a change in the settings sheet sends that switch or choice.
@@ -240,6 +240,7 @@ final class CallSession {
         }
     }
 
+    /// Mute stops capture and stops sending. It comes from CallKit's mute action, which the call screen's key asks for.
     func setMuted(_ value: Bool) {
         muted = value
         guard active else { return }
@@ -517,7 +518,7 @@ final class CallSession {
         recordEnded = true
         recordID = nil
         caption = nil; captionIsYou = false
-        audioQueue = []; texts = []; workUpdates = []; announced = []; deferredReply = nil
+        audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; workUpdates = []; announced = []; deferredReply = nil
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
         failureStreak = 0; errorLine = nil; replyPending = false
@@ -801,6 +802,7 @@ final class CallSession {
                 if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
                 if !text.isEmpty {
                     texts.append(text)
+                    batchSpoken = true
                     caption = text; captionIsYou = true
                     if mode == .speaking {
                         // A reply already fully sent is being cut off in the person's ears: the desktop keeps only
@@ -860,7 +862,7 @@ final class CallSession {
         sendInterrupt(spoken: true, heard: heard)
         voiceBusy = false
         revision += 1
-        audioQueue = []; texts = []; deferredReply = nil
+        audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
         turnTask?.cancel()
         stopPlayback()
         speechActive = true
@@ -873,7 +875,7 @@ final class CallSession {
         sendInterrupt(spoken: spoken, heard: heard)
         voiceBusy = false
         revision += 1
-        audioQueue = []; texts = []; deferredReply = nil
+        audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
         turnTask?.cancel()
         stopPlayback()
         listen()
@@ -913,7 +915,8 @@ final class CallSession {
         }
         let text = Self.clip(texts.joined(separator: " "), turnLimit)
         let work = text.isEmpty && !workUpdates.isEmpty ? workUpdates.removeFirst() : nil
-        texts = []
+        let typed = batchTyped && !batchSpoken
+        texts = []; batchTyped = false; batchSpoken = false
         guard !text.isEmpty || work != nil else { return }
         deferredReply = nil
         let mine = epoch, turn = revision
@@ -922,10 +925,10 @@ final class CallSession {
         setMode(.thinking)
         voiceBusy = true
         resetSpeech()
-        turnTask = Task { await self.runTurn(text: text, work: work, mine: mine, turn: turn) }
+        turnTask = Task { await self.runTurn(text: text, work: work, mine: mine, turn: turn, typed: typed) }
     }
 
-    private func runTurn(text: String, work: String?, mine: Int, turn: Int) async {
+    private func runTurn(text: String, work: String?, mine: Int, turn: Int, typed: Bool = false) async {
         guard let client, let id = recordID else { return }
         let path: String
         var body: [String: Any] = [:]
@@ -935,6 +938,7 @@ final class CallSession {
         case nil:
             path = "/api/agent-calls/\(id)/turn"
             body = ["text": text, "request_id": UUID().uuidString]
+            if typed { body["typed"] = true }
         }
         var output = ""
         var deferred = false
