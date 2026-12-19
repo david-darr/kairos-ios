@@ -21,7 +21,7 @@ nonisolated enum ChatWorkStyle: String, Sendable {
 /// one with a spinner), then "All 5 steps" to open today's full list.
 /// Step times are not in the transcript (StepLine has none), so the gold times on the board are not drawn; the clock
 /// counts from when this card first appeared on this phone.
-struct WorkCard: View {
+struct ChatWorkCard: View {
     let steps: [StepLine]
     let running: Bool
     let notes: String
@@ -41,9 +41,9 @@ struct WorkCard: View {
                         Text("·")
                         // From the first step's own start when the desktop gives step times.
                         Text(steps.first?.started ?? started, style: .timer).monospacedDigit()
-                    } else if let total = WorkCard.total(steps) {
+                    } else if let total = ChatWorkCard.total(steps) {
                         Text("·")
-                        Text(WorkCard.clock(total)).monospacedDigit()
+                        Text(ChatWorkCard.clock(total)).monospacedDigit()
                     }
                 }
                 .font(KFont.ui(13, relativeTo: .footnote))
@@ -71,7 +71,7 @@ struct WorkCard: View {
                     if let begun = step.started {
                         Group {
                             if step.done, let length = step.duration() {
-                                Text(WorkCard.clock(length))
+                                Text(ChatWorkCard.clock(length))
                             } else if !step.done {
                                 Text(begun, style: .timer)
                             }

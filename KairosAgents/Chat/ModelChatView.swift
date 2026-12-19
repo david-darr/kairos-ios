@@ -775,7 +775,7 @@ private struct ModelChatScreen: View {
             }
             if !entry.steps.isEmpty {
                 if ChatWorkStyle.current == .card && entry.streaming {
-                    WorkCard(steps: entry.steps, running: entry.streaming, notes: entry.workNotes)
+                    ChatWorkCard(steps: entry.steps, running: entry.streaming, notes: entry.workNotes)
                 } else {
                     WorkStrip(steps: entry.steps, notes: entry.workNotes, running: entry.streaming)
                 }

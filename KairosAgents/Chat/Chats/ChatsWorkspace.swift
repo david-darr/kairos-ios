@@ -219,11 +219,11 @@ struct WorkspaceDrawer: View {
     // MARK: Changes
 
     /// The file shown in Changes, with its patch from the newest turn that has one.
-    private var shownChange: (WorkspaceChangeDTO, [DiffLine])? {
+    private var shownChange: (WorkspaceChangeDTO, [ChatDiffLine])? {
         guard !changedFiles.isEmpty else { return nil }
         let file = changedFiles[min(fileIndex, changedFiles.count - 1)]
         let patch = (changes?.turns ?? []).lazy.compactMap { $0.files?.first { $0.path == file.path }?.patch }.first
-        return (file, patch.map(DiffLine.parse) ?? [])
+        return (file, patch.map(ChatDiffLine.parse) ?? [])
     }
 
     @ViewBuilder
@@ -259,7 +259,7 @@ struct WorkspaceDrawer: View {
         }
     }
 
-    private func diffRow(_ line: DiffLine) -> some View {
+    private func diffRow(_ line: ChatDiffLine) -> some View {
         let ground: Color = line.kind == .added ? Palette.success.opacity(0.14) : line.kind == .removed ? Palette.danger.opacity(0.14) : .clear
         let sign = line.kind == .added ? "+" : line.kind == .removed ? "−" : " "
         return HStack(spacing: 8) {

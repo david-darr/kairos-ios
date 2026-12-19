@@ -173,15 +173,15 @@ nonisolated struct ChatConnector: Identifiable, Hashable, Sendable {
 }
 
 /// Lines of a unified diff, as the Workspace's Changes view draws them.
-nonisolated struct DiffLine: Identifiable, Hashable, Sendable {
+nonisolated struct ChatDiffLine: Identifiable, Hashable, Sendable {
     nonisolated enum Kind: Hashable, Sendable { case context, added, removed, hunk }
     var id: Int
     var kind: Kind
     var number: Int?
     var text: String
 
-    static func parse(_ patch: String) -> [DiffLine] {
-        var out: [DiffLine] = []
+    static func parse(_ patch: String) -> [ChatDiffLine] {
+        var out: [ChatDiffLine] = []
         var newLine: Int?
         var oldLine: Int?
         for raw in patch.components(separatedBy: "\n") {
@@ -193,15 +193,15 @@ nonisolated struct DiffLine: Identifiable, Hashable, Sendable {
                     oldLine = Int(parts[1].dropFirst().split(separator: ",").first ?? "")
                     newLine = Int(parts[2].dropFirst().split(separator: ",").first ?? "")
                 }
-                out.append(DiffLine(id: out.count, kind: .hunk, number: nil, text: raw))
+                out.append(ChatDiffLine(id: out.count, kind: .hunk, number: nil, text: raw))
             } else if raw.hasPrefix("+") {
-                out.append(DiffLine(id: out.count, kind: .added, number: newLine, text: String(raw.dropFirst())))
+                out.append(ChatDiffLine(id: out.count, kind: .added, number: newLine, text: String(raw.dropFirst())))
                 newLine = newLine.map { $0 + 1 }
             } else if raw.hasPrefix("-") {
-                out.append(DiffLine(id: out.count, kind: .removed, number: oldLine, text: String(raw.dropFirst())))
+                out.append(ChatDiffLine(id: out.count, kind: .removed, number: oldLine, text: String(raw.dropFirst())))
                 oldLine = oldLine.map { $0 + 1 }
             } else if !raw.hasPrefix("\\") {
-                out.append(DiffLine(id: out.count, kind: .context, number: newLine, text: raw.hasPrefix(" ") ? String(raw.dropFirst()) : raw))
+                out.append(ChatDiffLine(id: out.count, kind: .context, number: newLine, text: raw.hasPrefix(" ") ? String(raw.dropFirst()) : raw))
                 newLine = newLine.map { $0 + 1 }
                 oldLine = oldLine.map { $0 + 1 }
             }
