@@ -207,13 +207,18 @@ private struct ModelChatScreen: View {
                     .background(Palette.ground.ignoresSafeArea())
             }
         }
-        .sheet(item: $viewer) { start in
+        // A file opens full screen over the chat, in the one viewer frame (Opening files).
+        .fullScreenCover(item: $viewer) { start in
             let files = chat.files
             if files.isEmpty {
-                DocumentViewer(documents: SampleData.documents, index: 0).kSheet()
+                DocumentViewer(documents: SampleData.documents, index: 0)
+                    .background(Palette.ground.ignoresSafeArea())
+                    .overlay(alignment: .topLeading) {
+                        GlassIconButton(symbol: "chevron.left", label: "Back to the chat") { viewer = nil }.padding(.leading, 16)
+                    }
             } else {
-                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData, thumbChat: chat.thumbKey,
-                           fetch: chat.fileURL).kSheet()
+                ChatFileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData, thumbChat: chat.thumbKey,
+                               fetch: chat.fileURL, close: { viewer = nil }, ask: askAbout)
             }
         }
         .fullScreenCover(item: $openDesign) { design in
@@ -765,6 +770,17 @@ private struct ModelChatScreen: View {
     private func open(_ file: ChatFile) {
         let index = chat.files.firstIndex(where: { $0.id == file.id }) ?? 0
         viewer = ViewerStart(id: index)
+    }
+
+    /// Ask about this: the file's name goes into the reply box, and the chat comes back with the keyboard up.
+    private func askAbout(_ file: ChatFile) {
+        viewer = nil
+        let before = chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        chat.typed((before.isEmpty ? "" : before + " ") + "About \(file.name): ")
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            typing = true
+        }
     }
 
     private func openMedia(_ file: ChatFile) {

@@ -401,7 +401,7 @@ struct FileViewer: View {
 }
 
 /// One file, large: a picture you can pinch, a system preview for documents, or the sample drawing.
-private struct FilePage: View {
+struct FilePage: View {
     let file: ChatFile
     let load: (ChatFile) async throws -> Data
     let fetch: ((ChatFile) async throws -> URL)?
