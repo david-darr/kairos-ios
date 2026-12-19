@@ -111,8 +111,14 @@ struct ChatUsagePanel: View {
 /// Connectors (from +): one card listing the account's connectors with their logos, names and state, Reconnect on any
 /// that need it, then "Add or manage connectors", which opens Settings › Connectors.
 struct ConnectorsDrawer: View {
+    /// The chat whose connectors are switched; nil before its first message (then the list only shows).
+    let sessionID: String?
     let manage: () -> Void
     @State private var items: [ChatConnector]?
+    @State private var groups: ConnectorGroupsDTO?
+    /// The chat's list: nil means every ordinary connector (enabled_integration_ids).
+    @State private var chatIDs: [String]?
+    @State private var saving = false
     @State private var problem: String?
     @State private var told: String?
 
@@ -162,6 +168,13 @@ struct ConnectorsDrawer: View {
                     .foregroundStyle(item.needsSignIn ? Palette.danger : Palette.inkFaint)
             }
             Spacer(minLength: 8)
+            if let onHere = item.onHere, item.toggles, !item.needsSignIn {
+                Toggle(isOn: Binding(get: { onHere }, set: { turn(item, on: $0) })) { EmptyView() }
+                    .labelsHidden()
+                    .tint(Palette.gold)
+                    .disabled(saving)
+                    .accessibilityLabel("\(item.name) in this chat")
+            }
             if item.needsSignIn {
                 Button("Reconnect") { told = ChatsGaps.reconnect }
                     .font(KFont.ui(14, .semibold, relativeTo: .footnote))
@@ -183,9 +196,38 @@ struct ConnectorsDrawer: View {
             return
         }
         do {
-            items = ChatConnector.list(try await client.connectorGroups())
+            let read = try await client.connectorGroups()
+            groups = read
+            if let sessionID {
+                chatIDs = try await client.chatSession(sessionID).enabledIntegrationIds
+                items = ChatConnector.list(read, chatIDs: .some(chatIDs))
+            } else {
+                items = ChatConnector.list(read)
+            }
         } catch {
             problem = error.plainWords
+        }
+    }
+
+    /// POST /api/sessions/{id}/integrations with the new list. The desktop refuses while a reply is running.
+    private func turn(_ item: ChatConnector, on: Bool) {
+        guard let sessionID, let client = Connection.shared.client, let groups, let all = items else { return }
+        let next = ChatConnector.turning(item, on: on, chatIDs: chatIDs, all: all)
+        let before = chatIDs
+        chatIDs = next
+        items = ChatConnector.list(groups, chatIDs: .some(next))
+        Haptics.select()
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await client.chatSetIntegrations(sessionID, ids: next)
+                told = nil
+            } catch {
+                chatIDs = before
+                items = ChatConnector.list(groups, chatIDs: .some(before))
+                told = error.plainWords
+            }
         }
     }
 }
@@ -480,11 +522,15 @@ struct DeleteDrawer: View {
 /// The board also shows each file's time: ChatFile carries none, so the line has kind and size only.
 struct FilesDrawer: View {
     let files: [ChatFile]
+    /// The chat, to read when each file came and who made it (GET /api/chat/files); nil before the first message.
+    var sessionID: String? = nil
     let open: (ChatFile) -> Void
+    /// By the file's link: when it came, and "sent", "model" or "generated".
+    @State private var known: [String: (time: Date?, origin: String?)] = [:]
 
     var body: some View {
-        let made = files.filter { $0.id.hasPrefix("/generated-files/") || $0.id.hasPrefix("/generated-images/") }
-        let added = files.filter { !made.contains($0) }
+        let made = files.filter(isMade)
+        let added = files.filter { !isMade($0) }
         ChatDrawer(title: "Files in this chat", estimate: 520) {
             if files.isEmpty {
                 DrawerUnavailable(line: "This chat has no files yet.")
@@ -492,6 +538,39 @@ struct FilesDrawer: View {
             if !made.isEmpty { group("Made in this chat", made) }
             if !added.isEmpty { group("You added", added) }
         }
+        .task { await readTimes() }
+    }
+
+    private func isMade(_ file: ChatFile) -> Bool {
+        if let origin = known[file.id]?.origin { return origin != "sent" }
+        return file.id.hasPrefix("/generated-files/") || file.id.hasPrefix("/generated-images/")
+    }
+
+    private func line(_ file: ChatFile) -> String {
+        var parts = [FileTypeTile.line(file)]
+        if let time = known[file.id]?.time { parts.append(FilesDrawer.when(time)) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// "3:40 PM" today, "Yesterday", then "Dec 12".
+    static func when(_ date: Date, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    private func readTimes() async {
+        guard let sessionID, let client = Connection.shared.client,
+              let rows = try? await client.chatFiles(sessionId: sessionID) else { return }
+        var found: [String: (time: Date?, origin: String?)] = [:]
+        for row in rows {
+            guard let url = row.url else { continue }
+            found[url] = (row.createdAt.map { Date(timeIntervalSince1970: $0) }, row.origin)
+        }
+        known = found
     }
 
     private func group(_ title: String, _ items: [ChatFile]) -> some View {
@@ -505,7 +584,7 @@ struct FilesDrawer: View {
                             FileTypeTile(file: file, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.name).font(KFont.ui(15.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                                Text(FileTypeTile.line(file)).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                                Text(line(file)).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
                             }
                             Spacer(minLength: 0)
                         }

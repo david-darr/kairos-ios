@@ -218,8 +218,14 @@ final class ChatDictation {
     private(set) var phase: Phase = .idle
     private(set) var level: Double = 0
     private(set) var started: Date?
+    /// The words heard so far (POST /api/speech/partial), shown while talking. The final words come from the whole
+    /// clip at Stop. `heardFromMiddle`: only the last part of a long dictation was read.
+    private(set) var heard = ""
+    private(set) var heardFromMiddle = false
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var meter: Task<Void, Never>?
+    @ObservationIgnored private var partials: Task<Void, Never>?
+    @ObservationIgnored private var model: String?
     @ObservationIgnored private var file: URL?
 
     var isOn: Bool { phase == .recording || phase == .writing }
@@ -257,6 +263,9 @@ final class ChatDictation {
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }
+            heard = ""
+            heardFromMiddle = false
+            startPartials(url)
         } catch {
             phase = .failed("Dictation could not start.")
         }
@@ -278,8 +287,7 @@ final class ChatDictation {
         do {
             guard let client = Connection.shared.client else { throw APIError.notPaired }
             let wav = try Data(contentsOf: file)
-            let status = try? await client.speechStatus()
-            let model = status?.callModel ?? status?.activeModel ?? ""
+            let model = await speechModel(client)
             let heard = try await client.speechTranscribe(wav: wav, model: model, backend: "auto")
             phase = .idle
             let words = heard.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -290,7 +298,42 @@ final class ChatDictation {
         }
     }
 
+    /// The model the desktop writes speech with, asked once per dictation.
+    private func speechModel(_ client: APIClient) async -> String {
+        if let model { return model }
+        let status = try? await client.speechStatus()
+        let found = status?.callModel ?? status?.activeModel ?? ""
+        model = found
+        return found
+    }
+
+    /// About every 1.5 s while recording, the recording so far goes to /api/speech/partial, one request at a time.
+    /// Any failure only leaves the words as they were: Stop still writes the whole clip.
+    private func startPartials(_ url: URL) {
+        partials?.cancel()
+        partials = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            while !Task.isCancelled {
+                guard let self, self.phase == .recording, let client = Connection.shared.client else { return }
+                let model = await self.speechModel(client)
+                if !model.isEmpty, let file = try? Data(contentsOf: url, options: .mappedIfSafe),
+                   let window = PartialWAV.make(from: file),
+                   let answer = try? await client.speechPartial(wav: window.wav, model: model),
+                   answer.busy != true, !Task.isCancelled, self.phase == .recording {
+                    let words = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if !words.isEmpty, words != self.heard {
+                        self.heard = words
+                        self.heardFromMiddle = window.trimmed
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+        }
+    }
+
     private func finish() {
+        partials?.cancel()
+        partials = nil
         meter?.cancel()
         meter = nil
         recorder?.stop()
@@ -321,6 +364,15 @@ struct DictationBar: View {
                 ProgressView().tint(Palette.gold)
                 Text("Writing it down").font(KFont.ui(15)).foregroundStyle(Palette.inkDim)
                 Spacer(minLength: 0)
+            } else if !dictation.heard.isEmpty {
+                // The words so far, the newest at the end (the line keeps its tail).
+                Text((dictation.heardFromMiddle ? "… " : "") + dictation.heard)
+                    .font(KFont.ui(15))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("Heard so far: \(dictation.heard)")
             } else {
                 GeometryReader { box in
                     Capsule().fill(Palette.gold)

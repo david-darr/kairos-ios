@@ -303,3 +303,43 @@ nonisolated enum ChatUsageMatch {
         } ?? mine.first
     }
 }
+
+// MARK: - Default model
+
+/// Set as default (the model card): new chats started on this phone begin with this model. The desktop keeps no
+/// default chat model on purpose (core/model_endpoints.py: "ships with NO default model"; each chat picks its own,
+/// and the desktop's own pages remember a choice in the browser), so the phone remembers it too, per desktop and
+/// account, and puts it on a new chat before its first message, which saves it with the chat.
+@MainActor
+enum ChatDefaultModel {
+    private static func key() -> String? { ChatThumbAccount.key.map { "chats.defaultModel|" + $0 } }
+
+    static func save(_ settings: ChatSettings) {
+        guard let key = key(), let modelID = settings.modelID else { return }
+        var stored: [String: String] = ["modelID": modelID, "modelName": settings.modelName, "source": settings.source]
+        if let versionID = settings.versionID { stored["versionID"] = versionID }
+        if let versionName = settings.versionName { stored["versionName"] = versionName }
+        if let effort = settings.effort { stored["effort"] = effort }
+        if !settings.efforts.isEmpty { stored["efforts"] = settings.efforts.joined(separator: ",") }
+        UserDefaults.standard.set(stored, forKey: key)
+    }
+
+    static func isDefault(_ settings: ChatSettings) -> Bool {
+        guard let key = key(), let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: String] else { return false }
+        return stored["modelID"] == settings.modelID && stored["versionID"] == settings.versionID
+    }
+
+    /// Puts the remembered model on `settings` when it has none yet.
+    static func fill(_ settings: inout ChatSettings) {
+        guard settings.modelID == nil, let key = key(),
+              let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
+              let modelID = stored["modelID"] else { return }
+        settings.modelID = modelID
+        settings.modelName = stored["modelName"] ?? settings.modelName
+        settings.source = stored["source"] ?? ""
+        settings.versionID = stored["versionID"]
+        settings.versionName = stored["versionName"]
+        settings.efforts = stored["efforts"].map { $0.split(separator: ",").map(String.init) } ?? []
+        settings.effort = stored["effort"]
+    }
+}

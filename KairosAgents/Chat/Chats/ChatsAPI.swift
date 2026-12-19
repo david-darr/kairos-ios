@@ -30,6 +30,9 @@ nonisolated struct ConnectorAccountDTO: Decodable, Sendable {
     var label: String?
     var enabled: Bool?
     var state: String?
+    /// REA: on in a chat only where chosen.
+    var rea: Bool?
+    /// An added second account: on only in chats that choose it (core/connector_accounts.py).
     var optIn: Bool?
 }
 
@@ -110,23 +113,40 @@ nonisolated struct ChatConnector: Identifiable, Hashable, Sendable {
     var color: String?
     var line: String
     var needsSignIn: Bool
+    /// The connector's accounts that are turned on in Settings: what this chat can switch on or off.
+    /// Empty for a built-in (it is not a connector a chat chooses).
+    var accountIDs: [String] = []
+    /// Of those, the ones a chat that uses "every connector" (no list) has on: not REA, not an added account.
+    var everyChatIDs: [String] = []
+    /// Whether it is on in this chat, once the chat's list is known.
+    var onHere: Bool?
 
-    static func list(_ dto: ConnectorGroupsDTO) -> [ChatConnector] {
+    var toggles: Bool { !accountIDs.isEmpty }
+
+    static func list(_ dto: ConnectorGroupsDTO, chatIDs: [String]?? = nil) -> [ChatConnector] {
         var out: [ChatConnector] = []
         for group in dto.connectors ?? [] {
             let accounts = group.accounts ?? []
             let signedOut = accounts.contains { $0.state == "signed_out" || $0.state == "error" }
             let on = accounts.filter { $0.enabled != false }
-            let line: String
-            if signedOut {
-                line = "Needs you to sign in again"
-            } else if on.isEmpty {
-                line = "Off in this chat"
-            } else {
-                line = on.count > 1 ? "Connected · \(on.count) accounts" : "Connected"
+            var item = ChatConnector(id: "c-" + group.key, name: group.product, mark: group.mark, color: group.color,
+                                     line: "", needsSignIn: signedOut)
+            item.accountIDs = on.map(\.id)
+            item.everyChatIDs = on.filter { $0.rea != true && $0.optIn != true }.map(\.id)
+            if let chatIDs {
+                let here = chatIDs.map { Set($0) } ?? Set(item.everyChatIDs)
+                item.onHere = item.accountIDs.contains { here.contains($0) }
             }
-            out.append(ChatConnector(id: "c-" + group.key, name: group.product, mark: group.mark, color: group.color,
-                                     line: line, needsSignIn: signedOut))
+            if signedOut {
+                item.line = "Needs you to sign in again"
+            } else if on.isEmpty {
+                item.line = "Off in Settings"
+            } else if item.onHere == false {
+                item.line = "Off in this chat"
+            } else {
+                item.line = on.count > 1 ? "Connected · \(on.count) accounts" : "Connected"
+            }
+            out.append(item)
         }
         for product in dto.builtin ?? [] {
             let count = product.accounts?.count ?? 0
@@ -134,6 +154,18 @@ nonisolated struct ChatConnector: Identifiable, Hashable, Sendable {
                                      line: count > 1 ? "Connected · \(count) accounts" : "Connected", needsSignIn: false))
         }
         return out.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// The chat's new connector list after turning `item` on or off. `chatIDs` nil means every ordinary connector.
+    static func turning(_ item: ChatConnector, on: Bool, chatIDs: [String]?, all: [ChatConnector]) -> [String] {
+        var here = chatIDs.map { Set($0) } ?? Set(all.flatMap(\.everyChatIDs))
+        if on {
+            let pick = item.everyChatIDs.isEmpty ? item.accountIDs : item.everyChatIDs
+            here.formUnion(pick)
+        } else {
+            here.subtract(item.accountIDs)
+        }
+        return here.sorted()
     }
 }
 
@@ -178,16 +210,72 @@ nonisolated struct DiffLine: Identifiable, Hashable, Sendable {
 /// What the screens need from the desktop that it does not offer the phone yet. Each screen shows its unavailable
 /// state where one of these applies. The same list is in the hand-over notes for the backend session.
 nonisolated enum ChatsGaps {
-    /// Set as default (model card): no phone route sets the account's default chat model.
-    static let setDefault = "Setting a default model from the phone is not available yet. Set it on your desktop."
     /// Workspace › Website: the running site's address is not readable from the phone, and start/stop are desktop only.
     static let website = "The running website opens on your desktop for now."
     /// Workspace header: GET /workspace/roots (the folder path, "n files changed") is desktop only.
     static let folderPath = "This chat's folder"
     /// Connectors › Reconnect: signing a connector in again is a desktop-only write.
     static let reconnect = "Sign in again on your desktop, in Settings › Connectors."
-    /// Retry and Branch from here in the message menu work; Edit (redo the replies after a message) has no phone route.
-    static let editMessage = "Editing a sent message is not available on the phone yet."
     /// Limit card: the account's reset time and a switch to another account need a usage-by-account read per chat.
     static let limitSwitch = "Switching accounts from here is not available yet. Pick another model instead."
+}
+
+// MARK: - Live words while dictating
+
+/// POST /api/speech/partial (routes/speech_routes.py: transcribe_partial): the words so far, while the person is still
+/// talking. Disposable: the desktop answers `busy` at once rather than queue behind a real transcription.
+nonisolated struct SpeechPartialDTO: Decodable, Sendable {
+    var text: String?
+    var busy: Bool?
+}
+
+extension APIClient {
+    func speechPartial(wav: Data, model: String) async throws -> SpeechPartialDTO {
+        var request = try urlRequest("POST", "/api/speech/partial")
+        request.timeoutInterval = 8
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let form = CallMultipart.body(file: wav, fileName: "partial.wav", fields: [("model", model), ("backend", "auto")])
+        request.setValue("multipart/form-data; boundary=\(form.boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = form.data
+        let data = try await send(request)
+        return try KJSON.decode(SpeechPartialDTO.self, from: data)
+    }
+}
+
+/// The recording so far as a WAV the desktop can read. AVAudioRecorder fills in its header's sizes only when it
+/// stops, so the samples are found after the file's "data" chunk and given a fresh 44-byte header.
+nonisolated enum PartialWAV {
+    /// At most this many seconds from the end are sent, so a long dictation stays a small request.
+    static let windowSeconds = 20
+
+    static func make(from file: Data, rate: Int = 16_000) -> (wav: Data, trimmed: Bool)? {
+        guard let start = samplesStart(file) else { return nil }
+        var samples = file.subdata(in: start..<file.count)
+        if samples.count % 2 == 1 { samples.removeLast() }
+        let limit = windowSeconds * rate * 2
+        let trimmed = samples.count > limit
+        if trimmed { samples = samples.suffix(limit) }
+        // Under half a second of audio has nothing worth writing yet.
+        guard samples.count >= rate else { return nil }
+        return (header(bytes: samples.count, rate: rate) + samples, trimmed)
+    }
+
+    private static func samplesStart(_ file: Data) -> Int? {
+        let marker = Data("data".utf8)
+        let searched = file.prefix(8192)
+        guard let found = searched.range(of: marker) else { return nil }
+        let start = found.upperBound + 4
+        return start <= file.count ? start : nil
+    }
+
+    private static func header(bytes: Int, rate: Int) -> Data {
+        var out = Data()
+        func text(_ value: String) { out.append(contentsOf: Array(value.utf8)) }
+        func u32(_ value: Int) { var v = UInt32(value).littleEndian; withUnsafeBytes(of: &v) { out.append(contentsOf: $0) } }
+        func u16(_ value: Int) { var v = UInt16(value).littleEndian; withUnsafeBytes(of: &v) { out.append(contentsOf: $0) } }
+        text("RIFF"); u32(36 + bytes); text("WAVE")
+        text("fmt "); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        text("data"); u32(bytes)
+        return out
+    }
 }

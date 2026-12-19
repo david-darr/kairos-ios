@@ -100,6 +100,8 @@ nonisolated struct ChatSessionDTO: Decodable, Hashable, Sendable {
     var openMic: Bool?
     var contextState: ChatContextDTO?
     var compactions: [JSONValue]?
+    /// Which connectors this chat may use: nil means every ordinary one (routes/session_routes.py set_session_integrations).
+    var enabledIntegrationIds: [String]?
 }
 
 /// POST /api/sessions/{id}/fork (routes/session_routes.py: fork_session).
@@ -549,6 +551,11 @@ extension APIClient {
     /// POST /api/sessions/{id}/rewind: keep the first `keep` messages and delete the rest (edit and regenerate).
     func chatRewind(_ id: String, keep: Int) async throws -> ChatSessionDTO {
         try await post("/api/sessions/\(id)/rewind", json: ["keep": keep])
+    }
+
+    /// POST /api/sessions/{id}/integrations: the connectors this chat may use (nil: every ordinary one).
+    func chatSetIntegrations(_ id: String, ids: [String]?) async throws {
+        try await call("POST", "/api/sessions/\(id)/integrations", json: ["enabled_integration_ids": ids.map { $0 as Any } ?? NSNull()])
     }
 
     /// POST /api/sessions/{id}/model. `override` nil follows the connection; `effort` nil sends none.

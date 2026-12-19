@@ -598,7 +598,11 @@ final class ModelChatState {
         self.id = id
         settings = store.isSample ? SampleBackend.settings : ChatSettings()
         tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
-        if id == nil { phase = .loaded }
+        if id == nil {
+            phase = .loaded
+            // A new chat starts with the model set as default on this phone (the model card's Set as default).
+            if !store.isSample { ChatDefaultModel.fill(&settings) }
+        }
         tray.onNotice = { [weak self] words in self?.notice = words }
         tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
     }
@@ -1024,6 +1028,27 @@ final class ModelChatState {
     }
 
     /// A new chat that ends at this message (the last one when nil). Answers the new chat's id.
+    /// Edit a message you sent (C-Msg-edit): the chat is cut back to just before it, then the new words are sent, so the
+    /// replies after it are redone. Uses POST /api/sessions/{id}/rewind {keep}, refused by the desktop while a reply runs.
+    func edit(_ entry: TranscriptEntry, to text: String) async -> Bool {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let id, let index = entry.index, !words.isEmpty else { return false }
+        guard !isBusy else {
+            notice = "Wait for the reply to finish before editing."
+            return false
+        }
+        do {
+            try await store.source.rewindChat(id, keep: index)
+            entries = entries.filter { ($0.index ?? Int.max) < index }
+            composer.clear()
+            send(words)
+            return true
+        } catch {
+            notice = error.plainWords
+            return false
+        }
+    }
+
     func fork(at entry: TranscriptEntry?) async -> String? {
         guard let id else { return nil }
         let index = entry?.index ?? entries.last(where: { $0.index != nil })?.index

@@ -35,6 +35,8 @@ protocol ChatBackend: AnyObject {
     func deleteChat(_ id: String) async throws
     /// A new chat that ends at the message with this index. Answers the new chat's id.
     func forkChat(_ id: String, throughIndex: Int) async throws -> String
+    /// Cut the chat back to its first `keep` messages (edit and redo).
+    func rewindChat(_ id: String, keep: Int) async throws
     func compactChat(_ id: String) async throws
     func chatDetails(_ id: String) async throws -> ChatDetails
     func chatSummary(_ id: String, refresh: Bool) async throws -> String

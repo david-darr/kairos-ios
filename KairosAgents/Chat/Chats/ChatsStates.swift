@@ -329,3 +329,33 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate {
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {}
 }
+
+// MARK: - Editing a message
+
+/// Above the box while you edit a message you sent: what you are changing, and Cancel. Sending redoes the chat from
+/// that message: the replies after it are deleted and a new one is written.
+struct EditingStrip: View {
+    let words: String
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.goldText)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Editing your message").font(KFont.ui(13.5, .semibold, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                Text("Sending redoes the replies after it.")
+                    .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(Palette.inkFaint).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("Cancel", action: cancel)
+                .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                .foregroundStyle(Palette.goldText)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .kGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Editing your message: \(words)")
+    }
+}

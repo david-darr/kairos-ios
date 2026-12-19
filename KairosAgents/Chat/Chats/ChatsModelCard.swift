@@ -6,7 +6,7 @@ import SwiftUI
 /// - Models: a second row with that connection's models, the current one filled.
 /// - Thinking: the level and a short line, with a slider of the model's own stops.
 /// - Fast (a switch, when the model has it) and Approve ("Ask first" / "Full access", which still asks to confirm).
-/// - Foot: Set as default (no phone route yet: ChatsGaps.setDefault).
+/// - Foot: Set as default: new chats on this phone start with it (ChatDefaultModel; the desktop keeps no default).
 struct ChatModelCard: View {
     let chat: ModelChatState
     let usage: ModelUsageGroup?
@@ -18,6 +18,12 @@ struct ChatModelCard: View {
     @State private var versions: [String: [ModelVersion]] = [:]
 
     private var settings: ChatSettings { chat.settings }
+    /// The model and version saved as the default while this card was open ("model|version").
+    @State private var savedDefault: String?
+    private var isDefault: Bool {
+        if let savedDefault { return savedDefault == settings.modelID.map { $0 + "|" + (settings.versionID ?? "") } }
+        return ChatDefaultModel.isDefault(settings)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -82,14 +88,20 @@ struct ChatModelCard: View {
                 .accessibilityHint("Changes whether the model asks before it acts")
             }
 
-            Button { say(ChatsGaps.setDefault) } label: {
-                Text("Set as default")
+            Button {
+                ChatDefaultModel.save(settings)
+                savedDefault = settings.modelID.map { $0 + "|" + (settings.versionID ?? "") }
+                Haptics.success()
+                say("New chats on this \(Device.noun) start with \(settings.versionName ?? settings.modelName).")
+            } label: {
+                Text(isDefault ? "Your default" : "Set as default")
                     .font(KFont.ui(15.5, .medium))
                     .foregroundStyle(Palette.goldText)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
+            .disabled(settings.modelID == nil || isDefault)
         }
         .padding(18)
         .task {

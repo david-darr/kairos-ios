@@ -100,6 +100,8 @@ private struct ModelChatScreen: View {
     @State private var afterDrawer: AfterDrawer?
     /// Wait on the Limit card: the bar comes back.
     @State private var limitWaived = false
+    /// Your message being edited (C-Msg-edit): the next send cuts the chat back to before it and sends the new words.
+    @State private var editing: TranscriptEntry?
 
     private var store: ChatStore { ChatStore.shared }
 
@@ -530,7 +532,7 @@ private struct ModelChatScreen: View {
     private func drawerView(_ kind: ChatDrawerKind) -> some View {
         switch kind {
         case .files:
-            FilesDrawer(files: chat.files) { file in
+            FilesDrawer(files: chat.files, sessionID: chat.isSample ? nil : chat.id) { file in
                 afterDrawer = .open(file)
                 drawer = nil
             }
@@ -561,7 +563,7 @@ private struct ModelChatScreen: View {
                 }
             }, cancel: { drawer = nil })
         case .connectors:
-            ConnectorsDrawer {
+            ConnectorsDrawer(sessionID: chat.id) {
                 afterDrawer = .connectorsSettings
                 drawer = nil
             }
@@ -744,7 +746,7 @@ private struct ModelChatScreen: View {
     }
 
     /// Holding a message (C-Msg-menu): Copy, Read aloud, Select text, then Retry and Branch from here. Holding your own
-    /// message adds Edit, which has no phone route yet (ChatsGaps.editMessage).
+    /// message adds Edit: its words go into the box, and sending redoes the chat from there (ModelChatState.edit).
     @ViewBuilder
     private func messageMenu(_ entry: TranscriptEntry, mine: Bool) -> some View {
         Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
@@ -752,7 +754,13 @@ private struct ModelChatScreen: View {
             Button("Read aloud", systemImage: "speaker.wave.2") { ReadAloud.shared.toggle(entry.text) }
         }
         if mine {
-            Button("Edit", systemImage: "pencil") { chrome.say(ChatsGaps.editMessage) }
+            if entry.index != nil, chat.id != nil, !chat.isBusy {
+                Button("Edit", systemImage: "pencil") {
+                    editing = entry
+                    chat.typed(entry.text)
+                    typing = true
+                }
+            }
         }
         Divider()
         if !mine, !chat.isBusy, entry.id == chat.transcript.last?.id {
@@ -827,8 +835,16 @@ private struct ModelChatScreen: View {
                     edit: { chat.editQueued($0) },
                     remove: { chat.removeQueued($0) })
             }
+            if let editing {
+                EditingStrip(words: editing.text, cancel: {
+                    withAnimation(Motion.snappy) { self.editing = nil }
+                    chat.typed("")
+                })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             composer
         }
+        .animation(Motion.snappy, value: editing?.id)
     }
 
     /// Words or picked files (also ones still being made ready, which the send waits for).
@@ -902,6 +918,12 @@ private struct ModelChatScreen: View {
             return
         }
         Haptics.tap()
+        if let editing {
+            Task {
+                if await chat.edit(editing, to: text) { self.editing = nil }
+            }
+            return
+        }
         // The store decides: send, queue, answer the card the draft began under, or hold the words.
         withAnimation(Motion.bouncy) { chat.sendComposer() }
     }

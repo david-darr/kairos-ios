@@ -403,6 +403,11 @@ final class SampleBackend: ChatBackend {
         conversations.removeAll { $0.id == id }
     }
 
+    func rewindChat(_ id: String, keep: Int) async throws {
+        guard let chat = chats[id] else { throw ChatFailure("That chat is not in the sample data.") }
+        chats[id]?.entries = chat.entries.filter { ($0.index ?? Int.max) < keep }
+    }
+
     func forkChat(_ id: String, throughIndex: Int) async throws -> String {
         guard let chat = chats[id] else { throw ChatFailure("That chat is not in the sample data.") }
         made += 1

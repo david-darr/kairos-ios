@@ -448,6 +448,11 @@ final class LiveBackend: ChatBackend {
         return fork.id
     }
 
+    func rewindChat(_ id: String, keep: Int) async throws {
+        _ = try await desk { client in try await client.chatRewind(id, keep: keep) }
+        sessionsDirty = true
+    }
+
     func compactChat(_ id: String) async throws {
         try await desk { client in try await client.chatCompact(sessionId: id) }
     }
