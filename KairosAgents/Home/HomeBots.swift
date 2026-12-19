@@ -55,6 +55,16 @@ struct PinnedFacesGrid: View {
     let open: (HomeFace) -> Void
     var firstArrival = 1
 
+    /// The row's width, read once laid out: the faces are 82 points where four fit, smaller on a narrow phone, so
+    /// neighbours never touch.
+    @State private var width: CGFloat = 0
+
+    private var faceSize: CGFloat {
+        guard width > 0 else { return 82 }
+        let cell = (width - 8 * 3) / 4
+        return max(56, min(82, cell.rounded(.down)))
+    }
+
     var body: some View {
         let rows = stride(from: 0, to: faces.count, by: 4).map { Array(faces[$0..<min($0 + 4, faces.count)]) }
         VStack(spacing: 14) {
@@ -67,6 +77,7 @@ struct PinnedFacesGrid: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
 
     private func cell(_ face: HomeFace, index: Int) -> some View {
@@ -80,6 +91,7 @@ struct PinnedFacesGrid: View {
                     .font(KFont.ui(13.5, relativeTo: .footnote))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
         }
@@ -93,13 +105,13 @@ struct PinnedFacesGrid: View {
     private func picture(_ face: HomeFace) -> some View {
         switch face {
         case .bot(let bot):
-            BotFace(bot: bot, size: 82, showStatus: true, blinks: true)
+            BotFace(bot: bot, size: faceSize, showStatus: true, blinks: true)
                 .overlay(alignment: .topTrailing) {
                     let count = BotsStore.shared.needsCount(bot.id)
                     if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }
                 }
-        case .allBots: AllBotsTile(size: 82)
-        case .team(let team): TeamFace(team: team, size: 82)
+        case .allBots: AllBotsTile(size: faceSize)
+        case .team(let team): TeamFace(team: team, size: faceSize)
         }
     }
 

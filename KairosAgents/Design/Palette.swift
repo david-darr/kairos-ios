@@ -1,32 +1,34 @@
 import SwiftUI
 import UIKit
 
-/// The Kairos colours ("Parchment and Bistre"), for the night look and the light look.
-/// Night is deep brown with cream ink and gold; light is parchment with bistre ink.
+/// The Kairos colours ("Parchment and Bistre"), in three looks: Kairos brown (dark: deep brown with cream ink and
+/// gold), Parchment (light: parchment with bistre ink) and Night (dark with `NeutralNightTrait` on: neutral black and
+/// grey, the gold kept). Each colour is `dyn(brown, parchment, …, night:)`; a colour with no `night` value keeps
+/// its brown one in Night.
 nonisolated enum Palette {
     // Grounds
-    static let ground = dyn(0x1B1612, 0xF3EADB)
-    static let groundDeep = dyn(0x120E0B, 0xE9DDC9)
-    static let glow = dyn(0x4A3524, 0xFBF6EE)
+    static let ground = dyn(0x1B1612, 0xF3EADB, night: 0x000000)
+    static let groundDeep = dyn(0x120E0B, 0xE9DDC9, night: 0x000000)
+    static let glow = dyn(0x4A3524, 0xFBF6EE, night: 0x1A1A1C)
 
     // Surfaces drawn inside the content (cards, bubbles). Chrome uses real glass.
-    static let surface = dyn(0xF2E8D8, 0xFBF6EE, 0.065, 0.78)
-    static let surfaceRaised = dyn(0xF2E8D8, 0xFBF6EE, 0.11, 0.95)
-    static let surfaceSolid = dyn(0x2A221C, 0xFBF6EE)
-    static let surface2 = dyn(0x3A3029, 0xEDE2D0)
-    static let line = dyn(0xF2E8D8, 0xB8893B, 0.11, 0.30)
-    static let lineStrong = dyn(0xF2E8D8, 0xB8893B, 0.2, 0.5)
+    static let surface = dyn(0xF2E8D8, 0xFBF6EE, 0.065, 0.78, night: 0x2C2C2E, nightAlpha: 0.85)
+    static let surfaceRaised = dyn(0xF2E8D8, 0xFBF6EE, 0.11, 0.95, night: 0x3A3A3C, nightAlpha: 0.9)
+    static let surfaceSolid = dyn(0x2A221C, 0xFBF6EE, night: 0x1C1C1E)
+    static let surface2 = dyn(0x3A3029, 0xEDE2D0, night: 0x48484A)
+    static let line = dyn(0xF2E8D8, 0xB8893B, 0.11, 0.30, night: 0xFFFFFF, nightAlpha: 0.10)
+    static let lineStrong = dyn(0xF2E8D8, 0xB8893B, 0.2, 0.5, night: 0xFFFFFF, nightAlpha: 0.18)
 
     // Ink
-    static let ink = dyn(0xF2E8D8, 0x3A2A20)
-    static let inkDim = dyn(0xC9BBA8, 0x6B5646)
-    static let inkFaint = dyn(0xA8998A, 0x7A6553)
+    static let ink = dyn(0xF2E8D8, 0x3A2A20, night: 0xF5F5F7)
+    static let inkDim = dyn(0xC9BBA8, 0x6B5646, night: 0xC7C7CC)
+    static let inkFaint = dyn(0xA8998A, 0x7A6553, night: 0x98989F)
 
     // Gold: the point of the brand
     static let gold = dyn(0xE2B154, 0xB8893B)
     static let goldHi = dyn(0xEDC274, 0xD9B260)
     static let goldDeep = dyn(0xC9933A, 0x9C7430)
-    static let goldText = dyn(0xE2B154, 0x83601F)
+    static let goldText = dyn(0xE2B154, 0x83601F, night: 0xE8BE6A)
     static let onGold = Color(hex: 0x1B1612)
 
     // States
@@ -36,12 +38,12 @@ nonisolated enum Palette {
     static let hangUp = Color(hex: 0xC2412C)
 
     // Glass tints: a warm wash so the glass stays in the Kairos colours
-    static let glassTint = dyn(0x3A2E26, 0xFBF6EE, 0.38, 0.35)
-    static let glassTintStrong = dyn(0x342922, 0xFBF6EE, 0.62, 0.6)
+    static let glassTint = dyn(0x3A2E26, 0xFBF6EE, 0.38, 0.35, night: 0x2C2C2E, nightAlpha: 0.55)
+    static let glassTintStrong = dyn(0x342922, 0xFBF6EE, 0.62, 0.6, night: 0x48484A, nightAlpha: 0.70)
 
     // Kip's own body follows the look: cream at night, bistre in the light look
-    static let kipBody = dyn(0xF2E8D8, 0x3A2A20)
-    static let kipEye = dyn(0x1B1612, 0xF3EADB)
+    static let kipBody = dyn(0xF2E8D8, 0x3A2A20, night: 0xF5F5F7)
+    static let kipEye = dyn(0x1B1612, 0xF3EADB, night: 0x111111)
 
     static let mascotShadow = dyn(0x000000, 0x3A2A20, 0.3, 0.13)
 
@@ -67,13 +69,25 @@ nonisolated enum Palette {
         return Color(hue: Double(hue), saturation: Double(min(1, saturation * 1.45 + 0.04)), brightness: Double(brightness * 0.88))
     }
 
-    static func dyn(_ dark: UInt32, _ light: UInt32, _ darkAlpha: Double = 1, _ lightAlpha: Double = 1) -> Color {
+    static func dyn(_ dark: UInt32, _ light: UInt32, _ darkAlpha: Double = 1, _ lightAlpha: Double = 1,
+                    night: UInt32? = nil, nightAlpha: Double? = nil) -> Color {
         Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: dark, alpha: darkAlpha)
-                : UIColor(hex: light, alpha: lightAlpha)
+            guard traits.userInterfaceStyle == .dark else { return UIColor(hex: light, alpha: lightAlpha) }
+            if traits[NeutralNightTrait.self] {
+                return UIColor(hex: night ?? dark, alpha: nightAlpha ?? darkAlpha)
+            }
+            return UIColor(hex: dark, alpha: darkAlpha)
         })
     }
+}
+
+/// The Night look: on (with the dark style) for neutral black and grey instead of Kairos brown. Set on the window
+/// (`AppModel.applyLook`) and bridged into SwiftUI as `EnvironmentValues.neutralNight`.
+nonisolated struct NeutralNightTrait: UITraitDefinition {
+    static let defaultValue = false
+    static let affectsColorAppearance = true
+    static let name = "NeutralNight"
+    static let identifier = "app.kairos-agents.neutral-night"
 }
 
 nonisolated extension UIColor {

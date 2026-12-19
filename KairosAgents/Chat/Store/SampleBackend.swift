@@ -66,7 +66,7 @@ final class SampleBackend: ChatBackend {
     ]
 
     private var projects = SampleBackend.projects
-    private var pinnedBots = ["producer", "scout"]
+    private var pinnedBots = ["scout"]
     private var botModels: [String: ChatSettings] = [:]
     private var waitingProjects: [String: String] = [:]
 
@@ -239,7 +239,7 @@ final class SampleBackend: ChatBackend {
 
     func loadGlance() async throws -> Glance {
         Glance(usage: SampleData.usage.map { GlanceUsage(provider: $0.provider, percent: $0.percent, accountName: $0.account) },
-               nextEvent: SampleData.nextEvent, needsYou: 1, running: 2)
+               nextEvent: SampleData.nextEvent, needsYou: 2, running: 2)
     }
 
     func loadModelUsage() async throws -> [ModelUsageGroup] {

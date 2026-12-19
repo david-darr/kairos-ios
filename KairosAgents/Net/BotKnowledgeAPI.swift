@@ -237,7 +237,7 @@ nonisolated struct BotKnowPlanProviderDTO: Decodable, Sendable {
 }
 
 /// The CLI sign-in a reading belongs to (quota_usage.py: the `account` object). `sign_in` is the sign-in's id
-/// or "first"; `name` is its label, such as "Personal" or "FedStack". Every field is optional.
+/// or "first"; `name` is its label, such as "Personal" or "Work". Every field is optional.
 nonisolated struct UsageAccountDTO: Decodable, Hashable, Sendable {
     var signIn: String?
     var name: String?
@@ -729,14 +729,14 @@ nonisolated enum BotKnowledgeSamples {
      "models": [{"id": "ep1", "name": "Claude", "kind": "claude_cli"}]}
     """#
 
-    /// Two Claude sign-ins, Personal (the default) and FedStack, each with its own reading; Codex with one.
-    /// The FedStack model is listed first, so the default-first order is the client's doing.
+    /// Two Claude sign-ins, Personal (the default) and Work, each with its own reading; Codex with one.
+    /// The Work model is listed first, so the default-first order is the client's doing.
     static let homeUsagePlan = #"""
     {"models": [
         {"id": "ep2", "quota": {"provider": "claude", "windows": [
             {"name": "5-hour", "used_percent": 12, "resets_at": 1796420880},
             {"name": "Weekly", "used_percent": 31, "resets_at": 1797018480}]},
-         "account": {"sign_in": "s-fed", "name": "FedStack", "email": null, "default": false}},
+         "account": {"sign_in": "s-work", "name": "Work", "email": null, "default": false}},
         {"id": "ep1", "quota": {"provider": "claude", "windows": [
             {"name": "5-hour", "used_percent": 42.5, "resets_at": 1796413680},
             {"name": "Weekly", "used_percent": 64, "resets_at": 1796932080}]},
@@ -750,7 +750,7 @@ nonisolated enum BotKnowledgeSamples {
         {"provider": "claude", "windows": [
             {"name": "5-hour", "used_percent": 12, "resets_at": 1796420880},
             {"name": "Weekly", "used_percent": 31, "resets_at": 1797018480}],
-         "account": {"sign_in": "s-fed", "name": "FedStack", "email": null, "default": false}},
+         "account": {"sign_in": "s-work", "name": "Work", "email": null, "default": false}},
         {"provider": "codex", "windows": [
             {"id": "session", "used_percent": 22}, {"id": "weekly", "used_percent": 9, "resets_at": 1796932080}],
          "account": {"sign_in": "first", "name": "Default", "email": null, "default": true}},
@@ -933,7 +933,7 @@ nonisolated enum BotKnowledgeSamples {
         DecodeCheck("home.model-usage-accounts") {
             let plan = try KJSON.decode(BotKnowPlanDTO.self, from: BotKnowledgeSamples.homeUsagePlan)
             let groups = ModelUsageGroup.groups(plan)
-            guard groups.map(\.name) == ["Claude · Personal", "Claude · FedStack", "Codex"],
+            guard groups.map(\.name) == ["Claude · Personal", "Claude · Work", "Codex"],
                   groups.map(\.hour) == [42.5, 12, 22], groups.map(\.week) == [64, 31, 9],
                   groups.map({ $0.hourReset?.timeIntervalSince1970 }) == [1796413680, 1796420880, nil],
                   groups.map({ $0.weekReset?.timeIntervalSince1970 }) == [1796932080, 1797018480, 1796932080]

@@ -43,7 +43,7 @@ nonisolated struct ModelUsageGroup: Identifiable, Sendable {
     }
 
     /// Providers keep their order; within one, the default account comes first. A provider with several accounts
-    /// names each one: "Claude · Personal", "Claude · FedStack".
+    /// names each one: "Claude · Personal", "Claude · Work".
     private static func label(_ entries: [Entry]) -> [Self] {
         var providers: [String] = []
         for entry in entries where !providers.contains(entry.provider) { providers.append(entry.provider) }

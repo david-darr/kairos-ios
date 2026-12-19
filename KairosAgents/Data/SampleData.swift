@@ -20,11 +20,12 @@ nonisolated enum SampleData {
     static func bot(_ id: String) -> Bot { allBots.first { $0.id == id } ?? kip }
     static func bots(_ ids: [String]) -> [Bot] { ids.map(bot) }
 
-    /// Two Claude sign-ins, as the desktop reports them, the default first.
+    /// Five accounts, as the desktop reports them, each provider's default first (the 2.4.0 Home boards).
     static let usage: [(provider: String, account: String?, percent: Int)] = [
-        ("Claude", "Personal", 64), ("Claude", "FedStack", 31), ("Codex", nil, 22),
+        ("Claude", "Personal", 79), ("Claude", "Work", 9), ("ChatGPT", "Personal", 56), ("ChatGPT", "Work", 0),
+        ("Gemini", nil, 31),
     ]
-    static let nextEvent = "Fri · Report due"
+    static let nextEvent = "Tue 9:00 · Team meeting"
 
     static let conversations: [Conversation] = [
         Conversation(id: "c-scout", kind: .bot("scout"), title: "Scout", preview: "Which topic should I start with?", time: "now", unread: true),

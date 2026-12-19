@@ -18,31 +18,60 @@ struct KairosAgentsApp: App {
             RootView()
                 .environment(app)
                 .preferredColorScheme(app.appearance.colorScheme)
+                .environment(\.neutralNight, app.appearance.neutralNight)
+                .onAppear { app.applyLook() }
                 .tint(Palette.gold)
         }
         .commands { ShellCommands() }
     }
 }
 
+/// The three looks and the device's own. The saved values keep their old names: "night" is Kairos brown (the
+/// first dark look) and "light" is Parchment. "black" is Night, neutral black and grey (`NeutralNightTrait`).
+/// Match iPhone follows the device between Kairos brown and Parchment.
 enum AppLook: String, CaseIterable, Identifiable {
-    case night, light, system
+    case night, light, black, system
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .night: "Night"
-        case .light: "Light"
+        case .night: "Kairos"
+        case .light: "Parchment"
+        case .black: "Night"
         case .system: Device.isPad ? "Match iPad" : "Match iPhone"
         }
     }
 
     var colorScheme: ColorScheme? {
         switch self {
-        case .night: .dark
+        case .night, .black: .dark
         case .light: .light
         case .system: nil
         }
+    }
+
+    var neutralNight: Bool { self == .black }
+}
+
+/// `NeutralNightTrait` as a SwiftUI environment value, both ways: set on the window, it reaches every view and
+/// every UIKit colour resolved inside SwiftUI.
+nonisolated struct NeutralNightKey: UITraitBridgedEnvironmentKey {
+    static let defaultValue = false
+
+    static func read(from traitCollection: UITraitCollection) -> Bool {
+        traitCollection[NeutralNightTrait.self]
+    }
+
+    static func write(to mutableTraits: inout any UIMutableTraits, value: Bool) {
+        mutableTraits[NeutralNightTrait.self] = value
+    }
+}
+
+extension EnvironmentValues {
+    var neutralNight: Bool {
+        get { self[NeutralNightKey.self] }
+        set { self[NeutralNightKey.self] = newValue }
     }
 }
 
@@ -85,6 +114,18 @@ final class AppModel {
     func setAppearance(_ value: AppLook) {
         appearance = value
         UserDefaults.standard.set(value.rawValue, forKey: "appearance")
+        applyLook()
+    }
+
+    /// Night's trait on every window, so sheets, covers and UIKit views resolve the same colours as the screens.
+    func applyLook() {
+        let neutral = appearance.neutralNight
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            // Only set, never read: reading an override that was never set is an assertion in UIKit.
+            for window in scene.windows where window.traitCollection[NeutralNightTrait.self] != neutral {
+                window.traitOverrides[NeutralNightTrait.self] = neutral
+            }
+        }
     }
 }
 

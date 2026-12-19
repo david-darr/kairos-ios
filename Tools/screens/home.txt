@@ -1,6 +1,8 @@
-# Home model usage popup, in both looks
-model-usage -kScreen home-usage -kAppearance night
-model-usage-light -kScreen home-usage -kAppearance light
-# The Home usage card, closed: one pill entry per account
-usage-card -kScreen home -kAppearance night
-usage-card-light -kScreen home -kAppearance light
+# Home, version D, in the three looks: Kairos brown, Parchment and Night
+home-d -kScreen home -kAppearance night
+home-d-parchment -kScreen home -kAppearance light
+home-d-night -kScreen home -kAppearance black
+# The usage pill opened into the Model usage panel
+usage-open -kScreen home-usage -kAppearance night
+usage-open-parchment -kScreen home-usage -kAppearance light
+usage-open-night -kScreen home-usage -kAppearance black

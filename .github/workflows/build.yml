@@ -13,6 +13,10 @@ on:
         description: "iPhone screen list in Tools/screens, without .txt. Empty for all iPhone screens."
         required: false
         default: ""
+      iphone:
+        description: "iPhone simulators to try, by exact name, first available wins (\"iPhone SE (3rd generation)|iPhone 16e\"). Empty for the usual Pro."
+        required: false
+        default: ""
       device:
         description: "Simulators to photograph"
         type: choice
@@ -23,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}
+  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}-${{ inputs.iphone }}
   cancel-in-progress: true
 
 jobs:
@@ -98,6 +102,7 @@ jobs:
           # Run by hand with an area name for one area, or with area 'all' for everything.
           AREA: ${{ github.event_name == 'push' && 'base' || inputs.area }}
           DEVICE: iphone
+          IPHONE: ${{ inputs.iphone }}
         run: bash Tools/screenshots.sh
 
       - name: iPad screenshots

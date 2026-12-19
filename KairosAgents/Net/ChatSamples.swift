@@ -52,7 +52,7 @@ nonisolated enum ChatSamples {
     {
       "usage": [
         { "provider": "Claude", "percent": 64, "resets_at": "2026-11-14T15:05:00Z", "account_name": "Personal" },
-        { "provider": "Claude", "percent": 31, "resets_at": null, "account_name": "FedStack" },
+        { "provider": "Claude", "percent": 31, "resets_at": null, "account_name": "Work" },
         { "provider": "Codex", "percent": 22, "resets_at": null, "account_name": null }
       ],
       "next_event": null, "needs_you": 0, "running": 0
@@ -354,12 +354,12 @@ nonisolated enum ChatSamples {
             let labels = accounts.map {
                 GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName).label
             }
-            try expect(labels == ["Claude · Personal", "Claude · FedStack", "Codex"], "account labels \(labels)")
+            try expect(labels == ["Claude · Personal", "Claude · Work", "Codex"], "account labels \(labels)")
             let pills = accounts.map {
                 GlanceUsage(provider: $0.provider ?? "", percent: Int(($0.percent ?? 0).rounded()), accountName: $0.accountName)
             }
             try expect(pills.map(\.modelMark) == ["model-claude", "model-claude", "model-openai"], "Home card logos")
-            try expect(pills.map(\.shownAccount) == ["Personal", "FedStack", nil], "Home card shows a name only beside several accounts")
+            try expect(pills.map(\.shownAccount) == ["Personal", "Work", nil], "Home card shows a name only beside several accounts")
             try expect(GlanceUsage(provider: "Antigravity", percent: 1).modelMark == nil, "no logo falls back to the name")
             return "\(usage.count) providers, next \(try need(home.nextEvent?.title, "next_event.title"))"
         },
