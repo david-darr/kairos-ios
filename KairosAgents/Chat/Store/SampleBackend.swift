@@ -66,7 +66,7 @@ final class SampleBackend: ChatBackend {
     ]
 
     private var projects = SampleBackend.projects
-    private var pinnedBots = ["producer", "scout"]
+    private var pinnedBots = ["scout"]
     private var botModels: [String: ChatSettings] = [:]
     private var waitingProjects: [String: String] = [:]
 

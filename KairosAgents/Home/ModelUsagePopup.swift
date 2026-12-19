@@ -34,9 +34,12 @@ struct ModelUsageOverlay: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(Motion.gentle, value: isOpen)
 
-                if let frame = cardFrame ?? lastFrame {
-                    panel(source: frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY), bounds: bounds.size)
+                ZStack(alignment: .topLeading) {
+                    if let frame = cardFrame ?? lastFrame {
+                        panel(source: frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY), bounds: bounds.size)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .onChange(of: cardFrame) { _, frame in if let frame { lastFrame = frame } }
