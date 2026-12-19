@@ -47,6 +47,10 @@ final class CallSession {
     private(set) var openedAt: Date?
     /// The call this voice belongs to.
     private(set) var callID: UUID?
+    /// The private captions line (Call B): the sentence Kairos is saying now, or the person's last words. Never saved.
+    private(set) var caption: String?
+    /// Who `caption` is: true while it is the person's own words.
+    private(set) var captionIsYou = false
 
     /// This call has a real voice (paired). Not paired, the call stays the pretend call on sample data.
     func isLive(_ id: UUID?) -> Bool { id != nil && callID == id }
@@ -208,6 +212,34 @@ final class CallSession {
     }
 
     /// Mute stops capture and stops sending. It comes from CallKit's mute action, which the call screen's key asks for.
+    /// Text typed into the live call (Call B's "Type to Kairos"). The desktop reads it into the call and sends it back on
+    /// the call's push channel as "typed", which this session answers like spoken words. Returns false when there is
+    /// no live call on the desktop to take it.
+    @discardableResult
+    func type(_ raw: String) async -> Bool {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard active, !text.isEmpty, let id = recordID, let client else { return false }
+        do {
+            try await client.callTyped(id, text: text)
+            caption = text; captionIsYou = true
+            return true
+        } catch {
+            line = "Your message did not reach the call. Try again."
+            return false
+        }
+    }
+
+    /// Tell the desktop what Call settings say about this call's transcript. At the start only what differs from the
+    /// desktop's default (kept until deleted) is sent; a change in the settings sheet sends that switch or choice.
+    func tellTranscript(changed: Bool = true) {
+        guard let id = recordID, let client else { return }
+        let keep = CallBPrefs.saveTranscript, days = CallBPrefs.keepDays
+        Task {
+            if changed || !keep { try? await client.callKeepTranscript(id, keep: keep) }
+            if keep, changed || days != nil { try? await client.callKeepDays(id, days: days) }
+        }
+    }
+
     func setMuted(_ value: Bool) {
         muted = value
         guard active else { return }
@@ -328,6 +360,7 @@ final class CallSession {
                 return
             }
             recordID = record.id
+            if CallCenter.shared.session?.chatCall == true { tellTranscript(changed: false) }
             recordEnded = false
             // The desktop ends a call it has not seen for 90 seconds, and loading a cold model can take that long:
             // the keep-alive runs from here, through the preparing, as the web client's does.
@@ -483,6 +516,7 @@ final class CallSession {
         }
         recordEnded = true
         recordID = nil
+        caption = nil; captionIsYou = false
         audioQueue = []; texts = []; workUpdates = []; announced = []; deferredReply = nil
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
@@ -634,6 +668,7 @@ final class CallSession {
         case .sentenceBegan(let generation, let index):
             guard generation == playGeneration, sentences.indices.contains(index) else { return }
             sentences[index].began = true
+            caption = sentences[index].text; captionIsYou = false
             if active, mode != .speaking {
                 setMode(.speaking)
             }
@@ -714,6 +749,10 @@ final class CallSession {
         case .speaking: phase = openingRunning ? .opening : .speaking
         case .paused: phase = .paused
         }
+        // A Chats call's Live Activity follows its state (Call B). Bot calls keep "On a call" as before.
+        if CallCenter.shared.session?.chatCall == true, let step = status(botName: "Kairos", muted: muted) {
+            LiveActivities.shared.updateCall(step: step)
+        }
     }
 
     /// Back to listening, unless the call is on hold (no audio): then it stays paused and says so.
@@ -762,6 +801,7 @@ final class CallSession {
                 if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
                 if !text.isEmpty {
                     texts.append(text)
+                    caption = text; captionIsYou = true
                     if mode == .speaking {
                         // A reply already fully sent is being cut off in the person's ears: the desktop keeps only
                         // what was heard. One still streaming is held back instead (runTurn defers it).

@@ -320,6 +320,9 @@ final class ChatStore {
     // MARK: Chats
 
     /// The state for one model chat. nil makes a brand new one, created on the desktop at the first send.
+    /// A Chats session already open in this launch, without making one (the call screen and its Live Activity name it).
+    func knownModelChat(_ id: String) -> ModelChatState? { modelChats[id] }
+
     func modelChat(_ id: String?) -> ModelChatState {
         if let id, let known = modelChats[id] { return known }
         let state = ModelChatState(store: self, id: id)

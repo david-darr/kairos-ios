@@ -93,6 +93,23 @@ final class CallCenter {
 
     /// A call runs and no call screen shows: the minimize pill floats at the top.
     var minimized: Bool { session != nil && !screenVisible && !showingCall }
+    /// The Chats session on screen now (ModelChatView sets it), so a minimised Chats call shows as the call bar in its
+    /// own chat and as the floating capsule everywhere else (Call B).
+    var chatOnScreen: String?
+
+    /// Call B's + menu asked its chat to add a photo, a picture from the camera or a file: the call minimises to that
+    /// chat, which opens the picker (ModelChatView) and clears this.
+    enum Attach: Equatable { case camera, photos, files }
+    struct AttachRequest: Equatable { let sessionID: String; let kind: Attach }
+    var attachRequest: AttachRequest?
+
+    /// Where a minimised call shows. A bot call keeps today's pill at the top.
+    enum MinimizedPlace: Equatable { case none, topPill, ownChatBar, capsule }
+    var minimizedPlace: MinimizedPlace {
+        guard minimized, let session else { return .none }
+        guard session.chatCall else { return .topPill }
+        return session.chatID != nil && session.chatID == chatOnScreen ? .ownChatBar : .capsule
+    }
 
     @ObservationIgnored private var provider: CXProvider?
     @ObservationIgnored private let controller = CXCallController()
@@ -607,7 +624,8 @@ final class CallCenter {
         guard let session, session.uuid == uuid, !session.opened else { return }
         self.session?.opened = true
         if session.viaCallKit, session.ringID == nil { provider?.reportOutgoingCall(with: uuid, connectedAt: .now) }
-        LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString)
+        let title = session.chatCall ? session.chatID.flatMap { ChatStore.shared.knownModelChat($0)?.title } : nil
+        LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString, title: title)
     }
 
     private static func callUpdate(name: String) -> CXCallUpdate {

@@ -164,9 +164,11 @@ private struct ModelChatScreen: View {
         .onAppear {
             onScreen = true
             chat.screenChanged(open: true, visible: canSeeChat)
+            CallCenter.shared.chatOnScreen = chat.id
         }
         .onDisappear {
             onScreen = false
+            if CallCenter.shared.chatOnScreen == chat.id { CallCenter.shared.chatOnScreen = nil }
             chat.screenChanged(open: false, visible: false)
             if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
         }
@@ -179,6 +181,17 @@ private struct ModelChatScreen: View {
             }
         }
         .onChange(of: chat.composer.fills) { selection = nil }
+        // Call B's + menu (Camera, Photos, Files): the call minimised to this chat, whose picker opens here.
+        .onChange(of: CallCenter.shared.attachRequest, initial: true) {
+            guard let asked = CallCenter.shared.attachRequest, asked.sessionID == chat.id else { return }
+            CallCenter.shared.attachRequest = nil
+            if let full = chat.tray.fullRefusal { chrome.say(full); return }
+            switch asked.kind {
+            case .camera: showCamera = true
+            case .photos: showPhotos = true
+            case .files: showFiles = true
+            }
+        }
         .onChange(of: canSeeChat) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onChange(of: chat.waitingCard) { chat.screenChanged(open: onScreen, visible: canSeeChat) }
         .onAppear {
@@ -259,6 +272,9 @@ private struct ModelChatScreen: View {
                 }
             }
             Spacer(minLength: 8)
+            if let id = chat.id, !chat.isSample {
+                callButton(id)
+            }
             Menu {
                 Button("Documents", systemImage: "doc.on.doc") {
                     if chat.files.isEmpty && !chat.isSample {
@@ -282,6 +298,17 @@ private struct ModelChatScreen: View {
         .padding(.top, 4)
         .padding(.bottom, 8)
         .background { HeaderFade() }
+    }
+
+    /// Call (iPhone redesign, Calls): a call with Kairos in this chat, Call B. During this chat's call it has a gold ring
+    /// and opens the call screen again.
+    private func callButton(_ id: String) -> some View {
+        let mine = CallCenter.shared.session.map { $0.chatCall && $0.chatID == id } ?? false
+        return GlassIconButton(symbol: "phone", label: mine ? "Open the call" : "Call Kairos in this chat") {
+            Haptics.tap()
+            if mine { CallCenter.shared.showingCall = true } else { CallCenter.shared.startChatCall(sessionID: id) }
+        }
+        .overlay { if mine { Circle().strokeBorder(Palette.gold, lineWidth: 1.5) } }
     }
 
     /// "Waiting for you", "Stopping", "2 running".
@@ -467,7 +494,25 @@ private struct ModelChatScreen: View {
 
     // MARK: Composer
 
+    /// This chat's own call, minimised: the call bar takes the prompt bar's place (CallB-min-chat). The prompt bar comes
+    /// back under it only while something picked from the call's + menu waits in the tray to be sent.
+    private var ownCallBar: Bool {
+        CallCenter.shared.minimizedPlace == .ownChatBar && CallCenter.shared.session?.chatID == chat.id
+    }
+
+    @ViewBuilder
     private var bottom: some View {
+        if ownCallBar {
+            VStack(spacing: 8) {
+                CallBBar()
+                if !chat.tray.isEmpty { composer }
+            }
+        } else {
+            chatBottom
+        }
+    }
+
+    private var chatBottom: some View {
         VStack(spacing: 8) {
             if !chat.queue.isEmpty {
                 QueueStrip(

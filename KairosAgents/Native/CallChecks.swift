@@ -181,6 +181,38 @@ enum CallChecks {
                 calls.showingCall = false
                 return "a Chats call is its own; a bot call after it is as before"
             }),
+            // Call B (the Chats call screen): what it shows in each state, and where a minimised Chats call goes.
+            ("callB.states-and-places", {
+                func shows(_ phase: CallSession.Phase, muted: Bool = false, captions: Bool = true) -> CallBState {
+                    CallBState.derive(phase: phase, muted: muted, live: true, captions: captions, caption: "Spoke & Co can take it.",
+                                      captionIsYou: false, chatActivity: "Using the browser · step 3")
+                }
+                try expect(shows(.listening).orb == .listening && shows(.speaking).orb == .speaking && shows(.thinking).orb == .working,
+                           "the eyes do not follow the call")
+                try expect(shows(.speaking, muted: true).orb == .muted && shows(.speaking, muted: true).caption == "Kairos can’t hear you. Type, or unmute.",
+                           "muted does not win over speaking")
+                try expect(shows(.speaking).caption != nil && shows(.speaking, captions: false).caption == nil, "captions off still shows a caption")
+                try expect(shows(.thinking).working == "Using the browser · step 3", "working does not say what the chat is doing")
+                let calls = CallCenter.shared
+                let wasVisible = calls.screenVisible, wasOnScreen = calls.chatOnScreen
+                defer { calls.screenVisible = wasVisible; calls.chatOnScreen = wasOnScreen }
+                calls.screenVisible = true
+                calls.startChatCall(sessionID: "check-b", present: false)
+                calls.screenVisible = false; calls.showingCall = false
+                calls.chatOnScreen = "check-b"
+                try expect(calls.minimizedPlace == .ownChatBar, "in its own chat the call is not the call bar")
+                calls.chatOnScreen = "another-chat"
+                try expect(calls.minimizedPlace == .capsule, "elsewhere the call is not the capsule")
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                calls.startCall(with: SampleData.kip, present: false)
+                calls.screenVisible = false; calls.showingCall = false
+                try expect(calls.minimizedPlace == .topPill, "a bot call no longer uses its pill")
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                calls.endFromCall(failure: nil); calls.clearFailure(); calls.showingCall = false
+                return "Call B's faces, captions and minimised places"
+            }),
             // Review fixes: each would have failed before them.
             ("M-2 call.unseen-failure-does-not-block", {
                 let calls = CallCenter.shared

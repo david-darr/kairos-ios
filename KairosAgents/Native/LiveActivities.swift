@@ -146,14 +146,15 @@ final class LiveActivities {
 
     // MARK: Calls
 
-    func startCall(bot: Bot, ringID: String) {
+    /// `title`: a Chats call names its chat ("Bike shop launch"), not the stand-in bot.
+    func startCall(bot: Bot, ringID: String, title: String? = nil) {
         // One call at a time: a call that ended without its own end (another call replaced it) leaves now.
         if let current = callActivityID, current != ringID { endCall(failed: true) }
         // An answered ring whose bot the desktop has not named yet has no id. Its link must never read as "kip"
         // (that is Kip): "_" is no bot, so a tap shows the running call, and after it ends opens no one.
         let link = NativeLink.call(bot.id.isEmpty ? "_" : bot.id).url.absoluteString
         let attributes = KairosActivityAttributes(
-            id: ringID, kind: .call, title: "Call with \(bot.name)", botID: bot.id, botName: bot.name,
+            id: ringID, kind: .call, title: title ?? "Call with \(bot.name)", botID: bot.id, botName: bot.name,
             botColor: bot.isKip ? nil : bot.colorHex, botShape: bot.shape.rawValue, link: link)
         if begin(attributes, State(step: "On a call", detail: "Kairos call", startedAt: .now)) { callActivityID = ringID }
     }
@@ -161,6 +162,14 @@ final class LiveActivities {
     func updateCall(muted: Bool) {
         guard let id = callActivityID, var state = running[id] else { return }
         state.muted = muted
+        update(id, state)
+    }
+
+    /// A Chats call's state on the Lock Screen and in the Dynamic Island ("Kairos is speaking", "Listening"). Sent only
+    /// when it changes, so the system's update budget is not spent on the same words.
+    func updateCall(step: String) {
+        guard let id = callActivityID, var state = running[id], state.step != step else { return }
+        state.step = step
         update(id, state)
     }
 

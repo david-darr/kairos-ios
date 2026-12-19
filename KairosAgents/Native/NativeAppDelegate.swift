@@ -237,15 +237,25 @@ private struct NativeLinksModifier: ViewModifier {
         @Bindable var links = links
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                // The pill takes its own row so it never covers a screen's header.
-                if calls.minimized, let session = calls.session {
+                // The pill takes its own row so it never covers a screen's header. A Chats call shows instead as
+                // Call B's capsule above the tab bar, or as the call bar in its own chat.
+                if calls.minimizedPlace == .topPill, let session = calls.session {
                     CallPill(session: session) { calls.showingCall = true }
                         .padding(.top, 4)
                         .padding(.bottom, 6)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            .overlay(alignment: .bottom) {
+                if calls.minimizedPlace == .capsule, let session = calls.session {
+                    CallBCapsule(session: session)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 96)   // above the tab bar (CallB-min-home)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .animation(Motion.snappy, value: calls.minimized)
+            .animation(Motion.snappy, value: calls.minimizedPlace)
             .onOpenURL { url in
                 if let link = NativeLink(url: url) { links.open(link) }
             }
@@ -267,9 +277,9 @@ private struct NativeLinksModifier: ViewModifier {
             .fullScreenCover(isPresented: $calls.showingCall) {
                 // The running call, or the one that just failed (its screen says why, with Try again).
                 if let session = calls.session {
-                    CallView(bot: session.bot, chatID: session.chatID)
+                    if session.chatCall, let id = session.chatID { CallBView(sessionID: id) } else { CallView(bot: session.bot, chatID: session.chatID) }
                 } else if let failure = calls.failure {
-                    CallView(bot: failure.bot, chatID: failure.chatID)
+                    if failure.chatCall, let id = failure.chatID { CallBView(sessionID: id) } else { CallView(bot: failure.bot, chatID: failure.chatID) }
                 }
             }
             .sheet(isPresented: $links.showSettings) {

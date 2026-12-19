@@ -187,6 +187,24 @@ extension APIClient {
         _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/interrupt", json: body, timeout: 10))
     }
 
+    /// POST /api/agent-calls/{id}/typed: words the person typed into the live call (Call B's "Type to Kairos"). The
+    /// desktop reads them into the call as a turn and writes them into the chat marked typed.
+    func callTyped(_ callID: String, text: String) async throws {
+        _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/typed", json: ["text": String(text.prefix(2000))], timeout: 10))
+    }
+
+    /// POST /api/agent-calls/{id}/transcript: Call settings' "Save the transcript", and "Keep it" as its own request
+    /// (`keep_days` 7 or 30, or nil until deleted). A desktop without the call_recap feature answers keep_days with
+    /// 404 and still takes `keep`, as the desktop's own call bar does.
+    func callKeepTranscript(_ callID: String, keep: Bool) async throws {
+        _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/transcript", json: ["keep": keep], timeout: 10))
+    }
+
+    func callKeepDays(_ callID: String, days: Int?) async throws {
+        let value: Any = days.map { $0 as Any } ?? NSNull()
+        _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/transcript", json: ["keep": true, "keep_days": value], timeout: 10))
+    }
+
     /// POST /api/speech/transcribe: one utterance as 16 kHz mono WAV, with the call's speech model.
     func speechTranscribe(wav: Data, model: String, backend: String) async throws -> SpeechTranscriptDTO {
         var request = try callRequest("POST", "/api/speech/transcribe", timeout: 60)
