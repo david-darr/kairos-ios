@@ -21,10 +21,17 @@ struct MarkdownText: View {
         case code(language: String, text: String)
         case quote(String)
         case rule
+        /// A Markdown table: the header row and the body rows (the divider row dropped).
+        case table(header: [String], rows: [[String]])
+        /// A ```mermaid block.
+        case diagram(String)
+        /// A quote that is a note (`> [!NOTE]`, `> **Note:**`): a gold bar on a tile.
+        case note(String)
     }
 
     var body: some View {
-        let blocks = MarkdownText.parse(text)
+        // Cached by text: a finished reply is parsed once, not again on every token another reply streams.
+        let blocks = ReplyCache.parse(text)
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
                 view(for: block, last: offset == blocks.count - 1)
@@ -78,7 +85,17 @@ struct MarkdownText: View {
                     .tint(Palette.goldText)
             }
         case .code(let language, let text):
-            CodeBlock(language: language, text: text)
+            SyntaxCodeBlock(language: language, text: text, streaming: last && streaming)
+        case .table(let header, let rows):
+            TableCard(header: header, rows: rows)
+        case .diagram(let source):
+            if last && streaming {
+                SyntaxCodeBlock(language: "mermaid", text: source, streaming: true)
+            } else {
+                DiagramCard(source: source)
+            }
+        case .note(let text):
+            NoteCallout(text: text, size: size)
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Palette.gold.opacity(0.7)).frame(width: 3)
@@ -95,7 +112,14 @@ struct MarkdownText: View {
 
     nonisolated static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        var out = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        // Inline code is a small chip: mono 14, gold text, on the tile colour.
+        for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true {
+            out[run.range].font = .system(size: 14, design: .monospaced)
+            out[run.range].foregroundColor = Palette.goldText
+            out[run.range].backgroundColor = Palette.surface2
+        }
+        return out
     }
 
     nonisolated static func parse(_ text: String) -> [Block] {
@@ -115,7 +139,8 @@ struct MarkdownText: View {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") {
                 if let lines = code {
-                    blocks.append(.code(language: language, text: lines.joined(separator: "\n")))
+                    let body = lines.joined(separator: "\n")
+                    blocks.append(language.lowercased() == "mermaid" ? .diagram(body) : .code(language: language, text: body))
                     code = nil
                 } else {
                     flush()
@@ -148,7 +173,18 @@ struct MarkdownText: View {
             }
             if line.hasPrefix("> ") || line == ">" {
                 flush()
-                blocks.append(.quote(String(line.dropFirst(1)).trimmingCharacters(in: .whitespaces)))
+                let quoted = String(line.dropFirst(1)).trimmingCharacters(in: .whitespaces)
+                let lower = quoted.lowercased()
+                if lower.hasPrefix("[!note]") || lower.hasPrefix("[!tip]") || lower.hasPrefix("**note") {
+                    let rest = quoted.drop { $0 != "]" && $0 != ":" }.dropFirst()
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "* ").union(.whitespaces))
+                    blocks.append(.note(rest))
+                } else if case .note(let earlier)? = blocks.last {
+                    // The following lines of the same note.
+                    blocks[blocks.count - 1] = .note(earlier.isEmpty ? quoted : earlier + "\n" + quoted)
+                } else {
+                    blocks.append(.quote(quoted))
+                }
                 continue
             }
             if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
@@ -175,23 +211,25 @@ struct MarkdownText: View {
                     continue
                 }
             }
-            if line.hasPrefix("|") && line.hasSuffix("|") {
-                // A table row: keep rows together as one fixed-width block, without the divider row.
+            if line.hasPrefix("|") && line.hasSuffix("|") && line.count > 1 {
+                // A table row. The first row is the header; the divider row is dropped.
                 let cells = line.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                 if cells.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0 == "-" || $0 == ":" } }) { continue }
                 flush()
-                let row = cells.joined(separator: "   ")
-                if case .code(let kind, let existing)? = blocks.last, kind == "table" {
-                    blocks[blocks.count - 1] = .code(language: "table", text: existing + "\n" + row)
+                if case .table(let header, let rows)? = blocks.last {
+                    blocks[blocks.count - 1] = .table(header: header, rows: rows + [cells])
                 } else {
-                    blocks.append(.code(language: "table", text: row))
+                    blocks.append(.table(header: cells, rows: []))
                 }
                 continue
             }
             paragraph.append(line)
         }
-        if let lines = code { blocks.append(.code(language: language, text: lines.joined(separator: "\n"))) }
+        if let lines = code {
+            let body = lines.joined(separator: "\n")
+            blocks.append(language.lowercased() == "mermaid" ? .diagram(body) : .code(language: language, text: body))
+        }
         flush()
         return blocks
     }

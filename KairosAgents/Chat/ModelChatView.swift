@@ -107,7 +107,8 @@ private struct ModelChatScreen: View {
         let transcript = chat.transcript
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                // Lazy, so a long chat (the desktop bench is 400 messages) builds only the rows near the screen.
+                LazyVStack(alignment: .leading, spacing: 14) {
                     content(transcript)
                     Color.clear.frame(height: 1).id("end")
                 }
