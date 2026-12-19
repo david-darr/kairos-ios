@@ -724,7 +724,7 @@ private struct ModelChatScreen: View {
     }
 
     private var projectName: String? {
-        guard let projectID = projectID ?? chat.id.flatMap({ id in store.conversations.first { $0.id == id }?.projectID }) else { return nil }
+        guard let projectID = chat.projectID ?? chat.id.flatMap({ id in store.conversations.first { $0.id == id }?.projectID }) else { return nil }
         return store.projects.first { $0.id == projectID }?.name
     }
 
