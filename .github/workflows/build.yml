@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}
+  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}-${{ inputs.iphone }}
   cancel-in-progress: true
 
 jobs:
