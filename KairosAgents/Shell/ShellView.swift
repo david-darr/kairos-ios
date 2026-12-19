@@ -190,7 +190,8 @@ enum DebugScreens {
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
-        case "chatlive", "modelsheet", "tools", "docviewer": router.push(.chat("c-bike"), on: .home)
+        case "chatlive", "modelsheet", "tools", "chatmore", "docviewer": router.push(.chat("c-bike"), on: .home)
+        case "newchat": router.push(.newChat, on: .home)
         case "make": router.select(.make)
         case "library": router.select(.library)
         case "desktop": router.select(.desktop)

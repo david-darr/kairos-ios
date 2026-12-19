@@ -1,0 +1,22 @@
+# iPhone Chats redesign (2.4.0) in the three looks: Kairos brown, Parchment and Night.
+chat -kScreen chat -kAppearance night
+chat-parchment -kScreen chat -kAppearance light
+chat-night -kScreen chat -kAppearance black
+live -kScreen chatlive -kAppearance night
+live-parchment -kScreen chatlive -kAppearance light
+live-night -kScreen chatlive -kAppearance black
+new -kScreen newchat -kAppearance night
+new-parchment -kScreen newchat -kAppearance light
+new-night -kScreen newchat -kAppearance black
+model -kScreen modelsheet -kAppearance night
+model-parchment -kScreen modelsheet -kAppearance light
+model-night -kScreen modelsheet -kAppearance black
+plus -kScreen tools -kAppearance night
+plus-parchment -kScreen tools -kAppearance light
+plus-night -kScreen tools -kAppearance black
+more -kScreen chatmore -kAppearance night
+more-parchment -kScreen chatmore -kAppearance light
+more-night -kScreen chatmore -kAppearance black
+viewer -kScreen docviewer -kAppearance night
+viewer-parchment -kScreen docviewer -kAppearance light
+viewer-night -kScreen docviewer -kAppearance black
