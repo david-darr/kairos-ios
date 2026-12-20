@@ -40,13 +40,25 @@ struct ChatPromptBar<Tray: View>: View {
     let onStop: () -> Void
 
     var body: some View {
-        Group {
-            if hasDraft {
-                card
-            } else {
-                pill
+        // One layout with one text field: the pill and the card differ only in what sits around the field. Two
+        // fields (one per shape) would swap on the first character, and the keyboard would close with the old one.
+        VStack(alignment: .leading, spacing: hasDraft ? 8 : 0) {
+            if hasDraft { tray }
+            HStack(spacing: 6) {
+                if !hasDraft { plusButton }
+                field(lines: hasDraft ? 1...6 : 1...1)
+                    .padding(.leading, hasDraft ? 8 : 0)
+                    .padding(.top, hasDraft ? 4 : 0)
+                if !hasDraft { pillTrailing }
             }
+            if hasDraft { cardRow }
         }
+        .buttonStyle(PressStyle(scale: 0.93))
+        .padding(.horizontal, 8)
+        .padding(.top, hasDraft ? 10 : 0)
+        .padding(.bottom, hasDraft ? 6 : 0)
+        .frame(minHeight: 56)
+        .kGlass(RoundedRectangle(cornerRadius: hasDraft ? 26 : 28, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
@@ -58,64 +70,48 @@ struct ChatPromptBar<Tray: View>: View {
 
     // MARK: Not typing
 
-    private var pill: some View {
-        HStack(spacing: 6) {
-            plusButton
-            field(lines: 1...1)
-            micButton
-            if showsStop {
-                stopButton(square: true)
-            } else if canCall {
-                accentCircle(symbol: "phone.fill", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
-                    .overlay { if inCall { Circle().strokeBorder(Palette.gold, lineWidth: 1.5).padding(-3) } }
-            }
+    /// The pill's end: the mic, then Call in the accent (Stop while a reply runs).
+    @ViewBuilder
+    private var pillTrailing: some View {
+        micButton
+        if showsStop {
+            stopButton(square: true)
+        } else if canCall {
+            accentCircle(symbol: "phone.fill", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
+                .overlay { if inCall { Circle().strokeBorder(Palette.gold, lineWidth: 1.5).padding(-3) } }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 56)
-        .kGlass(Capsule())
-        .buttonStyle(PressStyle(scale: 0.93))
     }
 
     // MARK: Typing
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            tray
-            field(lines: 1...6)
-                .padding(.leading, 8)
-                .padding(.top, 4)
-            HStack(spacing: 6) {
-                plusButton
-                Button(action: onModel) {
-                    HStack(spacing: 5) {
-                        Text(modelName).foregroundStyle(Palette.ink)
-                        if let modelEffort { Text(modelEffort).foregroundStyle(Palette.inkFaint) }
-                    }
-                    .font(KFont.ui(14, .medium, relativeTo: .footnote))
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(Palette.ink.opacity(0.08), in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+    /// The card's row under the words: +, the model pill, the mic, Call (or Stop beside), then Send.
+    private var cardRow: some View {
+        HStack(spacing: 6) {
+            plusButton
+            Button(action: onModel) {
+                HStack(spacing: 5) {
+                    Text(modelName).foregroundStyle(Palette.ink)
+                    if let modelEffort { Text(modelEffort).foregroundStyle(Palette.inkFaint) }
                 }
-                .accessibilityLabel("Model: \(modelName)\(modelEffort.map { ", \($0)" } ?? "")")
-                Spacer(minLength: 0)
-                micButton
-                if stopBeside { stopButton(square: false).transition(.scale.combined(with: .opacity)) }
-                if canCall && !stopBeside {
-                    plainCircle(symbol: "phone", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
-                }
-                accentCircle(symbol: showsStop ? "stop.fill" : "arrow.up", label: sendLabel, action: showsStop ? onStop : onSend)
-                    .disabled(sendDisabled)
-                    .keyboardShortcut(.return, modifiers: .command)
+                .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Palette.ink.opacity(0.08), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle(scale: 0.93))
+            .accessibilityLabel("Model: \(modelName)\(modelEffort.map { ", \($0)" } ?? "")")
+            Spacer(minLength: 0)
+            micButton
+            if stopBeside { stopButton(square: false).transition(.scale.combined(with: .opacity)) }
+            if canCall && !stopBeside {
+                plainCircle(symbol: "phone", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
+            }
+            accentCircle(symbol: showsStop ? "stop.fill" : "arrow.up", label: sendLabel, action: showsStop ? onStop : onSend)
+                .disabled(sendDisabled)
+                .keyboardShortcut(.return, modifiers: .command)
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
-        .kGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     // MARK: Pieces
