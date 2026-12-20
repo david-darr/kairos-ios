@@ -4,9 +4,9 @@ import SwiftUI
 /// The Chats prompt bar (spec section 3, "Prompt bar", David's photos 2026-12-19).
 /// - Not typing: one slim glass pill, 56 pt with round ends: + (40 pt circle), the box, the mic, and Call in the accent
 ///   where Send would be. No model pill.
-/// - Typing (from the first character, or while something is attached): the pill grows into the card: the text on top;
+/// - Typing (from the moment the box is tapped, or while something is attached): the pill grows into the card: the text on top;
 ///   under it +, the model pill (model and its effort in faint), then the mic, Call as a plain 40 pt circle, and Send in
-///   the accent. It goes back when the box is empty again, with `Motion.snappy`.
+///   the accent. It goes back when the keyboard goes and the box is empty, with `Motion.snappy`.
 /// - While a reply runs, Call becomes Stop (an accent square) and the box says "Reply while it works".
 /// The screen owns the words and decides what Send, Stop and Call do; this view only draws them.
 struct ChatPromptBar<Tray: View>: View {
@@ -39,32 +39,35 @@ struct ChatPromptBar<Tray: View>: View {
     let onSend: () -> Void
     let onStop: () -> Void
 
+    /// The card shows while the box has the keyboard or holds a draft; the pill only when neither.
+    private var open: Bool { hasDraft || focus.wrappedValue }
+
     var body: some View {
         // One layout with one text field: the pill and the card differ only in what sits around the field. Two
         // fields (one per shape) would swap on the first character, and the keyboard would close with the old one.
-        VStack(alignment: .leading, spacing: hasDraft ? 8 : 0) {
-            if hasDraft { tray }
+        VStack(alignment: .leading, spacing: open ? 8 : 0) {
+            if open { tray }
             HStack(spacing: 6) {
-                if !hasDraft { plusButton }
-                field(lines: hasDraft ? 1...6 : 1...1)
-                    .padding(.leading, hasDraft ? 8 : 0)
-                    .padding(.top, hasDraft ? 4 : 0)
-                if !hasDraft { pillTrailing }
+                if !open { plusButton }
+                field(lines: open ? 1...6 : 1...1)
+                    .padding(.leading, open ? 8 : 0)
+                    .padding(.top, open ? 4 : 0)
+                if !open { pillTrailing }
             }
-            if hasDraft { cardRow }
+            if open { cardRow }
         }
         .buttonStyle(PressStyle(scale: 0.93))
         .padding(.horizontal, 8)
-        .padding(.top, hasDraft ? 10 : 0)
-        .padding(.bottom, hasDraft ? 6 : 0)
+        .padding(.top, open ? 10 : 0)
+        .padding(.bottom, open ? 6 : 0)
         .frame(minHeight: 56)
-        .kGlass(RoundedRectangle(cornerRadius: hasDraft ? 26 : 28, style: .continuous))
+        .kGlass(RoundedRectangle(cornerRadius: open ? 26 : 28, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
         .opacity(dimmed ? 0.45 : 1)
         .allowsHitTesting(!dimmed)
-        .animation(Motion.snappy, value: hasDraft)
+        .animation(Motion.snappy, value: open)
         .animation(Motion.snappy, value: showsStop)
     }
 
