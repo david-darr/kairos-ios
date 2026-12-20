@@ -208,8 +208,9 @@ struct ChatPromptBar<Tray: View>: View {
 // MARK: - Dictate
 
 /// Dictation into the box (C-Dictate): records on the phone, then the desktop's speech model writes it
-/// (POST /api/speech/transcribe, the same route a call uses). The words arrive when Stop is tapped; live words while
-/// speaking would use /api/speech/partial and are not built.
+/// (POST /api/speech/transcribe, the same route a call uses). As a call does, it first picks a speech model the
+/// desktop has downloaded (CallDefaults.speechModel) and loads it (POST /api/speech/prepare), while recording starts.
+/// Live words while speaking come from /api/speech/partial; the final words arrive when Stop is tapped.
 @Observable
 final class ChatDictation {
     enum Phase: Equatable { case idle, recording, writing, failed(String) }
@@ -224,13 +225,37 @@ final class ChatDictation {
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var meter: Task<Void, Never>?
     @ObservationIgnored private var partials: Task<Void, Never>?
-    @ObservationIgnored private var model: String?
+    /// The speech model, chosen and loaded once per dictation (nil: the desktop has none set up).
+    @ObservationIgnored private var ready: Task<String?, Never>?
+    /// Why `ready` found no model, in words.
+    @ObservationIgnored private var readyProblem: String?
     @ObservationIgnored private var file: URL?
 
     var isOn: Bool { phase == .recording || phase == .writing }
 
     func start() async {
         guard phase != .recording else { return }
+        guard let client = Connection.shared.client, !Connection.shared.usesSampleData else {
+            phase = .failed("Connect to your desktop to dictate.")
+            return
+        }
+        // Choose and load the model while the phone records, as a call does before its first words.
+        readyProblem = nil
+        ready = Task { [weak self] in
+            let status: SpeechStatusDTO
+            do {
+                status = try await client.speechStatus()
+            } catch {
+                self?.readyProblem = error.plainWords
+                return nil
+            }
+            guard let model = CallDefaults.speechModel(status) else {
+                self?.readyProblem = "Set up Speech in Kairos on your desktop to dictate."
+                return nil
+            }
+            _ = try? await client.speechPrepare(model: model, backend: "auto")
+            return model
+        }
         let allowed = await AVAudioApplication.requestRecordPermission()
         guard allowed else {
             phase = .failed("Kairos needs the microphone to dictate. Turn it on in Settings.")
@@ -238,7 +263,7 @@ final class ChatDictation {
         }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictate-\(UUID().uuidString).wav")
             let settings: [String: Any] = [
@@ -286,7 +311,9 @@ final class ChatDictation {
         do {
             guard let client = Connection.shared.client else { throw APIError.notPaired }
             let wav = try Data(contentsOf: file)
-            let model = await speechModel(client)
+            guard let model = await ready?.value else {
+                throw ChatFailure(readyProblem ?? "Set up Speech in Kairos on your desktop to dictate.")
+            }
             let heard = try await client.speechTranscribe(wav: wav, model: model, backend: "auto")
             phase = .idle
             let words = heard.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -297,14 +324,6 @@ final class ChatDictation {
         }
     }
 
-    /// The model the desktop writes speech with, asked once per dictation.
-    private func speechModel(_ client: APIClient) async -> String {
-        if let model { return model }
-        let status = try? await client.speechStatus()
-        let found = status?.callModel ?? status?.activeModel ?? ""
-        model = found
-        return found
-    }
 
     /// About every 1.5 s while recording, the recording so far goes to /api/speech/partial, one request at a time.
     /// Any failure only leaves the words as they were: Stop still writes the whole clip.
@@ -314,8 +333,8 @@ final class ChatDictation {
             try? await Task.sleep(for: .milliseconds(1500))
             while !Task.isCancelled {
                 guard let self, self.phase == .recording, let client = Connection.shared.client else { return }
-                let model = await self.speechModel(client)
-                if !model.isEmpty, let file = try? Data(contentsOf: url, options: .mappedIfSafe),
+                let model = await self.ready?.value ?? nil
+                if let model, let file = try? Data(contentsOf: url, options: .mappedIfSafe),
                    let window = PartialWAV.make(from: file),
                    let answer = try? await client.speechPartial(wav: window.wav, model: model),
                    answer.busy != true, !Task.isCancelled, self.phase == .recording {
