@@ -41,7 +41,7 @@ struct FileReaderSheet: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             Text(subline)
                 .font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.inkFaint)
-                .lineLimit(1).padding(.horizontal, 18).padding(.bottom, 8)
+                .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.bottom, 8)
             if diff != nil {
                 Picker("View", selection: $mode) {
                     ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -108,6 +108,8 @@ struct FileReaderSheet: View {
             }
             .padding(.vertical, 6)
         }
+        // Two axes centre a short file; it starts at the top left.
+        .defaultScrollAnchor(.topLeading)
         .scrollIndicators(.hidden)
     }
 
@@ -133,6 +135,7 @@ struct FileReaderSheet: View {
             }
             .padding(.vertical, 6)
         }
+        .defaultScrollAnchor(.topLeading)
         .scrollIndicators(.hidden)
     }
 

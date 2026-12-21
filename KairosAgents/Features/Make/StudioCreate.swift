@@ -85,6 +85,7 @@ struct StudioCreateScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                GlassIconButton(symbol: "xmark", label: "Close") { dismiss() }
                 Text("New video")
                     .font(KFont.ui(26, .semibold, relativeTo: .title2)).foregroundStyle(Palette.ink)
                 Text("Say what it is about. Kairos plans it in its own chat, and nothing posts without you.")
@@ -128,11 +129,6 @@ struct StudioCreateScreen: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .kScreen()
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
-        }
         .navigationDestination(item: $started) { VideoEditorScreen(projectID: $0) }
         .task { await load() }
     }
