@@ -4,6 +4,19 @@ import SwiftUI
 // chat added marked, and the chat's own change to it as a diff. The desktop decides what can be shown
 // (GET .../workspace/phone/file, host feature phone_workspace_read) and says why in words when it cannot.
 
+/// Scrolls both ways, with short content at the top left (a two-axis ScrollView centres it).
+private struct TopLeadingScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        GeometryReader { space in
+            ScrollView([.vertical, .horizontal]) {
+                content.frame(minWidth: space.size.width, minHeight: space.size.height, alignment: .topLeading)
+            }
+        }
+    }
+}
+
 /// The file the sheet opens on.
 struct FileReadTarget: Identifiable, Hashable {
     let path: String
@@ -88,7 +101,7 @@ struct FileReaderSheet: View {
     private func fileView(_ file: PhoneFileDTO) -> some View {
         let lines = (file.content ?? "").components(separatedBy: "\n")
         let added = Set(file.addedLines ?? [])
-        return ScrollView([.vertical, .horizontal]) {
+        return TopLeadingScroll {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, text in
                     let marked = added.contains(index + 1)
@@ -108,14 +121,12 @@ struct FileReaderSheet: View {
             }
             .padding(.vertical, 6)
         }
-        // Two axes centre a short file; it starts at the top left.
-        .defaultScrollAnchor(.topLeading)
         .scrollIndicators(.hidden)
     }
 
     private func diffView(_ patch: String, truncated: Bool) -> some View {
         let lines = ChatDiffLine.parse(patch)
-        return ScrollView([.vertical, .horizontal]) {
+        return TopLeadingScroll {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
                     let ground: Color = line.kind == .added ? Palette.success.opacity(0.14) : line.kind == .removed ? Palette.danger.opacity(0.14) : .clear
@@ -135,7 +146,6 @@ struct FileReaderSheet: View {
             }
             .padding(.vertical, 6)
         }
-        .defaultScrollAnchor(.topLeading)
         .scrollIndicators(.hidden)
     }
 
