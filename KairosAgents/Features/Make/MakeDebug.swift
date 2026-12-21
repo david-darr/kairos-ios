@@ -14,6 +14,7 @@ enum MakeDebug {
         case "documents": return host(MadeListScreen(kind: .document))
         case "trash": return host(MakeTrashScreen())
         case "trash-forever": return host(MakeTrashScreen(confirmFirst: true))
+        case "create": return host(StudioCreateScreen(sample: true))
         #if DEBUG
         case "trash-checks": return AnyView(ChecksPage(title: "Recently deleted makes", run: MakeTrashChecks.run))
         #endif

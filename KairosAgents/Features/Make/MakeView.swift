@@ -13,6 +13,8 @@ struct MakeView: View {
     @State private var kind: MadeKind = .design
     @State private var look = MadeKind.design.looks[0]
     @State private var cover: MakeRoute?
+    /// Studio's drafts are turned on at the desktop: the phone offers New video.
+    @State private var draftsOn = false
     @State private var viewer: MakeViewerStart?
     @FocusState private var typing: Bool
     /// Paired: the kind the describe box asks the desktop for, and a real made file open in the viewer.
@@ -547,7 +549,17 @@ struct MakeView: View {
             }
             .buttonStyle(PressStyle(scale: 0.98))
             .accessibilityLabel("Studio")
+            if draftsOn {
+                Button { cover = .studioCreate } label: {
+                    Label("New video", systemImage: "plus")
+                        .font(KFont.ui(15.5, .medium)).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .kCard(radius: 22)
+                }
+                .buttonStyle(PressStyle(scale: 0.98))
+            }
         }
+        .task { draftsOn = await Connection.shared.client?.studioDraftsOn() ?? false }
     }
 
     @ViewBuilder

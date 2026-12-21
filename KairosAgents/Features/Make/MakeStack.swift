@@ -4,6 +4,8 @@ import SwiftUI
 /// full-screen stack (`MakeCover`) and push with these routes.
 nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
     case studio
+    /// Studio's Create screen: a new video from an idea.
+    case studioCreate
     case editor(String)
     case designs
     case design(String)
@@ -14,6 +16,7 @@ nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
     var id: String {
         switch self {
         case .studio: "studio"
+        case .studioCreate: "studio-create"
         case .editor(let id): "editor-\(id)"
         case .designs: "designs"
         case .design(let id): "design-\(id)"
@@ -29,6 +32,7 @@ struct MakeRouteView: View {
     var body: some View {
         switch route {
         case .studio: StudioScreen()
+        case .studioCreate: StudioCreateScreen()
         case .editor(let id): VideoEditorScreen(projectID: id)
         case .designs: DesignListScreen()
         case .design(let id): DesignScreen(designID: id)

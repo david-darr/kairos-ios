@@ -1,0 +1,4 @@
+# Studio Create (audit row 44) in the three looks.
+create -kDebugView make.create -kAppearance night
+create-parchment -kDebugView make.create -kAppearance light
+create-night -kDebugView make.create -kAppearance black
