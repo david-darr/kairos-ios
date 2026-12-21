@@ -4,7 +4,8 @@ import SwiftUI
 /// as a full-screen cover with its own navigation stack.
 struct BotPanelView: View {
     enum Tab: String, CaseIterable {
-        case inbox = "Inbox", routines = "Routines", access = "Access"
+        /// `today` is Kip's alone (KipToday.swift), first when the desktop has his reminders.
+        case today = "Today", inbox = "Inbox", routines = "Routines", access = "Access"
         var order: Int { Self.allCases.firstIndex(of: self) ?? 0 }
     }
 
@@ -39,6 +40,7 @@ struct BotPanelRoot: View {
     /// Sections already shown and left: their rows appear in place when shown again.
     @State private var seen: Set<BotPanelView.Tab> = []
     @State private var started = false
+    @State private var kipToday = KipTodayModel()
     @State private var goto: BotsRoute?
     @State private var confirmArchive = false
     /// The Routines section's "Bring it back", kept here so it survives switching sections.
@@ -49,10 +51,12 @@ struct BotPanelRoot: View {
         ScrollView {
             VStack(spacing: 16) {
                 hero(bot)
-                GlassSwitch(items: BotPanelView.Tab.allCases, selection: $tab, minHeight: 44) { switchTitle($0) }
+                GlassSwitch(items: BotPanelView.Tab.allCases.filter { $0 != .today || (bot.isKip && kipToday.available) },
+                            selection: $tab, minHeight: 44) { switchTitle($0) }
                     .fixedSize()
                 Group {
                     switch shown {
+                    case .today: section(.today) { KipTodaySection(botID: botID, model: kipToday) }
                     case .inbox: section(.inbox) { BotInboxSection(botID: botID) }
                     case .routines: section(.routines) { RoutinesList(botID: botID, removedHolder: $removedRoutine) }
                     case .access: section(.access) { accessSection }
@@ -67,6 +71,12 @@ struct BotPanelRoot: View {
         .background { Ground(glowAt: UnitPoint(x: 0.5, y: 0.12)) }
         .toolbar(.hidden, for: .navigationBar)
         .animation(Motion.snappy, value: shown)
+        .task {
+            guard store.bot(botID).isKip else { return }
+            await kipToday.load(sample: !store.liveMode)
+            // Today is his page's first view; a page opened on another section stays there.
+            if kipToday.available, startTab == .inbox { tab = .today }
+        }
         .onChange(of: tab) { _, new in
             guard new != shown else { return }
             cameFrom = shown

@@ -7,6 +7,7 @@ enum BotsDebug {
         let store = BotsStore.shared
         switch name {
         case "inbox": return page(BotPanelRoot(botID: "kip", startTab: .inbox, presented: true))
+        case "kip-today": return page(BotPanelRoot(botID: "kip", presented: true))
         case "inbox-scout": return page(BotPanelRoot(botID: "scout", startTab: .inbox, presented: true))
         case "settings": return page(BotPanelRoot(botID: "scout", startTab: .access, presented: true))
         case "allsettings": return page(BotsDestination(route: .allSettings("scout")))

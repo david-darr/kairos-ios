@@ -1,0 +1,4 @@
+# Kip page, Today (board K-Page) in the three looks.
+today -kDebugView bots.kip-today -kAppearance night
+today-parchment -kDebugView bots.kip-today -kAppearance light
+today-night -kDebugView bots.kip-today -kAppearance black
