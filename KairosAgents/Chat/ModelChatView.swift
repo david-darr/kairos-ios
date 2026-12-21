@@ -67,6 +67,9 @@ private struct ModelChatScreen: View {
     @State private var showCamera = false
     @State private var showFiles = false
     @State private var viewer: ViewerStart?
+    /// The screenshots' file reader (chatfile, chatfilediff): a held file, no desktop.
+    @State private var debugFile: FileReadTarget?
+    @State private var debugFileDiff = false
     /// A photo, video or file the person sent, open full screen.
     @State private var mediaViewer: ViewerStart?
     /// The design open in the full-screen cover. Held here, not by a card, so it stays open when the turn ends.
@@ -224,6 +227,9 @@ private struct ModelChatScreen: View {
             }
         }
         // A file opens full screen over the chat, in the one viewer frame (Opening files).
+        .sheet(item: $debugFile) { target in
+            FileReaderSheet(sessionID: "c-bike", target: target, unavailable: {}, sample: .debug, start: debugFileDiff ? .change : .file)
+        }
         .fullScreenCover(item: $viewer) { start in
             let files = chat.files
             if files.isEmpty {
@@ -286,6 +292,10 @@ private struct ModelChatScreen: View {
             case "tools": router.debugScreen = nil; popup = .plus
             case "chatmore": router.debugScreen = nil; popup = .more
             case "docviewer": router.debugScreen = nil; viewer = ViewerStart(id: 0)
+            case "chatfile", "chatfilediff":
+                debugFileDiff = router.debugScreen == "chatfilediff"
+                router.debugScreen = nil
+                debugFile = FileReadTarget(path: "src/ReviewsSkeleton.jsx", name: "ReviewsSkeleton.jsx")
             default: break
             }
         }

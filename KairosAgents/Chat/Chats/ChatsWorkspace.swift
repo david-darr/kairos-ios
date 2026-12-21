@@ -24,6 +24,9 @@ struct WorkspaceDrawer: View {
     /// The website read: nil while unread or on a desktop without it.
     @State private var websiteProblem: String?
     @State private var showingSite = false
+    /// The file open in the reader sheet. `readOff`: the desktop has no phone file read, so files go to Changes.
+    @State private var reading: FileReadTarget?
+    @State private var readOff = false
 
     private var changedFiles: [WorkspaceChangeDTO] { changes?.files ?? [] }
     private var byPath: [String: WorkspaceChangeDTO] {
@@ -71,6 +74,15 @@ struct WorkspaceDrawer: View {
         }
         .kDrawer([.large])
         .task { await load() }
+        .sheet(item: $reading) { target in
+            FileReaderSheet(sessionID: sessionID, target: target) {
+                readOff = true
+                if byPath[target.path] != nil {
+                    fileIndex = changedFiles.firstIndex { $0.path == target.path } ?? 0
+                    tab = .changes
+                }
+            }
+        }
         .fullScreenCover(isPresented: $showingSite) {
             if let client = Connection.shared.client, let preview = website?.preview {
                 WebsitePreview(client: client, previewPath: preview, title: website?.appName ?? summary?.folder ?? "Website") {
@@ -171,7 +183,11 @@ struct WorkspaceDrawer: View {
 
     private func treeRow(_ entry: WorkspaceEntryDTO, depth: Int) -> some View {
         Button {
-            if entry.directory { toggle(entry.path) } else if byPath[entry.path] != nil {
+            if entry.directory {
+                toggle(entry.path)
+            } else if !readOff {
+                reading = FileReadTarget(path: entry.path, name: entry.name)
+            } else if byPath[entry.path] != nil {
                 fileIndex = changedFiles.firstIndex { $0.path == entry.path } ?? 0
                 tab = .changes
             }

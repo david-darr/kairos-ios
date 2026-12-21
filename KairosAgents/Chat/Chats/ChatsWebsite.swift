@@ -19,6 +19,8 @@ final class WebsiteSchemeHandler: NSObject, WKURLSchemeHandler {
     /// "/api/sessions/{id}/workspace/website/preview/", as the website read gave it.
     private let previewPath: String
     private let session: URLSession
+    /// When the desktop took the page it just sent (its X-Captured-At), for the "Captured" line under the title.
+    var onCaptured: ((Date) -> Void)?
     /// Requests WebKit stopped (the page went away): their answers are dropped.
     private var stopped = Set<ObjectIdentifier>()
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -95,6 +97,10 @@ final class WebsiteSchemeHandler: NSObject, WKURLSchemeHandler {
             for name in ["Content-Type", "Content-Language", "Last-Modified", "ETag", "Content-Security-Policy"] {
                 if let value = http.value(forHTTPHeaderField: name) { headers[name] = value }
             }
+            if let stamp = http.value(forHTTPHeaderField: "X-Captured-At"), let seconds = TimeInterval(stamp),
+               (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("html") {
+                self.onCaptured?(Date(timeIntervalSince1970: seconds))
+            }
             let shown: URLResponse = HTTPURLResponse(url: asked, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)
                 ?? URLResponse(url: asked, mimeType: http.mimeType, expectedContentLength: data.count, textEncodingName: http.textEncodingName)
             urlSchemeTask.didReceive(shown)
@@ -121,16 +127,23 @@ struct WebsitePreview: View {
     @State private var reloads = 0
     @State private var loading = true
     @State private var failed: String?
+    @State private var captured: Date?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 GlassIconButton(symbol: "xmark", label: "Close website", action: close)
-                Text(title)
-                    .font(KFont.ui(16, .semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
+                VStack(spacing: 1) {
+                    Text(title)
+                        .font(KFont.ui(16, .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    if let captured {
+                        Text("Captured \(captured.formatted(date: .omitted, time: .shortened))")
+                            .font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
+                    }
+                }
+                .frame(maxWidth: .infinity)
                 GlassIconButton(symbol: "arrow.clockwise", label: "Reload") {
                     failed = nil
                     reloads += 1
@@ -139,7 +152,7 @@ struct WebsitePreview: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             ZStack {
-                WebsiteWebView(client: client, previewPath: previewPath, reloads: reloads, loading: $loading, failed: $failed)
+                WebsiteWebView(client: client, previewPath: previewPath, reloads: reloads, loading: $loading, failed: $failed, captured: $captured)
                     .ignoresSafeArea(edges: .bottom)
                 if let failed {
                     DrawerUnavailable(line: failed, action: ("Try again", { self.failed = nil; reloads += 1 }))
@@ -159,13 +172,17 @@ private struct WebsiteWebView: UIViewRepresentable {
     let reloads: Int
     @Binding var loading: Bool
     @Binding var failed: String?
+    @Binding var captured: Date?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.setURLSchemeHandler(WebsiteSchemeHandler(client: client, previewPath: previewPath), forURLScheme: WebsiteSchemeHandler.scheme)
+        let handler = WebsiteSchemeHandler(client: client, previewPath: previewPath)
+        let stamp = $captured
+        handler.onCaptured = { stamp.wrappedValue = $0 }
+        config.setURLSchemeHandler(handler, forURLScheme: WebsiteSchemeHandler.scheme)
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true

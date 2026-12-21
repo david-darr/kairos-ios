@@ -20,3 +20,9 @@ more-night -kScreen chatmore -kAppearance black
 viewer -kScreen docviewer -kAppearance night
 viewer-parchment -kScreen docviewer -kAppearance light
 viewer-night -kScreen docviewer -kAppearance black
+file -kScreen chatfile -kAppearance night
+file-parchment -kScreen chatfile -kAppearance light
+file-night -kScreen chatfile -kAppearance black
+filediff -kScreen chatfilediff -kAppearance night
+filediff-parchment -kScreen chatfilediff -kAppearance light
+filediff-night -kScreen chatfilediff -kAppearance black

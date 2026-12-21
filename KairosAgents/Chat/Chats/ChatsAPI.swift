@@ -417,3 +417,40 @@ extension APIClient {
         try await APIClient.unlessMissing { try await get("/api/home/words") }
     }
 }
+
+// MARK: - A file of the workspace, read only (phone_workspace_read)
+
+/// GET /api/sessions/{id}/workspace/phone/file: one file and the chat's change to it. When it cannot be shown on a
+/// phone `available` is false and `reason` says why in words (missing, outside what the chat may read, binary, too large).
+nonisolated struct PhoneFileDTO: Decodable, Sendable {
+    var available: Bool
+    var reason: String?
+    var reasonCode: String?
+    var path: String?
+    var name: String?
+    var size: Int?
+    var language: String?
+    var content: String?
+    var truncated: Bool?
+    var lines: Int?
+    var addedLines: [Int]?
+    var removedLines: [Int]?
+    var diff: PhoneFileDiffDTO?
+}
+
+nonisolated struct PhoneFileDiffDTO: Decodable, Sendable {
+    var status: String?
+    var added: Int?
+    var removed: Int?
+    var patch: String?
+    var truncated: Bool?
+    var binary: Bool?
+    var tooLarge: Bool?
+}
+
+extension APIClient {
+    /// nil on a desktop without `phone_workspace_read` (404): the phone then keeps the Changes tab for changed files.
+    func workspacePhoneFile(sessionID: String, path: String) async throws -> PhoneFileDTO? {
+        try await APIClient.unlessMissing { try await get("/api/sessions/\(sessionID)/workspace/phone/file", query: ["path": path]) }
+    }
+}
