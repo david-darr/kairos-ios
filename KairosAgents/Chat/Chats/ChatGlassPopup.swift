@@ -90,30 +90,36 @@ struct ChatPopupLayer<Content: View>: View {
                 .animation(Motion.gentle, value: popups.open == nil)
 
                 if let shown, let frame = popups.frame(shown.source) {
-                    ChatPopupPanel(isOpen: popups.open == shown, anchor: shown.source.anchor,
-                                   source: frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY), bounds: bounds.size,
-                                   contentWidth: width(shown), label: label(shown), dragsInside: shown == .model, close: close) {
-                        content(shown)
-                    }
-                    .id(shown)
+                    panel(shown, source: frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY), bounds: bounds.size)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .allowsHitTesting(popups.open != nil)
-        .onChange(of: popups.open, initial: true) { _, open in
-            // A hardware keyboard's Esc closes the popup before it stops a reply.
-            router.escapePopup = open == nil ? nil : (hostTab, close)
-            if let open {
-                shown = open
-            } else {
-                Task {
-                    try? await Task.sleep(for: .milliseconds(600))
-                    if popups.open == nil { shown = nil }
-                }
-            }
-        }
+        .onChange(of: popups.open, initial: true) { changed() }
         .onDisappear { if popups.open != nil { router.escapePopup = nil } }
+    }
+
+    private func panel(_ kind: ChatPopupKind, source: CGRect, bounds: CGSize) -> some View {
+        ChatPopupPanel(isOpen: popups.open == kind, anchor: kind.source.anchor, source: source, bounds: bounds,
+                       contentWidth: width(kind), label: label(kind), dragsInside: kind == .model, close: close) {
+            content(kind)
+        }
+        .id(kind)
+    }
+
+    private func changed() {
+        guard let open = popups.open else {
+            router.escapePopup = nil
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                if popups.open == nil { shown = nil }
+            }
+            return
+        }
+        // A hardware keyboard's Esc closes the popup before it stops a reply.
+        router.escapePopup = (tab: hostTab, run: { close() })
+        shown = open
     }
 
     private func close() { popups.open = nil }
