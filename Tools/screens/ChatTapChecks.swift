@@ -5,7 +5,7 @@ final class ChatTapChecks: XCTestCase {
     private let app = XCUIApplication()
 
     @MainActor
-    private func open(_ arguments: String...) {
+    fileprivate func open(_ arguments: String...) {
         continueAfterFailure = false
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night"] + arguments
         app.launch()
@@ -162,7 +162,7 @@ final class ChatTapChecks: XCTestCase {
     /// Opens a popup from its button, closes it by a tap on the dim, then opens it again and closes it by a swipe that
     /// starts on a row: the row's own action must not run.
     @MainActor
-    private func openAndClose(_ button: XCUIElement, row: XCUIElement, dim: CGVector) {
+    fileprivate func openAndClose(_ button: XCUIElement, row: XCUIElement, dim: CGVector) {
         XCTAssertTrue(button.waitForExistence(timeout: 25), "No button")
         sleep(2)
         button.tap()
@@ -247,5 +247,110 @@ final class ChatTapChecks: XCTestCase {
         sleep(2)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         sleep(1)
+    }
+}
+
+// The bots' own moves: the face that travels, and the switches on a bot's page. The recordings are looked at frame by
+// frame; the steps here only prove that each tap and swipe lands where it should.
+extension ChatTapChecks {
+    @MainActor
+    private func openPage(_ name: String) -> XCUIElement {
+        let face = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Open inbox and settings'")).firstMatch
+        XCTAssertTrue(face.waitForExistence(timeout: 25), "No face in the header")
+        sleep(2)
+        face.tap()
+        XCTAssertTrue(app.buttons["Back to the chat"].waitForExistence(timeout: 6), "The page did not open")
+        sleep(2)
+        return face
+    }
+
+    /// The face to the page and back by ✕, then half a pull that goes back, then a pull that closes it.
+    @MainActor
+    func testFacePage() {
+        open("-kScreen", "bot")
+        let face = openPage("Kip")
+        let close = app.buttons["Back to the chat"]
+        close.tap()
+        sleep(2)
+        XCTAssertFalse(close.exists, "✕ did not close the page")
+        XCTAssertTrue(face.isHittable, "The header's face did not come back")
+        _ = openPage("Kip")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        sleep(2)
+        XCTAssertTrue(close.exists, "A small pull closed the page")
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 330)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        sleep(2)
+        XCTAssertFalse(close.exists, "A long pull did not close the page")
+        XCTAssertTrue(face.isHittable, "The header's face did not come back after the pull")
+    }
+
+    /// Kip's four sections, and the page's own menu.
+    @MainActor
+    func testFaceSwitch() {
+        open("-kScreen", "bot")
+        _ = openPage("Kip")
+        for section in ["Details", "Look", "Settings", "Today"] {
+            app.buttons[section].tap()
+            sleep(1)
+            XCTAssertTrue(app.buttons[section].isSelected, "\(section) is not chosen")
+        }
+        app.buttons["Bot menu"].tap()
+        XCTAssertTrue(app.buttons["All bots"].waitForExistence(timeout: 4), "The page's menu did not open")
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)).tap()
+        sleep(1)
+        XCTAssertTrue(app.buttons["Back to the chat"].isHittable, "The menu did not close")
+    }
+
+    /// Home's face into the chat and back.
+    @MainActor
+    func testFaceHome() {
+        open("-kScreen", "home")
+        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip'")).firstMatch
+        XCTAssertTrue(face.waitForExistence(timeout: 25), "No Kip on Home")
+        sleep(3)
+        face.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 6), "The chat did not open")
+        sleep(2)
+        app.buttons["Back to Home"].tap()
+        sleep(2)
+        XCTAssertFalse(composer.exists, "Back did not close the chat")
+        XCTAssertTrue(face.isHittable, "Home's face is not there again")
+        // And once more, to see that nothing of the first trip is left over.
+        face.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 6), "The chat did not open the second time")
+        sleep(1)
+    }
+
+    /// A face on All bots into the chat; Back goes to Home.
+    @MainActor
+    func testFaceAllBots() {
+        open("-kScreen", "home")
+        let tile = app.buttons["All bots. Every bot and team"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 25), "No All bots on Home")
+        sleep(2)
+        tile.tap()
+        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Scout,'")).firstMatch
+        XCTAssertTrue(face.waitForExistence(timeout: 6), "No Scout on All bots")
+        sleep(2)
+        face.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 6), "The chat did not open")
+        sleep(2)
+        app.buttons["Back to Home"].tap()
+        sleep(2)
+        XCTAssertFalse(composer.exists, "Back did not close the chat")
+    }
+
+    /// The bot's •••: the panel, Find, and Files.
+    @MainActor
+    func testPopupBotMore() {
+        open("-kScreen", "bot")
+        openAndClose(app.buttons["More: conversation, files, inbox, routines, access and look"], row: app.buttons["Find in chat"],
+                     dim: CGVector(dx: 0.3, dy: 0.75))
+        app.buttons["More: conversation, files, inbox, routines, access and look"].tap()
+        XCTAssertTrue(app.buttons["Find in chat"].waitForExistence(timeout: 4), "The menu did not open")
+        app.buttons["Find in chat"].tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 4), "Find did not open")
     }
 }

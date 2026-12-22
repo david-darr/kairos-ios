@@ -246,6 +246,8 @@ struct CallOrb: View {
     let state: CallOrbState
     var level: Double = 0
     var size: CGFloat = 220
+    /// A bot's call: its own face stands in the sky where Kairos's eyes are (B-Call, K-Call).
+    var bot: Bot? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -286,7 +288,13 @@ struct CallOrb: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .shadow(color: .black.opacity(0.28), radius: 20 * k, y: 18 * k)
-            CallOrbEyes(state: state, color: Color(hex: look.colors.eye), size: size)
+            if let bot {
+                BotFace(bot: bot, size: size * 0.42, blinks: state != .muted, stage: Color(hex: look.colors.sky[1]))
+                    .shadow(color: .black.opacity(0.22), radius: 8 * k, y: 8 * k)
+                    .offset(y: -4 * k)
+            } else {
+                CallOrbEyes(state: state, color: Color(hex: look.colors.eye), size: size)
+            }
         }
         .frame(width: size, height: size)
         .scaleEffect(state == .speaking ? 1.05 : state == .muted ? 0.94 : 1)
@@ -294,7 +302,7 @@ struct CallOrb: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: level)
         .animation(Motion.gentle, value: state)
         .accessibilityElement()
-        .accessibilityLabel("Kairos, \(state.word.lowercased())")
+        .accessibilityLabel("\(bot?.name ?? "Kairos"), \(state.word.lowercased())")
     }
 
     private func rings(_ k: CGFloat) -> some View {

@@ -51,7 +51,7 @@ nonisolated struct CallScreenState: Equatable, Sendable {
     }
 }
 
-/// The call screen: a night ground in every look, the bot's face, three round keys.
+/// A bot's or Kip's call (boards B-Call and K-Call): the sky orb of a chat's call with the bot standing in it.
 /// The call itself lives in `CallCenter` (CallKit), so minimizing keeps it running under the pill.
 struct CallView: View {
     let bot: Bot
@@ -60,6 +60,18 @@ struct CallView: View {
     @Environment(\.dismiss) private var dismiss
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
+
+    @AppStorage(CallBPrefs.captionsKey) private var captions = true
+
+    private var orb: CallOrbState {
+        if calls.muted { return .muted }
+        guard live else { return .listening }
+        switch voice.phase {
+        case .speaking, .opening: return .speaking
+        case .thinking: return .working
+        default: return .listening
+        }
+    }
 
     init(bot: Bot, chatID: String? = nil) {
         self.bot = bot
@@ -95,6 +107,8 @@ struct CallView: View {
         CallScreen(
             bot: shown, state: state, muted: calls.muted, speaker: calls.speaker,
             level: live && !calls.muted ? voice.level : nil,
+            orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
+            type: live ? { await voice.type($0) } : nil,
             minimize: minimize,
             toggleSpeaker: { calls.toggleSpeaker() },
             toggleMute: { calls.toggleMute() },
@@ -137,174 +151,200 @@ struct CallScreen: View {
     let state: CallScreenState
     let muted: Bool
     let speaker: Bool
-    /// The real level (the microphone, or the bot while it speaks), 0 to 1, in a live call. nil keeps the bars still.
+    /// The real level (the microphone, or the bot while it speaks), 0 to 1, in a live call. nil keeps the glow still.
     let level: Double?
+    var orb: CallOrbState = .listening
+    /// The words being said, when private captions are on.
+    var caption: String? = nil
+    var captionIsYou = false
+    /// Sends typed words into the call. nil hides the box: there is no live voice to send them to.
+    var type: ((String) async -> Bool)? = nil
     let minimize: () -> Void
     let toggleSpeaker: () -> Void
     let toggleMute: () -> Void
     let hangUp: () -> Void
     let tryAgain: () -> Void
     let close: () -> Void
+    @AppStorage(CallBPrefs.captionSizeKey) private var captionSize = "medium"
+    @State private var typed = ""
+    @State private var showSettings = false
 
     private var failed: Bool { state.stage == .failed }
 
-    /// The bars follow the real level in a live call.
-    private var barScale: CGFloat {
-        guard let level, state.stage == .live else { return 1 }
-        return 0.45 + CGFloat(min(1, level)) * 1.1
-    }
-
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Text("KAIROS CALL").font(KFont.label).tracking(2.2)
-                HStack {
-                    if !failed {
-                        Button(action: minimize) {
-                            Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Minimize the call")
-                    }
-                    Spacer()
-                }
-                .frame(height: 44)
-            }
-            .foregroundStyle(Palette.cream.opacity(0.8))
-            .padding(.horizontal, 12)
-
-            Spacer()
-
-            ZStack {
-                Circle().fill(Color(hex: 0x1F3A40))
-                Circle().strokeBorder(Palette.cream.opacity(0.22), lineWidth: 3)
-                BotFace(bot: bot, size: 156, blinks: !failed, stage: Color(hex: 0x1F3A40))
-            }
-            .frame(width: 196, height: 196)
-            .saturation(failed ? 0.35 : 1)
-            .opacity(failed ? 0.75 : 1)
-            .shadow(color: .black.opacity(0.5), radius: 30, y: 18)
-
-            Text(bot.name).font(KFont.display(44)).foregroundStyle(Palette.cream).padding(.top, 22)
-            if !failed {
-                LevelBars(color: Palette.cream.opacity(0.75), active: !muted && state.stage != .onHold)
-                    .scaleEffect(x: 1, y: barScale)
-                    .animation(Motion.snappy, value: barScale)
-                    .padding(.top, 6)
-            }
-            Group {
-                if let opened = state.openedAt {
-                    TimelineView(.periodic(from: opened, by: 1)) { context in
-                        Text(muted ? "Muted · " + CallScreen.timer(context.date, since: opened) : CallScreen.timer(context.date, since: opened))
-                    }
-                } else {
-                    Label {
-                        Text(state.headline)
-                    } icon: {
-                        if failed { Image(systemName: "phone.down.circle.fill").foregroundStyle(Palette.danger) }
-                    }
-                    .labelStyle(.titleAndIcon)
-                }
-            }
-            .font(KFont.ui(failed ? 18 : 16, failed ? .semibold : .regular).monospacedDigit())
-            .foregroundStyle(Palette.cream.opacity(failed ? 0.95 : 0.7))
-            .padding(.top, 10)
-            .contentTransition(.opacity)
-            .animation(Motion.gentle, value: state.headline)
-
-            VStack(spacing: 6) {
-                if state.openedAt != nil, let status = state.status {
-                    Text(status)
-                        .font(KFont.ui(14, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.cream.opacity(0.6))
-                        .contentTransition(.opacity)
-                        .animation(Motion.gentle, value: status)
-                }
-                if let line = state.line {
-                    Text(line)
-                        .font(KFont.ui(failed ? 15.5 : 14, .medium, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.cream.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 32)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
-            }
-            .padding(.top, 6)
-
-            Spacer()
-            Spacer()
-
-            if failed {
-                VStack(spacing: 6) {
-                    GoldButton(title: "Try again") {
-                        Haptics.tap()
-                        tryAgain()
-                    }
-                    Button {
-                        Haptics.tap()
-                        close()
-                    } label: {
-                        Text("Close")
-                            .font(KFont.ui(16, .medium))
-                            .foregroundStyle(Palette.cream.opacity(0.75))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle())
-                }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 24)
-            } else {
-                HStack(spacing: 34) {
-                    callKey("speaker.wave.2.fill", "Speaker", on: speaker, action: toggleSpeaker)
-                    callKey(muted ? "mic.slash.fill" : "mic.fill", muted ? "Unmute" : "Mute", on: muted, action: toggleMute)
-                    VStack(spacing: 8) {
-                        Button {
-                            Haptics.thud()
-                            hangUp()
-                        } label: {
-                            Image(systemName: "phone.down.fill")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 72, height: 72)
-                                .background(Palette.hangUp, in: Circle())
-                        }
-                        .buttonStyle(PressStyle(scale: 0.9))
-                        Text("End").font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.cream.opacity(0.7))
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("End call")
-                }
-                .padding(.bottom, 34)
-            }
+            top
+            middle
+            if failed { failedButtons } else { keys }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            LinearGradient(colors: [Palette.callTop, Palette.callBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-        }
-        .preferredColorScheme(.dark)
+        .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .sheet(isPresented: $showSettings) { CallBSettingsSheet().presentationDetents([.medium]) }
         .animation(Motion.snappy, value: state.stage)
     }
 
-    private func callKey(_ symbol: String, _ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 8) {
+    // Back · the bot's name in the serif with the call's time · Speaker · Call settings.
+    private var top: some View {
+        ZStack {
+            HStack(spacing: 10) {
+                Text(bot.name).font(KFont.display(19)).foregroundStyle(Palette.ink).lineLimit(1)
+                if let opened = state.openedAt {
+                    TimelineView(.periodic(from: opened, by: 1)) { context in
+                        Text(CallScreen.timer(context.date, since: opened)).font(KFont.display(15).monospacedDigit()).foregroundStyle(Palette.inkFaint)
+                    }
+                }
+            }
+            .padding(.horizontal, 17)
+            .frame(height: 44)
+            .kGlass(Capsule())
+            .padding(.horizontal, 106)
+            HStack(spacing: 8) {
+                if !failed { GlassIconButton(symbol: "chevron.left", label: "Minimize the call. It keeps going.", action: minimize) }
+                Spacer()
+                if !failed {
+                    GlassIconButton(symbol: speaker ? "speaker.wave.2.fill" : "speaker.slash", label: "Speaker") {
+                        Haptics.tap()
+                        withAnimation(Motion.snappy) { toggleSpeaker() }
+                    }
+                    .accessibilityAddTraits(speaker ? .isSelected : [])
+                    GlassIconButton(symbol: "slider.horizontal.3", label: "Call settings") { showSettings = true }
+                }
+            }
+        }
+        .kClearOfWindowControls()
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    /// "SPEAKING", or where the call stands before its voice is there.
+    private var word: String {
+        if failed { return "CALL FAILED" }
+        if muted, state.openedAt != nil { return CallOrbState.muted.word }
+        switch state.stage {
+        case .live: return state.status == nil ? "ON A CALL" : orb.word
+        case .onHold: return "ON HOLD"
+        default: return state.headline.replacingOccurrences(of: "…", with: "").uppercased()
+        }
+    }
+
+    /// Why it failed or a notice about the call goes before the words being said.
+    private var line: (text: String, quiet: Bool)? {
+        if let line = state.line { return (line, false) }
+        if muted, state.openedAt != nil { return ("\(bot.name) can’t hear you. Type, or unmute.", true) }
+        return caption.map { ($0, captionIsYou) }
+    }
+
+    private var middle: some View {
+        VStack(spacing: 44) {
+            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, bot: bot)
+            VStack(spacing: 8) {
+                Text(word)
+                    .font(KFont.ui(12, .medium, relativeTo: .caption))
+                    .tracking(1.9)
+                    .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
+                    .contentTransition(.opacity)
+                    .animation(Motion.gentle, value: word)
+                if let line {
+                    Text(line.text)
+                        .font(KFont.ui(caption == nil || line.quiet ? 16 : CallBPrefs.captionPoints(captionSize)))
+                        .foregroundStyle(line.quiet ? Palette.inkFaint : Palette.ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
+            }
+            .frame(minHeight: 70, alignment: .top)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // "Type to Scout", Mute, End.
+    private var keys: some View {
+        HStack(spacing: 10) {
+            if type != nil {
+                HStack(spacing: 8) {
+                    TextField("Type to \(bot.name)", text: $typed)
+                        .font(KFont.ui(16.5))
+                        .foregroundStyle(Palette.ink)
+                        .submitLabel(.send)
+                        .onSubmit(sendTyped)
+                    if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button(action: sendTyped) {
+                            Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(ChatsAccent.ink)
+                                .frame(width: 34, height: 34).background(ChatsAccent.fill, in: Circle())
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Send into the call")
+                    }
+                }
+                .padding(.leading, 20)
+                .padding(.trailing, 6)
+                .frame(height: 56)
+                .kGlass(Capsule(), interactive: true)
+            } else {
+                Spacer()
+            }
             Button {
                 Haptics.tap()
-                withAnimation(Motion.snappy) { action() }
+                withAnimation(Motion.snappy) { toggleMute() }
             } label: {
-                Image(systemName: symbol)
-                    .font(.system(size: 22, weight: .medium))
+                Image(systemName: muted ? "mic.slash" : "mic")
+                    .font(.system(size: 19, weight: .regular))
                     .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(on ? Color(hex: 0x2B2119) : Palette.cream)
-                    .frame(width: 72, height: 72)
-                    .background(on ? Palette.cream : Color(hex: 0x3E322A), in: Circle())
+                    .foregroundStyle(muted ? Palette.night : Palette.ink)
+                    .frame(width: 56, height: 56)
+                    .background { if muted { Circle().fill(Palette.cream) } }
+                    .contentShape(Circle())
             }
-            .buttonStyle(PressStyle(scale: 0.9))
-            Text(title).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.cream.opacity(0.7))
+            .buttonStyle(PressStyle(scale: 0.92))
+            .kGlass(Circle(), interactive: true)
+            .accessibilityLabel(muted ? "Unmute" : "Mute")
+            Button {
+                Haptics.thud()
+                hangUp()
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 19, weight: .semibold)).foregroundStyle(ChatsAccent.ink)
+                    .frame(width: 56, height: 56)
+                    .background(ChatsAccent.fill, in: Circle())
+            }
+            .buttonStyle(PressStyle(scale: 0.92))
+            .accessibilityLabel("End call")
+            if type == nil { Spacer() }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var failedButtons: some View {
+        VStack(spacing: 6) {
+            GoldButton(title: "Try again") {
+                Haptics.tap()
+                tryAgain()
+            }
+            Button {
+                Haptics.tap()
+                close()
+            } label: {
+                Text("Close")
+                    .font(KFont.ui(16, .medium))
+                    .foregroundStyle(Palette.inkDim)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 24)
+    }
+
+    private func sendTyped() {
+        let text = typed
+        guard let type, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        typed = ""
+        Haptics.tap()
+        Task { if await !type(text) { typed = text } }
     }
 
     static func timer(_ now: Date, since start: Date) -> String {
