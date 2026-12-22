@@ -522,7 +522,7 @@ struct PillButton: View {
     private var background: AnyShapeStyle {
         switch look {
         case .filled: AnyShapeStyle(Palette.gold)
-        case .main: ChatsAccent.fill
+        case .main: AnyShapeStyle(ChatsAccent.fill)
         case .plain: AnyShapeStyle(Palette.ink.opacity(0.1))
         case .danger: AnyShapeStyle(Palette.danger.opacity(0.12))
         }
