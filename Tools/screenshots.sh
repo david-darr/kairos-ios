@@ -75,6 +75,7 @@ if [ "$DEVICE" = "ipad" ]; then
   xcodebuild test \
     -project KairosAgents.xcodeproj \
     -scheme KairosIPadScreenshots \
+    -only-testing:KairosIPadScreenshots/IPadScreenshots \
     -destination "platform=iOS Simulator,id=$UDID" \
     -derivedDataPath build \
     -parallel-testing-enabled NO \
@@ -111,6 +112,14 @@ if expected - saved:
     sys.exit("Missing iPad screenshots: " + ", ".join(sorted(expected - saved)))
 PY
   exit "$TEST_STATUS"
+fi
+
+# AREA=pickers taps real controls instead of taking pictures (Tools/screens/PickerChecks.swift).
+if [ "${AREA:-}" = "pickers" ]; then
+  xcodebuild test -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
+    -only-testing:KairosIPadScreenshots/PickerChecks -destination "platform=iOS Simulator,id=$UDID" \
+    -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+  exit 0
 fi
 
 xcrun simctl boot "$UDID" || true
