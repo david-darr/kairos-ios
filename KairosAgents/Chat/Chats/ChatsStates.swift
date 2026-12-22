@@ -130,11 +130,16 @@ struct JumpToLatest: View {
     let steps: [StepLine]
     let jump: () -> Void
     @State private var peeking = false
+    @State private var pressed = false
+    /// This touch opened the peek, so letting go is not a tap.
+    @State private var held = false
 
     var body: some View {
         VStack(spacing: 8) {
             if peeking { peek.transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity)) }
-            Button(action: jump) {
+            // Not a Button: a press-and-hold beside a Button's own tap swallowed the tap, so nothing happened. Here one
+            // touch is either a tap or a hold.
+            Group {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down").font(.system(size: 15, weight: .semibold))
                     if newCount > 0 {
@@ -149,16 +154,36 @@ struct JumpToLatest: View {
                 .kGlass(Capsule(), interactive: true)
                 .overlay { if newCount > 0 { Capsule().strokeBorder(Palette.gold, lineWidth: 1.2) } }
             }
-            .buttonStyle(PressStyle(scale: 0.92))
-            .accessibilityLabel(newCount > 0 ? "Jump to \(newCount) new replies" : "Jump to latest")
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
-                guard !steps.isEmpty else { return }
-                Haptics.select()
-                withAnimation(Motion.snappy) { peeking = true }
-            })
+            .contentShape(Capsule())
+            .scaleEffect(pressed ? 0.92 : 1)
+            .opacity(pressed ? 0.85 : 1)
+            .animation(Motion.snappy, value: pressed)
+            .hoverEffect(.highlight)
+            .onTapGesture { if !held { go() } }
+            .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 30, perform: hold) { down in
+                pressed = down
+                if down { held = false }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(newCount == 0 ? "Jump to latest" : newCount == 1 ? "Jump to 1 new reply" : "Jump to \(newCount) new replies")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { go() }
             .onDisappear { peeking = false }
         }
         .animation(Motion.snappy, value: newCount)
+    }
+
+    private func go() {
+        Haptics.tap()
+        jump()
+    }
+
+    private func hold() {
+        held = true
+        // Nothing to peek at (no steps): a slow tap is still a tap.
+        guard !steps.isEmpty else { go(); return }
+        Haptics.select()
+        withAnimation(Motion.snappy) { peeking = true }
     }
 
     private var peek: some View {

@@ -46,6 +46,22 @@ enum BotsDebug {
         case "all-bots": return page(AllBotsScreen())
         case "all-bots-reorder": return page(AllBotsScreen(startEditing: true))
         case "room": return page(RoomScreen(roomID: "launch"))
+        #if DEBUG
+        case "room-long":
+            // A made-up long room, and one more message later (real-tap checks).
+            if let index = store.rooms.firstIndex(where: { $0.id == "launch" }), store.rooms[index].messages.count < 20 {
+                store.rooms[index].working = []
+                for number in 1...24 {
+                    store.rooms[index].messages.append(RoomMessage(from: number % 3 == 0 ? "you" : "scout",
+                                                                   text: "Room message \(number). The shop opens at nine and the ramp is still out on Sunday.", time: "9:41"))
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(30))
+                    store.rooms[index].messages.append(RoomMessage(from: "scout", text: "Room message 25, the late one.", time: "9:42"))
+                }
+            }
+            return page(RoomScreen(roomID: "launch"))
+        #endif
         case "room-settings": return page(RoomScreen(roomID: "launch", openSheet: .settings))
         default:
             if name.hasPrefix("set-") {

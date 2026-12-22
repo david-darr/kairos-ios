@@ -40,6 +40,7 @@ private struct BotChatScreen: View {
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
     @State private var popups = ChatPopups()
+    @State private var follow = ChatFollow()
     @State private var showConnectors = false
     /// "Add or manage connectors" was tapped: Settings opens once the drawer has gone.
     @State private var manageConnectors = false
@@ -63,21 +64,26 @@ private struct BotChatScreen: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     content(transcript)
-                    Color.clear.frame(height: 1).id("end")
+                    ChatFollowEnd()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: transcript.count) { before, _ in
-                // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
-                guard before > 0 else { return }
-                withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+            .followsEnd(follow, proxy,
+                        stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
+                                               mine: transcript.last?.kind == .mine, growth: transcript.last?.text.count ?? 0),
+                        busy: chat.isBusy, arrived: chat.run?.text.isEmpty == false, steps: chat.isBusy ? chat.run?.steps ?? [] : []) { index in
+                chat.transcript.dropFirst(index).filter { entry in
+                    switch entry.kind {
+                    case .theirs, .card: true
+                    default: false
+                    }
+                }.map(\.id)
             }
-            .onChange(of: transcript.last?.text.count) {
-                proxy.scrollTo("end", anchor: .bottom)
-            }
+            // A card that asks is brought into view, as in a model chat.
+            .onChange(of: chat.requests.last?.id) { if chat.requests.last != nil { follow.toEnd(proxy) } }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
@@ -208,7 +214,6 @@ private struct BotChatScreen: View {
             ForEach(transcript) { entry in
                 row(entry)
                     .id(entry.id)
-                    .transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity), removal: .opacity))
             }
             ForEach(chat.requests) { request in
                 RequestCard(

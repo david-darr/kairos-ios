@@ -16,6 +16,7 @@ struct RoomScreen: View {
     @State private var hit = 0
     @State private var queued: [String] = []
     @State private var opened = false
+    @State private var follow = ChatFollow()
     @FocusState private var typing: Bool
 
     enum RoomSheet: String, Identifiable { case settings, members, conversations; var id: String { rawValue } }
@@ -54,7 +55,7 @@ struct RoomScreen: View {
                     }
                     ForEach(room.messages) { message in
                         RoomBubble(message: message, highlighted: matches.indices.contains(hit) && matches[hit] == message.id)
-                            .id(message.id)
+                            .id(message.id.uuidString)
                             .contextMenu {
                                 Button { pin(message, in: index) } label: { Label(message.pinned ? "Unpin" : "Pin", systemImage: "pin") }
                                 Button {
@@ -87,6 +88,7 @@ struct RoomScreen: View {
                         .padding(10)
                         .kCard(radius: Radius.field)
                     }
+                    ChatFollowEnd()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -95,12 +97,14 @@ struct RoomScreen: View {
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
-                if matches.indices.contains(value) { withAnimation(Motion.snappy) { proxy.scrollTo(matches[value], anchor: .center) } }
+                if matches.indices.contains(value) { follow.toEntry(matches[value].uuidString, anchor: .center, proxy) }
             }
-            .onChange(of: room.messages.count) {
-                if let last = store.rooms.first(where: { $0.id == roomID })?.messages.last {
-                    withAnimation(Motion.snappy) { proxy.scrollTo(last.id, anchor: .bottom) }
-                }
+            .followsEnd(follow, proxy,
+                        stamp: ChatFollowStamp(count: room.messages.count, first: room.messages.first?.id.uuidString,
+                                               last: room.messages.last?.id.uuidString, mine: room.messages.last?.from == "you",
+                                               growth: room.working.count + queued.count),
+                        busy: !room.working.isEmpty) { index in
+                room.messages.dropFirst(index).filter { $0.from != "you" }.map(\.id.uuidString)
             }
             .safeAreaInset(edge: .top, spacing: 0) { header(room, index: index, matches: matches.count) }
             .safeAreaInset(edge: .bottom, spacing: 0) { composer(room, index: index) }
@@ -553,6 +557,7 @@ struct BotRoomLiveScreen: View {
     @State private var query = ""
     @State private var hit = 0
     @State private var opened = false
+    @State private var follow = ChatFollow()
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -646,6 +651,7 @@ struct BotRoomLiveScreen: View {
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { position, item in
                         queueRow(position, item)
                     }
+                    ChatFollowEnd()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -654,10 +660,13 @@ struct BotRoomLiveScreen: View {
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
-                if matches.indices.contains(value) { withAnimation(Motion.snappy) { proxy.scrollTo(matches[value], anchor: .center) } }
+                if matches.indices.contains(value) { follow.toEntry(matches[value], anchor: .center, proxy) }
             }
-            .onChange(of: lastID) { _, value in
-                if let value { withAnimation(Motion.snappy) { proxy.scrollTo(value, anchor: .bottom) } }
+            .followsEnd(follow, proxy,
+                        stamp: ChatFollowStamp(count: rows.count + mine.count, first: rows.first?.id ?? mine.first?.sendID, last: lastID,
+                                               mine: !mine.isEmpty, growth: active.count + waiting.count + (rows.last?.text?.count ?? 0)),
+                        busy: active.contains { $0.working == true }) { index in
+                rows.dropFirst(index).filter { $0.role == "bot" }.map(\.id)
             }
             .safeAreaInset(edge: .top, spacing: 0) { header(room, matches: matches.count) }
             .safeAreaInset(edge: .bottom, spacing: 0) { composer(room) }

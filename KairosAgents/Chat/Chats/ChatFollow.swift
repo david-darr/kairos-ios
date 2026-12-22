@@ -1,0 +1,185 @@
+import SwiftUI
+
+// Where a conversation is, for every kind of chat (Chats, bots and Kip, rooms): it keeps the newest words in view only
+// while the person is at the end, never moves the place of someone reading higher up, and shows the scroll-down button.
+
+/// What is in the conversation, as far as scrolling cares. `growth` changes when the newest entry gets longer.
+nonisolated struct ChatFollowStamp: Equatable, Sendable {
+    var count: Int
+    var first: String?
+    var last: String?
+    /// The newest entry is the person's own.
+    var mine: Bool
+    var growth: Int
+}
+
+@Observable
+final class ChatFollow {
+    /// Close enough to the end that new words keep it in view.
+    private(set) var near = true
+    /// The end is wanted: true until the person scrolls away from it. A long reply arriving is not scrolling away.
+    private(set) var following = true
+    /// The first entry that arrived while the person was reading higher up ("2 new").
+    private(set) var unseenFrom: Int?
+
+    /// How far the end is, in points.
+    @ObservationIgnored private var distance: CGFloat = 0
+    /// A finger is on the conversation, or it still glides from one.
+    @ObservationIgnored private var byHand = false
+    /// A jump is under way: the places it passes say nothing about what the person wants.
+    @ObservationIgnored private var jumping = false
+    @ObservationIgnored private var jumpNumber = 0
+
+    static let end = "end"
+
+    var showsButton: Bool { !near && !following }
+
+    // MARK: Moving
+
+    func toEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        following = true
+        unseenFrom = nil
+        go(to: Self.end, anchor: .bottom, proxy, animated: animated)
+    }
+
+    /// To one entry (a search match, the first new reply). The end is not wanted any more, unless this lands near it.
+    func toEntry(_ id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy) {
+        following = false
+        go(to: id, anchor: anchor, proxy, animated: true)
+    }
+
+    /// Rows far away have only a guessed height until they are drawn, so one jump can stop short. It is asked again until
+    /// it is really there.
+    private func go(to id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy, animated: Bool) {
+        jumpNumber += 1
+        let number = jumpNumber
+        jumping = true
+        if animated {
+            withAnimation(Motion.snappy) { proxy.scrollTo(id, anchor: anchor) }
+        } else {
+            proxy.scrollTo(id, anchor: anchor)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(animated ? 450 : 30))
+            var before = CGFloat.infinity
+            for _ in 0..<15 {
+                guard number == jumpNumber else { return }
+                if id == Self.end ? distance <= 20 : abs(distance - before) < 1 { break }
+                before = distance
+                proxy.scrollTo(id, anchor: anchor)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard number == jumpNumber else { return }
+            jumping = false
+            if near { following = true }
+        }
+    }
+
+    // MARK: What happened
+
+    func changed(_ old: ChatFollowStamp, _ new: ChatFollowStamp, _ proxy: ScrollViewProxy) {
+        // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
+        guard old.count > 0 else { return }
+        if new.count > old.count, new.last == old.last {
+            // Earlier messages came in above.
+            if let unseen = unseenFrom { unseenFrom = unseen + new.count - old.count }
+            return
+        }
+        if new.last != old.last || new.count != old.count {
+            if new.mine && new.last != old.last || following {
+                if !byHand { toEnd(proxy) }
+            } else if new.count > old.count, unseenFrom == nil {
+                unseenFrom = old.count
+            }
+        } else if following, !byHand, !jumping {
+            proxy.scrollTo(Self.end, anchor: .bottom)
+        }
+    }
+
+    func moved(from old: Place, to new: Place, _ proxy: ScrollViewProxy) {
+        distance = new.distance
+        let isNear = new.distance < JumpToLatest.showsAfter
+        if isNear {
+            if !jumping, !following { following = true }
+            if unseenFrom != nil { unseenFrom = nil }
+        } else if !jumping, following {
+            // Up, or by hand: the person (or VoiceOver, or a tap on the clock) went to read. Otherwise the reply grew,
+            // or the keyboard came up, and the end is still wanted.
+            if byHand || new.offset < old.offset - 1 {
+                following = false
+            } else {
+                toEnd(proxy, animated: false)
+            }
+        }
+        if near != isNear { near = isNear }
+    }
+
+    func touched(_ phase: ScrollPhase) {
+        let hand = phase == .tracking || phase == .interacting || phase == .decelerating
+        if hand, !byHand {
+            // A finger always wins over a jump.
+            jumpNumber += 1
+            jumping = false
+        }
+        byHand = hand
+    }
+
+    nonisolated struct Place: Equatable, Sendable {
+        var distance: CGFloat
+        var offset: CGFloat
+    }
+}
+
+extension View {
+    /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd()`.
+    /// - replies: how many replies there are from an entry on, and the first one's id.
+    func followsEnd(_ follow: ChatFollow, _ proxy: ScrollViewProxy, stamp: ChatFollowStamp, busy: Bool = false,
+                    arrived: Bool = false, steps: [StepLine] = [], replies: @escaping (Int) -> [String]) -> some View {
+        modifier(ChatFollowModifier(follow: follow, proxy: proxy, stamp: stamp, busy: busy, arrived: arrived, steps: steps,
+                                    replies: replies))
+    }
+}
+
+/// The end of the conversation, after its last row.
+struct ChatFollowEnd: View {
+    var body: some View { Color.clear.frame(height: 1).id(ChatFollow.end) }
+}
+
+private struct ChatFollowModifier: ViewModifier {
+    let follow: ChatFollow
+    let proxy: ScrollViewProxy
+    let stamp: ChatFollowStamp
+    let busy: Bool
+    let arrived: Bool
+    let steps: [StepLine]
+    let replies: (Int) -> [String]
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollPhaseChange { _, phase in follow.touched(phase) }
+            .onScrollGeometryChange(for: ChatFollow.Place.self) { geometry in
+                .init(distance: (geometry.contentSize.height - geometry.visibleRect.maxY).rounded(),
+                      offset: geometry.contentOffset.y.rounded())
+            } action: { old, new in
+                follow.moved(from: old, to: new, proxy)
+            }
+            .onChange(of: stamp) { old, new in follow.changed(old, new, proxy) }
+            .overlay(alignment: .bottom) {
+                ZStack(alignment: .bottom) {
+                    if follow.showsButton && stamp.count > 0 {
+                        let new = follow.unseenFrom.map(replies) ?? []
+                        JumpToLatest(streaming: busy, arrived: arrived, newCount: new.count, steps: steps) {
+                            if let first = new.first {
+                                follow.toEntry(first, anchor: .top, proxy)
+                            } else {
+                                follow.toEnd(proxy)
+                            }
+                        }
+                        .padding(.bottom, 12)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    }
+                }
+                .animation(Motion.snappy, value: follow.showsButton)
+            }
+    }
+}

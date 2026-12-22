@@ -106,10 +106,8 @@ private struct ModelChatScreen: View {
     /// A new chat's three starts from your work (GET /api/chat/suggestions); empty on a desktop without it.
     @State private var suggestions: [ChatSuggestionDTO] = []
     @State private var dictation = ChatDictation()
-    /// Where the conversation is: near the bottom or not (Jump to latest).
-    @State private var nearBottom = true
-    /// Replies that arrived while the person was reading higher up ("2 new").
-    @State private var unseenFrom: Int?
+    /// Where the conversation is: at its end or not, and what arrived meanwhile (the scroll-down button).
+    @State private var follow = ChatFollow()
     /// What a drawer asked for once it has gone (open a file, ask a follow-up): a sheet cannot open over a closing one.
     @State private var afterDrawer: AfterDrawer?
     /// Wait on the Limit card: the bar comes back.
@@ -128,7 +126,7 @@ private struct ModelChatScreen: View {
                 // Lazy, so a long chat (the desktop bench is 400 messages) builds only the rows near the screen.
                 LazyVStack(alignment: .leading, spacing: 14) {
                     content(transcript)
-                    Color.clear.frame(height: 1).id("end")
+                    ChatFollowEnd()
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
@@ -136,50 +134,18 @@ private struct ModelChatScreen: View {
             }
             .defaultScrollAnchor(chat.id == nil ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
-            // Jump to latest shows once the person is 160 pt from the bottom. Measured from the scroll geometry, which
-            // changes only when the place does, not on every token.
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height - geometry.visibleRect.maxY < JumpToLatest.showsAfter
-            } action: { _, near in
-                nearBottom = near
-                if near { unseenFrom = nil }
-            }
-            // A reply that grows keeps the end in view only while the person is already there: reading higher up,
-            // their place never moves.
-            .onChange(of: transcript.last?.text.count) {
-                if nearBottom { proxy.scrollTo("end", anchor: .bottom) }
-            }
-            .onChange(of: transcript.count) { before, after in
-                // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
-                guard before > 0 else { return }
-                if nearBottom || transcript.last?.role == .user {
-                    withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
-                } else if after > before, unseenFrom == nil {
-                    unseenFrom = before
-                }
-            }
             .onChange(of: findAt) { scrollToMatch(proxy) }
             .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
-            .overlay(alignment: .bottom) {
-                if !nearBottom && !chat.isEmpty {
-                    JumpToLatest(streaming: chat.isBusy, arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
-                                 newCount: unseenFrom.map { newReplies(since: $0) } ?? 0,
-                                 steps: transcript.last?.steps ?? []) {
-                        let target = unseenFrom.flatMap { index in transcript.indices.contains(index) ? transcript[index].id : nil }
-                        withAnimation(Motion.snappy) {
-                            if let target { proxy.scrollTo(target, anchor: .top) } else { proxy.scrollTo("end", anchor: .bottom) }
-                        }
-                        unseenFrom = nil
-                    }
-                    .padding(.bottom, 12)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-                }
-            }
-            .animation(Motion.snappy, value: nearBottom)
+            .followsEnd(follow, proxy,
+                        stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
+                                               mine: transcript.last?.role == .user, growth: transcript.last?.text.count ?? 0),
+                        busy: chat.isBusy,
+                        arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
+                        steps: transcript.last?.steps ?? []) { newReplies(since: $0) }
             // A card that arrives is brought into view; its second starts only once it is actually on screen.
             .onChange(of: chat.request?.id) {
                 guard chat.request != nil else { return }
-                withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                follow.toEnd(proxy)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -550,14 +516,12 @@ private struct ModelChatScreen: View {
     private func scrollToMatch(_ proxy: ScrollViewProxy) {
         let matches = findMatches
         guard !matches.isEmpty else { return }
-        withAnimation(Motion.snappy) { proxy.scrollTo(matches[min(findAt, matches.count - 1)], anchor: .center) }
+        follow.toEntry(matches[min(findAt, matches.count - 1)], anchor: .center, proxy)
     }
 
-    /// How many replies arrived since `index` (the first entry the person had not seen).
-    private func newReplies(since index: Int) -> Int {
-        let transcript = chat.transcript
-        guard index < transcript.count else { return 0 }
-        return transcript[index...].filter { $0.role == .assistant }.count
+    /// The replies that arrived since `index` (the first entry the person had not seen).
+    private func newReplies(since index: Int) -> [String] {
+        chat.transcript.dropFirst(index).filter { $0.role == .assistant }.map(\.id)
     }
 
     // MARK: Popups and drawers
