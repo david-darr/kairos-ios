@@ -9,7 +9,7 @@ import UIKit
 // opened from, with one rounded hole that grows from the face to the whole screen. So nothing is laid out again while it
 // moves, and the page never jumps.
 
-/// A bot's face with its needs-you badge, the badge at the same place at every size.
+/// A bot's face with its needs-you badge, which sits on the gold dot as on the boards, at every size.
 struct BadgedFace: View {
     let bot: Bot
     var size: CGFloat
@@ -17,9 +17,9 @@ struct BadgedFace: View {
 
     var body: some View {
         BotFace(bot: bot, size: size, showStatus: showStatus, blinks: true)
-            .overlay(alignment: .topTrailing) {
+            .overlay {
                 let count = BotsStore.shared.needsCount(bot.id)
-                if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }
+                if count > 0 { CountBadge(count: count).offset(x: size * 0.23, y: -size * 0.255) }
             }
     }
 }
