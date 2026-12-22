@@ -739,6 +739,15 @@ final class MakeVideoLive {
     var askChecking = false
     var latestRun: MakeVideoRunDTO?
 
+    // Studio's newer parts (StudioVideo.swift)
+    let studio = StudioVideo()
+    /// The model picked for this video's next Ask; nil is the desktop's default.
+    var askEndpoint: String?
+    /// Words put in the Ask box for the person to send.
+    var askPrefill = ""
+    /// The next render is the quick half-size draft.
+    var renderWorkprint = false
+
     @ObservationIgnored var readSerial = 0
     @ObservationIgnored var writeSerial = 0
     /// Counts reads of the render listing: an older read never replaces a newer one.
@@ -1325,12 +1334,14 @@ extension EditorModel {
         live.renderLine = nil
         live.writeSerial += 1
         let known = live.knownJobs
+        let workprint = live.renderWorkprint
+        live.renderWorkprint = false
         defer {
             live.writeSerial += 1
             live.renderBusy = false
         }
         do {
-            let job = try await liveClient().makeVideoRenderStart(projectID, aspect: aspect)
+            let job = try await liveClient().makeVideoRenderStart(projectID, aspect: aspect, workprint: workprint)
             guard stillLive(live) else { return }
             live.job = job
             live.knownJobs.insert(job.id)
@@ -1602,7 +1613,8 @@ extension EditorModel {
             live.askBusy = false
         }
         do {
-            let run = try await liveClient().makeVideoAsk(projectID, request: request, selection: selected, comments: openComments)
+            let run = try await liveClient().makeVideoAsk(projectID, request: request, selection: selected, comments: openComments,
+                                                         endpointID: live.askEndpoint)
             MakeVideoAskStore.clear(account: live.account, video: projectID)
             guard stillLive(live) else { return }
             live.latestRun = run
@@ -1902,6 +1914,8 @@ struct EditorLiveTools: View {
 struct EditorLiveRenderCard: View {
     let model: EditorModel
     @State private var showStop = false
+    /// The file whose label's drawer is open.
+    @State private var labelled: MakeVideoRenderFile?
 
     var body: some View {
         if let live = model.live {
@@ -1989,6 +2003,7 @@ struct EditorLiveRenderCard: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .kCard(radius: 20)
+            .sheet(item: $labelled) { labelSheet($0, live: live) }
             .sheet(isPresented: $showStop) {
                 ConfirmSheet(title: "Stop this render?", detail: "Your desktop stops drawing this video. A short video starts again from the beginning next time.",
                              confirm: "Stop render") {
@@ -2026,13 +2041,16 @@ struct EditorLiveRenderCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.workprint ? "\(item.aspect) workprint" : "\(item.aspect) video")
+                    Text(renderName(item, live: live))
                         .font(KFont.ui(16, .medium, relativeTo: .body))
                         .foregroundStyle(Palette.ink)
-                    Text(rowDetail(item, live: live))
+                    Text(studioDetail(item, live: live))
                         .font(KFont.ui(13, relativeTo: .footnote))
                         .foregroundStyle(Palette.inkFaint)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let label = label(item, live: live) {
+                        StudioLabelMark(label: label) { labelled = item }
+                    }
                 }
                 Spacer(minLength: 6)
                 if !active {
@@ -2058,6 +2076,49 @@ struct EditorLiveRenderCard: View {
                 HintLine(text: failure, symbol: "exclamationmark.circle", color: Palette.goldText)
             }
         }
+    }
+
+    private func renderName(_ item: MakeVideoRenderFile, live: MakeVideoLive) -> String {
+        if live.studio.newerLayout { return "\(item.workprint ? "Workprint" : "Master") \(item.aspect)" }
+        return item.workprint ? "\(item.aspect) workprint" : "\(item.aspect) video"
+    }
+
+    private func studioDetail(_ item: MakeVideoRenderFile, live: MakeVideoLive) -> String {
+        guard live.studio.newerLayout, let version = item.version else { return rowDetail(item, live: live) }
+        if let now = live.doc?.version, version < now { return "Cut \(version) · the video has changed since" }
+        if item.workprint { return "Cut \(version) · quick half-size draft" }
+        return item.bytes.map { "Cut \(version) · \(sizeWords($0))" } ?? "Cut \(version)"
+    }
+
+    private func label(_ item: MakeVideoRenderFile, live: MakeVideoLive) -> StudioLabel? {
+        guard live.studio.labelsOn else { return nil }
+        return live.studio.labels[item.file]?.statusLabel.flatMap(StudioLabel.init(rawValue:))
+    }
+
+    private func labelSheet(_ item: MakeVideoRenderFile, live: MakeVideoLive) -> some View {
+        let cut = item.version.map { " · cut \($0)" } ?? ""
+        let reasons = live.studio.labels[item.file]?.statusReasons ?? []
+        func render(workprint: Bool) {
+            live.renderAspect = item.aspect
+            live.renderWorkprint = workprint
+            if model.isDirty {
+                model.toast?.say("Save your changes first. Your desktop renders the saved version.")
+            } else {
+                Task { await model.prepareRenderLive() }
+            }
+        }
+        return StudioLabelSheet(label: label(item, live: live) ?? .incomplete,
+                                file: "\(item.workprint ? "Workprint" : "Master") \(item.aspect)\(cut)", reasons: reasons,
+                                watch: { model.watchRender(item) },
+                                renderMaster: { render(workprint: false) },
+                                renderAgain: { render(workprint: item.workprint) },
+                                askToFix: {
+            live.askPrefill = "Fix these in this video: " + reasons.joined(separator: " ")
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                model.sheet = .ask
+            }
+        })
     }
 
     private func failureWords(_ watch: MakeVideoWatch, _ item: MakeVideoRenderFile) -> String? {
@@ -2248,6 +2309,13 @@ struct EditorLiveAskSheet: View {
                     HintLine(text: "Save your changes first. Kairos works on the saved version.", symbol: "arrow.down.doc")
                 }
                 MakeField(label: "What should change?", text: $text, prompt: "Make the opening shorter", lines: 2...4)
+                    .onAppear {
+                        if let words = live?.askPrefill, !words.isEmpty {
+                            text = words
+                            live?.askPrefill = ""
+                        }
+                    }
+                if let live { StudioAskModelRow(video: model.projectID, live: live) }
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(ideas, id: \.self) { idea in

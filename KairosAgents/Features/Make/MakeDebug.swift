@@ -40,6 +40,7 @@ enum MakeDebug {
         default:
             break
         }
+        if let view = StudioLastDebug.view(name) { return view }
         if name.hasPrefix("studio") {
             return AnyView(MakeDebugHost(setup: { $0.studio.debugOpen(name) }) { StudioScreen() })
         }

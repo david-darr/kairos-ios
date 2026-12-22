@@ -63,6 +63,27 @@ struct MakeView: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .shrinksBar(chrome)
+        .safeAreaInset(edge: .bottom, alignment: .leading, spacing: 0) {
+            StudioJobsPill(jobs: StudioJobs.shared) { showJobs = true }
+                .padding(.leading, 16)
+                .padding(.bottom, 8)
+                .animation(Motion.snappy, value: StudioJobs.shared.pill?.job.id)
+        }
+        .sheet(isPresented: $showJobs) {
+            StudioJobsSheet { video in
+                Task {
+                    try? await Task.sleep(for: .seconds(0.35))
+                    cover = .editor(video)
+                }
+            }
+        }
+        // Which jobs are going, read while Make is on screen.
+        .task(id: MakeHomeLive.connectionKey) {
+            while !Task.isCancelled {
+                await StudioJobs.shared.refresh()
+                try? await Task.sleep(for: .seconds(StudioJobs.shared.pill == nil ? 15 : 4))
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             TabHeader(title: "Make") {
                 GlassIconButton(symbol: "film.stack", label: "Studio") { cover = .studio }

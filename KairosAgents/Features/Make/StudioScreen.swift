@@ -11,6 +11,8 @@ struct StudioScreen: View {
     /// Paired with a desktop: Studio shows the desktop's own data and never the sample.
     private var paired: Bool { MakeStudioLive.paired }
 
+    @State private var showJobs = false
+
     var body: some View {
         @Bindable var studio = make.studio
         ScrollView {
@@ -54,6 +56,9 @@ struct StudioScreen: View {
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) {
             MakeHeader(title: "Studio", subtitle: "Content", backSymbol: "chevron.down", backLabel: "Close Studio", back: { dismiss() }) {
+                if paired, StudioJobs.shared.on {
+                    GlassIconButton(symbol: "list.bullet.rectangle", label: "Jobs") { showJobs = true }
+                }
                 if !paired {
                     Button {
                         studio.sheet = .setup
@@ -84,6 +89,13 @@ struct StudioScreen: View {
             if paired { await live.loadLiveIfNeeded() }
         }
         .navigationDestination(isPresented: $studio.pushEditor) { VideoEditorScreen(projectID: studio.editorVideoID ?? "sample") }
+        .sheet(isPresented: $showJobs) {
+            StudioJobsSheet { video in
+                studio.editorVideoID = video
+                studio.pushEditor = true
+            }
+        }
+        .task(id: MakeStudioLive.connectionKey) { await StudioJobs.shared.refresh() }
         .sheet(item: $studio.sheet) { sheet in
             StudioSheetView(sheet: sheet)
                 .environment(make)

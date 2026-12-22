@@ -55,6 +55,8 @@ nonisolated struct StudioDraftDTO: Decodable, Sendable {
     var targets: [Target]?
     var binding: Binding?
     var references: [Reference]?
+    /// Set once the draft has been started.
+    var videoId: String?
 }
 nonisolated struct StudioStartDTO: Decodable, Sendable { var videoId: String? }
 

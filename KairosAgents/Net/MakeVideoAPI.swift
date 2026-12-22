@@ -656,8 +656,10 @@ extension APIClient {
 
     /// POST /api/videos/{id}/agent/ask: one model turn on the desktop. `selection` names the beat or clip by the
     /// desktop's own ids; `comments` are open comment ids to address.
-    func makeVideoAsk(_ id: String, request: String, selection: [String: Any]?, comments: [String]) async throws -> MakeVideoRunDTO {
+    func makeVideoAsk(_ id: String, request: String, selection: [String: Any]?, comments: [String],
+                      endpointID: String? = nil) async throws -> MakeVideoRunDTO {
         var body: [String: Any] = ["request": request, "comments": comments]
+        if let endpointID { body["endpoint_id"] = endpointID }
         if let selection { body["selection"] = selection }
         let video = try MakeVideoWire.pathID(id)
         let data = try await makeVideoSend("POST", "/api/videos/\(video)/agent/ask", json: body, timeout: 170)

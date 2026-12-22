@@ -25,6 +25,9 @@ struct VideoEditorScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(MakeToast.self) private var toast
     @State private var model: EditorModel
+    @State private var showJobs = false
+    /// Another video picked in the Jobs drawer.
+    @State private var jumped: String?
     private let start: VideoEditorStart
 
     init(projectID: String = "sample", start: VideoEditorStart = .timeline) {
@@ -36,6 +39,19 @@ struct VideoEditorScreen: View {
         ScrollView {
             VStack(spacing: 14) {
                 if model.showsEditor {
+                    if let live = model.live {
+                        StudioSyncLine(studio: live.studio, shown: live.doc?.version ?? 0, unsaved: model.isDirty,
+                                       seeJobs: { showJobs = true },
+                                       retry: { Task { await refreshStudio() } },
+                                       get: {
+                            Task {
+                                await model.loadLive()
+                                await model.refreshRenders()
+                                live.studio.forgetLabels()
+                                await refreshStudio()
+                            }
+                        })
+                    }
                     if model.isLive {
                         // Paired: the desktop's own player for the saved version, never the phone's drawing.
                         EditorLivePreview(model: model)
@@ -47,8 +63,10 @@ struct VideoEditorScreen: View {
                     if model.isLive { EditorLiveBar(model: model) }
                     HStack(spacing: 10) {
                         MakePillButton(title: "Ask Kairos", symbol: "sparkles", expand: true) { model.sheet = .ask }
+                            .editorEnabled(model.live?.studio.offline != true)
                         MakePillButton(title: renderTitle, symbol: "film", filled: true, expand: true) { renderTapped() }
-                            .editorEnabled(model.isLive ? model.canRenderLive : !model.isRendering)
+                            .editorEnabled(model.isLive ? model.canRenderLive && model.live?.studio.offline != true
+                                           && model.live?.studio.rendering != true : !model.isRendering)
                     }
                     if model.isLive { EditorLiveTools(model: model) }
                     if model.showsRenderCard {
@@ -85,8 +103,21 @@ struct VideoEditorScreen: View {
                                        set: { if $0 == nil { model.live?.watch.closePlayer() } })) { file in
             MakeVideoPlayerScreen(file: file) { model.live?.watch.closePlayer() }
         }
+        .sheet(isPresented: $showJobs) {
+            StudioJobsSheet { video in
+                if video != model.projectID { jumped = video }
+            }
+        }
+        .navigationDestination(item: $jumped) { VideoEditorScreen(projectID: $0) }
         .task { await boot() }
         .task(id: MakeVideoLive.connectionKey) { await model.follow() }
+        // The sync line and the labels, while the video is on screen.
+        .task(id: MakeVideoLive.connectionKey) {
+            while !Task.isCancelled {
+                await refreshStudio()
+                try? await Task.sleep(for: .seconds(model.live == nil ? 1 : 5))
+            }
+        }
         .onChange(of: scenePhase) {
             // Coming back to the front: read the video again. Unsaved edits stay on top of what changed.
             if scenePhase == .active, model.isLive, model.live?.phase == .ready {
@@ -110,8 +141,17 @@ struct VideoEditorScreen: View {
         }
     }
 
+    private func refreshStudio() async {
+        guard scenePhase == .active, let live = model.live, live.phase == .ready else { return }
+        let renderingBefore = live.studio.rendering
+        await live.studio.refresh(video: model.projectID, files: live.renders.map(\.file))
+        // A render that ended elsewhere leaves a new file to list and label.
+        if renderingBefore, !live.studio.rendering, !live.studio.offline { await model.refreshRenders() }
+    }
+
     private var renderTitle: String {
         if let live = model.live {
+            if live.studio.rendering { return "Rendering" }
             if live.job?.isActive == true { return "Rendering" }
             if live.job?.isReady == true { return "Render again" }
             return "Render"
@@ -167,12 +207,20 @@ struct VideoEditorScreen: View {
     }
 
     private var header: some View {
-        MakeHeader(title: model.title, subtitle: "\(EditorFormat.clock(model.total)), \(model.aspectText), \(model.fpsText)", back: { goBack() }) {
+        MakeHeader(title: model.title, subtitle: subtitle, back: { goBack() }) {
             GlassIconButton(symbol: "arrow.uturn.backward", label: "Undo") { model.undo() }
                 .editorEnabled(model.canUndo)
             GlassIconButton(symbol: "arrow.uturn.forward", label: "Redo") { model.redo() }
                 .editorEnabled(model.canRedo)
         }
+    }
+
+    /// With the sync line, the header says which cut is on screen.
+    private var subtitle: String {
+        if let live = model.live, live.studio.parts.studioSync == true, let version = live.doc?.version {
+            return "Cut \(version) · \(EditorFormat.clock(model.total)) · \(model.aspectText)"
+        }
+        return "\(EditorFormat.clock(model.total)), \(model.aspectText), \(model.fpsText)"
     }
 
     private var transport: some View {
