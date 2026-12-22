@@ -32,6 +32,10 @@ enum BotSkillDebug {
             }.botsDestinations())
         case "learn":
             fill("none")
+            // The offer shows only when nothing needs the person: the sample's waiting things are cleared.
+            let store = BotsStore.shared
+            store.needs = []
+            for index in store.bots.indices where store.bots[index].status == .needsYou { store.bots[index].status = .online }
             let skills = BotSkills.shared
             skills.offer = LearningOfferDTO(answered: false, on: false, worked: true, learner: state == "helper" ? "choose" : "ready")
             skills.offerFailed = state == "fail"

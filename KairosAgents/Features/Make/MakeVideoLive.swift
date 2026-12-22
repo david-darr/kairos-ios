@@ -1920,12 +1920,15 @@ struct EditorLiveRenderCard: View {
     var body: some View {
         if let live = model.live {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Render")
-                        .font(KFont.ui(16, .semibold, relativeTo: .headline))
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    pill(live)
+                // With Studio's newer parts and nothing going, the finished renders' own heading is enough.
+                if !live.studio.newerLayout || live.job != nil || live.renders.isEmpty {
+                    HStack {
+                        Text("Render")
+                            .font(KFont.ui(16, .semibold, relativeTo: .headline))
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        pill(live)
+                    }
                 }
                 if let aspects = live.doc?.aspects, aspects.count > 1, live.job?.isActive != true {
                     ScrollView(.horizontal) {
@@ -2018,10 +2021,15 @@ struct EditorLiveRenderCard: View {
     @ViewBuilder private func rendersList(_ live: MakeVideoLive) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if live.job != nil { Palette.line.frame(height: 1) }
-            Text(live.renders.count == 1 ? "Finished render" : "Finished renders")
-                .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(Palette.inkDim)
+            if live.studio.newerLayout {
+                SectionLabel(text: "Finished renders")
+            } else {
+                Text(live.renders.count == 1 ? "Finished render" : "Finished renders")
+                    .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.inkDim)
+            }
             ForEach(live.renders) { item in
+                if live.studio.newerLayout, item.file != live.renders.first?.file { Palette.line.frame(height: 1) }
                 renderRow(item, live: live)
             }
             Text("Watch downloads the video to this \(Device.noun) for now. The player lets you save it to Photos or Files, and the copy is deleted when you close it.")
@@ -2055,7 +2063,7 @@ struct EditorLiveRenderCard: View {
                 Spacer(minLength: 6)
                 if !active {
                     MakePillButton(title: failure == nil ? "Watch" : "Try again", symbol: failure == nil ? "play.fill" : "arrow.clockwise",
-                                   filled: true) {
+                                   filled: !live.studio.newerLayout) {
                         model.watchRender(item)
                     }
                     .editorEnabled(!watch.busy)

@@ -244,7 +244,8 @@ struct AllBotsScreen: View {
     @ViewBuilder
     private var needsYou: some View {
         let bots = needing
-        if !bots.isEmpty { section("Needs you", bots, team: nil) }
+        // Under the skill cards the rows share their heading.
+        if !bots.isEmpty { section(BotSkills.shared.asks().isEmpty ? "Needs you" : "", bots, team: nil) }
     }
 
     @ViewBuilder
@@ -268,7 +269,7 @@ struct AllBotsScreen: View {
 
     private func section(_ title: String, _ bots: [Bot], team: BotTeam?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            if !title.isEmpty { HStack {
                 SectionLabel(text: title)
                 if let team {
                     NavigationLink(value: BotsRoute.team(team.id)) {
@@ -278,7 +279,7 @@ struct AllBotsScreen: View {
                 }
             }
             .padding(.horizontal, 4)
-            .contextMenu { if let team { teamPinButton(team) } }
+            .contextMenu { if let team { teamPinButton(team) } } }
             VStack(spacing: 0) {
                 if bots.isEmpty { EmptyNote(text: "No bots here.", symbol: "person") }
                 ForEach(Array(bots.enumerated()), id: \.element.id) { index, bot in
