@@ -4,6 +4,9 @@ import SwiftUI
 struct BotCreateSheet: View {
     var start = NewBotDraft()
     var advanced = false
+    /// The paired desktop makes the bot. Without it, the sample does.
+    var live = false
+    var openPart: Part = .identity
     var onOpen: (String) -> Void = { _ in }
 
     enum Part: String, CaseIterable { case identity = "Identity", soul = "Soul", model = "Model", routines = "Routines", access = "Access", delivery = "Delivery" }
@@ -17,22 +20,34 @@ struct BotCreateSheet: View {
     @State private var created: Bot?
     @State private var discarding = false
     @State private var confirmFull = false
+    // Paired: one form sends one bot, however often Create is pressed.
+    @State private var formID = UUID()
+    @State private var problem: String?
+    @State private var warnings: [String] = []
+    let make = BotMakeLive.shared
+
+    private var sending: Bool { live && make.sender.sending }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let created { ready(created) } else { form }
+                if let created {
+                    if live { readyLive(created) } else { ready(created) }
+                } else {
+                    form.disabled(sending)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
         .kSheet()
-        .interactiveDismissDisabled(created == nil && !draft.name.isEmpty)
+        .interactiveDismissDisabled(created == nil && (sending || (live ? loaded && draft != start : !draft.name.isEmpty)))
         .botsToast()
         .onAppear {
             guard !loaded else { return }
             loaded = true
             draft = start
             isAdvanced = advanced
+            part = openPart
         }
     }
 
@@ -61,7 +76,10 @@ struct BotCreateSheet: View {
                     simple
                 }
 
-                GoldButton(title: "Create bot") { create() }
+                if let problem {
+                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.danger)
+                }
+                GoldButton(title: sending ? "Creating" : "Create bot") { create() }
                     .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                     .opacity(draft.name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
                 if draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -82,6 +100,7 @@ struct BotCreateSheet: View {
                     SheetTitle(title: "Full access", detail: "It acts without asking. You can stop it at any time from its page.")
                     HoldToConfirm(title: "Hold to give full access") {
                         draft.fullAccess = true
+                        draft.approval = .full
                         Task { try? await Task.sleep(for: Motion.sheetCloseDelay); confirmFull = false }
                     }
                     QuietButton(title: "Keep asking first") { confirmFull = false }
@@ -126,7 +145,7 @@ struct BotCreateSheet: View {
             }
             .padding(14)
             .kCard(radius: Radius.group)
-            HintLine(text: "It starts with your saved defaults. You can change anything later.", symbol: "info.circle")
+            HintLine(text: live && draft.approval == .ask ? "It asks before it acts. You can change anything later." : "It starts with your saved defaults. You can change anything later.", symbol: "info.circle")
         }
     }
 
@@ -144,6 +163,12 @@ struct BotCreateSheet: View {
             FieldCard(title: "Standing instructions", text: $draft.instructions, placeholder: "How it should always work", lines: 4...10)
             Text("\(draft.instructions.utf8.count) / 24,000 bytes").font(KFont.ui(12.5)).foregroundStyle(Palette.inkFaint)
             notes
+        case .model where live:
+            BotMakeModelPart(draft: $draft)
+        case .access where live:
+            BotMakeAccessPart(draft: $draft) { confirmFull = true }
+        case .delivery where live:
+            BotMakeDeliveryPart(draft: $draft)
         case .model:
             HintLine(text: "Left alone, the bot uses your first Claude connection.")
             BotsSection {
@@ -223,6 +248,10 @@ struct BotCreateSheet: View {
                         Spacer()
                         PillButton(title: "Remove", look: .danger) { _ = withAnimation(Motion.snappy) { draft.routines.remove(at: index) } }
                     }
+                    if live {
+                        Toggle("Create this routine", isOn: $draft.routines[index].on)
+                            .font(KFont.ui(15)).foregroundStyle(Palette.inkDim).tint(Palette.gold)
+                    }
                     TextField("Name", text: $draft.routines[index].name).font(KFont.ui(16)).foregroundStyle(Palette.ink)
                         .padding(12).background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
                     TextField("What to do", text: $draft.routines[index].instructions, axis: .vertical).font(KFont.ui(16)).foregroundStyle(Palette.ink)
@@ -235,6 +264,11 @@ struct BotCreateSheet: View {
                             Spacer()
                             TimeChip(hour: $draft.routines[index].hour, minute: $draft.routines[index].minute)
                         }
+                        if draft.routines[index].days.count < 7 {
+                            HintLine(text: "On " + Weekday.allCases.filter { draft.routines[index].days.contains($0) }.map(\.short).joined(separator: ", "))
+                        }
+                    } else if draft.routines[index].intervalMinutes % 60 != 0 {
+                        StepperRow(title: "Every", value: $draft.routines[index].intervalMinutes, range: 1...10_080, unit: "min")
                     } else {
                         StepperRow(title: "Every", value: Binding(
                             get: { draft.routines[index].intervalMinutes / 60 },
@@ -247,9 +281,10 @@ struct BotCreateSheet: View {
                 .kCard(radius: Radius.card)
             }
             PillButton(title: "Add a routine", symbol: "plus", wide: true) {
-                guard draft.routines.count < 10 else { store.say("A bot can start with 10 routines at most."); return }
+                guard draft.routines.filter({ !live || $0.on }).count < 10 else { store.say("A bot can start with 10 routines at most."); return }
                 var routine = Routine(botID: "", name: "", instructions: "", mode: .daily, hour: 8)
                 routine.intervalMinutes = 360
+                if live { routine.rememberLast = false }
                 withAnimation(Motion.snappy) { draft.routines.append(routine) }
             }
         }
@@ -296,11 +331,77 @@ struct BotCreateSheet: View {
         .background { Ground(glowAt: UnitPoint(x: 0.5, y: 0.1)) }
     }
 
+    /// The desktop made the bot and has something to say about it. Without warnings its chat opens at once.
+    private func readyLive(_ bot: Bot) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                BotFace(bot: bot, size: 140, blinks: true).padding(.top, 40)
+                Text("\(bot.name) is ready").font(KFont.display(36)).foregroundStyle(Palette.ink)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(warnings.enumerated()), id: \.offset) { _, text in
+                        HintLine(text: BotMakeWire.sentence(text), symbol: "exclamationmark.triangle", color: Palette.ink)
+                    }
+                }
+                .padding(16)
+                .kCard(radius: Radius.card)
+                GoldButton(title: "Open \(bot.name)") {
+                    dismiss()
+                    onOpen(bot.id)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 30)
+        }
+        .background { Ground(glowAt: UnitPoint(x: 0.5, y: 0.1)) }
+    }
+
+    private func createLive() {
+        guard !sending else { return }
+        problem = nil
+        if let first = BotMakeWire.problems(draft, taken: []).first {
+            Haptics.thud()
+            problem = first.text
+            withAnimation(Motion.snappy) {
+                switch first.part {
+                case .name: part = .identity
+                case .identity: isAdvanced = true; part = .identity
+                case .soul: isAdvanced = true; part = .soul
+                case .routines: isAdvanced = true; part = .routines
+                }
+            }
+            return
+        }
+        let sent = draft, base = start, id = formID
+        Task {
+            switch await make.create(sent, base: base, form: id) {
+            case .made(let agent, let said):
+                Haptics.success()
+                if said.isEmpty {
+                    dismiss()
+                    onOpen(agent.id)
+                } else {
+                    warnings = said
+                    withAnimation(Motion.bouncy) { created = BotsStore.liveBot(agent) }
+                }
+            case .refused(let text), .unsure(let text):
+                Haptics.thud()
+                problem = text
+            case .busy:
+                break
+            }
+        }
+    }
+
     private func close() {
+        if live {
+            if draft == start { dismiss() } else { discarding = true }
+            return
+        }
         if draft.name.isEmpty && draft.job.isEmpty { dismiss() } else { discarding = true }
     }
 
     private func create() {
+        if live { createLive(); return }
         guard !draft.name.trimmingCharacters(in: .whitespaces).isEmpty else { Haptics.thud(); return }
         if store.bots.contains(where: { $0.name.lowercased() == draft.name.lowercased() }) {
             store.say("A bot named \(draft.name) already exists.")

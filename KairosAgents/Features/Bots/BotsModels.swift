@@ -132,6 +132,8 @@ nonisolated struct Routine: Identifiable, Hashable, Sendable {
     var runLimit = 30
     var blockMinutes = 30
     var needsYou: String? = nil
+    /// The time zone a new bot's starting routine came with, sent back unchanged.
+    var timeZoneID: String? = nil
 
     init(id: UUID = UUID(), botID: String, name: String, instructions: String, mode: RepeatMode = .daily, days: Set<Weekday> = Set(Weekday.allCases), hour: Int = 9, minute: Int = 0) {
         self.id = id
@@ -546,6 +548,26 @@ nonisolated struct NewBotDraft: Hashable, Sendable {
     var tidyNotes = true
     var fullAccess = false
     var tellMeOn = "In the app only"
+
+    // Paired only (BotMakeWire): what the desktop stores.
+    var approval: ApprovalLevel = .ask
+    var modelTouched = false
+    /// nil is the desktop's own default, its first Claude connection.
+    var modelID: String? = nil
+    var modelVersion: String? = nil
+    var modelEffort: String? = nil
+    /// nil is every connected tool server.
+    var toolServers: Set<String>? = nil
+    /// "" is the app only.
+    var channel = ""
+    /// "blank", "preset" or "ready".
+    var originKind = "blank"
+    var originID: String? = nil
+    /// Drawn up from a sentence.
+    var drafted = false
+    /// A preset's stored look, and the look it was drawn as here.
+    var savedLook: [String: JSONValue]? = nil
+    var savedLookKey = ""
 }
 
 nonisolated struct PackagePart: Identifiable, Hashable, Sendable {

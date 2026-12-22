@@ -39,6 +39,10 @@ struct BotMakerScreen: View {
     @State private var started = false
 
     var body: some View {
+        if BotMakeLive.shared.active { BotMakeLiveScreen(openCreate: openCreate) } else { sample }
+    }
+
+    private var sample: some View {
         BotsPage("Make a bot") {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Every bot is a Kip with a job.").font(KFont.display(30)).foregroundStyle(Palette.ink)
@@ -221,6 +225,10 @@ struct ReadyMadeScreen: View {
     @State private var goto: BotsRoute?
 
     var body: some View {
+        if BotMakeLive.shared.active { BotReadyLiveScreen() } else { sample }
+    }
+
+    @ViewBuilder private var sample: some View {
         let categories = ["All"] + Array(Set(store.readyBots.map(\.category))).sorted()
         let shown = store.readyBots.filter { category == "All" || $0.category == category }
         BotsPage("Ready-made bots", subtitle: "\(store.readyBots.count) bots") {

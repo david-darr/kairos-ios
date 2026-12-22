@@ -6,6 +6,9 @@ enum BotsDebug {
     static func view(_ name: String) -> AnyView? {
         let store = BotsStore.shared
         if let view = BotSkillDebug.view(name) { return view }
+        #if DEBUG
+        if let view = make(name) { return view }
+        #endif
         switch name {
         case "inbox": return page(BotPanelRoot(botID: "kip", startTab: .inbox, presented: true))
         case "kip-today": return page(BotPanelRoot(botID: "kip", presented: true))
@@ -54,6 +57,45 @@ enum BotsDebug {
             return nil
         }
     }
+
+    #if DEBUG
+    /// The paired maker, with made-up answers (`bots.make-<name>`).
+    private static func make(_ name: String) -> AnyView? {
+        guard name.hasPrefix("make-") else { return nil }
+        let live = BotMakeLive.shared
+        func form(_ part: BotCreateSheet.Part) -> AnyView {
+            live.debugFill()
+            var draft = live.draft(live.ready[0], .ready)
+            draft.toolServers = ["m1"]
+            draft.modelID = "e1"
+            draft.modelTouched = true
+            return page(Color.clear.kScreen().sheet(isPresented: .constant(true)) {
+                BotCreateSheet(start: draft, advanced: true, live: true, openPart: part)
+            })
+        }
+        switch name {
+        case "make-page": live.debugFill(); return page(BotMakerScreen())
+        case "make-page-off": live.debugFill(describe: false); return page(BotMakerScreen())
+        case "make-page-nomodel": live.debugFill(models: false); return page(BotMakerScreen())
+        case "make-page-old": live.debugFill(old: true); return page(BotMakerScreen())
+        case "make-page-failed":
+            live.debugFill(state: .failed("Your desktop could not be read. " + APIError.noAnswer))
+            return page(BotMakerScreen())
+        case "make-ready": live.debugFill(); return page(ReadyMadeScreen())
+        case "make-simple":
+            live.debugFill()
+            return page(BotMakerScreen(openCreate: DraftBox(draft: live.blank())))
+        case "make-identity": return form(.identity)
+        case "make-soul": return form(.soul)
+        case "make-model": return form(.model)
+        case "make-routines": return form(.routines)
+        case "make-access": return form(.access)
+        case "make-delivery": return form(.delivery)
+        case "make-checks": return AnyView(ChecksPage(title: "Making a bot", run: BotMakeSendChecks.run))
+        default: return nil
+        }
+    }
+    #endif
 
     private static func page<V: View>(_ view: V) -> AnyView {
         AnyView(view.botsDestinations())

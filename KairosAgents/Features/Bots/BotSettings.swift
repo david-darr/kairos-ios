@@ -1030,7 +1030,7 @@ private struct BotSetOverviewScreen: View {
 }
 
 /// A row inside a card that can be chosen: a title, an optional detail, and a check when it is the one in use.
-private struct BotSetChoiceRow: View {
+struct BotSetChoiceRow: View {
     let title: String
     var detail: String? = nil
     let on: Bool

@@ -75,8 +75,16 @@ nonisolated enum APIError: Error, Equatable, Sendable {
 /// The desktop's `{"detail": ...}` error body. FastAPI sends text, or a list of `{msg}` for a bad request.
 nonisolated struct APIErrorBody: Decodable, Sendable {
     var detail: JSONValue?
+    /// Making a bot (POST /api/agents/configured): what the desktop could not undo after a failure.
+    var cleanupErrors: JSONValue?
 
     var text: String {
+        let left = (cleanupErrors?.array ?? []).compactMap(\.string)
+        guard !left.isEmpty else { return reason }
+        return "\(reason.isEmpty ? "The bot could not be created." : reason) Something was left behind: \(left.joined(separator: "; ")). Check your bots before trying again."
+    }
+
+    private var reason: String {
         guard let detail else { return "" }
         if let text = detail.string { return text }
         if let first = detail.array?.first, let message = first["msg"]?.string { return message }

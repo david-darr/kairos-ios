@@ -40,7 +40,7 @@ struct AllBotsScreen: View {
                     // Paired: the desktop's rooms (BotsRoomsLive.swift). Not paired, nothing here changes.
                     BotRoomLiveList { id in goto = .room(id) }
                 }
-                if !store.liveMode {
+                if !store.liveMode || !store.bots.contains(where: { !$0.isKip }) {
                     NavigationLink(value: BotsRoute.maker) {
                         NavRow(title: "Make a bot", symbol: "plus.circle").kCard(radius: Radius.card)
                     }
@@ -109,8 +109,22 @@ struct AllBotsScreen: View {
     private var headerButtons: some View {
         HStack(spacing: 8) {
             if !store.liveMode { editButton }
+            if store.liveMode { newBotButton }
             moreMenu
         }
+    }
+
+    /// Paired: a new bot, made on the desktop.
+    private var newBotButton: some View {
+        Button {
+            Haptics.tap()
+            goto = .maker
+        } label: {
+            Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .kGlass(Circle(), interactive: true)
+        .accessibilityLabel("New bot")
     }
 
     private var editButton: some View {

@@ -1,0 +1,21 @@
+# Making a bot while paired: the page, its form and its states, with made-up answers
+page -kDebugView bots.make-page
+page-light -kDebugView bots.make-page -kAppearance light
+page-off -kDebugView bots.make-page-off
+page-nomodel -kDebugView bots.make-page-nomodel
+page-old -kDebugView bots.make-page-old
+page-failed -kDebugView bots.make-page-failed
+ready -kDebugView bots.make-ready
+simple -kDebugView bots.make-simple
+simple-light -kDebugView bots.make-simple -kAppearance light
+identity -kDebugView bots.make-identity
+soul -kDebugView bots.make-soul
+model -kDebugView bots.make-model
+routines -kDebugView bots.make-routines
+access -kDebugView bots.make-access
+delivery -kDebugView bots.make-delivery
+checks -kDebugView bots.make-checks
+decoders -kDebugView chat.decoders
+sample-maker -kDebugView bots.maker
+sample-simple -kDebugView bots.create-simple
+sample-all-bots -kDebugView bots.all-bots
