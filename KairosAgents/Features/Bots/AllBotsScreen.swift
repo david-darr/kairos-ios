@@ -29,6 +29,8 @@ struct AllBotsScreen: View {
                 reorderList
             } else {
                 pinnedRow
+                offerCard
+                skillAsks
                 needsYou
                 ForEach(store.teams) { team in
                     section(team.name, team.members.compactMap { id in store.bots.first { $0.id == id } }, team: team)
@@ -89,7 +91,12 @@ struct AllBotsScreen: View {
             store.followConnection()
             if store.liveMode { editing = false }
             await store.loadRoster()
+            guard store.liveMode else { return }
+            BotsInboxLive.shared.follow()
+            await BotsInboxLive.shared.loadInbox()
+            await BotSkills.shared.loadOffer()
         }
+        .onDisappear { if goto == nil { BotSkills.shared.leftPage() } }
     }
 
     private var subtitle: String {
@@ -223,12 +230,40 @@ struct AllBotsScreen: View {
         }
     }
 
+    /// Bots that need the person for something other than a skill, whose ask has its own card above.
+    private var needing: [Bot] {
+        store.bots.filter { bot in
+            let asks = BotSkills.shared.asks(bot.id).filter { $0.bucket == "needs-you" }.count
+            let count = store.needsCount(bot.id)
+            return count > asks || (bot.status == .needsYou && asks == 0)
+        }
+        .sorted { store.needsCount($0.id) > store.needsCount($1.id) }
+    }
+
     /// Only the bots that need the person: asking, or holding something to answer. Working bots are not here.
     @ViewBuilder
     private var needsYou: some View {
-        let bots = store.bots.filter { $0.status == .needsYou || store.needsCount($0.id) > 0 }
-            .sorted { store.needsCount($0.id) > store.needsCount($1.id) }
+        let bots = needing
         if !bots.isEmpty { section("Needs you", bots, team: nil) }
+    }
+
+    @ViewBuilder
+    private var skillAsks: some View {
+        let rows = BotSkills.shared.asks()
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: "Needs you").padding(.horizontal, 4)
+                ForEach(rows, id: \.id) { BotSkillAskCard(row: $0) }
+            }
+        }
+    }
+
+    /// The offer to turn learning on: only when nothing needs the person.
+    @ViewBuilder
+    private var offerCard: some View {
+        let needs = needing.count + BotSkills.shared.asks().filter { $0.bucket == "needs-you" }.count
+        let state = BotSkills.shared.offerState(needs: needs)
+        if !state.isEmpty { LearningOfferCard(state: state) }
     }
 
     private func section(_ title: String, _ bots: [Bot], team: BotTeam?) -> some View {

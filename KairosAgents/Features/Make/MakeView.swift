@@ -23,6 +23,7 @@ struct MakeView: View {
     /// The new chat this card will start. It is made first so the card's model chip can pick its model, and sent
     /// (then replaced by a fresh one) when Make is tapped.
     @State private var newChat: ModelChatState?
+    @State private var showJobs = false
     @State private var showModel = false
     @State private var showDetails = false
     private let live = MakeHomeLive.shared

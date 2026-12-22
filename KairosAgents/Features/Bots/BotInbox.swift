@@ -90,6 +90,7 @@ struct BotInboxSection: View {
                 await live.loadInbox()
                 await live.loadWork()
                 await live.loadNotices()
+                await BotSkills.shared.loadShares(botID)
             }.value
         }
         .task(id: "\(BotsStore.connectionKey)-\(live.watching(botID))-\(scenePhase == .active)") {
@@ -225,11 +226,13 @@ struct BotInboxSection: View {
         }
 
         if ready {
+            let shares = BotSkills.shared.shares[botID] ?? []
             VStack(alignment: .leading, spacing: 10) {
-                labelRow("Done", count: rows.done.count)
-                if rows.done.isEmpty {
+                labelRow("Done", count: rows.done.count + shares.count)
+                if !shares.isEmpty { BotSkillShareRows(botID: botID, shares: Array(shares.prefix(3))) }
+                if rows.done.isEmpty && shares.isEmpty {
                     EmptyNote(text: "Nothing is done yet.", symbol: "tray").kCard(radius: Radius.card)
-                } else {
+                } else if !rows.done.isEmpty {
                     doneList(rows.done) { LiveDoneRow(item: $0) }
                 }
             }
@@ -819,6 +822,10 @@ struct InboxRowCard: View {
     private var botName: String { row.sender?.name ?? store.bot(row.sender?.id ?? "").name }
 
     var body: some View {
+        if row.skill != nil { BotSkillAskCard(row: row) } else { card }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: review ? "eye" : "questionmark.bubble").font(.system(size: 13, weight: .semibold))

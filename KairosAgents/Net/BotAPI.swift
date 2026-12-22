@@ -915,6 +915,8 @@ nonisolated struct BotInboxRowDTO: Decodable, Hashable, Sendable {
     var done: Bool?
     /// "needs-you", "news" or "done".
     var bucket: String?
+    /// Only on a row of kind "skill": a bot asking to share a skill (SkillShareAPI.swift).
+    var skill: SkillRequestDTO?
 }
 
 /// GET /api/bot-attention/inbox and /needs-you (bot_attention.py: inbox, needs_you).

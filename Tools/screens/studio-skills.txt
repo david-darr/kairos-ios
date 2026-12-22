@@ -1,0 +1,21 @@
+# A bot shared skill, the ask before sharing and the offer to turn learning on, in the three looks.
+share-card -kDebugView bots.share-card -kAppearance night
+share-card-parchment -kDebugView bots.share-card -kAppearance light
+share-card-night -kDebugView bots.share-card -kAppearance black
+share-done -kDebugView bots.share-done -kAppearance night
+share-fail -kDebugView bots.share-fail -kAppearance night
+share-undone -kDebugView bots.share-undone -kAppearance night
+ask-ask -kDebugView bots.ask-ask -kAppearance night
+ask-ask-parchment -kDebugView bots.ask-ask -kAppearance light
+ask-ask-night -kDebugView bots.ask-ask -kAppearance black
+ask-changed -kDebugView bots.ask-changed -kAppearance night
+ask-outside -kDebugView bots.ask-outside -kAppearance night
+ask-outside-parchment -kDebugView bots.ask-outside -kAppearance light
+ask-outside-night -kDebugView bots.ask-outside -kAppearance black
+ask-read -kDebugView bots.ask-read -kAppearance night
+learn-ask -kDebugView bots.learn-ask -kAppearance night
+learn-ask-parchment -kDebugView bots.learn-ask -kAppearance light
+learn-ask-night -kDebugView bots.learn-ask -kAppearance black
+learn-fail -kDebugView bots.learn-fail -kAppearance night
+learn-helper -kDebugView bots.learn-helper -kAppearance night
+learn-on -kDebugView bots.learn-on -kAppearance night

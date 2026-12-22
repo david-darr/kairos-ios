@@ -407,7 +407,7 @@ final class BotsInboxLive {
     func needsRows(_ botID: String) -> [BotInboxRowDTO] {
         let open = inboxRows.filter { row in
             row.sender?.id == botID && row.bucket == "needs-you" && answered[row.id] == nil
-                && ["item", "review"].contains(BotsInboxWire.lane(row.id))
+                && ["item", "review", "skill"].contains(BotsInboxWire.lane(row.id))
         }
         let kept = answered.values.map(\.row).filter { $0.sender?.id == botID }.sorted { ($0.at ?? 0) > ($1.at ?? 0) }
         return open + kept

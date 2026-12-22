@@ -5,6 +5,7 @@ import SwiftUI
 enum BotsDebug {
     static func view(_ name: String) -> AnyView? {
         let store = BotsStore.shared
+        if let view = BotSkillDebug.view(name) { return view }
         switch name {
         case "inbox": return page(BotPanelRoot(botID: "kip", startTab: .inbox, presented: true))
         case "kip-today": return page(BotPanelRoot(botID: "kip", presented: true))
