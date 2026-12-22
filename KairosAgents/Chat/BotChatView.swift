@@ -39,7 +39,7 @@ private struct BotChatScreen: View {
     @State private var showPanel = false
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
-    @State private var showPlus = false
+    @State private var popups = ChatPopups()
     @State private var showConnectors = false
     /// "Add or manage connectors" was tapped: Settings opens once the drawer has gone.
     @State private var manageConnectors = false
@@ -100,9 +100,9 @@ private struct BotChatScreen: View {
             CallView(bot: bot, chatID: chat.isSample ? nil : chat.threadID)
         }
         .overlay {
-            if showPlus { ChatPlusPopup(close: { showPlus = false }, choose: plusChoice) }
+            ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { _ in "Add" }) { _ in ChatPlusMenu(choose: plusChoice) }
         }
-        .animation(Motion.bouncy, value: showPlus)
+        .environment(popups)
         .sheet(isPresented: $showConnectors, onDismiss: openConnectorSettings) {
             // A bot conversation has no connector list of its own on the desktop, so the drawer shows the account's
             // connectors without the per-chat switches.
@@ -146,7 +146,7 @@ private struct BotChatScreen: View {
                 router.debugScreen = nil
                 if chat.phase == .loaded { showModel = true } else { modelAfterLoad = true }
             case "botpanel": router.debugScreen = nil; showPanel = true
-            case "bottools": router.debugScreen = nil; showPlus = true
+            case "bottools": router.debugScreen = nil; popups.open = .plus
             case "botsettings": router.debugScreen = nil; panelTab = .access; showPanel = true
             case "call": router.debugScreen = nil; showCall = true
             default: break
@@ -283,7 +283,7 @@ private struct BotChatScreen: View {
 
     /// The same choices as a model chat's + (ModelChatView.plusChoice).
     private func plusChoice(_ choice: ChatPlusMenu.Choice) {
-        showPlus = false
+        popups.open = nil
         // A message already carrying all it can take says so, instead of opening a picker it cannot use.
         if choice != .connectors, let full = chat.tray.fullRefusal {
             chrome.say(full)
@@ -401,7 +401,8 @@ private struct BotChatScreen: View {
     private var composer: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
-                GlassIconButton(symbol: "plus", label: "Add a photo, file or connector", size: 46) { showPlus = true }
+                GlassIconButton(symbol: "plus", label: "Add a photo, file or connector", size: 46) { Haptics.thud(); popups.open = .plus }
+                    .chatPopupSource(.plus)
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("Message \(bot.name)", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                         .font(KFont.ui(16.5))

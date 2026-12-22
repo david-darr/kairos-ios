@@ -78,7 +78,11 @@ private struct ModelChatScreen: View {
     @State private var confirmFull = false
     @FocusState private var typing: Bool
     /// The glass popup over the chat (usage, •••, +, model), one at a time.
-    @State private var popup: ChatPopupKind?
+    @State private var popups = ChatPopups()
+    private var popup: ChatPopupKind? {
+        get { popups.open }
+        nonmutating set { popups.open = newValue }
+    }
     /// The drawer a menu choice opens. It opens once the popup has gone.
     @State private var drawer: ChatDrawerKind?
     /// Rename edits the title in place in the capsule.
@@ -204,7 +208,7 @@ private struct ModelChatScreen: View {
         }
         .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
         .overlay { popupLayer }
-        .animation(Motion.bouncy, value: popup)
+        .environment(popups)
         .task { await loadLimit() }
         .task(id: UsageAsk(model: chat.settings.modelID, turn: usageTurn)) {
             await loadUsage()
@@ -453,13 +457,13 @@ private struct ModelChatScreen: View {
     /// The usage ring (34 pt, gold, the 5-hour percent inside) and •••, in one glass capsule.
     private var headerCapsule: some View {
         HStack(spacing: 0) {
-            Button { Haptics.tap(); popup = .usage } label: {
+            Button { Haptics.thud(); popup = .usage } label: {
                 ChatUsageRing(percent: usageRow?.ring)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(usageLabel)
-            Button { Haptics.tap(); popup = .more } label: {
+            Button { Haptics.thud(); popup = .more } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Palette.ink)
@@ -471,6 +475,7 @@ private struct ModelChatScreen: View {
         .buttonStyle(PressStyle(scale: 0.92))
         .padding(.horizontal, 2)
         .kGlass(Capsule(), interactive: true)
+        .chatPopupSource(.header)
     }
 
     private struct UsageAsk: Equatable {
@@ -557,27 +562,27 @@ private struct ModelChatScreen: View {
 
     // MARK: Popups and drawers
 
-    @ViewBuilder
     private var popupLayer: some View {
-        if let popup {
-            switch popup {
+        ChatPopupLayer(popups: popups, width: { $0 == .usage ? 320 : $0 == .model ? 340 : 252 }, label: { kind in
+            switch kind {
+            case .usage: "Model usage"
+            case .more: "More"
+            case .plus: "Add"
+            case .model: "Model"
+            }
+        }) { kind in
+            switch kind {
             case .usage:
-                ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), width: 320, close: closePopup) {
-                    ChatUsagePanel(reading: usageRow, modelLine: ChatUsageReading.heading(usageRow, chat.settings), loading: usageReads > 0)
-                }
+                ChatUsagePanel(reading: usageRow, modelLine: ChatUsageReading.heading(usageRow, chat.settings), loading: usageReads > 0)
             case .more:
-                ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), close: closePopup) {
-                    ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample, choose: moreChoice)
-                }
+                ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample, choose: moreChoice)
             case .plus:
-                ChatPlusPopup(close: closePopup, choose: plusChoice)
+                ChatPlusMenu(choose: plusChoice)
             case .model:
-                ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), width: 340, close: closePopup) {
-                    ChatModelCard(chat: chat, usage: usageRow, askFullAccess: {
-                        closePopup()
-                        confirmFull = true
-                    }, say: { chrome.say($0) })
-                }
+                ChatModelCard(chat: chat, usage: usageRow, askFullAccess: {
+                    closePopup()
+                    confirmFull = true
+                }, say: { chrome.say($0) })
             }
         }
     }
@@ -1012,8 +1017,8 @@ private struct ModelChatScreen: View {
                             .padding(.trailing, 8)
                     }
                 },
-                onPlus: { Haptics.tap(); popup = .plus },
-                onModel: { Haptics.tap(); popup = .model },
+                onPlus: { Haptics.thud(); popup = .plus },
+                onModel: { Haptics.thud(); popup = .model },
                 onMic: { Haptics.tap(); Task { await dictation.start() } },
                 onCall: call,
                 onSend: send,

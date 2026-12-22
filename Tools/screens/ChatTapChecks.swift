@@ -67,4 +67,93 @@ final class ChatTapChecks: XCTestCase {
         sleep(3)
         XCTAssertFalse(jump.exists, "It did not keep up with the reply")
     }
+
+    // MARK: Popups. The recordings are looked at frame by frame, beside Home's.
+
+    /// Opens a popup from its button, closes it by a tap on the dim, then opens it again and closes it by a swipe that
+    /// starts on a row: the row's own action must not run.
+    @MainActor
+    private func openAndClose(_ button: XCUIElement, row: XCUIElement, dim: CGVector) {
+        XCTAssertTrue(button.waitForExistence(timeout: 25), "No button")
+        sleep(2)
+        button.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 4) && row.isHittable, "The popup did not open")
+        sleep(1)
+        app.coordinate(withNormalizedOffset: dim).tap()
+        XCTAssertTrue(gone(row, within: 3), "A tap on the dim did not close it")
+        sleep(1)
+        XCTAssertTrue(button.isHittable, "The button did not come back")
+        button.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 4), "It did not open again")
+        sleep(1)
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 110)))
+        XCTAssertTrue(gone(row, within: 3), "A swipe did not close it")
+        sleep(1)
+        XCTAssertTrue(button.isHittable, "The swipe also chose the row, or the button did not come back")
+    }
+
+    @MainActor
+    func testPopupMore() {
+        open("-kScreen", "chatlive")
+        openAndClose(app.buttons["More: files, workspace, project, summary and more"], row: app.buttons["Find in chat"],
+                     dim: CGVector(dx: 0.3, dy: 0.75))
+    }
+
+    @MainActor
+    func testPopupUsage() {
+        open("-kScreen", "chatlive")
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model usage'")).firstMatch
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'resets' AND NOT label BEGINSWITH 'Model usage'")).firstMatch
+        openAndClose(button, row: row, dim: CGVector(dx: 0.3, dy: 0.75))
+    }
+
+    @MainActor
+    func testPopupPlus() {
+        open("-kScreen", "chatlive")
+        openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.7, dy: 0.3))
+    }
+
+    /// + and the model card while typing, with the keyboard up.
+    @MainActor
+    func testPopupTyping() {
+        open("-kScreen", "chatlive")
+        let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 25), "No box to type in")
+        sleep(2)
+        box.tap()
+        box.typeText("Hi")
+        openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.8, dy: 0.2))
+        let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: '")).firstMatch
+        XCTAssertTrue(model.isHittable, "No model pill")
+        model.tap()
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.12)).tap()
+        sleep(1)
+        XCTAssertTrue(model.isHittable, "The model pill did not come back")
+    }
+
+    /// The bot chat's +.
+    @MainActor
+    func testPopupBotPlus() {
+        open("-kScreen", "bot")
+        openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.7, dy: 0.3))
+    }
+
+    /// Home's own two, recorded only to compare with.
+    @MainActor
+    func testPopupHomeForComparison() {
+        open("-kScreen", "home")
+        let usage = app.buttons["Model usage"]
+        XCTAssertTrue(usage.waitForExistence(timeout: 25), "No usage pill on Home")
+        sleep(2)
+        usage.tap()
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        sleep(2)
+        app.images["Home"].firstMatch.press(forDuration: 0.8)
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        sleep(1)
+    }
 }

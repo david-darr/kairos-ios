@@ -56,6 +56,7 @@ extension ShellActions {
         if router.sheet != nil { router.sheet = nil; return }
         if chrome.jumpOpen { chrome.closeJump(); return }
         if router.allBotsShown { router.allBotsShown = false; return }
+        if let popup = router.escapePopup, popup.tab == router.tab { popup.run(); return }
         if let stop = router.escapeStop, stop.tab == router.tab { stop.run(); return }
         router.goBack()
     }

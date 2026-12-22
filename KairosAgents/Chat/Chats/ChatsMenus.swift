@@ -61,19 +61,6 @@ struct ChatPlusMenu: View {
     }
 }
 
-/// The + menu where it opens, over the composer's + button. A model chat and a bot chat (Kip's) both show this one, so
-/// their + can never differ in items, order or look.
-struct ChatPlusPopup: View {
-    let close: () -> Void
-    let choose: (ChatPlusMenu.Choice) -> Void
-
-    var body: some View {
-        ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), close: close) {
-            ChatPlusMenu(choose: choose)
-        }
-    }
-}
-
 // MARK: - Usage
 
 /// The usage drawer from the header's ring: the same row as Home's Model usage, for this chat's model only. Centred,

@@ -63,6 +63,8 @@ final class AppRouter {
     var sidebarCollapsed: Bool?
     /// Esc stops the reply running in the chat on screen. Set by the chat while it shows Stop.
     var escapeStop: (tab: AppTab?, run: () -> Void)?
+    /// Esc closes the popup open over the chat on screen, before it stops anything.
+    var escapePopup: (tab: AppTab?, run: () -> Void)?
 
     init() {
         let saved = UserDefaults.standard.stringArray(forKey: "pinnedAreas") ?? []

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Shared pieces of the iPhone Chats redesign (2.4.0, Designs/iPhone/spec.md section 3): the accent for Call and Send,
-// the glass popup that grows out of a button, the one drawer look, the rotating new-chat words and the usage ring.
+// the one drawer look, the rotating new-chat words and the usage ring.
 
 // MARK: - Accent
 
@@ -14,42 +14,7 @@ nonisolated enum ChatsAccent {
     static let ink = Palette.dyn(0x1B1612, 0x1B1612, night: 0x000000)
 }
 
-// MARK: - Glass popup
-
-/// Where a popup grows from: the header capsule's top right (•••, usage) or a button at the bottom left (+, model).
-nonisolated enum PopupCorner: Hashable, Sendable {
-    case topTrailing, bottomLeading
-
-    var anchor: UnitPoint { self == .topTrailing ? .topTrailing : .bottomLeading }
-    var alignment: Alignment { self == .topTrailing ? .topTrailing : .bottomLeading }
-}
-
-/// A glass card that grows out of the button that opened it with `Motion.bouncy`, over a 45% dim, with no title or X.
-/// Tapping the dim closes it. Drawn in the screen's own overlay, so nothing behind it redraws while it is open.
-struct ChatPopup<Content: View>: View {
-    let corner: PopupCorner
-    /// Space between the screen edge and the card, so it sits under (or over) its button.
-    var inset: EdgeInsets
-    var width: CGFloat = 252
-    let close: () -> Void
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ZStack(alignment: corner.alignment) {
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: close)
-                .accessibilityLabel("Close")
-                .accessibilityAddTraits(.isButton)
-            content
-                .frame(width: width)
-                .kGlass(RoundedRectangle(cornerRadius: 24, style: .continuous), tint: Palette.glassTintStrong)
-                .padding(inset)
-                .transition(.scale(scale: 0.4, anchor: corner.anchor).combined(with: .opacity))
-        }
-    }
-}
+// MARK: - Popup rows (the popup itself is in ChatGlassPopup.swift)
 
 /// One row of a popup menu: icon in dim, the label. 46 pt rows in •••, 52 pt (label at 18) in +.
 struct PopupRow: View {
