@@ -12,6 +12,8 @@ struct CallStatePage: View {
 
     var body: some View {
         CallScreen(bot: SampleData.kip, state: state, muted: false, speaker: true, level: level,
+                   orb: level == nil ? .listening : .speaking, caption: level == nil ? nil : "Your report is due Friday. Want me to block two hours tomorrow?",
+                   type: { _ in true },
                    minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
     }
 }

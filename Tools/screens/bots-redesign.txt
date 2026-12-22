@@ -1,27 +1,27 @@
 # The bots and Kip boards (spec section 4), for a look beside the boards: brown, then a few in the other two looks.
-all -kScreen allbots -kAppearance dark
+all -kScreen allbots -kAppearance night
 all-light -kScreen allbots -kAppearance light
 all-black -kScreen allbots -kAppearance black
-chat -kScreen scout -kAppearance dark
+chat -kScreen scout -kAppearance night
 chat-light -kScreen scout -kAppearance light
-work -kScreen scoutwork -kAppearance dark
-more -kScreen scoutmore -kAppearance dark
-plus -kScreen bottools -kAppearance dark
-kip-chat -kScreen bot -kKipNotice YES -kAppearance dark
+work -kScreen scoutwork -kAppearance night
+more -kScreen scoutmore -kAppearance night
+plus -kScreen bottools -kAppearance night
+kip-chat -kScreen bot -kKipNotice YES -kAppearance night
 kip-chat-light -kScreen bot -kKipNotice YES -kAppearance light
-kip-work -kScreen kipwork -kAppearance dark
-kip-today -kDebugView bots.kip-today -kAppearance dark
+kip-work -kScreen kipwork -kAppearance night
+kip-today -kDebugView bots.kip-today -kAppearance night
 kip-today-light -kDebugView bots.kip-today -kAppearance light
 kip-today-black -kDebugView bots.kip-today -kAppearance black
-page-inbox -kDebugView bots.inbox-scout -kAppearance dark
+page-inbox -kDebugView bots.inbox-scout -kAppearance night
 page-inbox-light -kDebugView bots.inbox-scout -kAppearance light
-page-routines -kDebugView bots.page-routines -kAppearance dark
-page-access -kDebugView bots.settings -kAppearance dark
-kip-details -kDebugView bots.kip-details -kAppearance dark
-kip-look -kDebugView bots.kip-look -kAppearance dark
-kip-settings -kDebugView bots.kip-settings -kAppearance dark
-room -kDebugView bots.room -kAppearance dark
+page-routines -kDebugView bots.page-routines -kAppearance night
+page-access -kDebugView bots.settings -kAppearance night
+kip-details -kDebugView bots.kip-details -kAppearance night
+kip-look -kDebugView bots.kip-look -kAppearance night
+kip-settings -kDebugView bots.kip-settings -kAppearance night
+room -kDebugView bots.room -kAppearance night
 room-light -kDebugView bots.room -kAppearance light
-call -kDebugView native.call-listening -kAppearance dark
-call-failed -kDebugView native.call-failed -kAppearance dark
-call-pretend -kScreen call -kAppearance dark
+call -kDebugView native.call-live -kAppearance night
+call-failed -kDebugView native.call-failed -kAppearance night
+call-pretend -kScreen call -kAppearance night
