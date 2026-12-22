@@ -401,7 +401,7 @@ nonisolated enum TranscriptParsing {
         let lines = (message.fdData?["lines"]?.array ?? []).compactMap(\.string)
         let kind = message.fdKind == "prep" ? "Prep" : (id == nil ? "Meeting soon" : "Reminder")
         return BotEntry(id: message.id, kind: .card(title: kind), text: ([title] + lines + (content.isEmpty ? [] : [content])).joined(separator: "\n\n"),
-                        time: time, notice: BotNotice(kind: kind, when: message.fdData?["when_label"]?.string, reminderID: id))
+                        time: time, notice: ChatNotice(kind: kind, when: message.fdData?["when_label"]?.string, reminderID: id))
     }
 
     static func frontDeskTitle(_ kind: String?) -> String {

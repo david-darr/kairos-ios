@@ -158,7 +158,7 @@ struct KipWorkRow: View {
 /// A notice of Kip's (K-Chat): gold-edged, its time in gold on top, its words, and what can be done about it.
 /// A reminder can be done or moved to tomorrow while the desktop still has it waiting.
 struct BotNoticeCard: View {
-    let notice: BotNotice
+    let notice: ChatNotice
     let text: String
     let sample: Bool
     /// The desktop has this reminder open and it has rung: its buttons can do something.

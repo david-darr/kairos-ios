@@ -580,11 +580,11 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var workNotes = ""
     var running = false
     /// A notice of Kip's (a reminder, a meeting's prep), drawn as a gold card.
-    var notice: BotNotice?
+    var notice: ChatNotice?
 }
 
 /// What a gold notice card says above its words, and the reminder its buttons answer.
-nonisolated struct BotNotice: Hashable, Sendable {
+nonisolated struct ChatNotice: Hashable, Sendable {
     /// "Reminder", "Meeting soon", "Prep".
     var kind: String
     /// "3:00 PM", as the desktop says it.
