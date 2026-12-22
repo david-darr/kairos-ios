@@ -20,6 +20,16 @@ enum MakeDebug {
         case "create-error": return host(StudioCreateScreen(sample: true, sampleCase: .error))
         case "create-lost": return host(StudioCreateScreen(sample: true, sampleCase: .lost))
         case "create-offline": return host(StudioCreateScreen(sample: true, sampleCase: .offline))
+        case "create-reading": return host(StudioCreateScreen(sample: true, sampleCase: .reading))
+        case "create-refs": return host(StudioCreateScreen(sample: true, sampleCase: .refs))
+        case "create-style": return host(StudioCreateScreen(sample: true, sampleCase: .style))
+        case "create-changed": return host(StudioCreateScreen(sample: true, sampleCase: .changed))
+        case "ref-empty": return host(StudioCreateScreen(sample: true, sampleCase: .refEmpty))
+        case "ref-reading": return host(StudioCreateScreen(sample: true, sampleCase: .refReading))
+        case "ref-ready": return host(StudioCreateScreen(sample: true, sampleCase: .refReady))
+        case "ref-long": return host(StudioCreateScreen(sample: true, sampleCase: .refLong))
+        case "ref-traits": return host(StudioCreateScreen(sample: true, sampleCase: .refTraits))
+        case "ref-trouble": return host(StudioCreateScreen(sample: true, sampleCase: .refTrouble))
         #if DEBUG
         case "trash-checks": return AnyView(ChecksPage(title: "Recently deleted makes", run: MakeTrashChecks.run))
         #endif

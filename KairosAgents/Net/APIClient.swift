@@ -80,6 +80,8 @@ nonisolated struct APIErrorBody: Decodable, Sendable {
         guard let detail else { return "" }
         if let text = detail.string { return text }
         if let first = detail.array?.first, let message = first["msg"]?.string { return message }
+        // Studio's refusals are an object with a message and what to do (studio_states).
+        if let message = detail["message"]?.string { return message }
         return ""
     }
 }
