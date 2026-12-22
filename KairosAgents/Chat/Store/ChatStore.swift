@@ -257,6 +257,14 @@ final class ChatStore {
         return groups
     }
 
+    func loadUsagePlan(refresh: Bool = false) async throws -> BotKnowPlanDTO {
+        let source = backend
+        let plan = try await source.loadUsagePlan(refresh: refresh)
+        guard source === backend else { throw CancellationError() }
+        try Task.checkCancellation()
+        return plan
+    }
+
     /// The slim poll, while Home is on screen.
     func poll() async {
         guard !isSample, connection.isConnected else { return }

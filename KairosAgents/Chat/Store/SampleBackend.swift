@@ -253,6 +253,10 @@ final class SampleBackend: ChatBackend {
         return ModelUsageGroup.groups(plan)
     }
 
+    func loadUsagePlan(refresh: Bool) async throws -> BotKnowPlanDTO {
+        try KJSON.decode(BotKnowPlanDTO.self, from: ChatUsageChecks.planJSON)
+    }
+
     #if DEBUG
     private static func longEntries() -> [TranscriptEntry] {
         (0..<24).flatMap { n -> [TranscriptEntry] in

@@ -12,6 +12,8 @@ protocol ChatBackend: AnyObject {
     func loadHome() async throws -> HomeData
     func loadGlance() async throws -> Glance
     func loadModelUsage() async throws -> [ModelUsageGroup]
+    /// The same reading, connection by connection, for a chat's own model. `refresh` asks the providers again.
+    func loadUsagePlan(refresh: Bool) async throws -> BotKnowPlanDTO
     /// The slim poll: nil when nothing changed since the last read.
     func pollHome() async throws -> HomeData?
     /// Pin or unpin a bot. The desktop keeps the same pins for its Bots sidebar.

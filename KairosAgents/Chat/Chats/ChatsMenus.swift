@@ -79,15 +79,15 @@ struct ChatPlusPopup: View {
 /// The usage drawer from the header's ring: the same row as Home's Model usage, for this chat's model only. Centred,
 /// equal space above and below it.
 struct ChatUsagePanel: View {
-    let group: ModelUsageGroup?
+    let reading: ChatUsageReading?
     let modelLine: String
     let loading: Bool
 
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                ChatUsageRing(percent: group?.week, size: 48, line: 3.5, showsNumber: false)
-                ChatUsageRing(percent: group?.hour, size: 36, line: 3.5, showsNumber: false)
+                ChatUsageRing(percent: reading?.week?.percent, size: 48, line: 3.5, showsNumber: false)
+                ChatUsageRing(percent: reading?.ring, size: 36, line: 3.5, showsNumber: false)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -95,11 +95,11 @@ struct ChatUsagePanel: View {
                     .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
-                if let group {
-                    Text(line("5-hour", group.hour, group.hourReset))
-                        .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
-                    Text(line("Weekly", group.week, group.weekReset))
-                        .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                if let reading, !reading.isEmpty {
+                    ForEach(reading.lines, id: \.label) { window in
+                        Text(line(window.label, window.percent, window.reset))
+                            .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                    }
                 } else {
                     Text(loading ? "Reading usage…" : "No usage reading for this model.")
                         .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)

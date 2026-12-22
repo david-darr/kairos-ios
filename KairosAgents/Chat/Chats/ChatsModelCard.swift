@@ -9,7 +9,7 @@ import SwiftUI
 /// - Foot: Set as default: new chats on this phone start with it (ChatDefaultModel; the desktop keeps no default).
 struct ChatModelCard: View {
     let chat: ModelChatState
-    let usage: ModelUsageGroup?
+    let usage: ChatUsageReading?
     let askFullAccess: () -> Void
     let say: (String) -> Void
 
@@ -43,7 +43,7 @@ struct ChatModelCard: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                ChatUsageRing(percent: usage?.hour)
+                ChatUsageRing(percent: usage?.ring)
             }
 
             if options.count > 1 {

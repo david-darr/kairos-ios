@@ -89,9 +89,14 @@ private struct ModelChatScreen: View {
     @State private var finding = false
     @State private var findQuery = ""
     @State private var findAt = 0
-    /// The account's usage readings, for the header ring and its drawer.
-    @State private var usage: [ModelUsageGroup] = []
-    @State private var usageLoading = true
+    /// The desktop's usage readings, one per connection; the ring, its drawer and the model card show this chat's own.
+    @State private var usagePlan: BotKnowPlanDTO?
+    /// Reads under way, and the number of the newest one to have answered (an older answer never replaces it).
+    @State private var usageReads = 0
+    @State private var usageAsked = 0
+    @State private var usageShown = 0
+    /// Replies that finished while this chat is open: each one reads usage again.
+    @State private var usageTurn = 0
     /// The new chat's heading and placeholder, drawn once per opening (HomeWords).
     @State private var words: (heading: String, placeholder: String)?
     /// A new chat's three starts from your work (GET /api/chat/suggestions); empty on a desktop without it.
@@ -200,8 +205,20 @@ private struct ModelChatScreen: View {
         .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
         .overlay { popupLayer }
         .animation(Motion.bouncy, value: popup)
-        .task { await loadUsage() }
-        .onChange(of: chat.isBusy) { if !chat.isBusy { Task { await loadLimit() } } }
+        .task { await loadLimit() }
+        .task(id: UsageAsk(model: chat.settings.modelID, turn: usageTurn)) {
+            await loadUsage()
+            // The desktop keeps a reading for 45 seconds, so the first one after a reply can be from before it.
+            guard usageTurn > 0, (try? await Task.sleep(for: .seconds(46))) != nil else { return }
+            await loadUsage()
+        }
+        // Opening the drawer asks the providers again, as clicking a ring does on the desktop.
+        .onChange(of: popup) { if popup == .usage { Task { await loadUsage(refresh: true) } } }
+        .onChange(of: chat.isBusy) {
+            guard !chat.isBusy else { return }
+            usageTurn += 1
+            Task { await loadLimit() }
+        }
         .onAppear {
             guard words == nil, chat.isEmpty else { return }
             words = HomeWords.next(served: chat.isSample ? nil : HomeWordsServed.stored)
@@ -291,6 +308,17 @@ private struct ModelChatScreen: View {
         .onAppear {
             switch router.debugScreen {
             case "modelsheet": router.debugScreen = nil; popup = .model
+            case "chatusage": router.debugScreen = nil; popup = .usage
+            case "chatusage-codex", "chatusage-qwen":
+                // Switched mid-chat: the ring and drawer follow at once.
+                let id = router.debugScreen == "chatusage-codex" ? "ep-codex" : "ep-qwen"
+                router.debugScreen = nil
+                popup = .usage
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let option = await chat.options().first(where: { $0.id == id }) else { return }
+                    chat.apply { ModelPickerList.pick(option, nil, into: &$0) }
+                }
             case "tools": router.debugScreen = nil; popup = .plus
             case "chatmore": router.debugScreen = nil; popup = .more
             case "docviewer": router.debugScreen = nil; viewer = ViewerStart(id: 0)
@@ -426,7 +454,7 @@ private struct ModelChatScreen: View {
     private var headerCapsule: some View {
         HStack(spacing: 0) {
             Button { Haptics.tap(); popup = .usage } label: {
-                ChatUsageRing(percent: usageRow?.hour)
+                ChatUsageRing(percent: usageRow?.ring)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -445,20 +473,29 @@ private struct ModelChatScreen: View {
         .kGlass(Capsule(), interactive: true)
     }
 
-    private var usageRow: ModelUsageGroup? { ChatUsageMatch.row(for: chat.settings, in: usage) }
+    private struct UsageAsk: Equatable {
+        let model: String?
+        let turn: Int
+    }
+
+    private var usageRow: ChatUsageReading? { ChatUsageReading.reading(for: chat.settings, in: usagePlan) }
 
     private var usageLabel: String {
-        guard let row = usageRow, let hour = row.hour else { return "Model usage" }
-        return "Model usage, \(row.name), \(Int(hour.rounded())) percent of 5-hour used"
+        guard let row = usageRow, let used = row.ring else { return "Model usage" }
+        return "Model usage, \(row.name), \(Int(used.rounded())) percent of \(row.hour?.label ?? row.own?.label ?? "it") used"
     }
 
     private var offline: Bool { !chat.isSample && !Connection.shared.isConnected }
 
-    private func loadUsage() async {
-        usageLoading = true
-        usage = (try? await store.loadModelUsage()) ?? []
-        usageLoading = false
-        await loadLimit()
+    /// A failed read keeps the last plan: every number in it is still its own connection's.
+    private func loadUsage(refresh: Bool = false) async {
+        usageAsked += 1
+        let mine = usageAsked
+        usageReads += 1
+        defer { usageReads -= 1 }
+        guard let read = try? await store.loadUsagePlan(refresh: refresh), mine > usageShown else { return }
+        usageShown = mine
+        usagePlan = read
     }
 
     private func loadLimit() async {
@@ -472,7 +509,7 @@ private struct ModelChatScreen: View {
         chat.apply { settings in
             settings.modelID = to.endpointId
             settings.modelName = to.name ?? to.model ?? "Model"
-            settings.source = to.kind ?? ""
+            settings.source = LiveBackend.sourceWord(kind: to.kind, model: to.model)
             settings.mark = nil
             settings.versionID = nil
             settings.versionName = nil
@@ -526,8 +563,7 @@ private struct ModelChatScreen: View {
             switch popup {
             case .usage:
                 ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), width: 320, close: closePopup) {
-                    ChatUsagePanel(group: usageRow, modelLine: usageRow?.name.appending(" · \(chat.settings.versionName ?? chat.settings.modelName)")
-                                   ?? chat.settings.chip, loading: usageLoading)
+                    ChatUsagePanel(reading: usageRow, modelLine: ChatUsageReading.heading(usageRow, chat.settings), loading: usageReads > 0)
                 }
             case .more:
                 ChatPopup(corner: .topTrailing, inset: EdgeInsets(top: 54, leading: 16, bottom: 0, trailing: 16), close: closePopup) {
@@ -898,8 +934,8 @@ private struct ModelChatScreen: View {
             return LimitShown(name: limit.name ?? chat.settings.modelName,
                               resets: limit.resetsAt.map { Date(timeIntervalSince1970: $0) }, switches: limit.switchTo ?? [])
         }
-        guard let row = usageRow, (row.hour ?? 0) >= 100 || (row.week ?? 0) >= 100 else { return nil }
-        return LimitShown(name: row.name, resets: row.hourReset ?? row.weekReset, switches: [])
+        guard let row = usageRow, (row.hour?.percent ?? 0) >= 100 || (row.week?.percent ?? 0) >= 100 else { return nil }
+        return LimitShown(name: row.name, resets: row.hour?.reset ?? row.week?.reset, switches: [])
     }
 
     private var chatBottom: some View {

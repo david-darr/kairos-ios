@@ -128,6 +128,10 @@ final class LiveBackend: ChatBackend {
         return ModelUsageGroup.groups(plan)
     }
 
+    func loadUsagePlan(refresh: Bool) async throws -> BotKnowPlanDTO {
+        try await client().botKnowledgePlan(refresh: refresh)
+    }
+
     /// The session list has no message text, so read the last line of the newest few chats once each.
     private func fillPreviews(_ client: APIClient) async {
         let wanted = sessions.filter { $0.isForge != true && $0.agentId == nil }
@@ -384,13 +388,15 @@ final class LiveBackend: ChatBackend {
         if let catalog = try? await client.modelCatalog(endpointId: endpointID) { catalogs[endpointID] = catalog }
     }
 
-    static func sourceWord(_ choice: ModelChoiceDTO) -> String {
-        switch choice.kind {
+    static func sourceWord(_ choice: ModelChoiceDTO) -> String { sourceWord(kind: choice.kind, model: choice.model) }
+
+    static func sourceWord(kind: String?, model: String?) -> String {
+        switch kind {
         case "claude_cli": return "Claude subscription"
         case "codex_cli": return "Codex"
         case "antigravity_cli": return "Antigravity"
-        case "local": return (choice.model ?? "").isEmpty ? "This PC" : "This PC · \(choice.model ?? "")"
-        default: return (choice.model ?? "").isEmpty ? "API" : "API · \(choice.model ?? "")"
+        case "local": return (model ?? "").isEmpty ? "This PC" : "This PC · \(model ?? "")"
+        default: return (model ?? "").isEmpty ? "API" : "API · \(model ?? "")"
         }
     }
 

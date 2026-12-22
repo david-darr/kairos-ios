@@ -207,7 +207,7 @@ enum DebugScreens {
                 try? await Task.sleep(for: .seconds(1.5))
                 router.push(.chat(id), on: .home)
             }
-        case "chatlive", "modelsheet", "tools", "chatmore", "docviewer", "chatfile", "chatfilediff": router.push(.chat("c-bike"), on: .home)
+        case "chatlive", "modelsheet", "chatusage", "chatusage-codex", "chatusage-qwen", "tools", "chatmore", "docviewer", "chatfile", "chatfilediff": router.push(.chat("c-bike"), on: .home)
         case "newchat": router.push(.newChat, on: .home)
         case "make": router.select(.make)
         case "library": router.select(.library)

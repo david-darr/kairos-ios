@@ -1,0 +1,7 @@
+# The chat's usage drawer and ring: two Claude sign-ins, then switched mid-chat to Codex and to a local model
+usage -kScreen chatusage -kAppearance night
+usage-parchment -kScreen chatusage -kAppearance light
+usage-codex -kScreen chatusage-codex -kAppearance night
+usage-local -kScreen chatusage-qwen -kAppearance night
+usage-model-card -kScreen modelsheet -kAppearance night
+decoders -kDebugView chat.decoders

@@ -303,32 +303,6 @@ struct ChatUsageRing: View {
     }
 }
 
-/// Matches a chat's model to its usage row: "Claude · Personal" for a chat on a Claude sign-in. The chat's settings
-/// name the connection's source ("Claude subscription") and model; the usage rows name the provider and account.
-nonisolated enum ChatUsageMatch {
-    static func row(for settings: ChatSettings, in groups: [ModelUsageGroup]) -> ModelUsageGroup? {
-        let words = (settings.source + " " + settings.modelName + " " + (settings.versionName ?? "")).lowercased()
-        let provider: String?
-        if words.contains("claude") || words.contains("opus") || words.contains("sonnet") || words.contains("haiku") {
-            provider = "claude"
-        } else if words.contains("codex") || words.contains("gpt") || words.contains("openai") || words.contains("chatgpt") {
-            provider = "codex"
-        } else if words.contains("gemini") {
-            provider = "gemini"
-        } else {
-            provider = nil
-        }
-        guard let provider else { return nil }
-        let mine = groups.filter { $0.name.lowercased().hasPrefix(provider) }
-        // An account named in the connection's source wins; else the first (the default account comes first).
-        return mine.first { group in
-            guard let account = group.name.split(separator: "·").last.map({ $0.trimmingCharacters(in: .whitespaces).lowercased() }),
-                  group.name.contains("·") else { return false }
-            return settings.source.lowercased().contains(account)
-        } ?? mine.first
-    }
-}
-
 // MARK: - Default model
 
 /// Set as default (the model card): new chats started on this phone begin with this model. The desktop keeps no
