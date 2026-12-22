@@ -1,0 +1,17 @@
+# The workspace file reader: every state in brown, File and Change in Parchment and Night.
+open -kDebugView chat.file-open -kAppearance night
+change -kDebugView chat.file-change -kAppearance night
+cut -kDebugView chat.file-cut -kAppearance night
+cutchange -kDebugView chat.file-cutchange -kAppearance night
+loading -kDebugView chat.file-loading -kAppearance night
+binary -kDebugView chat.file-binary -kAppearance night
+large -kDebugView chat.file-large -kAppearance night
+left -kDebugView chat.file-left -kAppearance night
+outside -kDebugView chat.file-outside -kAppearance night
+nospace -kDebugView chat.file-nospace -kAppearance night
+error -kDebugView chat.file-error -kAppearance night
+offline -kDebugView chat.file-offline -kAppearance night
+open-light -kDebugView chat.file-open -kAppearance light
+open-black -kDebugView chat.file-open -kAppearance black
+change-light -kDebugView chat.file-change -kAppearance light
+change-black -kDebugView chat.file-change -kAppearance black

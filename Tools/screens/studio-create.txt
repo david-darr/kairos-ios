@@ -2,3 +2,10 @@
 create -kDebugView make.create -kAppearance night
 create-parchment -kDebugView make.create -kAppearance light
 create-night -kDebugView make.create -kAppearance black
+create-empty -kDebugView make.create-empty -kAppearance night
+create-sending -kDebugView make.create-sending -kAppearance night
+create-error -kDebugView make.create-error -kAppearance night
+create-lost -kDebugView make.create-lost -kAppearance night
+create-offline -kDebugView make.create-offline -kAppearance night
+create-empty-parchment -kDebugView make.create-empty -kAppearance light
+create-offline-night -kDebugView make.create-offline -kAppearance black

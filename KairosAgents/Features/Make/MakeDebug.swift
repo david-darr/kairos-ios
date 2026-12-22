@@ -15,6 +15,11 @@ enum MakeDebug {
         case "trash": return host(MakeTrashScreen())
         case "trash-forever": return host(MakeTrashScreen(confirmFirst: true))
         case "create": return host(StudioCreateScreen(sample: true))
+        case "create-empty": return host(StudioCreateScreen(sample: true, sampleCase: .empty))
+        case "create-sending": return host(StudioCreateScreen(sample: true, sampleCase: .sending))
+        case "create-error": return host(StudioCreateScreen(sample: true, sampleCase: .error))
+        case "create-lost": return host(StudioCreateScreen(sample: true, sampleCase: .lost))
+        case "create-offline": return host(StudioCreateScreen(sample: true, sampleCase: .offline))
         #if DEBUG
         case "trash-checks": return AnyView(ChecksPage(title: "Recently deleted makes", run: MakeTrashChecks.run))
         #endif

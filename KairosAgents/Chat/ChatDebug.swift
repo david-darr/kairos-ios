@@ -50,6 +50,9 @@ enum ChatDebug {
         case "approval-checks-3": return AnyView(ApprovalTextChecksPage(page: 3))
         case "approval-checks-4": return AnyView(ApprovalTextChecksPage(page: 4))
         case "project-checks": return AnyView(NewChatProjectChecksPage())
+
+        // The workspace file reader in each state.
+        case let name where name.hasPrefix("file-"): return AnyView(FileReaderPicture(state: String(name.dropFirst(5))))
         case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
         case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
         case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))
