@@ -44,6 +44,26 @@ enum ScreenPicture {
     static func underCover() -> UIView? { window?.rootViewController?.view.snapshotView(afterScreenUpdates: false) }
 }
 
+/// A push, a cover or their end without the system's own slide: the face is the movement.
+@MainActor
+enum StillChange {
+    private static var running = 0
+
+    static func run(_ change: () -> Void) {
+        // The transaction alone does not reach a full-screen cover that closes, so UIKit is asked too, for a moment.
+        running += 1
+        UIView.setAnimationsEnabled(false)
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still, change)
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            running -= 1
+            if running == 0 { UIView.setAnimationsEnabled(true) }
+        }
+    }
+}
+
 private struct PictureView: UIViewRepresentable {
     let picture: UIView
     func makeUIView(context: Context) -> UIView {
@@ -293,9 +313,7 @@ final class FaceDeparture {
     func leave(_ place: String, _ botID: String, home: Bool, then push: () -> Void) {
         guard let source = frames[place + botID], source.width > 0, let picture = ScreenPicture.now() else { return push() }
         waiting = (botID, source, picture, home, Date())
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still, push)
+        StillChange.run(push)
     }
 
     /// The flight for a chat that has just come up, once.

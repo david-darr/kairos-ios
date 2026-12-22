@@ -432,13 +432,9 @@ private struct BotChatScreen: View {
         let flight = FaceFlight(source: faceFrame, picture: faceFrame.width > 0 ? ScreenPicture.now() : nil, dotAtStart: false, dotAtEnd: true)
         flight.under = { ScreenPicture.underCover() }
         flight.closed = { landed in
-            var still = Transaction()
-            still.disablesAnimations = landed
-            withTransaction(still) { page = nil }
+            if landed { StillChange.run { page = nil } } else { page = nil }
         }
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { page = BotPageOpening(tab: tab, route: route, flight: flight) }
+        StillChange.run { page = BotPageOpening(tab: tab, route: route, flight: flight) }
     }
 
     /// Opened from a face: it flies to the header. Home's face takes it back when this chat closes.
@@ -450,9 +446,7 @@ private struct BotChatScreen: View {
         arrival.closed = { landed in
             router.barReturning = false
             guard landed, let tab = hostTab, router.paths[tab]?.last == .bot(chat.botID) else { return dismiss() }
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) { _ = router.paths[tab]?.removeLast() }
+            StillChange.run { _ = router.paths[tab]?.removeLast() }
         }
         arrival.open()
     }
