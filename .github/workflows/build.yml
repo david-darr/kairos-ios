@@ -17,6 +17,10 @@ on:
         description: "iPhone simulators to try, by exact name, first available wins (\"iPhone SE (3rd generation)|iPhone 16e\"). Empty for the usual Pro."
         required: false
         default: ""
+      tests:
+        description: "Area chat-taps only: the tests to run, by name with spaces. Empty for all."
+        required: false
+        default: ""
       device:
         description: "Simulators to photograph"
         type: choice
@@ -27,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}-${{ inputs.iphone }}
+  group: build-${{ github.ref }}-${{ github.event_name == 'push' && 'base' || inputs.area }}-${{ inputs.device || 'both' }}-${{ inputs.iphone }}-${{ inputs.tests }}
   cancel-in-progress: true
 
 jobs:
@@ -104,6 +108,7 @@ jobs:
           AREA: ${{ github.event_name == 'push' && 'base' || inputs.area }}
           DEVICE: iphone
           IPHONE: ${{ inputs.iphone }}
+          TESTS: ${{ inputs.tests }}
         run: bash Tools/screenshots.sh
 
       - name: iPad screenshots
