@@ -596,6 +596,8 @@ final class ModelChatState {
     init(store: ChatStore, id: String?) {
         self.store = store
         self.id = id
+        // The name the list already shows, so a chat does not open as "New chat" and then rename itself.
+        if let known = store.conversations.first(where: { $0.id == id }) { title = known.title }
         settings = store.isSample ? SampleBackend.settings : ChatSettings()
         tray = AttachmentTray(upload: { file, progress in try await store.source.upload(file, progress: progress) })
         if id == nil {

@@ -191,6 +191,11 @@ enum DebugScreens {
         case "project": router.push(.project("p-shop"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
         // Recorded openings: Home first, then the push, so the recording holds every frame of it.
+        case "openbot":
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                router.push(.bot("kip"), on: .home)
+            }
         case "openshort", "openlong", "openslow", "opencached":
             let id = ["openshort": "c-zip", "openslow": "c-long-slow"][name] ?? "c-long"
             Task { @MainActor in

@@ -70,7 +70,9 @@ private struct BotChatScreen: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: transcript.count) {
+            .onChange(of: transcript.count) { before, _ in
+                // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
+                guard before > 0 else { return }
                 withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: transcript.last?.text.count) {

@@ -3,3 +3,4 @@ open-short -kScreen openshort -kRecord YES -kAppearance night
 open-long -kScreen openlong -kRecord YES -kAppearance night
 open-slow -kScreen openslow -kRecord YES -kAppearance night
 open-cached -kScreen opencached -kRecord YES -kAppearance night
+open-bot -kScreen openbot -kRecord YES -kAppearance night

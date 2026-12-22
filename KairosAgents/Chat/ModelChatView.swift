@@ -141,6 +141,8 @@ private struct ModelChatScreen: View {
                 if nearBottom { proxy.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: transcript.count) { before, after in
+                // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
+                guard before > 0 else { return }
                 if nearBottom || transcript.last?.role == .user {
                     withAnimation(Motion.snappy) { proxy.scrollTo("end", anchor: .bottom) }
                 } else if after > before, unseenFrom == nil {
@@ -666,8 +668,10 @@ private struct ModelChatScreen: View {
             if chat.isEmpty {
                 emptyState
             } else {
-                ForEach(Array(transcript.enumerated()), id: \.element.id) { offset, entry in
-                    line(entry).arrives(offset)
+                // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
+                // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
+                ForEach(transcript) { entry in
+                    line(entry)
                 }
                 if let request = chat.request {
                     RequestCard(

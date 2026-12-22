@@ -216,3 +216,10 @@ if [ -n "$CONTAINER" ]; then cp "$CONTAINER"/Documents/*.log "$OUT"/ 2>/dev/null
 
 xcrun simctl shutdown "$UDID" || true
 ls -la "$OUT"
+
+# The recorded openings are also measured: a chat's messages must be in place when the chat is.
+if [ "${AREA:-}" = "chat-open" ]; then
+  python3 -m venv "${TMPDIR:-/tmp}/kairos-video"
+  "${TMPDIR:-/tmp}/kairos-video/bin/pip" install --quiet opencv-python-headless numpy
+  "${TMPDIR:-/tmp}/kairos-video/bin/python" Tools/check_chat_open.py "$OUT"
+fi
