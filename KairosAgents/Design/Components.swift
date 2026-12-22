@@ -391,10 +391,16 @@ struct Chip: View {
     let text: String
     var symbol: String? = nil
     var filled = true
+    /// A model's provider logo (ModelLogo), in the symbol's place.
+    var logo: String? = nil
 
     var body: some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)) }
+            if let logo {
+                ModelLogoView(key: logo, size: 13)
+            } else if let symbol {
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            }
             Text(text).font(KFont.ui(13, .medium, relativeTo: .footnote))
         }
         .foregroundStyle(filled ? Palette.ink : Palette.inkDim)

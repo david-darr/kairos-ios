@@ -471,6 +471,7 @@ private struct ModelChatScreen: View {
             settings.modelID = to.endpointId
             settings.modelName = to.name ?? to.model ?? "Model"
             settings.source = to.kind ?? ""
+            settings.mark = nil
             settings.versionID = nil
             settings.versionName = nil
             settings.effort = nil
@@ -531,9 +532,7 @@ private struct ModelChatScreen: View {
                     ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample, choose: moreChoice)
                 }
             case .plus:
-                ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), close: closePopup) {
-                    ChatPlusMenu(choose: plusChoice)
-                }
+                ChatPlusPopup(close: closePopup, choose: plusChoice)
             case .model:
                 ChatPopup(corner: .bottomLeading, inset: EdgeInsets(top: 0, leading: 16, bottom: 72, trailing: 16), width: 340, close: closePopup) {
                     ChatModelCard(chat: chat, usage: usageRow, askFullAccess: {
@@ -961,6 +960,7 @@ private struct ModelChatScreen: View {
                 sendLabel: ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard),
                 modelName: chat.settings.versionName ?? chat.settings.modelName,
                 modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
+                modelLogo: chat.settings.logo,
                 canCall: chat.id != nil && !chat.isSample, inCall: inOwnCall, dimmed: limited != nil,
                 tray: {
                     if !chat.tray.isEmpty {

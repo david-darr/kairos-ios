@@ -438,7 +438,7 @@ struct ForgeSessionScreen: View {
                         HStack(spacing: 8) {
                             modeSwitch(session)
                             Button { sheet = .model } label: {
-                                Chip(text: session.model, symbol: "sparkle")
+                                Chip(text: session.model, symbol: "sparkle", logo: ModelLogo.key(session.model))
                             }
                             .buttonStyle(PressStyle())
                             .disabled(readOnly)
@@ -1249,7 +1249,8 @@ struct DeskForgeSessionView: View {
                         HStack(spacing: 8) {
                             modeSwitch(detail)
                             Button { sheet = .model } label: {
-                                Chip(text: detail.modelOverride ?? live.modelName(detail.endpointID), symbol: "sparkle")
+                                Chip(text: detail.modelOverride ?? live.modelName(detail.endpointID), symbol: "sparkle",
+                                     logo: live.models.first { $0.id == detail.endpointID }?.logo)
                             }
                             .buttonStyle(PressStyle())
                             .disabled(detail.ended)

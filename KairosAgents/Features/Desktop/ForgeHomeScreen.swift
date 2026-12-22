@@ -174,7 +174,7 @@ struct ForgeHomeScreen: View {
                         }
                         .accessibilityLabel("Project, \(project?.name ?? "none")")
                         Button { showModel = true } label: {
-                            Chip(text: modelChip, symbol: "sparkle")
+                            Chip(text: modelChip, symbol: "sparkle", logo: modelChipLogo)
                         }
                         .buttonStyle(PressStyle())
                         .accessibilityLabel("Model, \(paired ? modelChip : model). Change")
@@ -519,6 +519,11 @@ extension ForgeHomeScreen {
     private var modelChip: String {
         guard paired else { return model == "Default model" ? agent : model }
         return liveEndpoint.map { live.modelName($0) } ?? "No model"
+    }
+
+    private var modelChipLogo: String? {
+        guard paired else { return ModelLogo.key(agent, model) }
+        return liveEndpoint.flatMap { id in live.models.first { $0.id == id }?.logo }
     }
 
     /// The branch picked for "Existing branch", when the desktop has it and it is not checked out anywhere.

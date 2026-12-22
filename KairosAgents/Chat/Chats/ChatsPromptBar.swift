@@ -25,6 +25,8 @@ struct ChatPromptBar<Tray: View>: View {
     let sendLabel: String
     let modelName: String
     let modelEffort: String?
+    /// The provider logo before the model's name, or nil.
+    var modelLogo: String? = nil
     /// nil hides Call (a sample chat, a chat not made yet).
     let canCall: Bool
     /// The chat's own call is running: Call shows its gold ring.
@@ -93,6 +95,7 @@ struct ChatPromptBar<Tray: View>: View {
             plusButton
             Button(action: onModel) {
                 HStack(spacing: 5) {
+                    ModelLogoView(key: modelLogo).foregroundStyle(Palette.ink)
                     Text(modelName).foregroundStyle(Palette.ink)
                     if let modelEffort { Text(modelEffort).foregroundStyle(Palette.inkFaint) }
                 }

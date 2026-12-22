@@ -42,7 +42,7 @@ final class SampleBackend: ChatBackend {
     static let options = [
         ModelOption(id: "ep-claude", name: "Claude", source: "Claude subscription"),
         ModelOption(id: "ep-codex", name: "Codex", source: "Codex"),
-        ModelOption(id: "ep-qwen", name: "Qwen local", source: "This PC", takesImages: false),
+        ModelOption(id: "ep-qwen", name: "Qwen local", source: "This PC", takesImages: false, mark: "qwen"),
     ]
 
     /// Each connection's own models, as the desktop's catalog lists them. A local model has none.

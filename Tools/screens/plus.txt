@@ -1,0 +1,5 @@
+# Kip's + beside a chat's (they must match).
+chat-plus -kScreen tools -kAppearance night
+kip-plus -kScreen bottools -kAppearance night
+chat-plus-light -kScreen tools -kAppearance light
+kip-plus-light -kScreen bottools -kAppearance light

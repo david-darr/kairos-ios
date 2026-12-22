@@ -428,6 +428,7 @@ struct DeskForgeModelSheet: View {
                                 pick(choice.id)
                             } label: {
                                 HStack(spacing: 10) {
+                                    ModelLogoView(key: choice.logo, size: 20).foregroundStyle(Palette.ink)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(choice.name ?? "Model").font(KFont.ui(16)).foregroundStyle(Palette.ink).lineLimit(1)
                                         Text((choice.model ?? "").isEmpty ? "Its own default" : (choice.model ?? ""))

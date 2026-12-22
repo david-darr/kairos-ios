@@ -342,6 +342,7 @@ enum ChatDefaultModel {
     static func save(_ settings: ChatSettings) {
         guard let key = key(), let modelID = settings.modelID else { return }
         var stored: [String: String] = ["modelID": modelID, "modelName": settings.modelName, "source": settings.source]
+        stored["mark"] = settings.mark
         if let versionID = settings.versionID { stored["versionID"] = versionID }
         if let versionName = settings.versionName { stored["versionName"] = versionName }
         if let effort = settings.effort { stored["effort"] = effort }
@@ -362,6 +363,7 @@ enum ChatDefaultModel {
         settings.modelID = modelID
         settings.modelName = stored["modelName"] ?? settings.modelName
         settings.source = stored["source"] ?? ""
+        settings.mark = stored["mark"]
         settings.versionID = stored["versionID"]
         settings.versionName = stored["versionName"]
         settings.efforts = stored["efforts"].map { $0.split(separator: ",").map(String.init) } ?? []

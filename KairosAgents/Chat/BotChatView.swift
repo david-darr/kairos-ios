@@ -39,9 +39,10 @@ private struct BotChatScreen: View {
     @State private var showPanel = false
     @State private var panelTab: BotPanelView.Tab = .inbox
     @State private var showCall = false
-    @State private var showTools = false
-    /// What the + sheet asked for; it runs once the sheet has gone.
-    @State private var toolChoice: ToolsSheet.Action?
+    @State private var showPlus = false
+    @State private var showConnectors = false
+    /// "Add or manage connectors" was tapped: Settings opens once the drawer has gone.
+    @State private var manageConnectors = false
     @State private var showPhotos = false
     @State private var showCamera = false
     @State private var showFiles = false
@@ -96,8 +97,17 @@ private struct BotChatScreen: View {
             // A call from this conversation belongs to it: its summary comes back here.
             CallView(bot: bot, chatID: chat.isSample ? nil : chat.threadID)
         }
-        .sheet(isPresented: $showTools, onDismiss: runToolChoice) {
-            ToolsSheet(onAction: { toolChoice = $0 })
+        .overlay {
+            if showPlus { ChatPlusPopup(close: { showPlus = false }, choose: plusChoice) }
+        }
+        .animation(Motion.bouncy, value: showPlus)
+        .sheet(isPresented: $showConnectors, onDismiss: openConnectorSettings) {
+            // A bot conversation has no connector list of its own on the desktop, so the drawer shows the account's
+            // connectors without the per-chat switches.
+            ConnectorsDrawer(sessionID: nil) {
+                manageConnectors = true
+                showConnectors = false
+            }
         }
         .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: chat.tray,
                           refuse: { chrome.say($0) })
@@ -134,6 +144,7 @@ private struct BotChatScreen: View {
                 router.debugScreen = nil
                 if chat.phase == .loaded { showModel = true } else { modelAfterLoad = true }
             case "botpanel": router.debugScreen = nil; showPanel = true
+            case "bottools": router.debugScreen = nil; showPlus = true
             case "botsettings": router.debugScreen = nil; panelTab = .access; showPanel = true
             case "call": router.debugScreen = nil; showCall = true
             default: break
@@ -269,24 +280,27 @@ private struct BotChatScreen: View {
         mediaViewer = ViewerStart(id: index)
     }
 
-    /// The + sheet's choice, once the sheet is gone (a picker cannot open over a closing sheet).
-    private func runToolChoice() {
-        guard let choice = toolChoice else { return }
-        toolChoice = nil
-        switch choice {
-        case .photos, .camera, .files:
-            // A message already carrying all it can take says so, instead of opening a picker it cannot use.
-            if let full = chat.tray.fullRefusal {
-                chrome.say(full)
-                return
-            }
-            if choice == .photos { showPhotos = true } else if choice == .camera { showCamera = true } else { showFiles = true }
-        case .starter(let words):
-            draft = words
-            typing = true
-        case .compact, .summary:
-            break
+    /// The same choices as a model chat's + (ModelChatView.plusChoice).
+    private func plusChoice(_ choice: ChatPlusMenu.Choice) {
+        showPlus = false
+        // A message already carrying all it can take says so, instead of opening a picker it cannot use.
+        if choice != .connectors, let full = chat.tray.fullRefusal {
+            chrome.say(full)
+            return
         }
+        switch choice {
+        case .camera: showCamera = true
+        case .photos: showPhotos = true
+        case .files: showFiles = true
+        case .connectors: showConnectors = true
+        }
+    }
+
+    private func openConnectorSettings() {
+        guard manageConnectors else { return }
+        manageConnectors = false
+        // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
+        router.sheet = .you
     }
 
     // MARK: Header
@@ -355,7 +369,7 @@ private struct BotChatScreen: View {
             if chat.phase == .loaded {
                 HStack {
                     Button { showModel = true } label: {
-                        Chip(text: modelChip)
+                        Chip(text: modelChip, logo: modelLogo)
                     }
                     .buttonStyle(PressStyle(scale: 0.95))
                     .accessibilityLabel("Model for this conversation: \(modelChip)")
@@ -365,6 +379,11 @@ private struct BotChatScreen: View {
             }
             composer
         }
+    }
+
+    private var modelLogo: String? {
+        if let model = chat.model, model.modelID != nil { return model.logo }
+        return ModelLogo.key(chat.modelLine)
     }
 
     /// The conversation's model, then its thinking level when one is set.
@@ -381,7 +400,7 @@ private struct BotChatScreen: View {
     private var composer: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
-                GlassIconButton(symbol: "plus", label: "Add a photo, file or tool", size: 46) { showTools = true }
+                GlassIconButton(symbol: "plus", label: "Add a photo, file or connector", size: 46) { showPlus = true }
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("Message \(bot.name)", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                         .font(KFont.ui(16.5))

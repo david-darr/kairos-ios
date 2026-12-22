@@ -209,9 +209,15 @@ private struct CurrentModelCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Palette.goldText)
+            Group {
+                if let logo = settings.logo {
+                    ModelLogoView(key: logo, size: 22).foregroundStyle(Palette.ink)
+                } else {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Palette.goldText)
+                }
+            }
                 .frame(width: 42, height: 42)
                 .background(Palette.ink.opacity(0.08), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
@@ -328,6 +334,7 @@ struct ModelPickerList: View {
         settings.modelID = option.id
         settings.modelName = option.name
         settings.source = option.source
+        settings.mark = option.mark
         settings.versionID = version?.id
         settings.versionName = version?.name
         settings.efforts = version?.efforts ?? []
@@ -391,6 +398,7 @@ struct ModelPickerList: View {
             Task { await read(option.id) }
         } label: {
             HStack(spacing: 10) {
+                ModelLogoView(key: option.logo, size: 20).foregroundStyle(Palette.ink)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(option.name).font(KFont.ui(16, .medium)).foregroundStyle(Palette.ink)
                     Text(subtitle(option, models: models, inUse: inUse))

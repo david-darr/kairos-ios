@@ -29,11 +29,14 @@ struct ChatModelCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(settings.versionName ?? settings.modelName)
-                        .font(KFont.ui(24, .semibold, relativeTo: .title2))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    HStack(spacing: 8) {
+                        ModelLogoView(key: settings.logo, size: 22).foregroundStyle(Palette.ink)
+                        Text(settings.versionName ?? settings.modelName)
+                            .font(KFont.ui(24, .semibold, relativeTo: .title2))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                     Text([settings.versionID, settings.source].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(KFont.ui(13, relativeTo: .footnote))
                         .foregroundStyle(Palette.inkFaint)
@@ -44,7 +47,7 @@ struct ChatModelCard: View {
             }
 
             if options.count > 1 {
-                chips(options.map { ($0.id, $0.name) }, current: account ?? settings.modelID) { id in
+                chips(options.map { ($0.id, $0.name, $0.logo) }, current: account ?? settings.modelID) { id in
                     account = id
                     Task { await loadVersions(id) }
                 }
@@ -52,7 +55,7 @@ struct ChatModelCard: View {
 
             let shown = versions[account ?? settings.modelID ?? ""] ?? []
             if !shown.isEmpty {
-                chips(shown.map { ($0.id, $0.name) }, current: account == nil || account == settings.modelID ? settings.versionID : nil) { id in
+                chips(shown.map { ($0.id, $0.name, nil) }, current: account == nil || account == settings.modelID ? settings.versionID : nil) { id in
                     guard let option = options.first(where: { $0.id == (account ?? settings.modelID) }),
                           let version = shown.first(where: { $0.id == id }) else { return }
                     Haptics.select()
@@ -154,7 +157,7 @@ struct ChatModelCard: View {
         }
     }
 
-    private func chips(_ items: [(String, String)], current: String?, pick: @escaping (String) -> Void) -> some View {
+    private func chips(_ items: [(String, String, String?)], current: String?, pick: @escaping (String) -> Void) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(items, id: \.0) { item in
@@ -162,7 +165,10 @@ struct ChatModelCard: View {
                     let name = item.1
                     let on = id == current
                     Button { pick(id) } label: {
-                        Text(name)
+                        HStack(spacing: 6) {
+                            ModelLogoView(key: item.2)
+                            Text(name)
+                        }
                             .font(KFont.ui(14, on ? .semibold : .medium, relativeTo: .footnote))
                             .foregroundStyle(on ? ChatsAccent.ink : Palette.ink)
                             .padding(.horizontal, 14)

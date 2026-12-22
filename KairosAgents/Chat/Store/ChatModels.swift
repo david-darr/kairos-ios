@@ -446,6 +446,11 @@ nonisolated struct ModelOption: Identifiable, Hashable, Sendable {
     /// "Claude subscription", "This PC", a model id.
     var source: String
     var takesImages = true
+    /// The desktop's word for whose model this is (core/model_marks.py).
+    var mark: String? = nil
+
+    /// The provider logo beside the name (ModelLogo), or nil.
+    var logo: String? { ModelLogo.key(source.components(separatedBy: " · ").first, mark, name) }
 }
 
 /// One version a connection offers, with the thinking levels it supports.
@@ -462,6 +467,11 @@ nonisolated struct ChatSettings: Hashable, Sendable {
     var source = ""
     var versionID: String?
     var versionName: String?
+    /// The desktop's word for whose model the connection runs (core/model_marks.py).
+    var mark: String?
+    /// The provider logo beside the name (ModelLogo), or nil. The first part of `source` is the provider's own word for
+    /// a subscription ("Claude subscription", "Codex"); "API" and "This PC" say nothing about whose model it is.
+    var logo: String? { ModelLogo.key(source.components(separatedBy: " · ").first, mark, versionID, versionName ?? modelName) }
     /// The level in force, as the desktop names it ("high"), or nil for the model's own default.
     var effort: String?
     var efforts: [String] = []

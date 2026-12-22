@@ -186,7 +186,7 @@ enum DebugScreens {
         case "jump": chrome.openJump()
         case "ipad-sidebar-collapsed": router.sidebarCollapsed = true
         case "home-usage": router.modelUsageOpen = true
-        case "bot", "botpanel", "botsettings", "call", "botmodel": router.push(.bot("kip"), on: .home)
+        case "bot", "botpanel", "botsettings", "call", "botmodel", "bottools": router.push(.bot("kip"), on: .home)
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)

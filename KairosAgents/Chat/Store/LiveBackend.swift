@@ -351,6 +351,7 @@ final class LiveBackend: ChatBackend {
             settings.modelID = endpointID
             settings.modelName = choice.name ?? "Model"
             settings.source = LiveBackend.sourceWord(choice)
+            settings.mark = choice.mark
         } else if let endpointID = chat.modelEndpointId {
             settings.modelID = endpointID
             settings.modelName = "Model"
@@ -549,7 +550,7 @@ final class LiveBackend: ChatBackend {
         try await desk { client in
             self.choices = try await client.modelChoices()
             return self.choices.map {
-                ModelOption(id: $0.id, name: $0.name ?? "Model", source: LiveBackend.sourceWord($0), takesImages: $0.supportsImages ?? true)
+                ModelOption(id: $0.id, name: $0.name ?? "Model", source: LiveBackend.sourceWord($0), takesImages: $0.supportsImages ?? true, mark: $0.mark)
             }
         }
     }
@@ -582,6 +583,7 @@ final class LiveBackend: ChatBackend {
         settings.modelID = endpointID
         settings.modelName = model.name ?? choice?.name ?? "Model"
         settings.source = choice.map(LiveBackend.sourceWord) ?? ""
+        settings.mark = choice?.mark
         if let version = model.model, !version.isEmpty {
             settings.versionID = version
             let known = catalogs[endpointID]?.first { $0.id == version }
