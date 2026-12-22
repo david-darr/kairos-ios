@@ -1,0 +1,4 @@
+# The new chat's project picker: the screen, and what the desktop is asked for.
+new-chat -kScreen newchat -kAppearance night
+new-chat-light -kScreen newchat -kAppearance light
+project-checks -kDebugView chat.project-checks

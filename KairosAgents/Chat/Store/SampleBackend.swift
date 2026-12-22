@@ -279,11 +279,16 @@ final class SampleBackend: ChatBackend {
                                  contextPercent: 15.8, background: chat.background)
     }
 
-    func createModelChat() async throws -> String {
+    /// The project the last new chat asked for, for the checks page.
+    static var lastCreatedProject: String?
+
+    func createModelChat(projectID: String?) async throws -> CreatedModelChat {
+        SampleBackend.lastCreatedProject = projectID
         made += 1
         let id = "c-new-\(made)"
         chats[id] = Chat(title: "New chat", entries: [])
-        return id
+        if let projectID { waitingProjects[id] = projectID }
+        return CreatedModelChat(id: id, folder: nil)
     }
 
     /// What the last model send carried, for the checks page (the request the desktop would get).

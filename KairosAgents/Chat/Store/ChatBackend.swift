@@ -23,7 +23,8 @@ protocol ChatBackend: AnyObject {
     // Model chats
     func openModelChat(_ id: String) async throws -> ModelChatSnapshot
     /// Makes a new chat on the desktop and answers its id.
-    func createModelChat() async throws -> String
+    /// `projectID` puts the chat in that project as it is made, which is when the desktop gives it the project's folder.
+    func createModelChat(projectID: String?) async throws -> CreatedModelChat
     /// Starts a turn. The same `requestID` sent twice starts it once. Answers the turn's id, and what a command
     /// typed in words did. `approvalID` names the card a draft was begun under (words answering it, step 2 of
     /// specs/phone-api.md's text controls); `origin` says whether the words were typed or dictated unread.
@@ -148,4 +149,11 @@ nonisolated enum ChatFormat {
         guard let date else { return "" }
         return date.formatted(date: .omitted, time: .shortened)
     }
+}
+
+/// A model chat the desktop has just made.
+nonisolated struct CreatedModelChat: Sendable {
+    var id: String
+    /// The folder the desktop gave it, or nil.
+    var folder: String?
 }

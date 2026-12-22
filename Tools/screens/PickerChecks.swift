@@ -19,4 +19,24 @@ final class PickerChecks: XCTestCase {
             XCTAssertTrue(app.buttons["Project, \(to)"].waitForExistence(timeout: 5), "The chip did not change to \(to)")
         }
     }
+
+    /// New chat's project picker keeps the project picked, and changes it.
+    @MainActor
+    func testNewChatProjectPicker() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-onboarded", "YES", "-kScreen", "newchat"]
+        app.launch()
+        var current = "No project"
+        for next in ["Bike shop", "Home and garden", "No project"] {
+            let chip = app.buttons["Project: \(current)"]
+            XCTAssertTrue(chip.waitForExistence(timeout: 20), "No project chip saying \(current)")
+            chip.tap()
+            let choice = app.buttons[next]
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "The menu did not offer \(next)")
+            choice.tap()
+            XCTAssertTrue(app.buttons["Project: \(next)"].waitForExistence(timeout: 5), "The chip did not change to \(next)")
+            current = next
+        }
+    }
 }

@@ -394,12 +394,12 @@ final class LiveBackend: ChatBackend {
         }
     }
 
-    func createModelChat() async throws -> String {
+    func createModelChat(projectID: String?) async throws -> CreatedModelChat {
         try await desk { client in
-            let chat = try await client.chatCreate()
+            let chat = try await client.chatCreate(projectID: projectID)
             self.sessionsDirty = true
             self.markSeen(chat.id, updated: chat.updatedAt)
-            return chat.id
+            return CreatedModelChat(id: chat.id, folder: chat.workspaceDir)
         }
     }
 

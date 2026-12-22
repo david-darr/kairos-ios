@@ -530,8 +530,16 @@ extension APIClient {
     }
 
     /// POST /api/sessions: a new chat. A chat named "New Chat" takes its title from the first message.
-    func chatCreate(title: String = "New Chat") async throws -> ChatSessionDTO {
-        try await post("/api/sessions", json: ["title": title])
+    /// A project is named by its id only, never a folder path: the desktop gives an admin's chat the folder set on that
+    /// project (core/session_manager.py create_session), so the answer's `workspaceDir` says what the chat got.
+    func chatCreate(title: String = "New Chat", projectID: String? = nil) async throws -> ChatSessionDTO {
+        try await post("/api/sessions", json: APIClient.chatCreateBody(title: title, projectID: projectID))
+    }
+
+    nonisolated static func chatCreateBody(title: String, projectID: String?) -> [String: String] {
+        var body = ["title": title]
+        body["project_id"] = projectID
+        return body
     }
 
     /// GET /api/sessions/{id}: the chat with every message.

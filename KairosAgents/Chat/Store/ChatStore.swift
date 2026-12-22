@@ -330,7 +330,7 @@ final class ChatStore {
         return state
     }
 
-    /// A brand new model chat that joins this project at its first message.
+    /// A brand new model chat that starts in this project.
     func newModelChat(inProject projectID: String) -> ModelChatState {
         let state = ModelChatState(store: self, id: nil)
         state.projectID = projectID
@@ -609,6 +609,12 @@ final class ModelChatState {
 
     var staged: [StagedAttachment] { tray.items }
 
+    /// The project a chat not made yet will start in. A made chat moves through Send to project instead.
+    func chooseProject(_ id: String?) {
+        guard self.id == nil, !sending else { return }
+        projectID = id
+    }
+
     var isSample: Bool { store.isSample }
     var run: RunState? { id.flatMap { store.runs[$0] } }
     var isBusy: Bool { sending || run?.isRunning == true }
@@ -819,18 +825,17 @@ final class ModelChatState {
             do {
                 var chatID = id
                 if chatID == nil {
-                    let made = try await store.source.createModelChat()
+                    let created = try await store.source.createModelChat(projectID: projectID)
+                    let made = created.id
                     id = made
                     chatID = made
                     store.adopt(self, id: made)
                     if title == "New chat" { title = String((text.isEmpty ? attachments.first?.file.name ?? title : text).prefix(48)) }
                     if settings.modelID != nil, !isSample { settings = (try? await store.source.saveSettings(chatID: made, settings: settings)) ?? settings }
-                    if let projectID {
-                        do {
-                            try await store.source.setChatProject(made, projectID: projectID)
-                        } catch {
-                            notice = "The chat was made, but it could not join the project. " + error.plainWords
-                        }
+                    if let projectID, let words = NewChatProject.after(
+                        project: store.projects.first { $0.id == projectID }?.name, folder: created.folder,
+                        admin: NewChatProject.isAdmin(sample: isSample)) {
+                        notice = words
                     }
                 }
                 guard let chatID else { return }

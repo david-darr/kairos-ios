@@ -698,7 +698,9 @@ private struct ModelChatScreen: View {
                 .font(KFont.display(34))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
-            if let name = projectName {
+            if chat.id == nil && !store.projects.isEmpty {
+                NewChatProjectPicker(chat: chat, projects: store.projects)
+            } else if let name = projectName {
                 Text("In \(name)")
                     .font(KFont.ui(14, .medium, relativeTo: .footnote))
                     .foregroundStyle(Palette.inkDim)
