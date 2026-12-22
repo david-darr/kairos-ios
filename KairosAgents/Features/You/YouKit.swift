@@ -22,6 +22,7 @@ nonisolated enum YouRoute: Hashable, Sendable {
     case help
     case toolStore, storeItem(String), addTab, addedTab(String), liveTab(String), buildTab
     case connection
+    case knowHow
 }
 
 /// Where each route goes. One place, so every screen can link to any other with `NavigationLink(value:)`.
@@ -62,6 +63,7 @@ enum YouScreens {
         case .botKeys: BotKeysScreen()
         case .botLogins: BotLoginsScreen()
         case .aboutYou: AboutYouScreen()
+        case .knowHow: KnowHowScreen()
         case .skillLibrary: SkillLibraryScreen()
         case .botUsage: BotUsageScreen()
         case .botHousekeeping: BotHousekeepingScreen()
@@ -425,6 +427,8 @@ struct YouNavRow: View {
     var detail: String?
     var symbol: String?
     var value: String?
+    /// A gold count, for things waiting on the page behind the row.
+    var badge: Int?
     let to: YouRoute
     /// Wide layout, in the settings list: the row opens its page in the detail column, and is lit while it shows.
     @Environment(\.youOpen) private var openInDetail
@@ -459,6 +463,15 @@ struct YouNavRow: View {
             RowLabel(title: title, detail: detail, symbol: symbol)
             if let value {
                 Text(value).font(KFont.ui(15)).foregroundStyle(Palette.inkFaint).lineLimit(1)
+            }
+            if let badge, badge > 0 {
+                Text("\(badge)")
+                    .font(KFont.ui(13, .semibold, relativeTo: .footnote))
+                    .foregroundStyle(Palette.onGold)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 22, minHeight: 22)
+                    .background(Palette.gold, in: Capsule())
+                    .accessibilityLabel("\(badge) waiting for your OK")
             }
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))

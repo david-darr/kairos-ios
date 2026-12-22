@@ -57,6 +57,7 @@ nonisolated enum YouIndex {
             YouEntry(title: "Keys", symbol: "key", route: .botKeys, keywords: "api keys helper model tidy"),
             YouEntry(title: "Signed-in sites", symbol: "lock", route: .botLogins, keywords: "logins passwords 1password"),
             YouEntry(title: "About you", symbol: "person.text.rectangle", route: .aboutYou, keywords: "facts memory profile learned"),
+            YouEntry(title: "Know-how", symbol: "book", route: .knowHow, keywords: "learned cards how to steps approve memory skills"),
             YouEntry(title: "Skill library", symbol: "bookmark", route: .skillLibrary, keywords: "skills review import"),
             YouEntry(title: "Usage and spend", symbol: "chart.bar", route: .botUsage, keywords: "cap budget cost"),
             YouEntry(title: "Housekeeping", symbol: "archivebox", route: .botHousekeeping, keywords: "trace retention cleanup"),
@@ -146,8 +147,8 @@ struct YouHome: View {
 
                     ForEach(Array(YouIndex.groups.enumerated()), id: \.offset) { index, group in
                         SettingsGroup(group.title) {
-                            ForEach(group.entries.filter { YouIndex.shown($0, paired: paired, admin: YouAccessLive.isAdmin) }) { entry in
-                                YouNavRow(title: entry.title, symbol: entry.symbol, value: value(for: entry.route), to: entry.route)
+                            ForEach(group.entries.filter { shown($0) }) { entry in
+                                YouNavRow(title: entry.title, symbol: entry.symbol, value: value(for: entry.route), badge: badge(for: entry.route), to: entry.route)
                             }
                         }
                         .arrives(index + 4)
@@ -230,6 +231,7 @@ struct YouHome: View {
         .navigationDestination(isPresented: $goPair) {
             ConnectionScreen()
         }
+        .task { await KnowHowStore.shared.refreshStatus() }
         .onAppear {
             if !startQuery.isEmpty { query = startQuery }
             if startPin && !paired { pinFor = store.accounts.first { $0.pin != nil } }
@@ -390,7 +392,7 @@ struct YouHome: View {
     }
 
     private var results: some View {
-        let hits = YouIndex.search(query).filter { YouIndex.shown($0, paired: paired, admin: YouAccessLive.isAdmin) }
+        let hits = YouIndex.search(query).filter { shown($0) }
         return Group {
             if hits.isEmpty {
                 Text("No setting matches \"\(query)\".")
@@ -401,15 +403,26 @@ struct YouHome: View {
             } else {
                 SettingsGroup("Settings") {
                     ForEach(hits) { entry in
-                        YouNavRow(title: entry.title, symbol: entry.symbol, to: entry.route)
+                        YouNavRow(title: entry.title, symbol: entry.symbol, value: value(for: entry.route), badge: badge(for: entry.route), to: entry.route)
                     }
                 }
             }
         }
     }
 
+    /// Know-how shows only once the desktop has said it has it (every route is 404 while it is off there).
+    private func shown(_ entry: YouEntry) -> Bool {
+        if entry.route == .knowHow && KnowHowStore.shared.status == nil { return false }
+        return YouIndex.shown(entry, paired: paired, admin: YouAccessLive.isAdmin)
+    }
+
+    private func badge(for route: YouRoute) -> Int? {
+        route == .knowHow && KnowHowStore.shared.status?.on == true ? KnowHowStore.shared.status?.waiting : nil
+    }
+
     private func value(for route: YouRoute) -> String? {
         switch route {
+        case .knowHow: KnowHowStore.shared.status?.on == false ? "Off" : nil
         case .look: app.appearance.title
         case .layout: (router.pinnedTab?.name ?? router.pinned.first?.title).map { "\($0) on the bar" }
         default: nil
