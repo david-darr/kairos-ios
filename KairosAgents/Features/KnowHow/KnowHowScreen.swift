@@ -158,10 +158,10 @@ struct KnowHowScreen: View {
             NavigationLink(value: YouRoute.botKeys) {
                 Text("Choose a model")
                     .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.onGold)
+                    .foregroundStyle(ChatsAccent.ink)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
-                    .background(Palette.gold, in: Capsule())
+                    .background(ChatsAccent.fill, in: Capsule())
             }
             .buttonStyle(PressStyle())
         }
@@ -294,10 +294,10 @@ private struct KnowHowRow: View {
                 if card.status == "waiting" {
                     Text("Review")
                         .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.onGold)
+                        .foregroundStyle(ChatsAccent.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 34)
-                        .background(Palette.gold, in: Capsule())
+                        .background(ChatsAccent.fill, in: Capsule())
                 } else if card.lastResult == "worked" && card.status == "active" {
                     Image(systemName: "checkmark")
                         .font(.system(size: 13, weight: .semibold))
@@ -347,7 +347,7 @@ private struct KnowHowEmpty: View {
                 .foregroundStyle(Palette.inkDim)
                 .multilineTextAlignment(.center)
             if let action {
-                PillButton(title: action, look: .filled, action: run)
+                PillButton(title: action, look: .main, action: run)
             }
             if let note {
                 Text(note)

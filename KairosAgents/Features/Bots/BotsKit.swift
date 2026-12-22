@@ -487,7 +487,8 @@ struct FlowLayout: Layout {
 
 /// A pill button for actions inside cards. Filled is gold, danger is red text.
 struct PillButton: View {
-    enum Look { case filled, plain, danger }
+    /// `main` is the screen's main button: gold, and white in Night.
+    enum Look { case filled, plain, danger, main }
     let title: String
     var symbol: String? = nil
     var look: Look = .plain
@@ -512,6 +513,7 @@ struct PillButton: View {
     private var foreground: Color {
         switch look {
         case .filled: Palette.onGold
+        case .main: ChatsAccent.ink
         case .plain: Palette.ink
         case .danger: Palette.danger
         }
@@ -520,6 +522,7 @@ struct PillButton: View {
     private var background: AnyShapeStyle {
         switch look {
         case .filled: AnyShapeStyle(Palette.gold)
+        case .main: ChatsAccent.fill
         case .plain: AnyShapeStyle(Palette.ink.opacity(0.1))
         case .danger: AnyShapeStyle(Palette.danger.opacity(0.12))
         }

@@ -184,9 +184,9 @@ struct KnowHowCardSheet: View {
         Button(action: action) {
             Text(title)
                 .font(KFont.ui(16, .semibold))
-                .foregroundStyle(look == .gold ? Palette.onGold : look == .forget ? Palette.danger : Palette.ink)
+                .foregroundStyle(look == .gold ? ChatsAccent.ink : look == .forget ? Palette.danger : Palette.ink)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(look == .gold ? Palette.gold : Palette.ink.opacity(0.08), in: Capsule())
+                .background(look == .gold ? ChatsAccent.fill : Palette.ink.opacity(0.08), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(PressStyle(scale: 0.97))

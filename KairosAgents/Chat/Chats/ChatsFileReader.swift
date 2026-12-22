@@ -112,7 +112,7 @@ struct FileReaderSheet: View {
     private var content: some View {
         if let problem {
             note(symbol: problem.offline ? "wifi.slash" : "exclamationmark.circle", tint: Palette.danger, line: problem.words) {
-                PillButton(title: "Try again", look: .filled) { self.problem = nil; Task { await load() } }
+                PillButton(title: "Try again", look: .main) { self.problem = nil; Task { await load() } }
             }
         } else if let file {
             if !file.available {
