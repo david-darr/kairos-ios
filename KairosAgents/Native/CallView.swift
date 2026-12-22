@@ -63,6 +63,12 @@ struct CallView: View {
 
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
 
+    /// Typed words go into the call only while its voice is there.
+    private var typeIn: ((String) async -> Bool)? {
+        guard live else { return nil }
+        return { text in await CallSession.shared.type(text) }
+    }
+
     private var orb: CallOrbState {
         if calls.muted { return .muted }
         guard live else { return .listening }
@@ -108,7 +114,7 @@ struct CallView: View {
             bot: shown, state: state, muted: calls.muted, speaker: calls.speaker,
             level: live && !calls.muted ? voice.level : nil,
             orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
-            type: live ? { await voice.type($0) } : nil,
+            type: typeIn,
             minimize: minimize,
             toggleSpeaker: { calls.toggleSpeaker() },
             toggleMute: { calls.toggleMute() },
