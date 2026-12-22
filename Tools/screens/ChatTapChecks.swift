@@ -285,6 +285,18 @@ extension ChatTapChecks {
         XCTAssertTrue(face.isHittable, "The header's face did not come back after the pull")
     }
 
+    /// With Reduce Motion on (Tools/screenshots.sh turns it on for this one): the same steps, a cross-fade each way.
+    @MainActor
+    func testFacePageReduceMotion() {
+        open("-kScreen", "bot")
+        XCTAssertTrue(UIAccessibility.isReduceMotionEnabled, "Reduce Motion is not on")
+        let face = openPage("Kip")
+        app.buttons["Back to the chat"].tap()
+        sleep(2)
+        XCTAssertFalse(app.buttons["Back to the chat"].exists, "✕ did not close the page")
+        XCTAssertTrue(face.isHittable, "The header's face did not come back")
+    }
+
     /// Kip's four sections, and the page's own menu.
     @MainActor
     func testFaceSwitch() {
@@ -307,7 +319,7 @@ extension ChatTapChecks {
     @MainActor
     func testFaceHome() {
         open("-kScreen", "home")
-        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip'")).firstMatch
+        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip' AND NOT label CONTAINS 'drafting'")).firstMatch
         XCTAssertTrue(face.waitForExistence(timeout: 25), "No Kip on Home")
         sleep(3)
         face.tap()

@@ -132,6 +132,8 @@ if [ "${AREA:-}" = "chat-taps" ]; then
     || { grep -E "error:" tap-build.log | sort -u | head -40; exit 1; }
   BAD=0
   for name in ${TESTS:-$(grep -oE 'func test[A-Za-z0-9]+' Tools/screens/ChatTapChecks.swift | cut -d' ' -f2)}; do
+    case "$name" in *ReduceMotion) STILL=true ;; *) STILL=false ;; esac
+    xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$STILL"
     xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$name.mp4" >/dev/null 2>&1 &
     RECORDER=$!
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
