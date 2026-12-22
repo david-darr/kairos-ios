@@ -99,6 +99,7 @@ struct ChatUsagePanel: View {
                     ForEach(reading.lines, id: \.label) { window in
                         Text(line(window.label, window.percent, window.reset))
                             .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
                 } else {
                     Text(loading ? "Reading usage…" : "No usage reading for this model.")

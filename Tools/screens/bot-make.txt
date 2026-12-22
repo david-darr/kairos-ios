@@ -19,3 +19,4 @@ decoders -kDebugView chat.decoders
 sample-maker -kDebugView bots.maker
 sample-simple -kDebugView bots.create-simple
 sample-all-bots -kDebugView bots.all-bots
+usage -kScreen chatusage -kAppearance night
