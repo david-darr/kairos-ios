@@ -159,16 +159,6 @@ final class ChatTapChecks: XCTestCase {
 
     // MARK: Popups. The recordings are looked at frame by frame, beside Home's.
 
-    /// The button can be tapped again. A busy simulator takes a moment to fold the glass back.
-    @MainActor
-    private func back(_ button: XCUIElement) -> Bool {
-        for _ in 0..<5 {
-            if button.isHittable { return true }
-            sleep(1)
-        }
-        return false
-    }
-
     /// Opens a popup from its button, closes it by a tap on the dim, then opens it again and closes it by a swipe that
     /// starts on a row: the row's own action must not run.
     @MainActor
@@ -181,7 +171,7 @@ final class ChatTapChecks: XCTestCase {
         app.coordinate(withNormalizedOffset: dim).tap()
         XCTAssertTrue(gone(row, within: 3), "A tap on the dim did not close it")
         sleep(1)
-        XCTAssertTrue(back(button), "The button did not come back")
+        // The button is back when a real tap opens the popup again (isHittable says no for ••• even before it opens).
         button.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 4), "It did not open again")
         sleep(1)
@@ -189,7 +179,10 @@ final class ChatTapChecks: XCTestCase {
         start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 110)))
         XCTAssertTrue(gone(row, within: 3), "A swipe did not close it")
         sleep(1)
-        XCTAssertTrue(back(button), "The swipe also chose the row, or the button did not come back")
+        button.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 4), "The swipe also chose the row, or the button did not come back")
+        app.coordinate(withNormalizedOffset: dim).tap()
+        XCTAssertTrue(gone(row, within: 3), "It did not close the third time")
     }
 
     @MainActor
