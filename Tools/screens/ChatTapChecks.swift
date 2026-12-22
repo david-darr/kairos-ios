@@ -232,6 +232,32 @@ final class ChatTapChecks: XCTestCase {
         openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.7, dy: 0.3))
     }
 
+    /// + pressed twelve times over: every single tap must open it. Prints which ones did not.
+    @MainActor
+    private func plusTwelveTimes(_ screen: String) {
+        open("-kScreen", screen)
+        let plus = app.buttons["Add a photo, file or connector"], row = app.buttons["Photos"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 25), "No button")
+        sleep(3)
+        var missed: [Int] = []
+        for round in 1...12 {
+            plus.tap()
+            if row.waitForExistence(timeout: 4) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).tap()
+                XCTAssertTrue(gone(row, within: 4), "Round \(round) did not close")
+            } else {
+                missed.append(round)
+            }
+        }
+        XCTAssertEqual(missed, [], "Tapped, but these rounds did not open")
+    }
+
+    @MainActor
+    func testPopupPlusManyBot() { plusTwelveTimes("bot") }
+
+    @MainActor
+    func testPopupPlusManyChat() { plusTwelveTimes("chatlive") }
+
     /// Home's own two, recorded only to compare with.
     @MainActor
     func testPopupHomeForComparison() {

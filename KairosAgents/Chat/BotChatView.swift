@@ -444,9 +444,15 @@ private struct BotChatScreen: View {
         let home = fromHome ? arrival.picture : nil
         arrival.under = { home }
         arrival.closed = { landed in
-            router.barReturning = false
-            guard landed, let tab = hostTab, router.paths[tab]?.last == .bot(chat.botID) else { return dismiss() }
-            StillChange.run { _ = router.paths[tab]?.removeLast() }
+            guard landed, let tab = hostTab, router.paths[tab]?.last == .bot(chat.botID) else {
+                router.barReturning = false
+                return dismiss()
+            }
+            // The chat goes first: the bar is up already, and must not be told to hide in between.
+            StillChange.run {
+                _ = router.paths[tab]?.removeLast()
+                router.barReturning = false
+            }
         }
         arrival.open()
     }
