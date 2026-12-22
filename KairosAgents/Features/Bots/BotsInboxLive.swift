@@ -406,7 +406,9 @@ final class BotsInboxLive {
     /// Live approvals and questions in a conversation ("permission:") are the bot cards above them.
     func needsRows(_ botID: String) -> [BotInboxRowDTO] {
         let open = inboxRows.filter { row in
-            row.sender?.id == botID && row.bucket == "needs-you" && answered[row.id] == nil
+            // An answered skill ask stays, with its Undo, until the page is left.
+            row.sender?.id == botID && answered[row.id] == nil
+                && (row.bucket == "needs-you" || row.skill != nil && BotSkills.shared.shown.contains(row.id))
                 && ["item", "review", "skill"].contains(BotsInboxWire.lane(row.id))
         }
         let kept = answered.values.map(\.row).filter { $0.sender?.id == botID }.sorted { ($0.at ?? 0) > ($1.at ?? 0) }

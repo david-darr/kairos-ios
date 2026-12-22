@@ -64,7 +64,8 @@ struct VideoEditorScreen: View {
                     HStack(spacing: 10) {
                         MakePillButton(title: "Ask Kairos", symbol: "sparkles", expand: true) { model.sheet = .ask }
                             .editorEnabled(model.live?.studio.offline != true)
-                        MakePillButton(title: renderTitle, symbol: "film", filled: true, expand: true) { renderTapped() }
+                        MakePillButton(title: renderTitle, symbol: "film",
+                                       filled: model.live?.studio.rendering != true && model.live?.studio.offline != true, expand: true) { renderTapped() }
                             .editorEnabled(model.isLive ? model.canRenderLive && model.live?.studio.offline != true
                                            && model.live?.studio.rendering != true : !model.isRendering)
                     }

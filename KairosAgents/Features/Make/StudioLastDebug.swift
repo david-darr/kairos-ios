@@ -82,7 +82,8 @@ private struct StudioPagePicture: View {
                     HStack(spacing: 10) {
                         MakePillButton(title: "Ask Kairos", symbol: "sparkles", expand: true) {}
                             .editorEnabled(!live.studio.offline)
-                        MakePillButton(title: live.studio.rendering ? "Rendering" : "Render", symbol: "film", filled: true, expand: true) {}
+                        MakePillButton(title: live.studio.rendering ? "Rendering" : "Render", symbol: "film",
+                                       filled: !live.studio.rendering && !live.studio.offline, expand: true) {}
                             .editorEnabled(!live.studio.offline && !live.studio.rendering)
                     }
                     EditorLiveRenderCard(model: model)

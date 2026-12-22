@@ -82,6 +82,7 @@ struct BotInboxSection: View {
                     .padding(.horizontal, 4)
             }
         }
+        .onDisappear { BotSkills.shared.leftPage() }
         .task(id: BotsStore.connectionKey) {
             store.followConnection()
             guard store.liveMode else { return }
@@ -149,7 +150,7 @@ struct BotInboxSection: View {
 
     private static func livePending(cards: [NeedsCard], rows: [BotInboxRowDTO]) -> Int {
         let answered = BotsInboxLive.shared.answered
-        return cards.filter { $0.settled == nil }.count + rows.filter { answered[$0.id] == nil }.count
+        return cards.filter { $0.settled == nil }.count + rows.filter { answered[$0.id] == nil && ($0.skill == nil || $0.bucket == "needs-you") }.count
     }
 
     /// The desktop's waiting cards (approvals and questions in a conversation), then its questions and
