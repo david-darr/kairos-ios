@@ -234,14 +234,20 @@ final class ChatTapChecks: XCTestCase {
 
     /// + pressed twelve times over: every single tap must open it. Prints which ones did not.
     @MainActor
-    private func plusTwelveTimes(_ screen: String) {
+    private func plusTwelveTimes(_ screen: String, finger: Bool = false) {
         open("-kScreen", screen)
         let plus = app.buttons["Add a photo, file or connector"], row = app.buttons["Photos"]
         XCTAssertTrue(plus.waitForExistence(timeout: 25), "No button")
         sleep(3)
         var missed: [Int] = []
         for round in 1...12 {
-            plus.tap()
+            if finger {
+                // A finger on the glass at the button's place, not iOS's own idea of where the button is pressed.
+                let place = plus.frame
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+            } else {
+                plus.tap()
+            }
             if row.waitForExistence(timeout: 4) {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).tap()
                 XCTAssertTrue(gone(row, within: 4), "Round \(round) did not close")
@@ -254,6 +260,9 @@ final class ChatTapChecks: XCTestCase {
 
     @MainActor
     func testPopupPlusManyBot() { plusTwelveTimes("bot") }
+
+    @MainActor
+    func testPopupPlusManyFinger() { plusTwelveTimes("bot", finger: true) }
 
     @MainActor
     func testPopupPlusManyChat() { plusTwelveTimes("chatlive") }

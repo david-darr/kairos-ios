@@ -150,6 +150,8 @@ struct ChatPromptBar<Tray: View>: View {
                 .contentShape(Circle())
         }
         .accessibilityLabel("Add a photo, file or connector")
+        // Said outright: once its popup had folded back, iOS could place the button's own press beside it.
+        .accessibilityActivationPoint(UnitPoint.center)
     }
 
     private var micButton: some View {
