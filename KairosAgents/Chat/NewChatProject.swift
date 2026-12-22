@@ -78,6 +78,12 @@ enum NewChatProjectChecks {
             ("create.chosen", { try await started(choosing: ["p-shop"], expecting: "p-shop") }),
             ("create.changed", { try await started(choosing: ["p-shop", "p-home"], expecting: "p-home") }),
             ("create.none", { try await started(choosing: ["p-shop", nil], expecting: nil) }),
+            ("open.unread", {
+                let saved = ChatStore.shared.modelChat("check-unread-" + UUID().uuidString)
+                try expect(!saved.showsEmptyState, "a saved chat not read yet shows the New chat screen")
+                try expect(ChatStore.shared.modelChat(nil).showsEmptyState, "a new chat lost its screen")
+                return "a saved chat is never drawn as a new one while it opens"
+            }),
             ("create.words", {
                 try expect(NewChatProject.after(project: "Bike shop", folder: "C:\\Projects\\shop", admin: true)
                     == "In Bike shop, working in the folder shop.", "folder line")

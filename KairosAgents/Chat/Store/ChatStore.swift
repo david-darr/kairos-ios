@@ -628,6 +628,9 @@ final class ModelChatState {
     var permissionMode: String { settings.approval == "Full access" ? "auto" : "base" }
     var runningCount: Int { background.filter(\.isRunning).count }
     var isEmpty: Bool { entries.isEmpty && run == nil && !sending }
+    /// The New chat screen. A saved chat whose read has not started is not an empty one: drawn so, it flashed "New
+    /// chat" while sliding in.
+    var showsEmptyState: Bool { isEmpty && !(id != nil && phase == .idle) }
 
     /// What the screen draws: the saved messages, then the turn that is running or just ended.
     var transcript: [TranscriptEntry] {

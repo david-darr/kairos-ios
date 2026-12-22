@@ -665,7 +665,7 @@ private struct ModelChatScreen: View {
             .padding(.top, 120)
             .padding(.horizontal, 20)
         default:
-            if chat.isEmpty {
+            if chat.showsEmptyState {
                 emptyState
             } else {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the

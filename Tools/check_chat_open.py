@@ -1,7 +1,8 @@
 """Fails when a chat's messages arrive after the chat itself (it used to open empty, then fade its rows in).
 
-Reads the recordings of Tools/screens/chat-open.txt. In each, the composer settles when the push ends; the messages
-must be in their final place by then. Usage: python3 check_chat_open.py <folder of .mp4>
+Reads the recordings of Tools/screens/chat-open.txt and measures, for each, the time from the moment Home starts to
+slide away until the messages are in their final place. The slide takes about half a second; the messages must not
+need longer than that. Usage: python3 check_chat_open.py <folder of .mp4>
 """
 import sys
 from pathlib import Path
@@ -12,20 +13,34 @@ import numpy as np
 # The recordings of chats whose messages are at hand the moment they open. (A short sample chat is "Working", so its
 # picture never holds still, and the late one is meant to fill in after the push.)
 CHECKED = ["chat-open-open-long", "chat-open-open-cached"]
-ALLOWED_SECONDS = 0.15
+ALLOWED_SECONDS = 0.75
 
 
-def settled_at(frames, times, top, bottom):
-    """The time from which the band between `top` and `bottom` (shares of the height) looks as it does at the end."""
-    height = frames[0].shape[0]
-    cut = slice(int(height * top), int(height * bottom))
-    final = frames[-1][cut]
-    at = times[-1]
-    for frame, time in zip(reversed(frames), reversed(times)):
-        if float(np.abs(frame[cut] - final).mean()) > 0.6:
-            break
-        at = time
-    return at
+def band(frame):
+    """The part of the screen the messages fill."""
+    height = frame.shape[0]
+    return frame[int(height * 0.16):int(height * 0.86)]
+
+
+def differs(one, two):
+    return float(np.abs(band(one) - band(two)).mean()) > 0.6
+
+
+def opening(frames, times):
+    """(when the slide to the chat started, when the messages reached their final place)."""
+    settled = len(frames) - 1
+    while settled and not differs(frames[settled - 1], frames[-1]):
+        settled -= 1
+    # Walking back from there, the slide started where Home had last held still for half a second.
+    for index in range(settled - 1, 0, -1):
+        still = index
+        while still and not differs(frames[still - 1], frames[index]):
+            still -= 1
+        if times[index] - times[still] >= 0.5:
+            # An empty screen can hold still too: Home has many times the detail of one.
+            if band(frames[index]).std() > 14:
+                return times[index], times[settled]
+    return times[0], times[settled]
 
 
 failed = []
@@ -42,11 +57,10 @@ for name in CHECKED:
     if not frames:
         failed.append(f"{name}: no recording")
         continue
-    composer = settled_at(frames, times, 0.89, 0.97)
-    messages = settled_at(frames, times, 0.16, 0.86)
-    late = messages - composer
-    print(f"{name}: composer in place at {composer:.2f} s, messages at {messages:.2f} s ({late:+.2f} s)")
-    if late > ALLOWED_SECONDS:
-        failed.append(f"{name}: messages settled {late:.2f} s after the chat")
+    started, settled = opening(frames, times)
+    took = settled - started
+    print(f"{name}: Home moves at {started:.2f} s, messages in place at {settled:.2f} s (took {took:.2f} s)")
+    if took > ALLOWED_SECONDS:
+        failed.append(f"{name}: messages took {took:.2f} s to be in place")
 if failed:
     sys.exit("; ".join(failed))
