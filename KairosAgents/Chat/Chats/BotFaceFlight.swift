@@ -19,7 +19,7 @@ struct BadgedFace: View {
         BotFace(bot: bot, size: size, showStatus: showStatus, blinks: true)
             .overlay {
                 let count = BotsStore.shared.needsCount(bot.id)
-                if count > 0 { CountBadge(count: count).offset(x: size * 0.23, y: -size * 0.255) }
+                if count > 0 { CountBadge(count: count).offset(x: size * 0.27, y: -size * 0.415) }
             }
     }
 }
