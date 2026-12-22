@@ -244,12 +244,14 @@ struct BotInboxSection: View {
         HStack(spacing: 8) {
             SectionLabel(text: text).fixedSize()
             if count > 0 {
+                Spacer()
                 Text("\(count)")
-                    .font(KFont.ui(12, .semibold, relativeTo: .caption))
-                    .foregroundStyle(Palette.inkDim)
+                    .font(KFont.ui(13, .medium, relativeTo: .caption))
+                    .foregroundStyle(text == "Needs you" ? Palette.goldText : Palette.inkFaint)
                     .contentTransition(.numericText())
+            } else {
+                Spacer()
             }
-            Spacer()
         }
         .padding(.horizontal, 4)
     }
@@ -265,12 +267,12 @@ struct NeedsCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                Text(kindLabel).font(KFont.ui(13, .medium, relativeTo: .footnote))
+                BotFace(bot: store.bot(card.botID), size: 28)
+                Text(store.bot(card.botID).name).font(KFont.ui(15.5, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    + Text(" " + kindLabel).font(KFont.ui(15.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim)
                 Spacer()
-                Text(card.age).font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
+                Text(card.age).font(KFont.ui(13, relativeTo: .caption)).foregroundStyle(card.settled == nil ? Palette.goldText : Palette.inkFaint)
             }
-            .foregroundStyle(card.settled == nil ? Palette.goldText : Palette.inkFaint)
 
             switch card.kind {
             case .approval(let title, let summary, let covers, let details):
@@ -289,24 +291,16 @@ struct NeedsCardView: View {
         .kCard(radius: Radius.group, raised: card.settled == nil)
         .overlay {
             if card.settled == nil {
-                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.gold.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.gold.opacity(0.85), lineWidth: 1)
             }
         }
     }
 
     private var kindLabel: String {
         switch card.kind {
-        case .approval: "Needs your OK"
-        case .question: "Needs your answer"
-        case .review: "Ready for review"
-        }
-    }
-
-    private var symbol: String {
-        switch card.kind {
-        case .approval: "checkmark.shield"
-        case .question: "questionmark.bubble"
-        case .review: "eye"
+        case .approval: "needs your OK"
+        case .question: "asks"
+        case .review: "has something to review"
         }
     }
 }

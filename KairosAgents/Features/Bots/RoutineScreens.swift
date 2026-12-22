@@ -97,6 +97,64 @@ struct RoutineAddMenu<MenuLabel: View>: View {
     }
 }
 
+/// This week's days with a dot for each routine that runs on them (B-Page-routines). A tap opens the calendar.
+struct RoutineWeek: View {
+    let botID: String
+    let store = BotsStore.shared
+    let live = BotsRoutinesLive.shared
+
+    private var isLive: Bool { !Connection.shared.usesSampleData }
+    /// The desktop's calendar is read by weeks that start on a Monday.
+    private var monday: Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .day, value: -RoutineTiming.weekday(of: today).rawValue, to: today) ?? today
+    }
+
+    var body: some View {
+        let today = RoutineTiming.weekday(of: Date())
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "This week").padding(.horizontal, 4)
+            NavigationLink(value: BotsRoute.calendar(botID)) {
+                HStack(spacing: 7) {
+                    ForEach(Weekday.allCases, id: \.self) { day in
+                        let count = runs(on: day)
+                        VStack(spacing: 5) {
+                            Text(day.short).font(KFont.ui(13, day == today ? .semibold : .regular, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            HStack(spacing: 3) {
+                                ForEach(0..<min(count, 3), id: \.self) { _ in Circle().fill(Palette.gold).frame(width: 5, height: 5) }
+                            }
+                            .frame(height: 5)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .background(day == today ? Palette.gold.opacity(0.2) : Palette.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(day == today ? Palette.gold.opacity(0.7) : Palette.line, lineWidth: 1))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(day.name), \(count == 1 ? "1 routine" : "\(count) routines")")
+                    }
+                }
+            }
+            .buttonStyle(PressStyle(scale: 0.98))
+            .accessibilityHint("Opens the calendar")
+        }
+        .task(id: BotsRoutinesLive.connectionKey) {
+            live.followConnection()
+            if isLive { await live.loadCalendar(week: monday) }
+        }
+    }
+
+    /// How many of its routines run on that day of this week.
+    private func runs(on day: Weekday) -> Int {
+        guard isLive else { return store.routines(for: botID).filter { $0.on && $0.runs(on: day) }.count }
+        guard live.calendarWeek == monday, let date = Calendar.current.date(byAdding: .day, value: day.rawValue, to: monday) else { return 0 }
+        return live.routines(for: botID).filter { routine in
+            guard let id = live.desktopID(routine) else { return false }
+            return (live.occurrences[id] ?? []).contains { Calendar.current.isDate($0, inSameDayAs: date) }
+        }.count
+    }
+}
+
 /// One bot's routines and triggers, sample or from the paired desktop. Shown on its own page
 /// and as the Routines section of the bot's panel.
 struct RoutinesList: View {
@@ -157,8 +215,18 @@ struct RoutinesList: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            RoutineWeek(botID: botID)
+
             VStack(alignment: .leading, spacing: 8) {
-                SectionLabel(text: "Routines").padding(.horizontal, 4)
+                HStack {
+                    SectionLabel(text: "Routines")
+                    RoutineAddMenu(botID: botID, isLive: isLive, goto: $goto) {
+                        Text("New routine").font(KFont.ui(14, .medium, relativeTo: .footnote)).foregroundStyle(Palette.goldText)
+                            .fixedSize()
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                }
+                .padding(.horizontal, 4)
                 if isLive {
                     BotsLoadNote(state: live.shown(live.routinesLoad), waiting: "Reading routines from your desktop.") {
                         Task { await live.refreshRoutines(force: false) }
@@ -167,26 +235,20 @@ struct RoutinesList: View {
                 if routines.isEmpty && (!isLive || (live.isCurrent && live.routinesLoad == .loaded)) {
                     EmptyNote(text: "No routines yet. Add one and this bot works on its own, on a schedule.", symbol: "clock").kCard(radius: Radius.card)
                 }
-                ForEach(Array(routines.enumerated()), id: \.element.id) { index, routine in
-                    RoutineRow(routine: routine, showFace: false, onOpen: { opened = routine }, onDelete: { deleting = routine }, onRun: { running = routine })
-                        .arrives(index)
+                if !routines.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(routines.enumerated()), id: \.element.id) { index, routine in
+                            if index > 0 { RowLine() }
+                            RoutineRow(routine: routine, showFace: false, onOpen: { opened = routine }, onDelete: { deleting = routine }, onRun: { running = routine })
+                                .arrives(index)
+                        }
+                    }
+                    .kCard(radius: Radius.card)
                 }
                 if isLive && live.skippedRoutines > 0 {
                     HintLine(text: live.skippedRoutines == 1 ? "1 routine could not be read by this app." : "\(live.skippedRoutines) routines could not be read by this app.", symbol: "info.circle")
                         .padding(.horizontal, 4)
                 }
-                RoutineAddMenu(botID: botID, isLive: isLive, goto: $goto) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
-                        Text(isLive ? "Add a routine" : "Add a routine or trigger").font(KFont.ui(15, .semibold, relativeTo: .subheadline)).lineLimit(1)
-                    }
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Palette.ink.opacity(0.1), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(PressStyle())
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -412,8 +474,11 @@ struct RoutineRow: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(routine.name).font(KFont.ui(16.5, .medium)).foregroundStyle(routine.on ? Palette.ink : Palette.inkFaint)
-                        Text(routine.on ? "\(sentence)\(next.map { " · next \($0)" } ?? "")" : "\(sentence) · paused")
+                        Text(routine.on ? sentence : "\(sentence) · paused")
                             .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                        if routine.on, let next {
+                            Text("Next: \(next)").font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.goldText)
+                        }
                         Text(routine.failedInARow > 0 ? "\(routine.lastRun) · failed \(routine.failedInARow) in a row" : routine.lastRun)
                             .font(KFont.ui(12.5, relativeTo: .caption))
                             .foregroundStyle(routine.failedInARow > 0 ? Palette.danger : Palette.inkFaint)
@@ -452,8 +517,10 @@ struct RoutineRow: View {
                 .background(Palette.gold.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
             }
         }
-        .padding(14)
-        .kCard(radius: Radius.card)
+        .padding(.vertical, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .contentShape(Rectangle())
         .contextMenu { menuItems }
     }
 

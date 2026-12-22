@@ -1,31 +1,55 @@
 import SwiftUI
 
-/// A bot's own page: Inbox, Routines and Access. Opened by tapping the bot's face in its chat,
-/// as a full-screen cover with its own navigation stack.
+/// A bot's own page (boards B-Page-inbox, -routines, -access and K-Page): Inbox, Routines and Access, or for Kip Today,
+/// Details, Look and Settings. Opened by tapping the bot's face in its chat, as a full-screen cover with its own
+/// navigation stack. The face flies into the page and back (BotFaceFlight.swift).
 struct BotPanelView: View {
     enum Tab: String, CaseIterable {
-        /// `today` is Kip's alone (KipToday.swift), first when the desktop has his reminders.
-        case today = "Today", inbox = "Inbox", routines = "Routines", access = "Access"
+        /// `today` shows only while the desktop has Kip's reminders (KipToday.swift).
+        case today = "Today", details = "Details", look = "Look", settings = "Settings"
+        case inbox = "Inbox", routines = "Routines", access = "Access"
         var order: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+
+        static let kips: [Tab] = [.today, .details, .look, .settings]
+        static let bots: [Tab] = [.inbox, .routines, .access]
+
+        /// The section that holds what was asked for: Kip's inbox and routines are in Details, his access in Settings.
+        func on(kip: Bool) -> Tab {
+            switch self {
+            case .inbox, .routines: kip ? .details : self
+            case .access: kip ? .settings : self
+            case .today, .details: kip ? self : .inbox
+            case .look, .settings: kip ? self : .access
+            }
+        }
     }
 
     let bot: Bot
-    @State var tab: Tab
+    let tab: Tab
+    /// A page to open on top once the page is there (Edit look).
+    var route: BotsRoute? = nil
+    /// nil: opened without a face to travel from.
+    var flight: FaceFlight? = nil
 
     var body: some View {
         NavigationStack {
-            BotPanelRoot(botID: bot.id, startTab: tab, presented: true)
+            BotPanelRoot(botID: bot.id, startTab: tab, presented: true, route: route, flight: flight)
                 .botsDestinations()
         }
         .tint(Palette.gold)
+        .overlay { if let flight { FaceFlightLayer(flight: flight, bot: BotsStore.shared.bot(bot.id)) } }
+        // The chat stays under the page, so it can be drawn when the page folds back into its header.
+        .presentationBackground(.clear)
     }
 }
 
-/// The panel's content. Pushed from All bots too, where it has a back arrow instead of a close.
+/// The page's content. Pushed from All bots too, where it has a back arrow instead of a close.
 struct BotPanelRoot: View {
     let botID: String
     var startTab: BotPanelView.Tab = .inbox
     var presented = false
+    var route: BotsRoute? = nil
+    var flight: FaceFlight? = nil
 
     let store = BotsStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -40,23 +64,30 @@ struct BotPanelRoot: View {
     /// Sections already shown and left: their rows appear in place when shown again.
     @State private var seen: Set<BotPanelView.Tab> = []
     @State private var started = false
-    @State private var kipToday = KipTodayModel()
     @State private var goto: BotsRoute?
     @State private var confirmArchive = false
     /// The Routines section's "Bring it back", kept here so it survives switching sections.
     @State private var removedRoutine: Routine?
+    @State private var popups = ChatPopups()
+    /// The finger is on the page, and how far it is pulled past its top.
+    @State private var pulling = false
+    @State private var pulled: CGFloat = 0
+
+    private var kipToday: KipTodayModel { .shared }
 
     var body: some View {
         let bot = store.bot(botID)
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 18) {
                 hero(bot)
-                GlassSwitch(items: BotPanelView.Tab.allCases.filter { $0 != .today || (bot.isKip && kipToday.available) },
-                            selection: $tab, minHeight: 44) { switchTitle($0) }
+                GlassSwitch(items: tabs(bot), selection: $tab, minHeight: 44) { $0.rawValue }
                     .fixedSize()
                 Group {
                     switch shown {
                     case .today: section(.today) { KipTodaySection(botID: botID, model: kipToday) }
+                    case .details: section(.details) { detailsSection }
+                    case .look: section(.look) { BotLookScreen(botID: botID).environment(\.botsPageEmbedded, true) }
+                    case .settings: section(.settings) { accessSection }
                     case .inbox: section(.inbox) { BotInboxSection(botID: botID) }
                     case .routines: section(.routines) { RoutinesList(botID: botID, removedHolder: $removedRoutine) }
                     case .access: section(.access) { accessSection }
@@ -67,15 +98,24 @@ struct BotPanelRoot: View {
             .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
+        // Pulled down past its top, the page folds toward the chat's header and follows the finger.
+        .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, distance in
+            pulled = distance
+            if pulling { flight?.pull(distance) }
+        }
+        .onScrollPhaseChange { old, new in
+            pulling = new == .interacting
+            if old == .interacting, new != .interacting { flight?.release(pulled) }
+        }
         .safeAreaInset(edge: .top, spacing: 0) { header(bot) }
         .background { Ground(glowAt: UnitPoint(x: 0.5, y: 0.12)) }
         .toolbar(.hidden, for: .navigationBar)
         .animation(Motion.snappy, value: shown)
-        .task {
+        .task(id: BotsStore.connectionKey) {
             guard store.bot(botID).isKip else { return }
             await kipToday.load(sample: !store.liveMode)
             // Today is his page's first view; a page opened on another section stays there.
-            if kipToday.available, startTab == .inbox { tab = .today }
+            if kipToday.available, startTab == .inbox, tab == .details { tab = .today }
         }
         .onChange(of: tab) { _, new in
             guard new != shown else { return }
@@ -91,12 +131,30 @@ struct BotPanelRoot: View {
             }
         }
         .botsToast()
+        .overlay {
+            if router != nil {
+                ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { _ in "More" }) { _ in pageMenu(bot) }
+            }
+        }
+        .environment(popups)
+        .accessibilityAction(.escape) { close() }
         .onAppear {
             guard !started else { return }
             started = true
-            tab = startTab
-            shown = startTab
-            cameFrom = startTab
+            // Kip's page opens on Today when the desktop is known to have it, so nothing moves once it is read.
+            let first = bot.isKip && startTab == .inbox && kipToday.available ? .today : startTab.on(kip: bot.isKip)
+            tab = first
+            shown = first
+            cameFrom = first
+            flight?.reduceMotion = reduceMotion
+            flight?.open()
+            if let route {
+                Task {
+                    // After the face has landed: two movements at once would fight.
+                    while flight?.flying == true { try? await Task.sleep(for: .milliseconds(60)) }
+                    goto = route
+                }
+            }
         }
         .task(id: BotsStore.connectionKey) {
             store.followConnection()
@@ -105,47 +163,75 @@ struct BotPanelRoot: View {
             await store.loadCards(botID)
             if store.rosterLoad != .loaded { await store.loadRoster() }
         }
+        .task(id: BotsRoutinesLive.connectionKey) {
+            // The hero counts the routines, whichever section is open.
+            BotsRoutinesLive.shared.followConnection()
+            if store.liveMode { await BotsRoutinesLive.shared.loadIfNeeded() }
+        }
     }
 
+    private func tabs(_ bot: Bot) -> [BotPanelView.Tab] {
+        bot.isKip ? BotPanelView.Tab.kips.filter { $0 != .today || kipToday.available } : BotPanelView.Tab.bots
+    }
+
+    private func close() {
+        if let flight { flight.close() } else { dismiss() }
+    }
+
+    // MARK: Hero
+
     private func hero(_ bot: Bot) -> some View {
-        let settings = store.settings(botID)
-        return VStack(spacing: 8) {
-            BotFace(bot: bot, size: 132, showStatus: true, blinks: true)
-            Text(bot.name).font(KFont.display(40)).foregroundStyle(Palette.ink)
-            Text(store.liveMode ? "\(bot.role) · \(bot.model) · \(bot.approval)" : "\(bot.role) · \(settings.model) · \(settings.approval.longTitle)")
-                .font(KFont.ui(14, relativeTo: .subheadline))
+        VStack(spacing: 10) {
+            BadgedFace(bot: bot, size: 104)
+                .opacity(flight?.flying == true && !reduceMotion ? 0 : 1)
+                .overlay {
+                    StatusDot(status: bot.status, size: 17).offset(x: 34, y: 36)
+                        .opacity(flight?.flying == true ? Double(flight?.progress ?? 1) : 1)
+                }
+                .background(alignment: .bottom) { FaceGlow(bot: bot, width: 104).offset(y: 14) }
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { flight?.hero = $0 }
+            Text(bot.name).font(KFont.display(38)).foregroundStyle(Palette.ink).padding(.top, 4)
+            Text(jobLine(bot))
+                .font(KFont.ui(15, relativeTo: .subheadline))
                 .foregroundStyle(Palette.inkDim)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 6) {
-                StateTag(text: bot.statusWord, color: bot.statusColor, pulsing: bot.status == .working)
-                if let team = store.team(of: botID) {
-                    Text("·").foregroundStyle(Palette.inkFaint)
-                    Button {
-                        Haptics.tap()
-                        goto = .team(team.id)
-                    } label: {
-                        Text(team.name).font(KFont.ui(13, .medium, relativeTo: .footnote)).foregroundStyle(Palette.goldText)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle())
-                }
-            }
+            HStack(spacing: 8) { pills(bot) }
+                .lineLimit(1)
             if store.liveMode {
                 BotsLoadNote(state: store.detailLoad[botID] ?? .idle, waiting: "Reading this bot from your desktop.") {
                     Task { await store.loadDetail(botID) }
                 }
-                .padding(.top, 6)
             }
         }
         .padding(.top, 4)
     }
 
-    /// "Inbox 2" while something waits on you.
-    private func switchTitle(_ item: BotPanelView.Tab) -> String {
-        let needs = store.needsCount(botID)
-        return item == .inbox && needs > 0 ? "\(item.rawValue) \(needs)" : item.rawValue
+    /// "Research · works on your desktop".
+    private func jobLine(_ bot: Bot) -> String {
+        if bot.isKip { return "Your companion · sees your whole Kairos" }
+        let place = store.liveMode ? (BotsSettingsLive.shared.record(botID)?.place ?? store.details[botID]?.agent?.place) : store.settings(botID).place.lowercased()
+        let words: String? = switch place {
+        case "browser": "works in its browser"
+        case "computer", "auto": "works on your desktop"
+        default: nil
+        }
+        return [bot.role, words].compactMap { $0 }.joined(separator: " · ")
     }
+
+    @ViewBuilder
+    private func pills(_ bot: Bot) -> some View {
+        if bot.isKip {
+            HeroPill(text: bot.status == .online ? "Here" : bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
+            if let count = kipToday.reminders?.count { HeroPill(text: count == 1 ? "1 reminder" : "\(count) reminders") }
+            if kipToday.fullAccess == true { HeroPill(text: "Full access") }
+        } else {
+            HeroPill(text: bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
+            if let count = BotRoutineCount.of(botID) { HeroPill(text: count == 1 ? "1 routine" : "\(count) routines") }
+            if let last = BotRoutineCount.lastRun(botID) { HeroPill(text: "Last run \(last)") }
+        }
+    }
+
+    // MARK: Sections
 
     /// One section, sliding in from the side of the switch it sits on. Its rows arrive only the first time.
     private func section<Content: View>(_ item: BotPanelView.Tab, @ViewBuilder _ content: () -> Content) -> some View {
@@ -153,16 +239,25 @@ struct BotPanelRoot: View {
         let other = item == tab ? cameFrom : tab
         let edge: Edge = item.order < other.order ? .leading : .trailing
         return content()
-            .environment(\.arrivalsSettled, seen.contains(item))
+            // While the face flies in, the rows are already in place: one movement at a time.
+            .environment(\.arrivalsSettled, seen.contains(item) || flight != nil)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: edge)))
     }
 
-    /// Access: how far it may go on its own, what it can reach, then every setting.
+    /// Kip's inbox and routines, which every other bot has as sections of their own.
+    private var detailsSection: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            BotInboxSection(botID: botID)
+            RoutinesList(botID: botID, removedHolder: $removedRoutine)
+        }
+    }
+
+    /// Access: what it can reach, how far it may go on its own, then every setting.
     private var accessSection: some View {
         VStack(alignment: .leading, spacing: 28) {
             Group {
-                ApprovalSettings(botID: botID)
                 AccessSettings(botID: botID)
+                ApprovalSettings(botID: botID)
             }
             .environment(\.botsPageEmbedded, true)
             NavigationLink(value: BotsRoute.allSettings(botID)) {
@@ -173,16 +268,22 @@ struct BotPanelRoot: View {
         }
     }
 
+    // MARK: Header
+
     private func header(_ bot: Bot) -> some View {
         HStack(spacing: 10) {
-            GlassIconButton(symbol: presented ? "chevron.down" : "chevron.left", label: presented ? "Back to the chat" : "Back") { dismiss() }
+            GlassIconButton(symbol: presented ? "xmark" : "chevron.left", label: presented ? "Back to the chat" : "Back") { close() }
             Spacer()
-            if !presented, let router {
+            if presented || router != nil {
                 GlassIconButton(symbol: "bubble.left", label: "Message \(bot.name)") {
-                    router.push(.bot(botID), on: .home)
+                    if presented { close() } else { router?.push(.bot(botID), on: .home) }
                 }
             }
-            botMenu(bot)
+            GlassIconButton(symbol: "ellipsis", label: "Bot menu") {
+                Haptics.thud()
+                popups.open = .more
+            }
+            .chatPopupSource(.header)
         }
         .kClearOfWindowControls()
         .padding(.horizontal, 16)
@@ -191,35 +292,62 @@ struct BotPanelRoot: View {
         .background { HeaderFade() }
     }
 
-    private func botMenu(_ bot: Bot) -> some View {
-        Menu {
+    private func pageMenu(_ bot: Bot) -> some View {
+        VStack(spacing: 0) {
             if store.canPin(botID) {
-                Button {
-                    store.togglePin(botID)
-                } label: {
-                    Label(store.isPinned(botID) ? "Unpin from Home" : "Pin to Home", systemImage: store.isPinned(botID) ? "pin.slash" : "pin")
+                PopupRow(symbol: store.isPinned(botID) ? "pin.slash" : "pin", title: store.isPinned(botID) ? "Unpin from Home" : "Pin to Home") {
+                    pick { store.togglePin(botID) }
                 }
             }
-            Button { goto = .allBots } label: { Label("All bots", systemImage: "person.3") }
+            PopupRow(symbol: "person.3", title: "All bots") { pick { goto = .allBots } }
             if let team = store.team(of: botID) {
-                Button { goto = .team(team.id) } label: { Label(team.name, systemImage: "person.2") }
+                PopupRow(symbol: "person.2", title: team.name) { pick { goto = .team(team.id) } }
             }
-            Button { goto = .report(botID) } label: { Label("\(bot.name)'s report", systemImage: "chart.bar.doc.horizontal") }
+            PopupRow(symbol: "chart.bar.doc.horizontal", title: "\(bot.name)'s report") { pick { goto = .report(botID) } }
             if !bot.isKip && !store.liveMode {
-                Button {
-                    let copy = store.duplicate(botID)
-                    goto = .botPage(copy)
-                } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-                Button(role: .destructive) { confirmArchive = true } label: { Label("Archive", systemImage: "archivebox") }
+                PopupDivider()
+                PopupRow(symbol: "plus.square.on.square", title: "Duplicate") { pick { goto = .botPage(store.duplicate(botID)) } }
+                PopupRow(symbol: "archivebox", title: "Archive", role: .destructive) { pick { confirmArchive = true } }
             }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
         }
-        .kGlass(Circle(), interactive: true)
-        .accessibilityLabel("Bot menu")
+        .padding(.vertical, 6)
+    }
+
+    private func pick(_ action: () -> Void) {
+        popups.open = nil
+        action()
+    }
+}
+
+/// The soft light a face stands in, in its own color (gold for Kip).
+struct FaceGlow: View {
+    let bot: Bot
+    let width: CGFloat
+
+    var body: some View {
+        Ellipse()
+            .fill(bot.isKip ? Palette.gold : Color(hex: bot.colorHex))
+            .frame(width: width * 0.8, height: width * 0.24)
+            .blur(radius: width * 0.1)
+            .opacity(0.6)
+            .accessibilityHidden(true)
+    }
+}
+
+/// One of the three small pills under a bot's name.
+struct HeroPill: View {
+    let text: String
+    var dot: Color? = nil
+    var pulsing = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let dot { if pulsing { CalmDot(color: dot, size: 7) } else { Circle().fill(dot).frame(width: 7, height: 7) } }
+            Text(text).font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+        }
+        .padding(.horizontal, 13)
+        .frame(minHeight: 32)
+        .background(Palette.ink.opacity(0.07), in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
     }
 }

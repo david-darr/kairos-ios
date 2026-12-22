@@ -1248,6 +1248,8 @@ final class BotChatState {
     /// Where design cards sit, worked out again when the chat, the turn or the design list changes.
     @ObservationIgnored private var cardsStamp: ChatCardsStamp?
     @ObservationIgnored private var cardsPlaced: [String: [ChatThumbDesign]] = [:]
+    /// What the bot did for the replies that finished while the app was open, by the reply's id.
+    private var finishedWork: [String: (steps: [StepLine], notes: String)] = [:]
 
     init(store: ChatStore, botID: String) {
         self.store = store
@@ -1273,6 +1275,13 @@ final class BotChatState {
     /// The saved messages, then the reply being written.
     var transcript: [BotEntry] {
         var result = entries
+        if !finishedWork.isEmpty {
+            for index in result.indices {
+                guard let work = finishedWork[result[index].id] else { continue }
+                result[index].steps = work.steps
+                result[index].workNotes = work.notes
+            }
+        }
         guard let run else { return result }
         if !run.prompt.isEmpty, run.isRunning, result.last(where: { $0.kind == .mine })?.text != run.prompt {
             result.append(BotEntry(id: "live-mine-\(run.turnID)", kind: .mine, text: run.prompt, time: run.startedAt))
@@ -1282,8 +1291,9 @@ final class BotChatState {
         // live copy is compared in that same form, or a reply that links a design would show twice. While the
         // reply is still being written nothing extra is parsed.
         let savedForm = run.isRunning ? text : TranscriptParsing.body(run.text, takeDesigns: true).text
-        if !text.isEmpty, result.last(where: { $0.kind == .theirs })?.text != savedForm {
-            result.append(BotEntry(id: "live-\(run.turnID)", kind: .theirs, text: text, time: run.startedAt))
+        if (!text.isEmpty && result.last(where: { $0.kind == .theirs })?.text != savedForm) || (text.isEmpty && run.isRunning && !run.steps.isEmpty) {
+            result.append(BotEntry(id: "live-\(run.turnID)", kind: .theirs, text: text, time: run.startedAt,
+                                   steps: run.steps, workNotes: run.notes, running: run.isRunning))
         }
         return result
     }
@@ -1457,12 +1467,26 @@ final class BotChatState {
         if open { cardRequests.append(request) }
     }
 
+    /// A new conversation with this bot, and it is the one shown. The one before stays under Conversations.
+    func startConversation() async {
+        do {
+            let id = try await store.source.newBotThread(botID: botID)
+            await load(thread: id)
+        } catch {
+            notice = error.plainWords
+        }
+    }
+
     fileprivate func runEnded(_ run: RunState) {
         sending = false
         guard let threadID else { return }
         Task {
             if let page = try? await store.source.newestBotMessages(threadID: threadID) {
                 merge(page)
+                if !run.steps.isEmpty, let reply = entries.last(where: { $0.kind == .theirs }),
+                   reply.text == TranscriptParsing.body(run.text, takeDesigns: true).text {
+                    finishedWork[reply.id] = (run.steps.map { var step = $0; step.done = true; return step }, run.notes)
+                }
                 store.forgetRun(threadID, turnID: run.turnID)
                 markRead()
                 if !isSample { ChatThumbDesigns.shared.refresh(chat: threadID) }

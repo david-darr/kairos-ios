@@ -762,6 +762,10 @@ final class LiveBackend: ChatBackend {
         }
     }
 
+    func newBotThread(botID: String) async throws -> String {
+        try await desk { client in try await client.agentCreateThread(botID).id }
+    }
+
     private func page(_ page: BotMessagesPageDTO, threadID: String) -> BotMessagePage {
         let botID = threadBots[threadID]
         let name = agents.first { $0.id == botID }?.name ?? "The bot"

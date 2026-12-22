@@ -68,6 +68,8 @@ protocol ChatBackend: AnyObject {
 
     // Bot conversations
     func openBotChat(botID: String, threadID: String?) async throws -> BotChatSnapshot
+    /// Makes a new, empty conversation with a bot and answers its id.
+    func newBotThread(botID: String) async throws -> String
     func olderBotMessages(threadID: String, before: String) async throws -> BotMessagePage
     func newestBotMessages(threadID: String) async throws -> BotMessagePage
     func sendBot(threadID: String, text: String, attachments: [StagedAttachment], sendID: String, leafID: String?) async throws -> BotSendOutcome

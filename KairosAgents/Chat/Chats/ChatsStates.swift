@@ -62,7 +62,7 @@ struct ChatWorkCard: View {
                     }
                     .font(.system(size: 12, weight: .bold))
                     .frame(width: 16)
-                    Text(step.text)
+                    Text(step.plainLabel(running: !step.done))
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(step.done ? Palette.inkDim : Palette.ink)
                         .lineLimit(1)

@@ -13,6 +13,8 @@ struct BotsPage<Content: View, Trailing: View>: View {
     var live = false
     /// true while the page holds edits not saved yet: Back and the swipe back ask before they are thrown away.
     var unsaved = false
+    /// The title large in the serif at the start of the page, under Back (B-All), instead of small between the buttons.
+    var serifTitle = false
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
@@ -20,8 +22,9 @@ struct BotsPage<Content: View, Trailing: View>: View {
     @State private var discarding = false
     @State private var leaving = false
 
-    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, serifTitle: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.serifTitle = serifTitle
         self.subtitle = subtitle
         self.live = live
         self.unsaved = unsaved
@@ -61,6 +64,13 @@ struct BotsPage<Content: View, Trailing: View>: View {
     private var pageBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if serifTitle {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(KFont.display(40)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                        if let subtitle { Text(subtitle).font(KFont.ui(15, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim) }
+                    }
+                    .padding(.horizontal, 4)
+                }
                 if !live { BotsSampleNote() }
                 content
             }
@@ -85,6 +95,8 @@ struct BotsPage<Content: View, Trailing: View>: View {
                     }
                 }
                 .padding(.horizontal, 64)
+                .opacity(serifTitle ? 0 : 1)
+                .accessibilityHidden(serifTitle)
                 HStack {
                     GlassIconButton(symbol: "chevron.left", label: "Back") { goBack() }
                     Spacer()

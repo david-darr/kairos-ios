@@ -1,49 +1,69 @@
 import SwiftUI
 
-/// Talking to a bot feels like texting a person: its face and name top centre, Call top right,
-/// bubbles, and small status chips while it works. Tap the face for its Inbox and Settings.
+/// A bot's chat (boards B-Chat, B-Chat-work, B-Chat-approve, B-More, B-Plus and K-Chat): the bot's face and name top centre,
+/// ••• top right, then the same parts as a chat with a model: plain replies, quiet bubbles for your own words, the
+/// work card, the approval card and the prompt bar. Tap the face for the bot's page.
 /// Everything comes from `ChatStore`: the sample desktop until one is paired, the person's desktop after.
 struct BotChatView: View {
     /// The bot's id on the desktop (or in the sample data).
     let botID: String
 
     @State private var chat: BotChatState?
+    /// The face tapped on Home or All bots, flying into this chat's header. nil when the chat was opened another way.
+    @State private var arrival: FaceFlight?
+    @State private var fromHome = false
 
     var body: some View {
         Group {
             if let chat {
-                BotChatScreen(chat: chat)
+                BotChatScreen(chat: chat, arrival: arrival, fromHome: fromHome)
             } else {
                 Color.clear.kScreen()
             }
         }
         .onAppear {
             guard chat == nil else { return }
+            if let trip = FaceDeparture.shared.take(botID) {
+                arrival = trip.flight
+                fromHome = trip.home
+            }
             chat = ChatStore.shared.botChat(botID)
         }
     }
 }
 
+/// The bot's page, open over its chat.
+private struct BotPageOpening: Identifiable {
+    let id = UUID()
+    let tab: BotPanelView.Tab
+    var route: BotsRoute?
+    let flight: FaceFlight
+}
+
 private struct BotChatScreen: View {
     let chat: BotChatState
+    let arrival: FaceFlight?
+    let fromHome: Bool
 
     @Environment(AppRouter.self) private var router
     @Environment(ChromeState.self) private var chrome
     @Environment(\.dismiss) private var dismiss
     @Environment(\.kHostTab) private var hostTab
-    @Namespace private var faceSpace
-    private var draft: String {
-        get { chat.draft }
-        nonmutating set { chat.draft = newValue }
-    }
-    @State private var showPanel = false
-    @State private var panelTab: BotPanelView.Tab = .inbox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The bot's page, and where the header's face is on screen: the page opens from it.
+    @State private var page: BotPageOpening?
+    @State private var faceFrame: CGRect = .zero
     @State private var showCall = false
     @State private var popups = ChatPopups()
     @State private var follow = ChatFollow()
-    @State private var showConnectors = false
-    /// "Add or manage connectors" was tapped: Settings opens once the drawer has gone.
-    @State private var manageConnectors = false
+    @State private var dictation = ChatDictation()
+    @State private var selection: TextSelection?
+    @State private var drawer: BotDrawerKind?
+    /// What a drawer asked for once it has gone: a cover cannot open over a closing sheet.
+    @State private var afterDrawer: AfterDrawer?
+    @State private var finding = false
+    @State private var findQuery = ""
+    @State private var findAt = 0
     @State private var showPhotos = false
     @State private var showCamera = false
     @State private var showFiles = false
@@ -55,6 +75,8 @@ private struct BotChatScreen: View {
     @State private var openDesign: ChatThumbOpen?
     @FocusState private var typing: Bool
 
+    private enum AfterDrawer { case open(ChatFile), connectorsSettings }
+
     private var bot: Bot { chat.bot }
     private var store: ChatStore { ChatStore.shared }
 
@@ -62,15 +84,18 @@ private struct BotChatScreen: View {
         let transcript = chat.transcript
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     content(transcript)
                     ChatFollowEnd()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: findAt) { scrollToMatch(proxy) }
+            .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                mine: transcript.last?.kind == .mine, growth: transcript.last?.text.count ?? 0),
@@ -87,36 +112,29 @@ private struct BotChatScreen: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-        .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
+        .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
         .onChange(of: showsStop, initial: true) {
             if showsStop {
-                router.escapeStop = (hostTab, { Haptics.thud(); chat.interrupt() })
+                router.escapeStop = (hostTab, { stop() })
             } else if router.escapeStop?.tab == hostTab {
                 router.escapeStop = nil
             }
         }
         .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
-        .fullScreenCover(isPresented: $showPanel) {
-            BotPanelView(bot: bot, tab: panelTab)
-                .navigationTransition(.zoom(sourceID: "face", in: faceSpace))
+        .fullScreenCover(item: $page) { opening in
+            BotPanelView(bot: bot, tab: opening.tab, route: opening.route, flight: opening.flight)
+                .environment(router)
+                .environment(chrome)
         }
         .fullScreenCover(isPresented: $showCall) {
             // A call from this conversation belongs to it: its summary comes back here.
             CallView(bot: bot, chatID: chat.isSample ? nil : chat.threadID)
         }
-        .overlay {
-            ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { _ in "Add" }) { _ in ChatPlusMenu(choose: plusChoice) }
-        }
+        .overlay { popupLayer }
+        .overlay { if let arrival { FaceFlightLayer(flight: arrival, bot: bot) } }
         .environment(popups)
-        .sheet(isPresented: $showConnectors, onDismiss: openConnectorSettings) {
-            // A bot conversation has no connector list of its own on the desktop, so the drawer shows the account's
-            // connectors without the per-chat switches.
-            ConnectorsDrawer(sessionID: nil) {
-                manageConnectors = true
-                showConnectors = false
-            }
-        }
+        .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
         .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: chat.tray,
                           refuse: { chrome.say($0) })
         .fullScreenCover(item: $mediaViewer) { start in
@@ -139,6 +157,12 @@ private struct BotChatScreen: View {
         .onChange(of: ChatThumbAccount.key) { openDesign = nil }
         .task { await chat.load() }
         .readsWhileOpen(chat)
+        .onChange(of: dictation.phase) {
+            if case .failed(let reason) = dictation.phase {
+                chrome.say(reason)
+                dictation.cancel()
+            }
+        }
         .onChange(of: chat.phase) {
             // Debug screenshots: open the model drawer once the conversation is read.
             if modelAfterLoad && chat.phase == .loaded {
@@ -146,14 +170,16 @@ private struct BotChatScreen: View {
                 showModel = true
             }
         }
+        .onAppear(perform: arrive)
         .onAppear {
             switch router.debugScreen {
             case "botmodel":
                 router.debugScreen = nil
                 if chat.phase == .loaded { showModel = true } else { modelAfterLoad = true }
-            case "botpanel": router.debugScreen = nil; showPanel = true
+            case "botpanel": router.debugScreen = nil; openPage(.inbox)
             case "bottools": router.debugScreen = nil; popups.open = .plus
-            case "botsettings": router.debugScreen = nil; panelTab = .access; showPanel = true
+            case "botmore": router.debugScreen = nil; popups.open = .more
+            case "botsettings": router.debugScreen = nil; openPage(.access)
             case "call": router.debugScreen = nil; showCall = true
             default: break
             }
@@ -169,7 +195,10 @@ private struct BotChatScreen: View {
         }
         .onChange(of: chat.restoredDraft) {
             // The store has put the words in the box already.
-            if chat.restoredDraft != nil { chat.restoredDraft = nil }
+            if chat.restoredDraft != nil {
+                selection = nil
+                chat.restoredDraft = nil
+            }
         }
         .onChange(of: store.generation) { dismiss() }
     }
@@ -207,14 +236,17 @@ private struct BotChatScreen: View {
                         .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
                         .foregroundStyle(Palette.goldText)
                         .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PressStyle())
                 .disabled(chat.loadingOlder)
             }
+            // No entrance animation on rows: a chat opens with its messages already in place (Tools/check_chat_open.py).
             ForEach(transcript) { entry in
                 row(entry)
                     .id(entry.id)
             }
+            if let line = workLine { BotStatusLine(text: line, waiting: chat.run?.request != nil) }
             ForEach(chat.requests) { request in
                 RequestCard(
                     request: request,
@@ -222,10 +254,14 @@ private struct BotChatScreen: View {
                     onRespond: { chat.respond(request, answers: $0, skip: $1) })
                     .id(request.id)
             }
-            if let status = chat.statusLine {
-                MessageBubble(message: ChatMessage(kind: .status(status)))
-            }
         }
+    }
+
+    /// The quiet line under the messages: "Waiting for you", or what it does while no work card says so.
+    private var workLine: String? {
+        if chat.run?.isRunning == true, chat.run?.request != nil { return "Waiting for you" }
+        guard let line = chat.statusLine else { return nil }
+        return chat.run?.steps.isEmpty == false && chat.run?.stopping != true ? nil : line
     }
 
     @ViewBuilder
@@ -236,28 +272,15 @@ private struct BotChatScreen: View {
                 if !entry.files.isEmpty {
                     SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID) { openMedia($0) }
                 }
-                if !entry.text.isEmpty { MessageBubble(message: ChatMessage(kind: .mine(entry.text))) }
+                if !entry.text.isEmpty { UserLine(text: entry.text).contextMenu { copy(entry) } }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .theirs:
-            VStack(alignment: .leading, spacing: 6) {
-                if !entry.text.isEmpty { MessageBubble(message: ChatMessage(kind: .theirs(entry.text))) }
-                if !entry.files.isEmpty {
-                    SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
-                }
-                let designs = chat.designCards(for: entry)
-                if let key = chat.threadID, !designs.isEmpty { ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
-                if entry.failed {
-                    Text("This reply did not finish.")
-                        .font(KFont.ui(12.5, relativeTo: .caption))
-                        .foregroundStyle(Palette.inkFaint)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            reply(entry)
         case .receipt:
             MessageBubble(message: ChatMessage(kind: .receipt(entry.text)))
         case .status:
-            MessageBubble(message: ChatMessage(kind: .status(entry.text)))
+            BotStatusLine(text: entry.text, waiting: false)
         case .note:
             Text(entry.text)
                 .font(KFont.ui(13, relativeTo: .footnote))
@@ -265,19 +288,58 @@ private struct BotChatScreen: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         case .card(let title):
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.ink)
-                if !entry.text.isEmpty {
-                    MarkdownText(text: entry.text, size: 15)
+            if let notice = entry.notice {
+                BotNoticeCard(notice: notice, text: entry.text, sample: chat.isSample)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title)
+                        .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.ink)
+                    if !entry.text.isEmpty {
+                        MarkdownText(text: entry.text, size: 15)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .kCard(radius: Radius.card)
+            }
+        }
+    }
+
+    private func reply(_ entry: BotEntry) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !entry.steps.isEmpty {
+                if !entry.running {
+                    WorkStrip(steps: entry.steps, notes: entry.workNotes, running: false)
+                } else if bot.isKip {
+                    KipWorkRow(steps: entry.steps, notes: entry.workNotes)
+                } else {
+                    ChatWorkCard(steps: entry.steps, running: true, notes: entry.workNotes)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: 320, alignment: .leading)
-            .kCard(radius: 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !entry.text.isEmpty { MarkdownText(text: entry.text, streaming: entry.running) }
+            if !entry.files.isEmpty {
+                SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
+            }
+            let designs = chat.designCards(for: entry)
+            if let key = chat.threadID, !designs.isEmpty { ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
+            if entry.failed {
+                Text("This reply did not finish.")
+                    .font(KFont.ui(12.5, relativeTo: .caption))
+                    .foregroundStyle(Palette.inkFaint)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu {
+            if !entry.text.isEmpty {
+                copy(entry)
+                Button("Read aloud", systemImage: "speaker.wave.2") { ReadAloud.shared.toggle(entry.text) }
+            }
+        }
+    }
+
+    private func copy(_ entry: BotEntry) -> some View {
+        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
     }
 
     /// A photo, video or file from a message, full screen.
@@ -286,61 +348,62 @@ private struct BotChatScreen: View {
         mediaViewer = ViewerStart(id: index)
     }
 
-    /// The same choices as a model chat's + (ModelChatView.plusChoice).
-    private func plusChoice(_ choice: ChatPlusMenu.Choice) {
-        popups.open = nil
-        // A message already carrying all it can take says so, instead of opening a picker it cannot use.
-        if choice != .connectors, let full = chat.tray.fullRefusal {
-            chrome.say(full)
-            return
-        }
-        switch choice {
-        case .camera: showCamera = true
-        case .photos: showPhotos = true
-        case .files: showFiles = true
-        case .connectors: showConnectors = true
-        }
+    // MARK: Find
+
+    private var findMatches: [String] {
+        let query = findQuery.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        return chat.transcript.filter { $0.text.localizedCaseInsensitiveContains(query) }.map(\.id)
     }
 
-    private func openConnectorSettings() {
-        guard manageConnectors else { return }
-        manageConnectors = false
-        // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
-        router.sheet = .you
+    private func scrollToMatch(_ proxy: ScrollViewProxy) {
+        let matches = findMatches
+        guard !matches.isEmpty else { return }
+        follow.toEntry(matches[min(findAt, matches.count - 1)], anchor: .center, proxy)
     }
 
     // MARK: Header
 
+    /// Back · the face with its needs-you badge and its name in a small pill · •••. Call is in the prompt bar.
     private var header: some View {
-        HStack(alignment: .top) {
-            GlassIconButton(symbol: "chevron.left", label: "Back to Home") { dismiss() }
-            Spacer()
-            Button {
-                Haptics.tap()
-                panelTab = .inbox
-                showPanel = true
-            } label: {
-                VStack(spacing: 5) {
-                    BotFace(bot: bot, size: 72, blinks: true)
-                        .matchedTransitionSource(id: "face", in: faceSpace)
-                        .overlay(alignment: .topTrailing) {
-                            let count = BotsStore.shared.needsCount(bot.id)
-                            if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }
-                        }
-                    HStack(spacing: 4) {
-                        Text(bot.name).font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+        VStack(spacing: 8) {
+            HStack(alignment: .top) {
+                GlassIconButton(symbol: "chevron.left", label: "Back to Home") { leave() }
+                Spacer()
+                Button { openPage(.inbox) } label: {
+                    VStack(spacing: 5) {
+                        BadgedFace(bot: bot, size: 72)
+                            // While the face travels here from Home, only the travelling one shows.
+                            .opacity(arrival?.flying == true && !reduceMotion ? 0 : 1)
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                                faceFrame = frame
+                                arrival?.hero = frame
+                                page?.flight.source = frame
+                            }
+                        Text(bot.name)
+                            .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                            .foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 11)
+                            .frame(height: 26)
+                            .kGlass(Capsule())
                     }
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .kGlass(Capsule())
                 }
+                .buttonStyle(PressStyle(scale: 0.93))
+                .accessibilityLabel(headerLabel)
+                Spacer()
+                GlassIconButton(symbol: "ellipsis", label: "More: conversation, files, inbox, routines, access and look") {
+                    Haptics.thud()
+                    popups.open = .more
+                }
+                .chatPopupSource(.header)
             }
-            .buttonStyle(PressStyle(scale: 0.93))
-            .accessibilityLabel(headerLabel)
-            Spacer()
-            GlassIconButton(symbol: "phone", label: "Call \(bot.name)") { showCall = true }
+            if finding {
+                FindBar(query: $findQuery, position: findMatches.isEmpty ? 0 : findAt + 1, count: findMatches.count,
+                        previous: { if !findMatches.isEmpty { findAt = (findAt - 1 + findMatches.count) % findMatches.count } },
+                        next: { if !findMatches.isEmpty { findAt = (findAt + 1) % findMatches.count } },
+                        close: { withAnimation(Motion.snappy) { finding = false; findQuery = "" } })
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .kClearOfWindowControls()
         .padding(.horizontal, 16)
@@ -355,8 +418,144 @@ private struct BotChatScreen: View {
         return count > 0 ? "\(bot.name), \(HomeFaceWords.needYou(count)). Open inbox and settings" : "\(bot.name). Open inbox and settings"
     }
 
-    // MARK: Composer
+    // MARK: The bot's page, and the way in and out
 
+    /// The page opens out of the header's face, and folds back into it.
+    private func openPage(_ tab: BotPanelView.Tab, route: BotsRoute? = nil) {
+        guard page == nil else { return }
+        Haptics.thud()
+        typing = false
+        let flight = FaceFlight(source: faceFrame, picture: faceFrame.width > 0 ? ScreenPicture.now() : nil)
+        flight.under = { ScreenPicture.underCover() }
+        flight.closed = { landed in
+            var still = Transaction()
+            still.disablesAnimations = landed
+            withTransaction(still) { page = nil }
+        }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { page = BotPageOpening(tab: tab, route: route, flight: flight) }
+    }
+
+    /// Opened from a face: it flies to the header. Home's face takes it back when this chat closes.
+    private func arrive() {
+        guard let arrival, arrival.flying, arrival.progress == 0 else { return }
+        arrival.reduceMotion = reduceMotion
+        let home = fromHome ? arrival.picture : nil
+        arrival.under = { home }
+        arrival.closed = { landed in
+            router.barReturning = false
+            guard landed, let tab = hostTab, router.paths[tab]?.last == .bot(chat.botID) else { return dismiss() }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { _ = router.paths[tab]?.removeLast() }
+        }
+        arrival.open()
+    }
+
+    private func leave() {
+        guard let arrival, fromHome, !arrival.flying, let size = arrival.under()?.bounds.size,
+              size == ScreenPicture.window?.bounds.size else { return dismiss() }
+        typing = false
+        // The bar comes up while the face flies back, so it is there when Home is.
+        router.barReturning = true
+        arrival.close()
+    }
+
+    // MARK: Popups and drawers
+
+    private var popupLayer: some View {
+        ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { $0 == .more ? "More" : "Add" }) { kind in
+            if kind == .more {
+                BotMoreMenu(bot: bot, fileCount: chat.files.count, conversations: chat.threads.count, sample: chat.isSample, choose: moreChoice)
+            } else {
+                ChatPlusMenu(choose: plusChoice)
+            }
+        }
+    }
+
+    private func moreChoice(_ choice: BotMoreMenu.Choice) {
+        popups.open = nil
+        switch choice {
+        case .newConversation: Task { await chat.startConversation() }
+        case .conversations: drawer = .conversations
+        case .find: withAnimation(Motion.snappy) { finding = true }
+        case .files: if chat.files.isEmpty { chrome.say("This chat has no files yet.") } else { drawer = .files }
+        case .inbox: openPage(bot.isKip ? .details : .inbox)
+        case .routines: openPage(.routines)
+        case .access: openPage(.access)
+        case .look: openPage(bot.isKip ? .look : .access, route: bot.isKip ? nil : .settings(bot.id, .look))
+        case .pause: drawer = .pause
+        case .resume: Task { chrome.say(await BotSwitch.set(bot, on: true)) }
+        case .archive: drawer = .archive
+        }
+    }
+
+    /// The same choices as a model chat's + (ModelChatView.plusChoice).
+    private func plusChoice(_ choice: ChatPlusMenu.Choice) {
+        popups.open = nil
+        // A message already carrying all it can take says so, instead of opening a picker it cannot use.
+        if choice != .connectors, let full = chat.tray.fullRefusal {
+            chrome.say(full)
+            return
+        }
+        switch choice {
+        case .camera: showCamera = true
+        case .photos: showPhotos = true
+        case .files: showFiles = true
+        case .connectors: drawer = .connectors
+        }
+    }
+
+    @ViewBuilder
+    private func drawerView(_ kind: BotDrawerKind) -> some View {
+        switch kind {
+        case .conversations:
+            BotConversationsDrawer(chat: chat) { id in
+                drawer = nil
+                Task { await chat.load(thread: id) }
+            }
+        case .files:
+            FilesDrawer(files: chat.files, sessionID: nil) { file in
+                afterDrawer = .open(file)
+                drawer = nil
+            }
+        case .connectors:
+            // A bot conversation has no connector list of its own on the desktop, so the drawer shows the account's
+            // connectors without the per-chat switches.
+            ConnectorsDrawer(sessionID: nil) {
+                afterDrawer = .connectorsSettings
+                drawer = nil
+            }
+        case .pause:
+            ConfirmSheet(title: "Pause \(bot.name)?", detail: "It takes no new work and its routines stop until you resume it.", confirm: "Pause", danger: false) {
+                Task { chrome.say(await BotSwitch.set(bot, on: false)) }
+            }
+        case .archive:
+            ConfirmSheet(title: "Archive \(bot.name)?",
+                         detail: chat.isSample ? "It is hidden from your bots. Its routines keep running, and you can bring it back from Archived bots."
+                             : "It is hidden from your bots. Its routines keep running, and you can bring it back in Kairos on your desktop.",
+                         confirm: "Archive") {
+                Task {
+                    if let problem = await BotSwitch.archive(bot) { chrome.say(problem) } else { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func runAfterDrawer() {
+        guard let next = afterDrawer else { return }
+        afterDrawer = nil
+        switch next {
+        case .open(let file): openMedia(file)
+        // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
+        case .connectorsSettings: router.sheet = .you
+        }
+    }
+
+    // MARK: Prompt bar
+
+    @ViewBuilder
     private var bottom: some View {
         VStack(spacing: 8) {
             if !chat.queue.isEmpty {
@@ -366,25 +565,50 @@ private struct BotChatScreen: View {
                     edit: { chat.editQueued($0) },
                     remove: { chat.removeQueued($0) })
             }
-            if !chat.tray.isEmpty {
-                StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
-                            remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
-                            retry: { chat.tray.retry($0) })
-                    .padding(.horizontal, 16)
-            }
-            if chat.phase == .loaded {
-                HStack {
-                    Button { showModel = true } label: {
-                        Chip(text: modelChip, logo: modelLogo)
+            if dictation.isOn {
+                DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
+                    Task {
+                        if let words = await dictation.stop() {
+                            selection = nil
+                            chat.draft = chat.draft.isEmpty ? words : chat.draft + " " + words
+                        }
                     }
-                    .buttonStyle(PressStyle(scale: 0.95))
-                    .accessibilityLabel("Model for this conversation: \(modelChip)")
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 20)
+                })
+            } else {
+                promptBar
             }
-            composer
         }
+    }
+
+    /// Words or picked files (also ones still being made ready, which the send waits for): something to send.
+    private var hasContent: Bool { !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
+    private var showsStop: Bool { !hasContent && chat.isBusy }
+
+    /// While a card waits, words typed here go to the bot after it: a bot's card is answered on the card only.
+    private var placeholder: String { chat.isBusy ? "Message \(bot.name) while it works" : "Message \(bot.name)" }
+
+    private var promptBar: some View {
+        ChatPromptBar(
+            text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), selection: $selection, focus: $typing, placeholder: placeholder,
+            hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: chat.run?.stopping == true,
+            sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"),
+            modelName: modelName, modelEffort: modelEffort, modelLogo: modelLogo,
+            canCall: true, callLabel: "Call \(bot.name)", inCall: false, boxID: "kairos-bot-composer",
+            tray: {
+                if !chat.tray.isEmpty {
+                    StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
+                                remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
+                                retry: { chat.tray.retry($0) })
+                        .padding(.trailing, 8)
+                }
+            },
+            onPlus: { Haptics.thud(); popups.open = .plus },
+            onModel: { Haptics.tap(); if chat.phase == .loaded { showModel = true } },
+            onMic: { Haptics.tap(); Task { await dictation.start() } },
+            onCall: { Haptics.tap(); showCall = true },
+            onSend: send,
+            onStop: stop)
+        .animation(Motion.snappy, value: chat.staged.isEmpty)
     }
 
     private var modelLogo: String? {
@@ -392,72 +616,31 @@ private struct BotChatScreen: View {
         return ModelLogo.key(chat.modelLine)
     }
 
-    /// The conversation's model, then its thinking level when one is set.
-    private var modelChip: String {
-        if let model = chat.model, model.modelID != nil { return model.chip }
+    private var modelName: String {
+        if let model = chat.model, model.modelID != nil { return model.versionName ?? model.modelName }
         return chat.modelLine ?? "Model"
     }
 
-    private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// Words or picked files (also ones still being made ready, which the send waits for): something to send.
-    private var hasContent: Bool { hasText || !chat.tray.isEmpty }
-    private var showsStop: Bool { !hasContent && chat.isBusy }
-
-    private var composer: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 10) {
-                GlassIconButton(symbol: "plus", label: "Add a photo, file or connector", size: 46) { Haptics.thud(); popups.open = .plus }
-                    .chatPopupSource(.plus)
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Message \(bot.name)", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
-                        .font(KFont.ui(16.5))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1...5)
-                        .focused($typing)
-                        .accessibilityIdentifier("kairos-bot-composer")
-                        .padding(.vertical, 12)
-                    Button {
-                        if showsStop {
-                            Haptics.thud()
-                            chat.interrupt()
-                        } else if hasContent {
-                            send()
-                        } else {
-                            typing = true
-                        }
-                    } label: {
-                        let filled = hasContent || showsStop
-                        Image(systemName: showsStop ? "stop.fill" : (hasContent ? "arrow.up" : "mic"))
-                            .font(.system(size: 15, weight: .bold))
-                            .contentTransition(.symbolEffect(.replace))
-                            .foregroundStyle(filled ? Palette.onGold : Palette.inkDim)
-                            .frame(width: 32, height: 32)
-                            .background(filled ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(Color.clear), in: Circle())
-                            .frame(width: 36, height: 46)
-                    }
-                    .buttonStyle(PressStyle(scale: 0.88))
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .accessibilityLabel(showsStop ? "Stop the reply" : (hasContent ? (chat.isBusy ? "Add to the queue" : "Send") : "Dictate"))
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 6)
-                .kGlass(RoundedRectangle(cornerRadius: 23, style: .continuous))
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
-        .animation(Motion.snappy, value: draft.isEmpty)
-        .animation(Motion.snappy, value: showsStop)
-        .animation(Motion.snappy, value: chat.staged.isEmpty)
+    private var modelEffort: String? {
+        guard let model = chat.model, model.modelID != nil else { return nil }
+        return model.effort.map(ChatSettings.effortWord)
     }
 
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !chat.tray.isEmpty else { return }
+        let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !chat.tray.isEmpty else {
+            typing = true
+            return
+        }
         Haptics.tap()
-        draft = ""
+        selection = nil
+        chat.draft = ""
         withAnimation(Motion.bouncy) { chat.send(text) }
+    }
+
+    private func stop() {
+        Haptics.thud()
+        chat.interrupt()
     }
 }
 

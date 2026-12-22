@@ -29,8 +29,13 @@ struct ChatPromptBar<Tray: View>: View {
     var modelLogo: String? = nil
     /// nil hides Call (a sample chat, a chat not made yet).
     let canCall: Bool
+    var callLabel = "Call Kairos in this chat"
     /// The chat's own call is running: Call shows its gold ring.
     let inCall: Bool
+    /// The box's own name for the tap checks (a bot's and a room's box are found by it).
+    var boxID = "kairos-composer"
+    /// A room takes words only: no + and no model of its own.
+    var wordsOnly = false
     /// The bar is dimmed until a choice is made (the Limit card).
     var dimmed = false
     @ViewBuilder var tray: Tray
@@ -50,9 +55,9 @@ struct ChatPromptBar<Tray: View>: View {
         VStack(alignment: .leading, spacing: open ? 8 : 0) {
             if open { tray }
             HStack(spacing: 6) {
-                if !open { plusButton }
+                if !open && !wordsOnly { plusButton }
                 field(lines: open ? 1...6 : 1...1)
-                    .padding(.leading, open ? 8 : 0)
+                    .padding(.leading, open || wordsOnly ? 8 : 0)
                     .padding(.top, open ? 4 : 0)
                 if !open { pillTrailing }
             }
@@ -82,7 +87,7 @@ struct ChatPromptBar<Tray: View>: View {
         if showsStop {
             stopButton(square: true)
         } else if canCall {
-            accentCircle(symbol: "phone.fill", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
+            accentCircle(symbol: "phone.fill", label: inCall ? "Open the call" : callLabel, action: onCall)
                 .overlay { if inCall { Circle().strokeBorder(Palette.gold, lineWidth: 1.5).padding(-3) } }
         }
     }
@@ -92,8 +97,8 @@ struct ChatPromptBar<Tray: View>: View {
     /// The card's row under the words: +, the model pill, the mic, Call (or Stop beside), then Send.
     private var cardRow: some View {
         HStack(spacing: 6) {
-            plusButton
-            Button(action: onModel) {
+            if !wordsOnly { plusButton }
+            if !wordsOnly { Button(action: onModel) {
                 HStack(spacing: 5) {
                     ModelLogoView(key: modelLogo).foregroundStyle(Palette.ink)
                     Text(modelName).foregroundStyle(Palette.ink)
@@ -108,12 +113,12 @@ struct ChatPromptBar<Tray: View>: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel("Model: \(modelName)\(modelEffort.map { ", \($0)" } ?? "")")
+            .accessibilityLabel("Model: \(modelName)\(modelEffort.map { ", \($0)" } ?? "")") }
             Spacer(minLength: 0)
             micButton
             if stopBeside { stopButton(square: false).transition(.scale.combined(with: .opacity)) }
             if canCall && !stopBeside {
-                plainCircle(symbol: "phone", label: inCall ? "Open the call" : "Call Kairos in this chat", action: onCall)
+                plainCircle(symbol: "phone", label: inCall ? "Open the call" : callLabel, action: onCall)
             }
             accentCircle(symbol: showsStop ? "stop.fill" : "arrow.up", label: sendLabel, action: showsStop ? onStop : onSend)
                 .disabled(sendDisabled)
@@ -129,6 +134,7 @@ struct ChatPromptBar<Tray: View>: View {
             .foregroundStyle(Palette.ink)
             .lineLimit(lines)
             .focused(focus)
+            .accessibilityIdentifier(boxID)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -106,6 +106,7 @@ struct PinnedFacesGrid: View {
         switch face {
         case .bot(let bot):
             BotFace(bot: bot, size: faceSize, showStatus: true, blinks: true)
+                .faceDeparts("home", bot.id)
                 .overlay(alignment: .topTrailing) {
                     let count = BotsStore.shared.needsCount(bot.id)
                     if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }

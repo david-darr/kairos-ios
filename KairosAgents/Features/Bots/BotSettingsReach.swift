@@ -775,8 +775,13 @@ struct BotKnowAccessPage: View {
                 if apps.isEmpty {
                     EmptyNote(text: "No apps are connected yet.", symbol: "app.badge").kCard(radius: Radius.card)
                 }
-                ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
-                    appCard(app, mode: data?.mode).arrives(index)
+                if !apps.isEmpty {
+                    BotsSection(title: "Connectors") {
+                        ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                            if index > 0 { RowLine(inset: 64) }
+                            appCard(app, mode: data?.mode).arrives(index)
+                        }
+                    }
                 }
                 if let left = live.skipped[key], left > 0 {
                     HintLine(text: left == 1 ? "1 app could not be read by this app." : "\(left) apps could not be read by this app.", symbol: "info.circle")
@@ -841,7 +846,6 @@ struct BotKnowAccessPage: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .kCard(radius: Radius.card)
         .accessibilityElement(children: .combine)
     }
 

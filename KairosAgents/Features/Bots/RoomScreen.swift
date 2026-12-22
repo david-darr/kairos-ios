@@ -43,7 +43,7 @@ struct RoomScreen: View {
         let matches = query.count < 2 ? [] : room.messages.filter { $0.text.localizedCaseInsensitiveContains(query) }.map(\.id)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if room.messages.isEmpty {
                         VStack(spacing: 10) {
                             FaceStack(ids: room.members, size: 56)
@@ -126,25 +126,14 @@ struct RoomScreen: View {
 
     private func header(_ room: BotRoom, index: Int, matches: Int) -> some View {
         VStack(spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 GlassIconButton(symbol: "chevron.left", label: "Back") { dismiss() }
                 Spacer()
                 Button {
                     Haptics.tap()
                     sheet = .settings
                 } label: {
-                    VStack(spacing: 4) {
-                        FaceStack(ids: room.members, size: 34)
-                        HStack(spacing: 4) {
-                            Image(systemName: "number").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.goldText)
-                            Text(room.name).font(KFont.ui(14.5, .medium))
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
-                        }
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 11)
-                        .frame(height: 26)
-                        .kGlass(Capsule())
-                    }
+                    RoomTitle(ids: room.members, name: room.name)
                 }
                 .buttonStyle(PressStyle(scale: 0.95))
                 .accessibilityLabel("\(room.name). Room settings")
@@ -246,25 +235,8 @@ struct RoomScreen: View {
                 .scrollIndicators(.hidden)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message the room, @ to mention", text: Binding(get: { draft }, set: { draft = $0 }), axis: .vertical)
-                    .font(KFont.ui(16.5)).foregroundStyle(Palette.ink)
-                    .lineLimit(1...5).focused($typing)
-                    .padding(.vertical, 12).padding(.leading, 16)
-                Button { send(room, index: index) } label: {
-                    let has = !draft.trimmingCharacters(in: .whitespaces).isEmpty
-                    Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(has ? Palette.onGold : Palette.inkFaint)
-                        .frame(width: 34, height: 34)
-                        .background(has ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(Palette.ink.opacity(0.08)), in: Circle())
-                        .frame(width: 44, height: 46)
-                }
-                .buttonStyle(PressStyle(scale: 0.88))
-                .accessibilityLabel("Send")
-                .padding(.trailing, 4)
-            }
-            .kGlass(RoundedRectangle(cornerRadius: Radius.group, style: .continuous))
-            .padding(.horizontal, 16)
+            RoomPromptBar(draft: Binding(get: { draft }, set: { draft = $0 }), focus: $typing, working: !room.working.isEmpty,
+                          onSend: { send(room, index: index) }, onStop: { stop(room.working, in: index) })
             Text(room.working.isEmpty ? room.whoAnswers : "Messages wait their turn.")
                 .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
         }
@@ -340,7 +312,103 @@ struct RoomScreen: View {
     }
 }
 
-/// One message in a room: yours on the right in gold, each bot's with its face and name.
+/// The room's faces side by side with its name in a small pill, where a bot's chat has its face (B-Room).
+struct RoomTitle: View {
+    let ids: [String]
+    let name: String
+    let store = BotsStore.shared
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 2) {
+                ForEach(Array(ids.prefix(5).enumerated()), id: \.offset) { _, id in BotFace(bot: store.bot(id), size: ids.count > 3 ? 32 : 40, blinks: true) }
+                if ids.count > 5 { Text("+\(ids.count - 5)").font(KFont.ui(13, .medium)).foregroundStyle(Palette.inkDim).padding(.leading, 3) }
+            }
+            .frame(height: 44)
+            .accessibilityHidden(true)
+            Text(name)
+                .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 11)
+                .frame(height: 26)
+                .kGlass(Capsule())
+        }
+    }
+}
+
+/// The chats' prompt bar for a room: words and dictation. A room takes no files, has no model of its own and no call.
+struct RoomPromptBar: View {
+    @Binding var draft: String
+    var focus: FocusState<Bool>.Binding
+    let working: Bool
+    var ready = true
+    let onSend: () -> Void
+    let onStop: () -> Void
+    @State private var selection: TextSelection?
+    @State private var dictation = ChatDictation()
+
+    var body: some View {
+        let has = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let stops = working && !has
+        Group {
+            if dictation.isOn {
+                DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
+                    Task {
+                        if let words = await dictation.stop() {
+                            selection = nil
+                            draft = draft.isEmpty ? words : draft + " " + words
+                        }
+                    }
+                })
+            } else {
+                ChatPromptBar(
+                    text: $draft, selection: $selection, focus: focus, placeholder: "Message the room", hasDraft: has, showsStop: stops,
+                    stopBeside: false, stopping: false, sendDisabled: !ready && !stops, sendLabel: stops ? "Stop everyone" : (working ? "Add to the queue" : "Send"),
+                    modelName: "", modelEffort: nil, canCall: false, inCall: false, boxID: "kairos-room-composer", wordsOnly: true,
+                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {},
+                    onSend: { selection = nil; onSend() }, onStop: onStop)
+            }
+        }
+        .onChange(of: dictation.phase) {
+            if case .failed(let reason) = dictation.phase {
+                BotsStore.shared.say(reason)
+                dictation.cancel()
+            }
+        }
+    }
+}
+
+/// A bot's words in a room: its small face, its name and the time, then the reply as in any chat.
+struct RoomReply<Extra: View>: View {
+    let botID: String
+    let name: String
+    let time: String
+    let text: String
+    var pinned = false
+    var highlighted = false
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            BotFace(bot: BotsStore.shared.bot(botID), size: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(name).font(KFont.ui(14.5, .semibold, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                    Text("· \(time)").font(KFont.ui(14.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                    if pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.goldText).accessibilityLabel("Pinned") }
+                }
+                MarkdownText(text: text)
+                extra
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(highlighted ? 8 : 0)
+        .overlay { if highlighted { RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+    }
+}
+
+/// One message in a room: yours on the right as in every chat, each bot's with its face and name.
 struct RoomBubble: View {
     let message: RoomMessage
     var highlighted = false
@@ -348,61 +416,68 @@ struct RoomBubble: View {
 
     var body: some View {
         if message.from == "you" {
-            HStack {
-                Spacer(minLength: 60)
-                Text(message.text)
-                    .font(KFont.ui(16.5)).foregroundStyle(Palette.onGold)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Palette.gold, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.ink, lineWidth: highlighted ? 2 : 0))
-            }
+            UserLine(text: message.text)
+                .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
         } else {
-            let bot = store.bot(message.from)
-            HStack(alignment: .bottom, spacing: 8) {
-                BotFace(bot: bot, size: 34)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(bot.name).font(KFont.ui(12.5, .semibold)).foregroundStyle(Palette.inkDim)
-                        if message.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.goldText) }
-                        Text(message.time).font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(message.text).font(KFont.ui(16.5)).foregroundStyle(Palette.ink)
-                        if let handoff = message.handoff { HandoffChip(handoff: handoff) }
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(highlighted ? Palette.gold : Palette.line, lineWidth: highlighted ? 2 : 1))
-                }
-                Spacer(minLength: 40)
+            VStack(alignment: .leading, spacing: 14) {
+                RoomReply(botID: message.from, name: store.bot(message.from).name, time: message.time, text: message.text,
+                          pinned: message.pinned, highlighted: highlighted) { EmptyView() }
+                if let handoff = message.handoff { HandoffChip(handoff: handoff) }
             }
         }
     }
 }
 
-/// "Delegated to Quill", its status and when it counts as done.
+/// "Scout handed this to Pia", with both faces. A tap shows why, how far it is and when it counts as done.
 struct HandoffChip: View {
     let handoff: Handoff
     let store = BotsStore.shared
+    @State private var open = false
 
     var body: some View {
-        NavigationLink(value: BotsRoute.botPage(handoff.to)) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.goldText)
-                    Text("\(handoff.verb) to \(store.bot(handoff.to).name)").font(KFont.ui(14, .semibold)).foregroundStyle(Palette.ink)
-                    StateTag(text: handoff.status, color: handoff.status == "Done" ? Palette.success : Palette.working, pulsing: handoff.status == "Working")
+        VStack(spacing: 8) {
+            Button { withAnimation(Motion.snappy) { open.toggle() } } label: {
+                HStack(spacing: 9) {
+                    BotFace(bot: store.bot(handoff.from), size: 18)
+                    Text(words).font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim).lineLimit(1)
+                    BotFace(bot: store.bot(handoff.to), size: 18)
                 }
-                Text(handoff.reason).font(KFont.ui(13.5)).foregroundStyle(Palette.inkDim)
-                if !handoff.doneWhen.isEmpty {
-                    Text("Done when: \(handoff.doneWhen)").font(KFont.ui(12.5)).foregroundStyle(Palette.inkFaint)
-                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background(Palette.ink.opacity(0.06), in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
+            .buttonStyle(PressStyle(scale: 0.97))
+            .accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if open {
+                NavigationLink(value: BotsRoute.botPage(handoff.to)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        StateTag(text: handoff.status, color: handoff.status == "Done" ? Palette.success : Palette.working, pulsing: handoff.status == "Working")
+                        Text(handoff.reason).font(KFont.ui(14)).foregroundStyle(Palette.ink)
+                        if !handoff.doneWhen.isEmpty {
+                            Text("Done when: \(handoff.doneWhen)").font(KFont.ui(13)).foregroundStyle(Palette.inkFaint)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .kCard(radius: Radius.card)
+                }
+                .buttonStyle(PressStyle(scale: 0.98))
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(PressStyle(scale: 0.98))
+        .frame(maxWidth: .infinity)
+    }
+
+    private var words: String {
+        let from = store.bot(handoff.from).name, to = store.bot(handoff.to).name
+        switch handoff.verb {
+        case "Asked": return "\(from) asked \(to)"
+        case "Notified": return "\(from) told \(to)"
+        default: return "\(from) handed this to \(to)"
+        }
     }
 }
 
@@ -606,7 +681,7 @@ struct BotRoomLiveScreen: View {
         let state = live.messageState(roomID)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if live.hasMore[roomID] == true {
                         Button {
                             Haptics.tap()
@@ -745,25 +820,14 @@ struct BotRoomLiveScreen: View {
         let running = room.working == true || members.contains { $0.working == true }
         let name = room.name ?? "Room"
         return VStack(spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 GlassIconButton(symbol: "chevron.left", label: "Back") { dismiss() }
                 Spacer()
                 Button {
                     Haptics.tap()
                     sheet = .settings
                 } label: {
-                    VStack(spacing: 4) {
-                        FaceStack(ids: members.compactMap(\.botId), size: 34)
-                        HStack(spacing: 4) {
-                            Image(systemName: "number").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.goldText)
-                            Text(name).font(KFont.ui(14.5, .medium)).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
-                        }
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 11)
-                        .frame(height: 26)
-                        .kGlass(Capsule())
-                    }
+                    RoomTitle(ids: members.compactMap(\.botId), name: name)
                 }
                 .buttonStyle(PressStyle(scale: 0.95))
                 .accessibilityLabel("\(name). Room settings")
@@ -878,7 +942,6 @@ struct BotRoomLiveScreen: View {
         } ?? []
         let ready = live.canSend(roomID)
         let running = room.working == true
-        let has = ready && !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 8) {
             if !suggestions.isEmpty {
                 ScrollView(.horizontal) {
@@ -899,32 +962,16 @@ struct BotRoomLiveScreen: View {
                 .scrollIndicators(.hidden)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message the room, @ to mention", text: draft, axis: .vertical)
-                    .font(KFont.ui(16.5)).foregroundStyle(Palette.ink)
-                    .lineLimit(1...5).focused($typing)
-                    .padding(.vertical, 12).padding(.leading, 16)
-                Button {
-                    if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        typing = true
-                    } else {
-                        Haptics.tap()
-                        live.send(roomID)
-                    }
-                } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(has ? Palette.onGold : Palette.inkFaint)
-                        .frame(width: 34, height: 34)
-                        .background(has ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(Palette.ink.opacity(0.08)), in: Circle())
-                        .frame(width: 44, height: 46)
-                }
-                .buttonStyle(PressStyle(scale: 0.88))
-                .disabled(!ready)
-                .accessibilityLabel("Send")
-                .padding(.trailing, 4)
-            }
-            .kGlass(RoundedRectangle(cornerRadius: Radius.group, style: .continuous))
-            .padding(.horizontal, 16)
+            RoomPromptBar(draft: draft, focus: $typing, working: running, ready: ready,
+                          onSend: {
+                              if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                  typing = true
+                              } else {
+                                  Haptics.tap()
+                                  live.send(roomID)
+                              }
+                          },
+                          onStop: { live.stop(roomID, botID: nil) })
             Text(running ? "Messages wait their turn." : live.whoAnswers(roomID))
                 .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
         }
@@ -959,7 +1006,7 @@ struct BotRoomLiveScreen: View {
     }
 }
 
-/// One desktop message: yours on the right in gold, each bot's with its face and name, a room line in the middle.
+/// One desktop message: yours on the right as in every chat, each bot's with its face and name, a room line in the middle.
 struct BotRoomLiveBubble: View {
     let message: BotRmMessageDTO
     let roomID: String
@@ -979,14 +1026,8 @@ struct BotRoomLiveBubble: View {
     }
 
     private var person: some View {
-        HStack {
-            Spacer(minLength: 60)
-            Text(message.text ?? "")
-                .font(KFont.ui(16.5)).foregroundStyle(Palette.onGold)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Palette.gold, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.ink, lineWidth: highlighted ? 2 : 0))
-        }
+        UserLine(text: message.text ?? "")
+            .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
     }
 
     private var line: some View {
@@ -1000,25 +1041,8 @@ struct BotRoomLiveBubble: View {
     private var bot: some View {
         let id = message.botId ?? ""
         let partial = message.meta?["partial"]?.bool == true
-        return HStack(alignment: .bottom, spacing: 8) {
-            BotFace(bot: store.bot(id), size: 34)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(live.name(roomID, id)).font(KFont.ui(12.5, .semibold)).foregroundStyle(Palette.inkDim)
-                    if pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.goldText) }
-                    Text(Self.time(message)).font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(message.text ?? "").font(KFont.ui(16.5)).foregroundStyle(Palette.ink)
-                    if partial {
-                        Text("Stopped part way").font(KFont.ui(12.5)).foregroundStyle(Palette.inkFaint)
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(highlighted ? Palette.gold : Palette.line, lineWidth: highlighted ? 2 : 1))
-            }
-            Spacer(minLength: 40)
+        return RoomReply(botID: id, name: live.name(roomID, id), time: Self.time(message), text: message.text ?? "", pinned: pinned, highlighted: highlighted) {
+            if partial { Text("Stopped part way").font(KFont.ui(12.5)).foregroundStyle(Palette.inkFaint) }
         }
     }
 }
@@ -1030,13 +1054,7 @@ struct BotRoomLiveOutgoingBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            HStack {
-                Spacer(minLength: 60)
-                Text(item.text)
-                    .font(KFont.ui(16.5)).foregroundStyle(Palette.onGold)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Palette.gold.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            }
+            UserLine(text: item.text).opacity(0.7)
             Text(words)
                 .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(problem ? Palette.goldText : Palette.inkFaint)
                 .multilineTextAlignment(.trailing)

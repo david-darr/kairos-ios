@@ -74,7 +74,9 @@ final class AppRouter {
         }
     }
 
-    var barHidden: Bool { !(paths[tab] ?? []).isEmpty }
+    var barHidden: Bool { !(paths[tab] ?? []).isEmpty && !barReturning }
+    /// A bot's face is flying back to Home: the bar comes up with it, before the chat is gone.
+    var barReturning = false
 
     func path(_ tab: AppTab) -> Binding<[Route]> {
         Binding(

@@ -596,6 +596,12 @@ final class SampleBackend: ChatBackend {
             modelLine: bot.model, lastID: thread.entries.last?.id)
     }
 
+    /// The sample keeps one conversation per bot: a new one starts it over.
+    func newBotThread(botID: String) async throws -> String {
+        threads[botID] = BotThread(entries: [])
+        return threadID(botID)
+    }
+
     func olderBotMessages(threadID: String, before: String) async throws -> BotMessagePage {
         BotMessagePage(entries: [], hasOlder: false, firstID: nil, leafID: nil, lastID: nil)
     }

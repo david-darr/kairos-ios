@@ -574,6 +574,22 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var failed = false
     /// Designs the reply links, drawn as cards while paired.
     var designs: [ChatThumbRef] = []
+    /// What the bot did for this reply, and what it said meanwhile. Only while it works and until the app closes: the
+    /// desktop does not send a finished reply's steps again.
+    var steps: [StepLine] = []
+    var workNotes = ""
+    var running = false
+    /// A notice of Kip's (a reminder, a meeting's prep), drawn as a gold card.
+    var notice: BotNotice?
+}
+
+/// What a gold notice card says above its words, and the reminder its buttons answer.
+nonisolated struct BotNotice: Hashable, Sendable {
+    /// "Reminder", "Meeting soon", "Prep".
+    var kind: String
+    /// "3:00 PM", as the desktop says it.
+    var when: String?
+    var reminderID: String?
 }
 
 nonisolated struct BotThreadSummary: Identifiable, Hashable, Sendable {

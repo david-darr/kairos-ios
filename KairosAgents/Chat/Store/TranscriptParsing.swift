@@ -353,6 +353,10 @@ nonisolated enum TranscriptParsing {
                 result.append(BotEntry(id: message.id, kind: .note, text: text.isEmpty ? "Handed to a teammate" : ChatFormat.oneLine(text), time: time))
                 continue
             case "fd_card":
+                if let notice = botNotice(message, content: content, time: time) {
+                    result.append(notice)
+                    continue
+                }
                 let title = frontDeskTitle(message.fdKind)
                 let text = content.isEmpty ? (message.fdData?["text"]?.string ?? message.fdData?["title"]?.string ?? "") : content
                 if !text.isEmpty { result.append(BotEntry(id: message.id, kind: .card(title: title), text: text, time: time)) }
@@ -388,6 +392,16 @@ nonisolated enum TranscriptParsing {
             }
         }
         return result
+    }
+
+    /// A reminder or a meeting's prep: its time, its title and its lines, as the desktop's card has them.
+    private static func botNotice(_ message: BotMessageDTO, content: String, time: Date?) -> BotEntry? {
+        guard message.fdKind == "reminder" || message.fdKind == "prep", let title = message.fdData?["title"]?.string, !title.isEmpty else { return nil }
+        let id = message.fdData?["reminder_id"]?.string
+        let lines = (message.fdData?["lines"]?.array ?? []).compactMap(\.string)
+        let kind = message.fdKind == "prep" ? "Prep" : (id == nil ? "Meeting soon" : "Reminder")
+        return BotEntry(id: message.id, kind: .card(title: kind), text: ([title] + lines + (content.isEmpty ? [] : [content])).joined(separator: "\n\n"),
+                        time: time, notice: BotNotice(kind: kind, when: message.fdData?["when_label"]?.string, reminderID: id))
     }
 
     static func frontDeskTitle(_ kind: String?) -> String {

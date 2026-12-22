@@ -7,6 +7,8 @@ struct AllBotsScreen: View {
     let store = BotsStore.shared
     @Environment(AppRouter.self) private var router: AppRouter?
     @State private var search = ""
+    @State private var searching = false
+    @FocusState private var searchTyping: Bool
     @State private var editing = false
     @State private var goto: BotsRoute?
     @State private var archiving: Bot?
@@ -17,8 +19,8 @@ struct AllBotsScreen: View {
     @State private var started = false
 
     var body: some View {
-        BotsPage("All bots", subtitle: subtitle, live: true, trailing: { headerButtons }) {
-            searchField
+        BotsPage("All bots", subtitle: subtitle, live: true, serifTitle: true, trailing: { headerButtons }) {
+            if searching { searchField.transition(.move(edge: .top).combined(with: .opacity)) }
             if store.liveMode, store.rosterLoad != .loaded {
                 BotsLoadNote(state: store.rosterLoad, waiting: "Reading your bots from your desktop.") {
                     Task { await store.loadRoster() }
@@ -96,18 +98,32 @@ struct AllBotsScreen: View {
             await BotsInboxLive.shared.loadInbox()
             await BotSkills.shared.loadOffer()
         }
+        // What each waiting bot asks, so its card can be answered here.
+        .task(id: "\(BotsStore.connectionKey)|\(needing.map(\.id).joined(separator: ","))") {
+            guard store.liveMode else { return }
+            for bot in needing.prefix(12) where store.cardsLoad[bot.id] == nil { await store.loadCards(bot.id) }
+        }
         .onDisappear { if goto == nil { BotSkills.shared.leftPage() } }
     }
 
     private var subtitle: String {
         if store.liveMode && store.rosterLoad != .loaded { return "Your desktop" }
-        return store.bots.count == 1 ? "1 bot" : "\(store.bots.count) bots"
+        let count = store.bots.count == 1 ? "1 bot" : "\(store.bots.count) bots"
+        let working = store.bots.filter { $0.status == .working }.count
+        return working > 0 ? "\(count) · \(working) working" : count
     }
 
     // MARK: Header
 
     private var headerButtons: some View {
         HStack(spacing: 8) {
+            GlassIconButton(symbol: "magnifyingglass", label: searching ? "Close search" : "Search bots") {
+                withAnimation(Motion.snappy) {
+                    searching.toggle()
+                    if !searching { search = "" }
+                }
+                searchTyping = searching
+            }
             if !store.liveMode { editButton }
             if store.liveMode { newBotButton }
             moreMenu
@@ -167,6 +183,7 @@ struct AllBotsScreen: View {
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkFaint)
             TextField(store.liveMode ? "Search bots" : "Search bots and conversations", text: $search).font(KFont.ui(16)).foregroundStyle(Palette.ink)
                 .autocorrectionDisabled()
+                .focused($searchTyping)
             if !search.isEmpty {
                 Button { search = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.inkFaint).frame(width: 44, height: 44)
@@ -213,7 +230,6 @@ struct AllBotsScreen: View {
 
     private var pinnedRow: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Pinned").padding(.horizontal, 4)
             if store.movablePins.isEmpty {
                 HintLine(text: "Pin a bot from its menu to keep it here and on Home.")
             }
@@ -221,13 +237,11 @@ struct AllBotsScreen: View {
                 HStack(spacing: 14) {
                     ForEach(store.pinned, id: \.self) { id in
                         let bot = store.bot(id)
-                        Button { open(id) } label: {
-                            VStack(spacing: 6) {
-                                BotFace(bot: bot, size: 70, showStatus: true, blinks: true)
-                                    .overlay(alignment: .topTrailing) {
-                                        let count = store.needsCount(id)
-                                        if count > 0 { CountBadge(count: count).offset(x: 4, y: -2) }
-                                    }
+                        Button { open(id, from: "all-pin") } label: {
+                            VStack(spacing: 12) {
+                                BadgedFace(bot: bot, size: 70, showStatus: true)
+                                    .faceDeparts("all-pin", id)
+                                    .background(alignment: .bottom) { FaceGlow(bot: bot, width: 70).offset(y: 10) }
                                 Text(bot.name).font(KFont.ui(13.5)).foregroundStyle(Palette.ink)
                             }
                             .frame(width: 78)
@@ -235,6 +249,18 @@ struct AllBotsScreen: View {
                         .buttonStyle(PressStyle(scale: 0.92))
                         .contextMenu { menuItems(bot) }
                         .accessibilityLabel("\(bot.name), \(bot.statusWord)")
+                    }
+                    ForEach(store.teams.filter { ChatStore.shared.isPinned(team: $0.id) }) { team in
+                        Button { Haptics.tap(); goto = .team(team.id) } label: {
+                            VStack(spacing: 12) {
+                                TeamFace(team: team, size: 70)
+                                Text(team.name).font(KFont.ui(13.5)).foregroundStyle(Palette.ink).lineLimit(1)
+                            }
+                            .frame(width: 78)
+                        }
+                        .buttonStyle(PressStyle(scale: 0.92))
+                        .contextMenu { teamPinButton(team) }
+                        .accessibilityLabel("\(team.name), a team")
                     }
                 }
                 .padding(.vertical, 4)
@@ -257,9 +283,26 @@ struct AllBotsScreen: View {
     /// Only the bots that need the person: asking, or holding something to answer. Working bots are not here.
     @ViewBuilder
     private var needsYou: some View {
-        let bots = needing
-        // Under the skill cards the rows share their heading.
-        if !bots.isEmpty { section(BotSkills.shared.asks().isEmpty ? "Needs you" : "", bots, team: nil) }
+        // Under the skill cards the rest shares their heading.
+        let title = BotSkills.shared.asks().isEmpty ? "Needs you" : ""
+        let asks = needing.map { bot in
+            (bot: bot, cards: store.needs.filter { $0.botID == bot.id && $0.settled == nil },
+             rows: store.liveMode ? BotsInboxLive.shared.needsRows(bot.id).filter { $0.skill == nil } : [])
+        }
+        // What each bot asks, answered here with the same cards as on its page. A bot whose ask is not read yet, or
+        // that says only that it needs you, keeps its row.
+        let answerable = asks.filter { !$0.cards.isEmpty || !$0.rows.isEmpty }
+        let others = asks.filter { $0.cards.isEmpty && $0.rows.isEmpty }.map(\.bot)
+        if !answerable.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                if !title.isEmpty { SectionLabel(text: title).padding(.horizontal, 4) }
+                ForEach(answerable, id: \.bot.id) { ask in
+                    ForEach(ask.cards, id: \.viewKey) { NeedsCardView(card: $0) }
+                    ForEach(ask.rows, id: \.id) { InboxRowCard(row: $0) }
+                }
+            }
+        }
+        if !others.isEmpty { section(answerable.isEmpty ? title : "", others, team: nil) }
     }
 
     @ViewBuilder
@@ -287,7 +330,7 @@ struct AllBotsScreen: View {
                 SectionLabel(text: title)
                 if let team {
                     NavigationLink(value: BotsRoute.team(team.id)) {
-                        Text(team.paused ? "Paused" : "Team").font(KFont.ui(13, .medium)).foregroundStyle(Palette.goldText)
+                        Text(team.paused ? "Paused" : "Team page").font(KFont.ui(13, .medium)).foregroundStyle(Palette.goldText)
                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                 }
@@ -310,9 +353,10 @@ struct AllBotsScreen: View {
         let line = conversation?.preview.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let unread = conversation?.unread ?? false
         return HStack(spacing: 12) {
-            Button { open(bot.id) } label: {
+            Button { open(bot.id, from: "all-row") } label: {
                 HStack(spacing: 12) {
                     BotFace(bot: bot, size: 48, showStatus: true)
+                        .faceDeparts("all-row", bot.id)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 5) {
                             Text(bot.name).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink)
@@ -323,14 +367,20 @@ struct AllBotsScreen: View {
                                 Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.inkFaint).accessibilityLabel("Pinned")
                             }
                         }
-                        // The newest message with this bot, as Home's chats show it; its job until they have talked.
-                        Text(line.isEmpty ? bot.role : line)
+                        // Its job and the newest message with it, as Home's chats show it.
+                        Text(line.isEmpty ? bot.role : "\(bot.role) · \(line)")
                             .font(KFont.ui(13.5, unread ? .medium : .regular))
                             .foregroundStyle(unread ? Palette.ink.opacity(0.9) : Palette.inkDim)
                             .lineLimit(1)
-                        Text(bot.statusWord).font(KFont.ui(12.5)).foregroundStyle(bot.statusColor)
                     }
                     Spacer(minLength: 4)
+                    // Working or asleep says so; otherwise when they last talked.
+                    let when = conversation?.time ?? ""
+                    let quiet = bot.status == .online && !when.isEmpty
+                    Text(quiet ? when : bot.statusWord)
+                        .font(KFont.ui(13.5, relativeTo: .footnote))
+                        .foregroundStyle(quiet ? Palette.inkFaint : bot.statusColor)
+                        .lineLimit(1).fixedSize()
                     if unread {
                         Circle().fill(Palette.gold).frame(width: 10, height: 10)
                             .accessibilityLabel("Unread")
@@ -341,14 +391,8 @@ struct AllBotsScreen: View {
             }
             .buttonStyle(PressStyle(scale: 0.98))
             .contextMenu { menuItems(bot) }
-            Menu { menuItems(bot) } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.inkDim)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("More for \(bot.name)")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
+        .padding(.horizontal, 14)
         .frame(minHeight: 68)
     }
 
@@ -456,11 +500,12 @@ struct AllBotsScreen: View {
 
     // MARK: Actions
 
-    private func open(_ id: String) {
+    /// `from`: which of the bot's faces was tapped, so the chat opens from it.
+    private func open(_ id: String, from place: String = "") {
         Haptics.tap()
         if let router {
             // Opened from Home's All bots tile, this page is a cover over Home: pushing on Home closes it.
-            router.push(.bot(id), on: .home)
+            FaceDeparture.shared.leave(place, id, home: false) { router.push(.bot(id), on: .home) }
         } else {
             goto = .botPage(id)
         }

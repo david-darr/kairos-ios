@@ -36,7 +36,7 @@ struct HomeView: View {
                 if !regular {
                     PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
                         switch face {
-                        case .bot(let bot): router.push(.bot(bot.id), on: .home)
+                        case .bot(let bot): FaceDeparture.shared.leave("home", bot.id, home: true) { router.push(.bot(bot.id), on: .home) }
                         case .allBots: router.allBotsShown = true
                         case .team(let team): openTeam = team
                         }
