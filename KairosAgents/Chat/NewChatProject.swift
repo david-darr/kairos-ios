@@ -61,6 +61,8 @@ struct NewChatProjectPicker: View {
 
 // MARK: - Checks
 
+#if DEBUG
+
 /// What the desktop is asked for when a new chat starts, through the real chat state on the sample desktop.
 @MainActor
 enum NewChatProjectChecks {
@@ -105,3 +107,4 @@ struct NewChatProjectChecksPage: View {
         ChecksPage(title: "New chat project", page: 1, run: NewChatProjectChecks.run)
     }
 }
+#endif
