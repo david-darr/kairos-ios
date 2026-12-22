@@ -1,0 +1,5 @@
+# Chat openings, recorded (Tools/screenshots.sh -kRecord).
+open-short -kScreen openshort -kRecord YES -kAppearance night
+open-long -kScreen openlong -kRecord YES -kAppearance night
+open-slow -kScreen openslow -kRecord YES -kAppearance night
+open-cached -kScreen opencached -kRecord YES -kAppearance night

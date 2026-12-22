@@ -106,6 +106,12 @@ final class SampleBackend: ChatBackend {
                            activity: "Drafting section 2", startedAt: Date().addingTimeInterval(-40), endedAt: nil),
         ]
         chats["c-bike"] = bike
+        #if DEBUG
+        // The chat-open recordings (Tools/screens/chat-open.txt): a long chat with lists and code, read at once or late.
+        for id in ["c-long", "c-long-slow"] {
+            chats[id] = Chat(title: "A long chat", entries: Self.longEntries())
+        }
+        #endif
 
         chats["c-inbox"] = pair("Summarise my inbox", "Summarise my inbox from this morning.",
                                 "Four need a reply. One is from the landlord, about the lease renewal, and wants an answer by Friday. The other three are newsletters you can skip.")
@@ -247,11 +253,27 @@ final class SampleBackend: ChatBackend {
         return ModelUsageGroup.groups(plan)
     }
 
+    #if DEBUG
+    private static func longEntries() -> [TranscriptEntry] {
+        (0..<24).flatMap { n -> [TranscriptEntry] in
+            let code = "```swift\nfunc step\(n)(_ items: [Int]) -> Int {\n    items.filter { $0 > \(n) }.reduce(0, +)\n}\n```"
+            let reply = n % 3 == 0
+                ? "Here is step \(n).\n\n\(code)\n\nIt adds what is over \(n)."
+                : n % 3 == 1 ? "## Step \(n)\n\n- Measure the chain\n- Clean it with a brush\n- Oil each link, then wipe off the rest\n\nThat is all of step \(n)."
+                : "Step \(n) is short."
+            return [TranscriptEntry(id: "long-u\(n)", role: .user, text: "What is step \(n)?", index: n * 2),
+                    TranscriptEntry(id: "long-a\(n)", role: .assistant, text: reply, index: n * 2 + 1)]
+        }
+    }
+    #endif
+
     // MARK: Model chats
 
     func openModelChat(_ id: String) async throws -> ModelChatSnapshot {
         announce()
         guard let chat = chats[id] else { throw ChatFailure("That chat is not in the sample data.") }
+        // Stands in for a desktop that answers after the screen is up.
+        if id == "c-long-slow" { try? await Task.sleep(for: .milliseconds(900)) }
         if let index = conversations.firstIndex(where: { $0.id == id }) { conversations[index].unread = false }
         return ModelChatSnapshot(title: chat.title, entries: chat.entries, settings: chat.settings, starred: chat.starred,
                                  contextPercent: 15.8, background: chat.background)

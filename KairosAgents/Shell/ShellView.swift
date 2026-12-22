@@ -190,6 +190,18 @@ enum DebugScreens {
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
+        // Recorded openings: Home first, then the push, so the recording holds every frame of it.
+        case "openshort", "openlong", "openslow", "opencached":
+            let id = ["openshort": "c-zip", "openslow": "c-long-slow"][name] ?? "c-long"
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                router.push(.chat(id), on: .home)
+                guard name == "opencached" else { return }
+                try? await Task.sleep(for: .seconds(2))
+                router.paths[.home] = []
+                try? await Task.sleep(for: .seconds(1.5))
+                router.push(.chat(id), on: .home)
+            }
         case "chatlive", "modelsheet", "tools", "chatmore", "docviewer", "chatfile", "chatfilediff": router.push(.chat("c-bike"), on: .home)
         case "newchat": router.push(.newChat, on: .home)
         case "make": router.select(.make)

@@ -126,6 +126,18 @@ sleep 12
 shot() {
   local name="$1"; shift
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  # "-kRecord YES" records the launch as a video (chat openings are checked frame by frame).
+  if [[ " $* " == *" -kRecord YES "* ]]; then
+    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$name.mp4" >/dev/null 2>&1 &
+    local recorder=$!
+    sleep 1
+    xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null
+    sleep 10
+    kill -INT "$recorder"
+    wait "$recorder" || true
+    echo "recorded $name"
+    return
+  fi
   xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null
   sleep "${WAIT:-5}"
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1
