@@ -201,6 +201,11 @@ enum DebugScreens {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
                 router.push(.chat(id), on: .home)
+                #if DEBUG
+                // "-kStream <seconds>": that long after opening, a made-up reply starts to arrive (real-tap checks).
+                let wait = UserDefaults.standard.double(forKey: "kStream")
+                if wait > 0 { ChatStore.shared.debugStream(id, after: wait) }
+                #endif
                 guard name == "opencached" else { return }
                 try? await Task.sleep(for: .seconds(2))
                 router.paths[.home] = []

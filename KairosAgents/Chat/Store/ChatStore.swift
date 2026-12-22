@@ -545,6 +545,23 @@ final class ChatStore {
 extension ChatStore {
     /// Checks only: put a turn in place (or take it away) without the live stream, so no Live Activity starts.
     func debugSetRun(_ chatID: String, _ run: RunState?) { runs[chatID] = run }
+
+    /// Real-tap checks only: a made-up reply that arrives a few words at a time for about a minute.
+    func debugStream(_ chatID: String, after wait: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(wait))
+            var run = RunState(turnID: "debug-stream", prompt: "One more thing: what about Sunday?")
+            run.steps = [StepLine(id: "s1", text: "Read the opening hours", done: true, failed: false, name: "Read"),
+                         StepLine(id: "s2", text: "Checking Sunday", done: false, failed: false, name: "Read")]
+            for part in 1...300 {
+                run.text += part % 30 == 0 ? "Line \(part).\n\n" : "The shop could open late on Sunday. "
+                runs[chatID] = run
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            run.status = .done
+            runs[chatID] = run
+        }
+    }
 }
 #endif
 

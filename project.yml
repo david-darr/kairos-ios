@@ -83,6 +83,7 @@ targets:
     sources:
       - Tools/screens/IPadScreenshots.swift
       - Tools/screens/PickerChecks.swift
+      - Tools/screens/ChatTapChecks.swift
       - path: Tools/screens/ipad.txt
         buildPhase: resources
     dependencies:
