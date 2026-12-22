@@ -547,6 +547,15 @@ extension ChatStore {
     func debugSetRun(_ chatID: String, _ run: RunState?) { runs[chatID] = run }
 
     /// Real-tap checks only: a made-up reply that arrives a few words at a time for about a minute.
+    /// A made-up reply that stays at work, for pictures of the work card and Kip's work row.
+    func debugWork(_ chatID: String) {
+        var run = RunState(turnID: "debug-work", prompt: "Check reviews for Ride Lab too", startedAt: Date().addingTimeInterval(-42))
+        run.steps = [StepLine(id: "w1", text: "Opened the shop's reviews", done: true), StepLine(id: "w2", text: "Read the newest 40", done: true),
+                     StepLine(id: "w3", text: "Compared three shops", done: true), StepLine(id: "w4", text: "Read the opening hours", done: true),
+                     StepLine(id: "w5", text: "Summing up what people say", done: false)]
+        runs[chatID] = run
+    }
+
     func debugStream(_ chatID: String, after wait: Double) {
         Task {
             try? await Task.sleep(for: .seconds(wait))

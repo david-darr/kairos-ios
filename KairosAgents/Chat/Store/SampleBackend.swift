@@ -177,6 +177,12 @@ final class SampleBackend: ChatBackend {
             case .receipt(let text): entries.append(BotEntry(id: id, kind: .receipt, text: text))
             }
         }
+        #if DEBUG
+        if botID == "kip", UserDefaults.standard.bool(forKey: "kKipNotice") {
+            entries.append(BotEntry(id: "kip-notice", kind: .card(title: "Reminder"), text: "Send the report\n\nThe draft is ready in your Library.",
+                                    notice: ChatNotice(kind: "Reminder", when: "3:00 PM", reminderID: "a")))
+        }
+        #endif
         var thread = BotThread(entries: entries)
         if botID == "scout" {
             thread.requests = [PendingRequest(
@@ -634,7 +640,7 @@ final class SampleBackend: ChatBackend {
         let run = RunState(turnID: turnID, title: SampleData.bot(botID).name, prompt: text, startedAt: Date(), provider: "Claude")
         runs[threadID] = run
         onEvent?(.started(chatID: threadID, run: run))
-        play(chatID: threadID, turnID: turnID, steps: ["thinking"], reply: reply, delay: 0.5)
+        play(chatID: threadID, turnID: turnID, steps: ["Reading your message"], reply: reply, delay: 0.5)
         return BotSendOutcome(queued: false, turnID: turnID, leafID: thread.entries.last?.id)
     }
 

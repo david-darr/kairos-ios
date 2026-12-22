@@ -198,6 +198,19 @@ enum DebugScreens {
                 }
             }
             #endif
+        case "botmore": router.push(.bot("kip"), on: .home)
+        case "scout", "scoutwork", "kipwork", "scoutmore":
+            let id = name.hasPrefix("kip") ? "kip" : "scout"
+            if name == "scoutmore" { router.debugScreen = "botmore" }
+            router.push(.bot(id), on: .home)
+            #if DEBUG
+            if name.hasSuffix("work") {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1))
+                    if let thread = ChatStore.shared.botChat(id).threadID { ChatStore.shared.debugWork(thread) }
+                }
+            }
+            #endif
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
