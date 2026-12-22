@@ -115,7 +115,15 @@ struct BotPanelRoot: View {
             guard store.bot(botID).isKip else { return }
             await kipToday.load(sample: !store.liveMode)
             // Today is his page's first view; a page opened on another section stays there.
-            if kipToday.available, startTab == .inbox, tab == .details { tab = .today }
+            if kipToday.available, startTab == .inbox, tab == .details {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) {
+                    shown = .today
+                    cameFrom = .today
+                    tab = .today
+                }
+            }
         }
         .onChange(of: tab) { _, new in
             guard new != shown else { return }
@@ -186,7 +194,7 @@ struct BotPanelRoot: View {
                 .opacity(flight?.flying == true && !reduceMotion ? 0 : 1)
                 .overlay {
                     StatusDot(status: bot.status, size: 17).offset(x: 34, y: 36)
-                        .opacity(flight?.flying == true ? Double(flight?.progress ?? 1) : 1)
+                        .opacity(flight?.flying == true && !reduceMotion ? 0 : 1)
                 }
                 .background(alignment: .bottom) { FaceGlow(bot: bot, width: 104).offset(y: 14) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { flight?.hero = $0 }

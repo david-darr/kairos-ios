@@ -156,6 +156,10 @@ private struct BotChatScreen: View {
         // A design opened from one desktop or account closes when the phone unpairs or the account changes.
         .onChange(of: ChatThumbAccount.key) { openDesign = nil }
         .task { await chat.load() }
+        .task {
+            // His page opens on Today at once, instead of changing to it under the face.
+            if bot.isKip { await KipTodayModel.shared.load(sample: chat.isSample) }
+        }
         .readsWhileOpen(chat)
         .onChange(of: dictation.phase) {
             if case .failed(let reason) = dictation.phase {
@@ -425,7 +429,7 @@ private struct BotChatScreen: View {
         guard page == nil else { return }
         Haptics.thud()
         typing = false
-        let flight = FaceFlight(source: faceFrame, picture: faceFrame.width > 0 ? ScreenPicture.now() : nil)
+        let flight = FaceFlight(source: faceFrame, picture: faceFrame.width > 0 ? ScreenPicture.now() : nil, dotAtStart: false, dotAtEnd: true)
         flight.under = { ScreenPicture.underCover() }
         flight.closed = { landed in
             var still = Transaction()

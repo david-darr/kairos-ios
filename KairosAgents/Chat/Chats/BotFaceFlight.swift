@@ -33,8 +33,12 @@ enum ScreenPicture {
         return scene?.keyWindow ?? scene?.windows.first
     }
 
-    /// What the person sees now, covers included.
-    static func now() -> UIView? { window?.snapshotView(afterScreenUpdates: false) }
+    /// What the person sees now: the top cover, or the app under it. (The window itself gives no picture on iOS 26.)
+    static func now() -> UIView? {
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top?.view.snapshotView(afterScreenUpdates: false)
+    }
 
     /// What lies under a full-screen cover.
     static func underCover() -> UIView? { window?.rootViewController?.view.snapshotView(afterScreenUpdates: false) }
@@ -73,13 +77,19 @@ final class FaceFlight {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var heroFound: (() -> Void)?
     @ObservationIgnored var reduceMotion = false
+    /// The status dot: worn at the face's start, and on the page.
+    let dotAtStart: Bool
+    let dotAtEnd: Bool
+    @ObservationIgnored private let ticks = FrameTicks()
     /// What closes the page. true: the face is back in its place, so the page goes without a movement of its own.
     @ObservationIgnored var closed: (_ landed: Bool) -> Void = { _ in }
     /// The screen to draw while closing, taken afresh so the chat has not gone old under the page.
     @ObservationIgnored var under: () -> UIView? = { nil }
 
     /// `picture` nil: nothing to travel from (a debug picture, a link); the page is simply there.
-    init(source: CGRect, picture: UIView?) {
+    init(source: CGRect, picture: UIView?, dotAtStart: Bool, dotAtEnd: Bool) {
+        self.dotAtStart = dotAtStart
+        self.dotAtEnd = dotAtEnd
         self.source = source
         self.picture = picture
         flying = picture != nil
@@ -92,8 +102,9 @@ final class FaceFlight {
         let go = { [weak self] in
             guard let self else { return }
             self.heroFound = nil
-            // One turn of the run loop: the first frame shows the face where it was tapped.
-            DispatchQueue.main.async { self.move(to: 1) }
+            // The first frame shows the face where it was tapped, however long the page took to build.
+            let mine = self.generation
+            self.ticks.after(2) { if self.generation == mine { self.move(to: 1) } }
         }
         if hero != .zero { go(); return }
         heroFound = go
@@ -104,9 +115,13 @@ final class FaceFlight {
     }
 
     func close() {
-        if !flying { lift() }
+        guard !flying else { return fold() }
+        lift()
         guard flying else { return closed(false) }
-        move(to: 0) { [weak self] in self?.closed(true) }
+        // The picture and the face are on screen once before they move.
+        generation += 1
+        let mine = generation
+        ticks.after(2) { [weak self] in if let self, self.generation == mine { self.fold() } }
     }
 
     /// The page is pulled down by `distance`: it folds that far and follows the finger.
@@ -126,6 +141,8 @@ final class FaceFlight {
         if distance > 70 { close() } else if flying { move(to: 1) }
     }
 
+    private func fold() { move(to: 0) { [weak self] in self?.closed(true) } }
+
     private func lift() {
         picture = under()
         flying = picture != nil && source.width > 0
@@ -144,6 +161,32 @@ final class FaceFlight {
             }
             then?()
         }
+    }
+}
+
+/// Runs something once a number of frames have been drawn.
+private final class FrameTicks: NSObject {
+    private var link: CADisplayLink?
+    private var left = 0
+    private var then: (() -> Void)?
+
+    func after(_ frames: Int, then: @escaping () -> Void) {
+        link?.invalidate()
+        left = frames
+        self.then = then
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick() {
+        left -= 1
+        guard left <= 0 else { return }
+        link?.invalidate()
+        link = nil
+        let then = then
+        self.then = nil
+        then?()
     }
 }
 
@@ -195,6 +238,11 @@ struct FaceFlightLayer: View {
     private func face(_ start: CGRect, hero: CGRect, _ p: CGFloat) -> some View {
         if hero.width > 0 {
             BadgedFace(bot: bot, size: hero.width)
+                .overlay {
+                    StatusDot(status: bot.status, size: hero.width * 0.163)
+                        .offset(x: hero.width * 0.327, y: hero.width * 0.346)
+                        .opacity(Double((flight.dotAtStart ? 1 - p : 0) + (flight.dotAtEnd ? p : 0)))
+                }
                 .scaleEffect(start.width / hero.width + (1 - start.width / hero.width) * p)
                 .position(x: start.midX + (hero.midX - start.midX) * p, y: start.midY + (hero.midY - start.midY) * p)
         }
@@ -254,7 +302,7 @@ final class FaceDeparture {
     func take(_ botID: String) -> (flight: FaceFlight, home: Bool)? {
         guard let waiting, waiting.botID == botID, Date().timeIntervalSince(waiting.at) < 2 else { return nil }
         self.waiting = nil
-        return (FaceFlight(source: waiting.source, picture: waiting.picture), waiting.home)
+        return (FaceFlight(source: waiting.source, picture: waiting.picture, dotAtStart: true, dotAtEnd: false), waiting.home)
     }
 }
 
