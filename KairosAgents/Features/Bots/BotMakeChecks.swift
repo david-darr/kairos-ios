@@ -50,7 +50,7 @@ nonisolated enum BotMakeChecks {
             let body = BotMakeWire.body(draft, base: base, defaults: saved)
             try expect(JSONSerialization.isValidJSONObject(body), "not JSON")
             try expect(Set(body.keys) == ["profile", "approval_mode", "use_defaults", "origin"], "simple keys \(body.keys.sorted())")
-            try expect(body["use_defaults"] as? Bool == true && body["approval_mode"] as? String == "ask", "defaults and approval")
+            try expect(body["use_defaults"] as? Bool == true && body["approval_mode"] as? String == "full", "defaults and approval")
             let sent = profile(body)
             try expect(sent["name"] as? String == "Juniper Two" && sent["color"] as? String == "#b5c7a5", "name and colour")
             try expect((sent["avatar"] as? [String: Any])?["shape"] as? String == "round", "look")
@@ -66,13 +66,13 @@ nonisolated enum BotMakeChecks {
             draft.routines[0].on = false
             draft.toolServers = ["m2", "m1"]
             draft.channel = "telegram"
-            draft.approval = .full
+            draft.approval = .edits
             draft.modelTouched = true
             draft.modelID = "e2"
             let body = BotMakeWire.body(draft, base: base, defaults: saved)
             try expect((body["routines"] as? [Any])?.isEmpty == true && (body["memory_seed"] as? [Any])?.isEmpty == true, "cleared lists are sent")
             try expect(body["integration_ids"] as? [String] == ["m1", "m2"] && body["keep_signed_in"] as? Bool == true, "access")
-            try expect(body["approval_mode"] as? String == "full" && body["use_defaults"] as? Bool == true, "approval")
+            try expect(body["approval_mode"] as? String == "edits" && body["use_defaults"] as? Bool == true, "approval")
             let model = body["model"] as? [String: Any]
             try expect(model?["endpoint_id"] as? String == "e2" && model?["model_override"] is NSNull, "model")
             try expect(profile(body)["deliver_to_channel"] as? String == "telegram", "channel")
@@ -80,6 +80,27 @@ nonisolated enum BotMakeChecks {
             let cleared = BotMakeWire.body(draft, base: base, defaults: saved)
             try expect(cleared["use_defaults"] as? Bool == false && profile(cleared)["soul"] as? String == "", "a cleared text stays cleared")
             return "everything changed is sent; cleared stays cleared"
+        },
+        DecodeCheck("botmake.approval") {
+            let saved = try defaults()
+            func sent(_ draft: NewBotDraft) -> String? { BotMakeWire.body(draft, base: draft, defaults: saved)["approval_mode"] as? String }
+            var start = BotMakeWire.starters[0]
+            for kind in [BotMakeWire.StartKind.preset, .ready, .sentence] {
+                start.approvalMode = nil
+                try expect(sent(BotMakeWire.draft(from: start, kind: kind, defaults: saved, taken: [])) == "full", "\(kind) names none")
+                start.approvalMode = "auto"
+                try expect(sent(BotMakeWire.draft(from: start, kind: kind, defaults: saved, taken: [])) == "auto", "\(kind) names auto")
+            }
+            let named = try KJSON.decode(BotMakeDefaultsViewDTO.self, from: #"{"defaults": {"approval_mode": "edits"}}"#).defaults
+            try expect(sent(BotMakeWire.blank(named)) == "edits", "a saved default is kept")
+            start.approvalMode = nil
+            try expect(sent(BotMakeWire.draft(from: start, kind: .preset, defaults: named, taken: [])) == "edits", "the default is under a start")
+            var changed = BotMakeWire.blank(saved)
+            changed.approval = .ask
+            try expect(sent(changed) == "ask", "changed to Ask on the form")
+            try expect(sent(BotMakeWire.blank(saved, approval: .ask)) == "ask" && BotMakeWire.named("custom") == .ask
+                       && BotMakeWire.named("whatever") == nil, "an account that starts at Ask")
+            return "Full unless something names another"
         },
         DecodeCheck("botmake.preset") {
             let saved = try defaults()

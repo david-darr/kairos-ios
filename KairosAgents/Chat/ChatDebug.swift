@@ -49,6 +49,7 @@ enum ChatDebug {
         case "approval-checks-2": return AnyView(ApprovalTextChecksPage(page: 2))
         case "approval-checks-3": return AnyView(ApprovalTextChecksPage(page: 3))
         case "approval-checks-4": return AnyView(ApprovalTextChecksPage(page: 4))
+        case "unsent-checks": return AnyView(ChecksPage(title: "Unsent text", run: UnsentTextChecks.run))
         case "project-checks": return AnyView(NewChatProjectChecksPage())
 
         // The workspace file reader in each state.

@@ -162,9 +162,8 @@ private struct BotChatScreen: View {
             chat.notice = nil
         }
         .onChange(of: chat.restoredDraft) {
-            guard let text = chat.restoredDraft else { return }
-            draft = text
-            chat.restoredDraft = nil
+            // The store has put the words in the box already.
+            if chat.restoredDraft != nil { chat.restoredDraft = nil }
         }
         .onChange(of: store.generation) { dismiss() }
     }

@@ -110,6 +110,14 @@ struct BotCreateSheet: View {
         }
     }
 
+    /// The approval as its menu shows it. Going back to Full access is held to confirm.
+    private var approvalTitle: Binding<String> {
+        Binding(get: { draft.approval.longTitle }, set: { title in
+            guard let level = ApprovalLevel.allCases.first(where: { $0.longTitle == title }), level != draft.approval else { return }
+            if level == .full { confirmFull = true } else { draft.approval = level }
+        })
+    }
+
     private var simple: some View {
         VStack(alignment: .leading, spacing: 16) {
             FieldCard(title: "Name", text: $draft.name, placeholder: "e.g. Juniper", limit: 100)
@@ -145,7 +153,14 @@ struct BotCreateSheet: View {
             }
             .padding(14)
             .kCard(radius: Radius.group)
-            HintLine(text: live && draft.approval == .ask ? "It asks before it acts. You can change anything later." : "It starts with your saved defaults. You can change anything later.", symbol: "info.circle")
+            if live {
+                BotsSection {
+                    MenuRow(title: "Approval", symbol: draft.approval.symbol, options: ApprovalLevel.allCases.map(\.longTitle), selection: approvalTitle)
+                }
+                HintLine(text: draft.approval.hint, symbol: "info.circle")
+            } else {
+                HintLine(text: "It starts with your saved defaults. You can change anything later.", symbol: "info.circle")
+            }
         }
     }
 

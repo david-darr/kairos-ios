@@ -147,10 +147,14 @@ final class BotMakeLive {
 
     // MARK: Starts
 
-    func blank() -> NewBotDraft { BotMakeWire.blank(defaults) }
+    /// Full access, as on the desktop. An account that is not an admin starts at Ask: the desktop refuses Full to one
+    /// without access to the computer, and does not tell this phone which those are.
+    private var approval: ApprovalLevel { debugging || Connection.shared.desktop?.isAdmin == true ? .full : .ask }
+
+    func blank() -> NewBotDraft { BotMakeWire.blank(defaults, approval: approval) }
 
     func draft(_ start: BotMakeStartDTO, _ kind: BotMakeWire.StartKind) -> NewBotDraft {
-        BotMakeWire.draft(from: start, kind: kind, defaults: defaults, taken: taken)
+        BotMakeWire.draft(from: start, kind: kind, defaults: defaults, taken: taken, approval: approval)
     }
 
     nonisolated enum Described { case draft(NewBotDraft), refused(String), busy }
@@ -169,6 +173,7 @@ final class BotMakeLive {
             }
             start.routines = raw.routines
             start.memorySeed = raw.memorySeed
+            start.approvalMode = raw.approvalMode
             var draft = draft(start, .sentence)
             draft.drafted = true
             return .draft(draft)

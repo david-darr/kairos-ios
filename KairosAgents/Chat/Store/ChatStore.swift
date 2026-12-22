@@ -37,6 +37,8 @@ final class ChatStore {
     @ObservationIgnored private var openChats: Set<String> = []
     @ObservationIgnored private var openBots: Set<String> = []
     @ObservationIgnored private var polls = 0
+    /// The desktop and account the chats on screen belong to.
+    @ObservationIgnored private var shownAccount = UnsentText.sample
     @ObservationIgnored private var loadingHome = false
 
     private static let teamPinsKey = "homeTeamPins"
@@ -63,7 +65,11 @@ final class ChatStore {
     /// The connection moved between sample data and a paired desktop (or the other way).
     private func connectionChanged() {
         let wantSample = connection.usesSampleData
-        if wantSample != backend.isSample {
+        // The unsent words change hands first: the chats made below read them.
+        UnsentText.shared.follow()
+        let account = BotsStore.accountKey
+        if wantSample != backend.isSample || account != shownAccount {
+            shownAccount = account
             backend.onEvent = nil
             backend = wantSample ? SampleBackend() : LiveBackend(connection: connection)
             isSample = wantSample
@@ -77,6 +83,7 @@ final class ChatStore {
             runs = [:]
             modelChats = [:]
             botChats = [:]
+            madeChats = [:]
             threadOwners = [:]
             homeLoaded = false
             homeError = nil
@@ -338,9 +345,10 @@ final class ChatStore {
         return state
     }
 
-    /// A brand new model chat that starts in this project.
-    func newModelChat(inProject projectID: String) -> ModelChatState {
-        let state = ModelChatState(store: self, id: nil)
+    /// The New chat screen: a brand new model chat, in this project if one is named. What was typed there and not sent
+    /// is still in its box.
+    func newModelChat(inProject projectID: String?) -> ModelChatState {
+        let state = ModelChatState(store: self, id: nil, place: UnsentText.newChat(inProject: projectID))
         state.projectID = projectID
         return state
     }
@@ -384,6 +392,7 @@ final class ChatStore {
 
     fileprivate func removed(chatID: String) {
         modelChats[chatID] = nil
+        UnsentText.shared.set("", at: UnsentText.chat(chatID))
         runs[chatID] = nil
         withAnimation(Motion.snappy) { conversations.removeAll { $0.id == chatID } }
         refreshHomeSoon()
@@ -581,7 +590,13 @@ final class ModelChatState {
     /// The project a new chat joins when it is made on the desktop.
     fileprivate(set) var projectID: String?
     /// The composer's words, and the approval card the draft was begun under (specs/phone-api.md, text controls).
-    private(set) var composer = ApprovalTextDraft()
+    private(set) var composer = ApprovalTextDraft() {
+        didSet { if composer.text != oldValue.text { keepWords() } }
+    }
+    /// The box the unsent words are kept under. nil for a chat no person types a first message in.
+    @ObservationIgnored private var place: String?
+    /// The words that were in the box when a sent message was taken into it to edit. They stay the ones kept.
+    @ObservationIgnored private var setAside: String?
     /// Words answering a card are on their way to the desktop.
     private(set) var answeringInWords = false
     /// The "Switch to Full access" button's offer, from a line that arrived on the live stream while the chat was open.
@@ -601,9 +616,10 @@ final class ModelChatState {
     @ObservationIgnored private var cardsStamp: ChatCardsStamp?
     @ObservationIgnored private var cardsPlaced: [String: [ChatThumbDesign]] = [:]
 
-    init(store: ChatStore, id: String?) {
+    init(store: ChatStore, id: String?, place: String? = nil) {
         self.store = store
         self.id = id
+        self.place = id.map(UnsentText.chat) ?? place
         // The name the list already shows, so a chat does not open as "New chat" and then rename itself.
         if let known = store.conversations.first(where: { $0.id == id }) { title = known.title }
         settings = store.isSample ? SampleBackend.settings : ChatSettings()
@@ -615,6 +631,35 @@ final class ModelChatState {
         }
         tray.onNotice = { [weak self] words in self?.notice = words }
         tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
+        // Words kept from before are the app's to put back, so they never answer an approval card.
+        let kept = self.place.map(UnsentText.shared.text) ?? ""
+        if !kept.isEmpty { composer.filled(kept) }
+    }
+
+    private func keepWords() {
+        guard let place, setAside == nil else { return }
+        UnsentText.shared.set(composer.text, at: place)
+    }
+
+    /// Put unsent words back in the box, before anything typed since. The box holds them even when the screen is gone.
+    private func putBack(_ text: String) {
+        composer.filled(UnsentText.putBack(text, before: composer.text))
+        restoredDraft = text
+    }
+
+    /// Edit a sent message: its words take the box, and what was typed there waits.
+    func beginEdit(_ text: String) {
+        if setAside == nil { setAside = composer.text }
+        typed(text)
+    }
+
+    /// The edit was sent or given up: what was typed before it comes back.
+    func endEdit(sent: Bool = false) {
+        guard let words = setAside else { return }
+        setAside = nil
+        // A sent edit cleared the box, unless its words came straight back.
+        composer.filled(sent ? UnsentText.putBack(composer.text, before: words) : words)
+        keepWords()
     }
 
     var staged: [StagedAttachment] { tray.items }
@@ -763,7 +808,7 @@ final class ModelChatState {
             break
         }
         guard let ready = tray.takeForSend() else {
-            restoredDraft = text
+            putBack(text)
             return
         }
         if composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed { composer.clear() }
@@ -842,6 +887,10 @@ final class ModelChatState {
                     let made = created.id
                     id = made
                     chatID = made
+                    // Anything typed since the send belongs to the made chat now.
+                    if let place { UnsentText.shared.set("", at: place) }
+                    place = UnsentText.chat(made)
+                    keepWords()
                     store.adopt(self, id: made)
                     if title == "New chat" { title = String((text.isEmpty ? attachments.first?.file.name ?? title : text).prefix(48)) }
                     if settings.modelID != nil, !isSample { settings = (try? await store.source.saveSettings(chatID: made, settings: settings)) ?? settings }
@@ -864,7 +913,7 @@ final class ModelChatState {
             } catch {
                 sending = false
                 entries.removeAll { $0.id == mine.id }
-                restoredDraft = text
+                putBack(text)
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(attachments)
                 notice = error.plainWords
@@ -921,7 +970,7 @@ final class ModelChatState {
     /// Take a waiting message back into the composer.
     func editQueued(_ item: QueuedMessage) {
         removeQueued(item)
-        restoredDraft = item.text
+        putBack(item.text)
         tray.restore(item.attachments)
     }
 
@@ -1152,8 +1201,11 @@ final class BotChatState {
     let botID: String
     private(set) var bot: Bot
     private(set) var threadID: String?
-    /// What is typed and not sent. Lives here so a resize (the screen rebuilt) keeps it.
-    var draft = ""
+    /// What is typed and not sent. Kept apart from the screen, and when the app closes (`UnsentText`).
+    var draft: String {
+        get { UnsentText.shared.text(UnsentText.bot(botID)) }
+        set { UnsentText.shared.set(newValue, at: UnsentText.bot(botID)) }
+    }
     private(set) var threads: [BotThreadSummary] = []
     private(set) var entries: [BotEntry] = []
     private(set) var hasOlder = false
@@ -1331,11 +1383,17 @@ final class BotChatState {
 
     // MARK: Sending, the queue, stopping
 
+    /// Put unsent words back in the box, before anything typed since. The box holds them even when the screen is gone.
+    private func putBack(_ text: String) {
+        draft = UnsentText.putBack(text, before: draft)
+        restoredDraft = text
+    }
+
     func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !tray.isEmpty, let threadID else { return }
         guard let ready = tray.takeForSend() else {
-            restoredDraft = text
+            putBack(text)
             return
         }
         let sendID = UUID().uuidString
@@ -1363,7 +1421,7 @@ final class BotChatState {
                 sending = false
                 entries.removeAll { $0.id == localID }
                 queue.removeAll { $0.id == localID }
-                restoredDraft = text
+                putBack(text)
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(ready)
                 notice = error.plainWords
@@ -1451,7 +1509,7 @@ final class BotChatState {
         Task {
             do {
                 let text = try await store.source.editQueued(threadID: threadID, queueID: item.id)
-                restoredDraft = text.isEmpty ? item.text : text
+                putBack(text.isEmpty ? item.text : text)
             } catch {
                 notice = error.plainWords
             }

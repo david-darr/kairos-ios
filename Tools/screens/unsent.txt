@@ -1,0 +1,16 @@
+# Unsent text, new bots on Full access, and the chat checks they touch
+unsent -kDebugView chat.unsent-checks
+decoders -kDebugView chat.decoders
+make-checks -kDebugView bots.make-checks
+simple -kDebugView bots.make-simple
+simple-light -kDebugView bots.make-simple -kAppearance light
+access -kDebugView bots.make-access
+approval-1 -kDebugView chat.approval-checks
+approval-2 -kDebugView chat.approval-checks-2
+approval-3 -kDebugView chat.approval-checks-3
+approval-4 -kDebugView chat.approval-checks-4
+media-1 -kDebugView chat.media-checks
+media-2 -kDebugView chat.media-checks-2
+media-3 -kDebugView chat.media-checks-3
+media-4 -kDebugView chat.media-checks-4
+project -kDebugView chat.project-checks

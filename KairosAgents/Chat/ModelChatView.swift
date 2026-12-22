@@ -38,7 +38,7 @@ struct ModelChatView: View {
                 chat = started
                 return
             }
-            if chatID == nil, let projectID {
+            if chatID == nil {
                 chat = ChatStore.shared.newModelChat(inProject: projectID)
             } else {
                 chat = ChatStore.shared.modelChat(chatID)
@@ -335,11 +335,11 @@ private struct ModelChatScreen: View {
             chat.notice = nil
         }
         .onChange(of: chat.restoredDraft) {
-            guard let text = chat.restoredDraft else { return }
-            // Words the app puts back can never answer a card.
-            chat.fill(text)
-            chat.restoredDraft = nil
+            // The store has put the words in the box already (they can never answer a card).
+            if chat.restoredDraft != nil { chat.restoredDraft = nil }
         }
+        // The chat was left in the middle of an edit: the edit is over, and what was typed before it is back.
+        .onAppear { if editing == nil { chat.endEdit() } }
         .onChange(of: store.generation) { dismiss() }
     }
 
@@ -867,7 +867,7 @@ private struct ModelChatScreen: View {
             if entry.index != nil, chat.id != nil, !chat.isBusy {
                 Button("Edit", systemImage: "pencil") {
                     editing = entry
-                    chat.typed(entry.text)
+                    chat.beginEdit(entry.text)
                     typing = true
                 }
             }
@@ -955,7 +955,7 @@ private struct ModelChatScreen: View {
             if let editing {
                 EditingStrip(words: editing.text, cancel: {
                     withAnimation(Motion.snappy) { self.editing = nil }
-                    chat.typed("")
+                    chat.endEdit()
                 })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -1038,7 +1038,10 @@ private struct ModelChatScreen: View {
         Haptics.tap()
         if let editing {
             Task {
-                if await chat.edit(editing, to: text) { self.editing = nil }
+                if await chat.edit(editing, to: text) {
+                    self.editing = nil
+                    chat.endEdit(sent: true)
+                }
             }
             return
         }

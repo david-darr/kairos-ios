@@ -268,7 +268,10 @@ final class Connection {
         client = makeClient(base: base, token: claim.token)
         lastContact = Date()
         markStarted()
+        let wasConnected = state == .connected
         set(.connected)
+        // Paired again while connected: the state did not change, but the account may have.
+        if wasConnected { onChange?() }
         becameReady()
         ConnectionSeam.paired()
     }
@@ -464,6 +467,7 @@ final class Connection {
     private func forget() {
         stream.stop()
         TabsStore.shared.forget()
+        UnsentText.shared.erase()
         client = nil
         desktop = nil
         Keychain.delete(account: Connection.tokenAccount)

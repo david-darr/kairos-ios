@@ -6,7 +6,10 @@ struct RoomScreen: View {
     var openSheet: RoomSheet? = nil
     let store = BotsStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ""
+    private var draft: String {
+        get { UnsentText.shared.text(UnsentText.room(roomID)) }
+        nonmutating set { UnsentText.shared.set(newValue, at: UnsentText.room(roomID)) }
+    }
     @State private var sheet: RoomSheet?
     @State private var finding = false
     @State private var query = ""
@@ -240,7 +243,7 @@ struct RoomScreen: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message the room, @ to mention", text: $draft, axis: .vertical)
+                TextField("Message the room, @ to mention", text: Binding(get: { draft }, set: { draft = $0 }), axis: .vertical)
                     .font(KFont.ui(16.5)).foregroundStyle(Palette.ink)
                     .lineLimit(1...5).focused($typing)
                     .padding(.vertical, 12).padding(.leading, 16)

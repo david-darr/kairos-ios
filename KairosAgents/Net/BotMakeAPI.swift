@@ -46,6 +46,8 @@ nonisolated struct BotMakeStartDTO: Decodable, Sendable {
     var memorySeed: [BotSetLossy<BotMakeNoteDTO>]?
     var category: String?
     var tryAsking: String?
+    /// The approval it names for itself. Most name none.
+    var approvalMode: String?
 }
 
 nonisolated struct BotMakeCategoryDTO: Decodable, Hashable, Sendable {
@@ -74,6 +76,7 @@ nonisolated struct BotMakeDefaultsDTO: Decodable, Sendable {
     var keepSignedIn: Bool?
     var memorySeed: [BotSetLossy<BotMakeNoteDTO>]?
     var routines: [BotSetLossy<BotMakeRoutineDTO>]?
+    var approvalMode: String?
 }
 
 nonisolated struct BotMakeDefaultsViewDTO: Decodable, Sendable {
@@ -86,6 +89,7 @@ nonisolated struct BotMakeSentenceDTO: Decodable, Sendable {
         var profile: BotMakeStartDTO?
         var routines: [BotSetLossy<BotMakeRoutineDTO>]?
         var memorySeed: [BotSetLossy<BotMakeNoteDTO>]?
+        var approvalMode: String?
     }
     /// "bot" or "team".
     var kind: String?

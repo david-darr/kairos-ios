@@ -65,8 +65,10 @@ nonisolated enum BotMakeWire {
     // MARK: Starts
 
     /// A blank draft with the saved defaults under it.
-    static func blank(_ defaults: BotMakeDefaultsDTO?) -> NewBotDraft {
+    /// `approval` is what a bot starts at when nothing names one: Full access, as on the desktop's own page.
+    static func blank(_ defaults: BotMakeDefaultsDTO?, approval: ApprovalLevel = .full) -> NewBotDraft {
         var draft = NewBotDraft()
+        draft.approval = named(defaults?.approvalMode) ?? approval
         draft.job = defaults?.role ?? ""
         draft.introduction = defaults?.blurb ?? ""
         draft.instructions = defaults?.soul ?? ""
@@ -79,10 +81,17 @@ nonisolated enum BotMakeWire {
         return draft
     }
 
-    /// A start laid over the defaults. Only identity, notes and routines move: never a model, access or approval.
-    static func draft(from start: BotMakeStartDTO, kind: StartKind, defaults: BotMakeDefaultsDTO?, taken: [String]) -> NewBotDraft {
-        let under = blank(defaults)
+    /// An approval something names for itself. Custom cannot be given to a new bot, so it asks.
+    static func named(_ mode: String?) -> ApprovalLevel? {
+        mode == "custom" ? .ask : mode.flatMap(ApprovalLevel.init(rawValue:))
+    }
+
+    /// A start laid over the defaults. Identity, notes and routines move, and an approval it names: never a model or access.
+    static func draft(from start: BotMakeStartDTO, kind: StartKind, defaults: BotMakeDefaultsDTO?, taken: [String],
+                      approval: ApprovalLevel = .full) -> NewBotDraft {
+        let under = blank(defaults, approval: approval)
         var draft = under
+        draft.approval = named(start.approvalMode) ?? under.approval
         draft.name = freeName(start.name, taken: taken)
         draft.job = start.role ?? ""
         draft.introduction = start.blurb ?? ""
@@ -203,7 +212,7 @@ nonisolated enum BotMakeWire {
             .contains { trim($0.0).isEmpty && !trim($0.1).isEmpty }
         var origin: [String: Any] = ["kind": draft.originKind]
         if let id = draft.originID { origin["id"] = id }
-        // The approval is always said: left out, the desktop would give the bot Full access.
+        // The approval is always said, so the bot gets what the form showed.
         var out: [String: Any] = ["approval_mode": draft.approval.rawValue, "use_defaults": !cleared, "origin": origin]
         if draft.modelTouched {
             out["model"] = ["endpoint_id": orNull(draft.modelID), "model_override": orNull(draft.modelVersion),

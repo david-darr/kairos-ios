@@ -179,8 +179,11 @@ final class BotRoomLiveStore {
     var threads: [String: [BotRmThreadDTO]] = [:]
     var threadsLoad: [String: BotsLiveLoad] = [:]
     var outgoing: [BotRmOutgoing] = []
-    /// What is typed in each room's composer, kept while the room is closed.
-    var drafts: [String: String] = [:]
+    /// What is typed in each room's composer, kept while the room, or the app, is closed (`UnsentText`).
+    var drafts: [String: String] {
+        get { UnsentText.shared.rooms }
+        set { UnsentText.shared.rooms = newValue }
+    }
     /// Writes on their way, by a key ("stop|room|bot", "hold|room|bot", "pin|room", "queue|id", "thread|id").
     var busy: Set<String> = []
     var createCheck: BotRmCreateCheck?
@@ -228,7 +231,8 @@ final class BotRoomLiveStore {
         let want = active ? Self.accountKey : "sample"
         guard want != account else { return }
         // Unsent messages and drafts belong to the desktop they were typed for: they are not sent anywhere else.
-        let typed = drafts.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        UnsentText.shared.follow()
+        let typed = UnsentText.shared.takeDroppedRooms()
         if account != "sample" && (!outgoing.isEmpty || typed) {
             say("Room messages and drafts not yet on your previous desktop were cleared from this \(Device.noun).")
         }
@@ -252,7 +256,6 @@ final class BotRoomLiveStore {
         threads = [:]
         threadsLoad = [:]
         outgoing = []
-        drafts = [:]
         busy = []
         createCheck = nil
         writing = 0
