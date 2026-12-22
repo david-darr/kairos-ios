@@ -201,6 +201,8 @@ final class BotMakeLive {
 
     /// Made-up answers for a picture of the paired screens.
     func debugFill(describe: Bool = true, models: Bool = true, state: BotsLiveLoad = .loaded, old: Bool = false) {
+        // Once: the picture's own page reads these, so filling them on every draw would draw it forever.
+        guard !debugging else { return }
         debugging = true
         load = state
         tooOld = old

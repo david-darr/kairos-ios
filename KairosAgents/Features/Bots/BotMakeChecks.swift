@@ -191,7 +191,7 @@ enum BotMakeSendChecks {
         }
     }
 
-    private static let form = UUID()
+    nonisolated private static let form = UUID()
 
     private static func press(_ sender: BotMakeSender, _ desk: Desk, _ name: String, form: UUID = form) async -> BotMakeOutcome {
         await sender.create(form: form, name: name, body: ["profile": ["name": name]], roster: desk.roster, send: desk.send)

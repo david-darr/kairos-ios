@@ -94,8 +94,8 @@ struct BotMakeLiveScreen: View {
             FieldCard(title: "Describe the bot you want", text: $words, placeholder: "A bot that checks my inbox each morning", limit: 2_000, lines: 1...5)
                 .disabled(make.describing)
             PillButton(title: make.describing ? "Drafting" : "Draft it", symbol: "sparkles", look: .filled, wide: true) { draft() }
-                .disabled(make.describing || (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !make.noModels))
-                .opacity(make.describing ? 0.5 : 1)
+                .disabled(!canDraft)
+                .opacity(canDraft ? 1 : 0.5)
             if let problem {
                 HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.danger).padding(.horizontal, 4)
             } else {
@@ -162,6 +162,11 @@ struct BotMakeLiveScreen: View {
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
         }
+    }
+
+    /// With no model connected the button stays on: it opens the guide.
+    private var canDraft: Bool {
+        !make.describing && (make.noModels || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private func draft() {
