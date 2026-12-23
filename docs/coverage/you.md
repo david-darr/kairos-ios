@@ -51,6 +51,7 @@ Where a feature lives is written as Screen > group. "Desktop only" means a contr
 - Get Tailscale, allow through the firewall: desktop only (they install software and change the Windows firewall); the checklist says so
 - Paired phones (phone API): Remote access > Paired phones (unpair with confirm, pair another phone)
 - Your desktop connection: You > Your desktop links ConnectionScreen() (Home and chats team)
+- Restart to update: You > Your desktop > Update, for an admin, when the desktop says phone_update_restart (GET and POST /api/phone/update, with the account's password each time)
 
 ## Forge settings (2.12)
 - Forge root folder: Forge (path shown; changed on the desktop)

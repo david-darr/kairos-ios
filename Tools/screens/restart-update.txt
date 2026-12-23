@@ -1,0 +1,37 @@
+# Restart to update, on Your desktop (chat.update-*). Every state is reached against a made-up desktop. The first check
+# page is opened three times: the checks run anew each time.
+checks -kDebugView chat.update-checks
+checks-again -kDebugView chat.update-checks
+checks-third -kDebugView chat.update-checks
+checks-2 -kDebugView chat.update-checks-2
+checks-3 -kDebugView chat.update-checks-3
+decoders -kDebugView chat.decoders
+off -kDebugView chat.update-off
+idle -kDebugView chat.update-idle -kAppearance night
+idle-night -kDebugView chat.update-idle -kAppearance black
+idle-parchment -kDebugView chat.update-idle -kAppearance light
+ready -kDebugView chat.update-ready -kAppearance night
+ready-night -kDebugView chat.update-ready -kAppearance black
+ready-parchment -kDebugView chat.update-ready -kAppearance light
+two-step -kDebugView chat.update-two-step -kAppearance night
+two-step-night -kDebugView chat.update-two-step -kAppearance black
+two-step-parchment -kDebugView chat.update-two-step -kAppearance light
+busy -kDebugView chat.update-busy -kAppearance night
+busy-night -kDebugView chat.update-busy -kAppearance black
+busy-parchment -kDebugView chat.update-busy -kAppearance light
+restarting -kDebugView chat.update-restarting -kAppearance night
+restarting-night -kDebugView chat.update-restarting -kAppearance black
+restarting-parchment -kDebugView chat.update-restarting -kAppearance light
+back -kDebugView chat.update-back -kAppearance night
+back-night -kDebugView chat.update-back -kAppearance black
+back-parchment -kDebugView chat.update-back -kAppearance light
+lost -kDebugView chat.update-lost -kAppearance night
+lost-night -kDebugView chat.update-lost -kAppearance black
+lost-parchment -kDebugView chat.update-lost -kAppearance light
+wrong -kDebugView chat.update-wrong -kAppearance night
+code -kDebugView chat.update-code -kAppearance night
+locked -kDebugView chat.update-locked -kAppearance night
+moved -kDebugView chat.update-moved -kAppearance night
+none -kDebugView chat.update-none -kAppearance night
+unread -kDebugView chat.update-unread -kAppearance night
+stayed -kDebugView chat.update-stayed -kAppearance night

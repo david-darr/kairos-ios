@@ -30,6 +30,12 @@ enum ChatDebug {
             return AnyView(ConnectionScreen(connection: Connection(preview: .sample)))
 
         #if DEBUG
+        // Restart to update on that page: each state against a made-up desktop, and its checks.
+        case "update-checks": return AnyView(ChecksPage(title: "Restart to update", run: RestartUpdateChecks.run))
+        case "update-checks-2": return AnyView(ChecksPage(title: "Restart to update", page: 2, run: RestartUpdateChecks.run))
+        case "update-checks-3": return AnyView(ChecksPage(title: "Restart to update", page: 3, run: RestartUpdateChecks.run))
+        case let name where name.hasPrefix("update-"): return AnyView(RestartUpdatePicture(state: String(name.dropFirst(7))))
+
         // Photos and videos in a chat, and their checks.
         case "media-composer": return AnyView(MediaDebugBotChat(sent: false))
         case "media-sent": return AnyView(MediaDebugBotChat(sent: true))

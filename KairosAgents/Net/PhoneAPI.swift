@@ -12,6 +12,18 @@ nonisolated struct PhoneAccountDTO: Decodable, Hashable, Sendable {
 nonisolated struct PhoneServerDTO: Decodable, Hashable, Sendable {
     var name: String?
     var version: String?
+    /// What this desktop can do and has switched on (its host features). Missing from a desktop older than 2.4.0.
+    var features: PhoneFeaturesDTO?
+}
+
+/// The desktop's switched-on host features, by the desktop's own names. A value that is not yes counts as no.
+nonisolated struct PhoneFeaturesDTO: Decodable, Hashable, Sendable {
+    var on: Set<String>
+
+    init(from decoder: Decoder) throws {
+        let all = (try? decoder.singleValueContainer().decode([String: JSONValue].self)) ?? [:]
+        on = Set(all.filter { $0.value.bool == true }.keys)
+    }
 }
 
 /// POST /api/phone/pair/claim. The token is shown once and goes straight to the Keychain.

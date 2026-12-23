@@ -88,6 +88,8 @@ final class Connection {
     private(set) var client: APIClient?
     /// When the desktop last answered anything.
     private(set) var lastContact: Date?
+    /// The desktop lets a paired phone restart it into a downloaded update (its last `session` answer said so).
+    private(set) var offersRemoteUpdate = false
 
     /// Called on every state change, for the data store.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -121,8 +123,9 @@ final class Connection {
     }
 
     /// A stand-in for pictures and debug views. It never touches the network or the Keychain.
-    init(preview state: State, desktop: PairedDesktop? = .sample) {
+    init(preview state: State, desktop: PairedDesktop? = .sample, offersRemoteUpdate: Bool = false) {
         isPreview = true
+        self.offersRemoteUpdate = offersRemoteUpdate
         self.state = state
         self.desktop = state == .sample ? nil : desktop
     }
@@ -279,6 +282,7 @@ final class Connection {
         client = makeClient(base: base, token: claim.token)
         lastContact = Date()
         markStarted()
+        offersRemoteUpdate = RestartUpdateRoute.offered(by: claim.server)
         let wasConnected = state == .connected
         set(.connected)
         // Paired again while connected: the state did not change, but the account may have.
@@ -396,6 +400,7 @@ final class Connection {
     /// identity, and go on.
     private func answered(_ session: PhoneSessionDTO) {
         lastContact = Date()
+        offersRemoteUpdate = RestartUpdateRoute.offered(by: session.server)
         if var current = desktop {
             current.username = session.account?.username ?? current.username
             current.isAdmin = session.account?.isAdmin ?? current.isAdmin
@@ -485,9 +490,13 @@ final class Connection {
         WaitingText.shared.erase()
         client = nil
         desktop = nil
+        offersRemoteUpdate = false
         Keychain.delete(account: Connection.tokenAccount)
         UserDefaults.standard.removeObject(forKey: Connection.desktopKey)
     }
+
+    /// Restart to update answered 404: hidden until the desktop's next session says it is there.
+    func updateSwitchedOff() { offersRemoteUpdate = false }
 
     private func tokenRefused() {
         // An answer that arrives after this phone was unpaired says nothing about the sample state it is in now.

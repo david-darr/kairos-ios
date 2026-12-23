@@ -126,7 +126,8 @@ final class APIClient {
     /// Files going to the desktop: a 25 MB video on a slow line can take several minutes.
     private let uploadSession: URLSession
 
-    init(base: URL, token: String?) {
+    /// `protocols` is for the checks: a made-up desktop in the network's place.
+    init(base: URL, token: String?, protocols: [AnyClass] = []) {
         self.base = base
         self.token = token
         let plain = URLSessionConfiguration.ephemeral
@@ -138,6 +139,7 @@ final class APIClient {
         #if DEBUG
         MadeUpDesk.join(plain)
         #endif
+        if !protocols.isEmpty { plain.protocolClasses = protocols }
         session = URLSession(configuration: plain)
         // The live stream sends a keepalive every 15 seconds; 45 seconds of nothing means it is gone.
         let stream = URLSessionConfiguration.ephemeral
@@ -210,6 +212,13 @@ final class APIClient {
     /// Send a request and hand back the answer's bytes, or throw an `APIError`.
     func send(_ request: URLRequest) async throws -> Data {
         try await exchange(method: request.httpMethod) { try await self.session.data(for: request) }
+    }
+
+    /// The whole answer, whatever its status, for a caller that reads a header or must not follow a redirect.
+    func answer(_ request: URLRequest, delegate: URLSessionTaskDelegate) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request, delegate: delegate)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
     }
 
     /// Run one exchange with the desktop and hand back the answer's bytes, every failure as an `APIError`.
