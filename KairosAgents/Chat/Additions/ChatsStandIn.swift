@@ -1,0 +1,578 @@
+import Foundation
+
+/// A made-up desktop for the three additions, answering the same paths with the same JSON as the real one. It serves
+/// the sample ("Look around first"), the checks and the screenshots. Nothing here is real and nothing leaves the phone.
+final class ChatsStandIn {
+    static let shared = ChatsStandIn()
+
+    /// The sample chats' own desktop, so a change can write its line into a chat.
+    weak var chats: SampleBackend?
+    /// Paths that fail, for the checks and the pictures: a path prefix and the status to answer (0: no answer at all).
+    var failing: [String: Int] = [:]
+    /// Every call made, for the checks.
+    private(set) var calls: [String] = []
+    /// What the last write carried, for the checks.
+    private(set) var lastBody: [String: Any] = [:]
+    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"]
+    var delay = 0.12
+
+    private init() {
+        reset()
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "kDeskFeatures") == "off" { on = [] }
+        arrange(UserDefaults.standard.string(forKey: "kAdditions") ?? "")
+        #endif
+    }
+
+    // MARK: State
+
+    struct Archived { var id: String; var title: String; var at: Double; var projectID: String?; var project: String?; var group: String; var with = 0; var schedule: String?; var bot: String? }
+    private(set) var archived: [Archived] = []
+    private(set) var waiting: [String: String] = [:]
+    private var batches: [String: [String: Any]] = [:]
+    private var schedules: [String: String] = [:]
+    private var made = 0
+
+    private struct Answerer { var bot: String?; var pending: String??; var busy: Int?; var deleted: String?; var movedTo: String?; var movedFrom: String?; var line: String? }
+    private var answerers: [String: Answerer] = [:]
+    private var offBots: Set<String> = ["ledger"]
+    private var archivedBots: Set<String> = []
+    private var lostBots: Set<String> = []
+    private var noBots = false
+
+    private var lists: [String: [[String: Any]]] = [:]
+    private var choosing: Set<String> = ["quill"]
+    private var nothingConnected = false
+    private var hold: [String: Any]?
+
+    static let projectNames = ["p-shop": "Bike shop", "p-home": "Home and garden"]
+    static let bots = ["producer", "scout", "quill", "ledger", "atlas", "mason", "posy", "wisp"]
+
+    func reset() {
+        failing = [:]
+        calls = []
+        lastBody = [:]
+        waiting = [:]
+        answerers = ["c-garden": Answerer(bot: "quill")]
+        offBots = ["ledger"]
+        archivedBots = []
+        lostBots = []
+        noBots = false
+        choosing = ["quill"]
+        nothingConnected = false
+        hold = nil
+        schedules = ["c-inbox": "weekdays at 8:00", "k-3": "Fridays at 17:00"]
+        lists = [:]
+        archived = Self.seedArchive()
+        batches = ["b-clean": Self.cleanBatch()]
+    }
+
+    private static func seedArchive() -> [Archived] {
+        let now = Date().timeIntervalSince1970, day = 86_400.0
+        let rows: [(String, String?, Double, Int, String?, String?)] = [
+            ("Old homepage copy", "p-shop", 3, 0, nil, "quill"), ("Winter tyre sizes", "p-shop", 5, 1, nil, nil),
+            ("Stock check", "p-shop", 8, 0, "weekdays at 8:00", nil), ("Logo questions", nil, 12, 0, nil, nil),
+            ("Trains to Porto", nil, 16, 0, nil, nil), ("Tyre order wording", "p-shop", 21, 0, nil, "quill"),
+            ("Helmet returns", "p-shop", 34, 0, nil, nil), ("Photo folders", nil, 37, 2, nil, nil), ("Paint for the fence", "p-home", 40, 0, nil, nil),
+            ("Spring poster", nil, 44, 0, nil, nil), ("Seed list", "p-home", 49, 0, nil, nil), ("Compost bin plans", "p-home", 66, 0, nil, nil),
+            ("Header colours", "p-shop", 69, 0, nil, nil), ("Weekend hours", "p-shop", 71, 0, nil, nil), ("Lisbon in March", nil, 74, 0, nil, nil),
+            ("Gutter repair", "p-home", 78, 0, nil, nil), ("Old price list", "p-shop", 80, 0, nil, nil),
+        ]
+        return rows.enumerated().map { n, row in
+            Archived(id: "k-\(n + 1)", title: row.0, at: now - row.2 * day, projectID: row.1, project: row.1.flatMap { projectNames[$0] },
+                     group: "g-\(n + 1)", with: row.3, schedule: row.4, bot: row.5)
+        }
+    }
+
+    private static func cleanBatch() -> [String: Any] {
+        let shop = ["Tune-up prices", "Header colours, first try", "Old stock list", "Helmet photos", "Tyre sizes", "Till roll order", "Window sign", "Opening hours draft", "Supplier emails"]
+        let home = ["Paint samples", "Fence cost", "Seed swap", "Shed plans", "Gutter quotes", "Compost question"]
+        let none = ["Trains to Porto, again", "Photo folder names", "Birthday ideas", "Quick sums", "Packing list", "A name for the cat", "Bread recipe", "Sleep notes", "Lamp not working"]
+        var items: [[String: Any]] = []
+        func add(_ titles: [String], _ id: String?, _ name: String?) {
+            for title in titles {
+                var item: [String: Any] = ["id": "x-\(items.count + 1)", "title": title, "working": title == "Supplier emails",
+                                           "with": 0, "updated_at": Date().timeIntervalSince1970 - 8e6]
+                if let id { item["project_id"] = id }
+                if let name { item["project"] = name }
+                if title == "Old stock list" || title == "Bread recipe" { item["schedule"] = "Mondays at 9:00" }
+                items.append(item)
+            }
+        }
+        add(shop, "p-shop", "Bike shop"); add(home, "p-home", "Home and garden"); add(none, nil, nil)
+        return ["id": "b-clean", "state": "preview", "reason": "Not opened in three months", "left": 0, "by": "Kairos", "items": items,
+                "max": 100, "created_at": Date().timeIntervalSince1970]
+    }
+
+    #if DEBUG
+    /// Put the made-up desktop in a state a picture or a tap check asks for.
+    func arrange(_ names: String) {
+        for name in names.split(separator: ",").map(String.init) {
+            switch name {
+            case "archive-empty": archived = []
+            case "archive-error": failing["GET /api/chat-archive"] = 0
+            case "archive-slow": delay = 60
+            case "archive-refused": failing["POST /api/chat-archive"] = 0
+            case "waits": waiting["c-zip"] = "working"
+            case "card-half":
+                batches["b-clean"]?.merge(["state": "applied", "asked": 24, "done": 22, "waiting": 0,
+                                           "problems": [["title": "Tyre sizes", "why": "you wrote in it"], ["title": "Bread recipe", "why": "deleted"]]]) { _, new in new }
+            case "card-done": _ = batch("b-clean", "apply", ["leave": [String]()])
+            case "card-undone": batches["b-clean"]?.merge(["state": "undone", "back": 24, "missing": [[String: Any]]()]) { _, new in new }
+            case "card-gone": batches["b-clean"] = nil
+            case "card-cancelled": batches["b-clean"]?["state"] = "cancelled"
+            case "card-full":
+                batches["b-clean"]?.merge(["state": "applied", "asked": 24, "done": 24, "waiting": 0, "at_full": true]) { _, new in new }
+            case "card-fails": failing["POST /api/chat-archive/batches"] = 0
+            case "bots-none": noBots = true
+            case "bots-error": failing["GET /api/chat-bot/bots"] = 0
+            case "bot-refused": failing["POST /api/chat-bot/chats"] = 0
+            case "bot-busy": answerers["c-garden"]?.busy = 2
+            case "bot-off": answerers["c-garden"] = Answerer(bot: "ledger")
+            case "bot-archived": archivedBots.insert("quill")
+            case "bot-no-model": lostBots.insert("quill")
+            case "bot-deleted": answerers["c-garden"] = Answerer(bot: nil, deleted: "Quill")
+            case "bot-moved": answerers["c-garden"]?.movedTo = "p-home"; answerers["c-garden"]?.movedFrom = "p-shop"
+            case "bot-later": answerers["c-garden"]?.pending = .some("scout")
+            case "models-off": choosing = []
+            case "models-lost": lose(all: true)
+            case "models-some": lose(all: false)
+            case "models-none": nothingConnected = true
+            case "models-refused": failing["POST /api/bots"] = 0
+            case "hold-lost", "hold-limit", "hold-none", "hold-failed": hold = Self.holdRow(String(name.dropFirst(5)))
+            default: break
+            }
+        }
+    }
+    #endif
+
+    // MARK: What the sample's chats ask
+
+    func isArchived(_ id: String) -> Bool { archived.contains { $0.id == id } }
+    func archivedAt(_ id: String) -> Double? { archived.first { $0.id == id }?.at }
+    func attached(_ chatID: String) -> ChatBotFace? { on.contains("chat_bot") ? answerers[chatID]?.bot.map(Self.face) : nil }
+
+    /// A chat only the archive or a card's pictures know.
+    func seededTitle(_ id: String) -> String? { archived.first { $0.id == id }?.title ?? (id == "c-clean" ? "Clean up my chats" : nil) }
+
+    /// The person wrote in it: it is back.
+    func wrote(_ id: String) {
+        waiting[id] = nil
+        bringBack([id])
+    }
+
+    private func bringBack(_ ids: Set<String>) {
+        for row in archived where ids.contains(row.id) { chats?.adopt(id: row.id, title: row.title, projectID: row.projectID) }
+        archived.removeAll { ids.contains($0.id) }
+    }
+
+    /// A reply ended: a chat waiting for that leaves now, and a change waiting for it applies.
+    func replyEnded(_ id: String) {
+        if waiting[id] != nil {
+            waiting[id] = nil
+            take(id, group: "g-late-\(id)")
+        }
+        if let pending = answerers[id]?.pending { set(id, bot: pending) }
+    }
+
+    private func take(_ id: String, group: String) {
+        guard !isArchived(id), let row = chats?.row(id) else { return }
+        archived.insert(Archived(id: id, title: row.title, at: Date().timeIntervalSince1970, projectID: row.projectID,
+                                 project: row.projectID.flatMap { ChatStore.shared.project($0)?.name ?? Self.projectNames[$0] }, group: group,
+                                 schedule: schedules[id], bot: answerers[id]?.bot), at: 0)
+    }
+
+    // MARK: Answering
+
+    func answer(_ method: String, _ path: String, query: [String: String?] = [:], json: [String: Any]? = nil) async throws -> Data {
+        calls.append("\(method) \(path)")
+        if method != "GET" { lastBody = json ?? [:] }
+        if delay > 0 { try? await Task.sleep(for: .seconds(path.hasSuffix("/features") ? 0 : delay)) }
+        if let status = failing.filter({ "\(method) \(path)".hasPrefix($0.key) }).max(by: { $0.key.count < $1.key.count })?.value,
+           !(path.hasSuffix("/counts") || path.hasSuffix("/chats") && method == "GET") {
+            throw status == 0 ? APIError.offline("Your desktop did not answer.") : APIError.server(status: status, detail: "")
+        }
+        let parts = path.split(separator: "/").map(String.init)
+        let body = json ?? [:]
+        let made: Any
+        switch parts.dropFirst().first ?? "" {
+        case "field": made = ["on": on.sorted()]
+        case "chat-archive":
+            guard on.contains("chat_archive") else { throw missing() }
+            made = try archive(method, Array(parts.dropFirst(2)), query, body)
+        case "chat-bot":
+            guard on.contains("chat_bot") else { throw missing() }
+            made = try bot(method, Array(parts.dropFirst(2)), query, body)
+        case "agents":
+            let id = parts.last ?? ""
+            if body["enabled"] as? Bool == true { offBots.remove(id) }
+            if body["hidden"] as? Bool == false { archivedBots.remove(id) }
+            made = ["id": id]
+        case "sessions":
+            guard parts.count == 4, parts[3] == "project" else { throw missing() }
+            answerers[parts[2]]?.movedTo = nil
+            answerers[parts[2]]?.movedFrom = nil
+            try await chats?.setChatProject(parts[2], projectID: body["project_id"] as? String)
+            made = ["ok": true]
+        case "bots":
+            guard on.contains("bot_model_choice"), parts.count >= 4 else { throw missing() }
+            made = try models(method, parts[2], parts.count > 4 ? parts[4] : "", body)
+        case "bot-model-holds":
+            guard on.contains("bot_model_choice") else { throw missing() }
+            made = try holds(method, Array(parts.dropFirst(2)), body)
+        case "runs": made = ["run": ["started_at": 1000.0, "ended_at": 1250.0, "cost_usd": 0.12]]
+        case "sample":
+            for (bot, rows) in lists {
+                lists[bot] = rows.map { row in
+                    guard row["endpoint_id"] as? String == body["endpoint_id"] as? String else { return row }
+                    return Self.works(row)
+                }
+            }
+            made = ["ok": true]
+        default: throw missing()
+        }
+        return try JSONSerialization.data(withJSONObject: made)
+    }
+
+    private func missing(_ words: String = "not available") -> APIError { .server(status: 404, detail: words) }
+
+    // MARK: Archive
+
+    private func archive(_ method: String, _ rest: [String], _ query: [String: String?], _ body: [String: Any]) throws -> Any {
+        let ids = body["ids"] as? [String] ?? []
+        switch (method, rest.first ?? "") {
+        case ("GET", ""):
+            let q = ((query["q"] ?? nil) ?? "").lowercased(), project = query["project"] ?? nil
+            let shown = archived.filter { row in
+                (q.isEmpty || row.title.lowercased().contains(q)) && (project == nil || row.projectID == project)
+            }
+            var counted: [(String, String, Int)] = []
+            for row in archived {
+                guard let id = row.projectID else { continue }
+                if let at = counted.firstIndex(where: { $0.0 == id }) { counted[at].2 += 1 } else { counted.append((id, row.project ?? "Project", 1)) }
+            }
+            return ["total": archived.count, "projects": counted.map { ["id": $0.0, "name": $0.1, "count": $0.2] },
+                    "items": shown.map { row -> [String: Any] in
+                        var item: [String: Any] = ["id": row.id, "title": row.title, "archived_at": row.at, "group": row.group, "with": row.with]
+                        item["project"] = row.project
+                        item["schedule"] = row.schedule
+                        item["bot"] = row.bot.map(Self.faceJSON)
+                        return item
+                    }]
+        case ("GET", "counts"):
+            var projects: [String: Int] = [:]
+            for row in archived { if let id = row.projectID { projects[id, default: 0] += 1 } }
+            return ["total": archived.count, "projects": projects, "waiting": waiting]
+        case ("POST", ""):
+            made += 1
+            let group = "g-new-\(made)"
+            var gone: [[String: Any]] = [], waits: [[String: Any]] = [], skipped: [[String: Any]] = []
+            for id in ids {
+                guard !isArchived(id) else { skipped.append(["why": "already"]); continue }
+                guard let row = chats?.row(id) else { skipped.append(["why": "gone"]); continue }
+                if let why = chats?.busyWhy(id) {
+                    waiting[id] = why
+                    waits.append(["id": id, "title": row.title, "why": why])
+                } else {
+                    take(id, group: group)
+                    var item: [String: Any] = ["id": id, "title": row.title, "with": 0]
+                    item["schedule"] = schedules[id]
+                    gone.append(item)
+                }
+            }
+            return ["group": group, "archived": gone, "waiting": waits, "skipped": skipped]
+        case ("POST", "restore"):
+            let rows = archived.filter { ids.contains($0.id) }
+            guard !rows.isEmpty else { throw missing("No such archived chat.") }
+            bringBack(Set(ids))
+            return ["restored": rows.map { row -> [String: Any] in
+                var item: [String: Any] = ["id": row.id, "title": row.title, "with": row.with]
+                item["project"] = row.project
+                return item
+            }]
+        case ("POST", "undo"):
+            let rows = archived.filter { $0.group == body["id"] as? String }
+            bringBack(Set(rows.map(\.id)))
+            return ["restored": rows.map { ["id": $0.id, "title": $0.title] }, "kept": 0]
+        case ("POST", "keep"):
+            waiting[body["id"] as? String ?? ""] = nil
+            return ["kept": true]
+        case (_, "batches"):
+            guard rest.count > 1, batches[rest[1]] != nil else { throw missing("This list is no longer open.") }
+            return batch(rest[1], rest.count > 2 ? rest[2] : "", body)
+        default: throw missing()
+        }
+    }
+
+    private func batch(_ id: String, _ act: String, _ body: [String: Any]) -> [String: Any] {
+        guard var row = batches[id] else { return [:] }
+        let items = row["items"] as? [[String: Any]] ?? []
+        switch act {
+        case "apply":
+            let leave = Set(body["leave"] as? [String] ?? [])
+            let chosen = items.filter { !leave.contains($0["id"] as? String ?? "") }
+            let working = chosen.filter { $0["working"] as? Bool == true }.count
+            row.merge(["state": "applied", "asked": chosen.count, "done": chosen.count, "waiting": working, "problems": [[String: Any]](),
+                       "applied_at": Date().timeIntervalSince1970]) { _, new in new }
+        case "cancel": row["state"] = "cancelled"
+        case "undo": row.merge(["state": "undone", "back": row["done"] ?? 0, "missing": [[String: Any]]()]) { _, new in new }
+        default: break
+        }
+        batches[id] = row
+        return row
+    }
+
+    // MARK: A bot in a chat
+
+    static func faceJSON(_ id: String) -> [String: Any] {
+        let bot = SampleData.bot(id)
+        return ["id": bot.id, "name": bot.name, "job": bot.role, "revision": 1,
+                "avatar": ["shape": bot.shape.rawValue, "color": String(format: "#%06X", bot.colorHex), "acc": bot.accessory.rawValue]]
+    }
+
+    static func face(_ id: String) -> ChatBotFace {
+        guard let data = try? JSONSerialization.data(withJSONObject: faceJSON(id)), let face = try? KJSON.decode(ChatBotFace.self, from: data) else {
+            return ChatBotFace(id: id, name: "Bot")
+        }
+        return face
+    }
+
+    private func status(_ id: String) -> String {
+        archivedBots.contains(id) ? "archived" : offBots.contains(id) ? "off" : lostBots.contains(id) ? "no_model" : "ready"
+    }
+
+    func answererJSON(_ chatID: String) -> [String: Any] {
+        let now = answerers[chatID] ?? Answerer()
+        var out: [String: Any] = ["session_id": chatID, "can_change": true, "status": now.bot.map(status) ?? "kairos"]
+        if let bot = now.bot {
+            out["bot"] = Self.faceJSON(bot)
+            out["model"] = ["endpoint_id": "ep-claude", "model": "claude-sonnet-5-6", "connected": true, "name": "Sonnet 5.6"]
+            out["approvals"] = "Asks first"
+            out["approval_mode"] = "ask"
+            if let busy = now.busy { out["waiting"] = ["index": 1, "busy": busy] }
+        }
+        if let pending = now.pending { out["pending"] = ["bot": pending.map(Self.faceJSON) ?? NSNull()] as [String: Any] }
+        if let name = now.deleted { out["deleted"] = ["name": name] }
+        if now.movedTo != nil || now.movedFrom != nil {
+            func named(_ id: String?) -> Any { id.map { ["id": $0, "name": Self.projectNames[$0] ?? "Project"] } ?? NSNull() }
+            out["moved"] = ["to": named(now.movedTo), "from": named(now.movedFrom)]
+        }
+        return out
+    }
+
+    private func set(_ chatID: String, bot: String?) {
+        let before = answerers[chatID]?.bot
+        answerers[chatID] = Answerer(bot: bot)
+        guard before != bot else { return }
+        made += 1
+        let id = "line-\(made)"
+        answerers[chatID]?.line = id
+        var line: [String: Any] = ["id": id, "undo": true]
+        line["bot"] = bot.map(Self.faceJSON)
+        line["before"] = before.map(Self.faceJSON)
+        if let data = try? JSONSerialization.data(withJSONObject: line), let made = try? KJSON.decode(ChatAnswererLineDTO.self, from: data) {
+            chats?.write(line: made, in: chatID)
+        }
+    }
+
+    private func bot(_ method: String, _ rest: [String], _ query: [String: String?], _ body: [String: Any]) throws -> Any {
+        switch rest.first ?? "" {
+        case "bots" where rest.count == 1:
+            return ["bots": noBots ? [] : Self.bots.filter { !archivedBots.contains($0) }.map { id -> [String: Any] in
+                Self.faceJSON(id).merging(["status": status(id), "model": "Sonnet 5.6"]) { old, _ in old }
+            }]
+        case "bots":
+            let mine = answerers.filter { $0.value.bot == rest[1] }.keys.sorted()
+            return ["chats": mine.compactMap { id -> [String: Any]? in
+                guard let row = chats?.row(id) else { return nil }
+                var item: [String: Any] = ["id": id, "title": row.title, "updated_at": Date().timeIntervalSince1970 - 7200]
+                item["project"] = row.projectID.flatMap { Self.projectNames[$0] }
+                return item
+            }]
+        case "chats":
+            guard rest.count > 1 else { throw missing() }
+            let id = rest[1]
+            let act = rest.count > 2 ? rest[2] : ""
+            if act == "access" {
+                let bot = (query["bot_id"] ?? nil) ?? answerers[id]?.bot ?? "quill"
+                let project = chats?.row(id)?.projectID
+                var gives: [String: Any] = ["messages": "Everything said here"]
+                if let project { gives["project"] = ["id": project, "name": Self.projectNames[project] ?? "Project"]; gives["folder"] = "bike-shop" }
+                return ["bot": Self.faceJSON(bot), "status": status(bot), "model": ["name": "Sonnet 5.6", "connected": true],
+                        "brings": ["approvals": "Asks first", "approval_mode": "ask", "connections": ["Email", "Calendar"], "memory": "Its own notes"],
+                        "gives": gives, "not_shared": ["Drive"]]
+            }
+            if method == "POST" {
+                switch act {
+                case "undo":
+                    if let line = body["line_id"] as? String {
+                        guard let back = chats?.takeBack(line: line, in: id) else { throw APIError.server(status: 409, detail: "Who answers has changed since.") }
+                        answerers[id] = Answerer(bot: back.before?.id)
+                    } else {
+                        answerers[id]?.pending = nil
+                    }
+                case "ask-kairos": answerers[id]?.busy = nil
+                default:
+                    let wanted = body["bot_id"] as? String
+                    if let wanted, archivedBots.contains(wanted) { throw missing("That bot is not available") }
+                    if chats?.busyWhy(id) != nil {
+                        if answerers[id] == nil { answerers[id] = Answerer() }
+                        if answerers[id]?.bot == wanted { answerers[id]?.pending = nil } else { answerers[id]?.pending = .some(wanted) }
+                    } else {
+                        set(id, bot: wanted)
+                    }
+                }
+            }
+            return answererJSON(id)
+        default: throw missing()
+        }
+    }
+
+    // MARK: Models per job
+
+    private static func model(_ endpoint: String, _ id: String, _ name: String, _ good: String, _ account: String, _ provider: String, _ kind: String, _ mark: String) -> [String: Any] {
+        ["key": "\(endpoint)|\(id)", "endpoint_id": endpoint, "model": id, "good_for": good, "name": name, "account": account, "provider": provider,
+         "kind": kind, "mark": mark, "ok": true]
+    }
+    private static let every = [
+        model("ep-claude", "claude-opus-5-6", "Opus 5.6", "hard", "Claude, Personal", "Claude", "claude_cli", "claude"),
+        model("ep-claude", "claude-sonnet-5-6", "Sonnet 5.6", "everyday", "Claude, Personal", "Claude", "claude_cli", "claude"),
+        model("ep-claude", "claude-haiku-5-5", "Haiku 5.5", "quick", "Claude, Personal", "Claude", "claude_cli", "claude"),
+        model("ep-codex", "gpt-6.1-sol", "GPT-6.1 Sol", "hard", "ChatGPT", "ChatGPT", "codex_cli", "openai"),
+        model("ep-codex", "gpt-6.1-sol-mini", "GPT-6.1 Sol mini", "quick", "ChatGPT", "ChatGPT", "codex_cli", "openai"),
+        model("ep-qwen", "qwen", "Qwen local", "quick", "This computer", "Qwen", "local", "qwen"),
+    ]
+    private static func works(_ row: [String: Any]) -> [String: Any] {
+        var row = row
+        row["ok"] = true
+        for key in ["why", "why_text", "until"] { row[key] = nil }
+        return row
+    }
+
+    private func list(_ bot: String) -> [[String: Any]] {
+        if let known = lists[bot] { return known }
+        let first = [Self.every[1], Self.every[0], Self.every[4], Self.every[5]]
+        lists[bot] = first
+        return first
+    }
+
+    private func lose(all: Bool) {
+        lists["quill"] = list("quill").map { row in
+            var row = row
+            let kind = row["kind"] as? String
+            if kind == "local" { row.merge(["ok": false, "why": "not_running", "why_text": "Not running"]) { _, new in new } }
+            else if all || kind == "codex_cli" { row.merge(["ok": false, "why": "signed_out", "why_text": "Signed out"]) { _, new in new } }
+            return row
+        }
+    }
+
+    private func view(_ bot: String) -> [String: Any] {
+        let rows = list(bot).enumerated().map { n, row in row.merging(["default": n == 0]) { _, new in new } }
+        let first: Any = nothingConnected ? NSNull() : rows.first.map { $0 as Any } ?? NSNull()
+        return ["bot_id": bot, "offered": bot != "kip", "on": choosing.contains(bot), "default": first,
+                "models": choosing.contains(bot) ? rows : Array(rows.prefix(1)), "usable": rows.filter { $0["ok"] as? Bool == true }.count,
+                "connected": !nothingConnected, "max": 12]
+    }
+
+    private func models(_ method: String, _ bot: String, _ act: String, _ body: [String: Any]) throws -> Any {
+        if act == "addable" {
+            let mine = Set(list(bot).compactMap { $0["key"] as? String })
+            var accounts: [(String, String, [[String: Any]])] = []
+            for row in nothingConnected ? [] : Self.every {
+                let name = row["account"] as? String ?? "", marked = row.merging(["listed": mine.contains(row["key"] as? String ?? "")]) { _, new in new }
+                if let at = accounts.firstIndex(where: { $0.0 == name }) { accounts[at].2.append(marked) } else { accounts.append((name, row["kind"] as? String ?? "", [marked])) }
+            }
+            return ["accounts": accounts.map { ["account": $0.0, "kind": $0.1, "models": $0.2] }]
+        }
+        guard method == "POST" else { return view(bot) }
+        var rows = list(bot)
+        let at = rows.firstIndex { $0["key"] as? String == body["key"] as? String }
+        switch body["op"] as? String {
+        case "on": choosing.insert(bot)
+        case "off": choosing.remove(bot)
+        case "add":
+            guard var row = Self.every.first(where: { $0["endpoint_id"] as? String == body["endpoint_id"] as? String && $0["model"] as? String == body["model"] as? String }) else { throw APIError.server(status: 400, detail: "That model is not connected.") }
+            if let good = body["good_for"] { row["good_for"] = good }
+            rows.insert(row, at: min(rows.count, body["at"] as? Int ?? rows.count))
+        case "remove":
+            guard let at else { break }
+            if at == 0 { throw APIError.server(status: 400, detail: "Make another the default to remove it.") }
+            rows.remove(at: at)
+        case "good_for": if let at { rows[at]["good_for"] = body["good_for"] }
+        case "default": if let at { rows.insert(rows.remove(at: at), at: 0) }
+        default: throw APIError.server(status: 400, detail: "Unknown change.")
+        }
+        lists[bot] = rows
+        return view(bot)
+    }
+
+    static func pickJSON(_ name: String = "Opus 5.6", reason: String = "long write-up") -> [String: Any] {
+        let row = every.first { $0["name"] as? String == name } ?? every[0]
+        return row.merging(["by": "bot", "reason": reason, "detail": "A long write-up with sources, so the strongest model.", "work": "hard",
+                            "not_used": [["name": "Qwen local", "why": "not_running"]], "at": 1000.0]) { _, new in new }
+    }
+
+    /// The model a sample reply says it used, while this bot picks.
+    func pick(bot: String, prompt: String) -> BotModelPickDTO? {
+        guard on.contains("bot_model_choice"), choosing.contains(bot) else { return nil }
+        let long = prompt.count > 60
+        let json = long ? Self.pickJSON() : Self.pickJSON("Sonnet 5.6", reason: "everyday job").merging(["detail": "An everyday job, so the default."]) { _, new in new }
+        return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelPickDTO.self, from: $0) }
+    }
+
+    /// "Run again with": the pick as the desktop would write it.
+    func picked(_ key: String) -> BotModelPickDTO? {
+        guard let row = Self.every.first(where: { $0["key"] as? String == key }) else { return nil }
+        let json = row.merging(["by": "you", "reason": "you chose it", "detail": "You chose it for this reply."]) { _, new in new }
+        return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelPickDTO.self, from: $0) }
+    }
+
+    func answerer(_ chatID: String) -> ChatAnswererDTO? {
+        guard on.contains("chat_bot") else { return nil }
+        return (try? JSONSerialization.data(withJSONObject: answererJSON(chatID))).flatMap { try? KJSON.decode(ChatAnswererDTO.self, from: $0) }
+    }
+
+    func choice(bot: String) -> BotModelChoiceDTO? {
+        guard on.contains("bot_model_choice"), choosing.contains(bot) else { return nil }
+        let rows = list(bot)
+        let json: [String: Any] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows, "pinned": false]
+        return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelChoiceDTO.self, from: $0) }
+    }
+
+    func holdNow(bot: String) -> BotModelHoldDTO? {
+        guard on.contains("bot_model_choice"), bot == "quill", let hold else { return nil }
+        return (try? JSONSerialization.data(withJSONObject: hold)).flatMap { try? KJSON.decode(BotModelHoldDTO.self, from: $0) }
+    }
+
+    static func holdRow(_ reason: String) -> [String: Any] {
+        let words: (String, String)
+        switch reason {
+        case "none": words = ("Connect a model", "Quill needs one to work. Any one will do. The job starts after.")
+        case "limit": words = ("Quill’s models are used up until 16:00", "This job starts then by itself.")
+        case "failed": words = ("Still not connected", "Claude did not answer. Nothing was run.")
+        default: words = ("None of Quill’s models is connected", "This job is waiting. Claude needs you to sign in again.")
+        }
+        return ["id": "hold-1", "kind": "chat", "bot_id": "quill", "bot_name": "Quill", "session_id": "t-quill",
+                "state": reason == "failed" ? "failed" : "waiting", "reason": reason == "failed" ? "lost" : reason, "title": words.0, "body": words.1,
+                "fix": [["endpoint_id": "ep-claude", "account": "Claude, Personal", "provider": "Claude", "kind": "claude_cli", "name": "Sonnet 5.6", "why": "signed_out"]]]
+    }
+
+    private func holds(_ method: String, _ rest: [String], _ body: [String: Any]) throws -> Any {
+        guard method == "POST" else { return ["holds": hold.map { [$0] } ?? []] }
+        guard rest.count == 2, hold?["id"] as? String == rest[0] else { throw missing("This job is no longer waiting.") }
+        if rest[1] == "cancel" {
+            hold = nil
+            return ["cancelled": true]
+        }
+        var with = "Sonnet 5.6"
+        if rest[1] == "use" {
+            let all = Self.every.first { $0["endpoint_id"] as? String == body["endpoint_id"] as? String && $0["model"] as? String == body["model"] as? String }
+            with = all?["name"] as? String ?? with
+            if let all, !list("quill").contains(where: { $0["key"] as? String == all["key"] as? String }) { lists["quill"]?.append(all) }
+        }
+        var going = hold ?? [:]
+        going.merge(["state": "going", "title": "Starting with \(with)", "body": ""]) { _, new in new }
+        hold = nil
+        return ["hold": going]
+    }
+}

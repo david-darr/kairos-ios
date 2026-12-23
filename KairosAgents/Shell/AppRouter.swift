@@ -74,7 +74,9 @@ final class AppRouter {
         }
     }
 
-    var barHidden: Bool { !(paths[tab] ?? []).isEmpty && !barReturning }
+    var barHidden: Bool { choosing || !(paths[tab] ?? []).isEmpty && !barReturning }
+    /// Home's chats are being picked: their own buttons take the bar's place.
+    var choosing = false
     /// A bot's face is flying back to Home: the bar comes up with it, before the chat is gone.
     var barReturning = false
 
@@ -228,7 +230,7 @@ extension Route {
     /// Pages that fill the detail column in the wide layout.
     var opensInDetail: Bool {
         switch self {
-        case .bot, .chat, .newChat, .newChatInProject, .madeChat, .project, .page: true
+        case .bot, .chat, .newChat, .newChatInProject, .madeChat, .project, .archive, .page: true
         case .area: false
         }
     }

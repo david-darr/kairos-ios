@@ -31,7 +31,7 @@ protocol ChatBackend: AnyObject {
     /// typed in words did. `approvalID` names the card a draft was begun under (words answering it, step 2 of
     /// specs/phone-api.md's text controls); `origin` says whether the words were typed or dictated unread.
     func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
-                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer
+                   approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?) async throws -> ApprovalTextAnswer
     func stop(chatID: String, turnID: String?) async throws
     func renameChat(_ id: String, title: String) async throws
     func starChat(_ id: String, starred: Bool) async throws
@@ -54,6 +54,9 @@ protocol ChatBackend: AnyObject {
     func botModel(threadID: String) async throws -> ChatSettings
     /// Choose the model of one bot conversation. A nil `modelID` follows the bot's own model again.
     func saveBotModel(threadID: String, settings: ChatSettings) async throws -> ChatSettings
+
+    /// Answer a bot's newest question again with another model of its list (host feature bot_model_choice).
+    func rerunBot(threadID: String, modelKey: String) async throws
 
     // Approvals and questions
     func answer(_ request: PendingRequest, choice: PendingRequest.Choice) async throws

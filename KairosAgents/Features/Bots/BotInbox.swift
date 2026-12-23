@@ -817,7 +817,9 @@ struct InboxRowCard: View {
     private var botName: String { row.sender?.name ?? store.bot(row.sender?.id ?? "").name }
 
     var body: some View {
-        if row.skill != nil { BotSkillAskCard(row: row) } else { card }
+        if row.skill != nil { BotSkillAskCard(row: row) }
+        else if row.kind == "model-hold", let hold = row.modelHold { InboxHoldCard(hold: hold, botName: botName) }
+        else { card }
     }
 
     private var card: some View {

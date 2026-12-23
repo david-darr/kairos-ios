@@ -124,6 +124,9 @@ struct ProjectScreen: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @State private var swiped: String?
+    @State private var deleting: Conversation?
+    private var archive: ChatArchive { ChatArchive.shared }
     private var store: ChatStore { ChatStore.shared }
 
     var body: some View {
@@ -181,14 +184,26 @@ struct ProjectScreen: View {
                     } else {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(chats.enumerated()), id: \.element.id) { index, conversation in
-                                Button { router.open(conversation) } label: {
+                                ArchiveSwipeRow(id: conversation.id, open: $swiped, enabled: archive.on, tap: { router.open(conversation) },
+                                                archive: { Task { await archive.archive([conversation.id], title: conversation.title) } },
+                                                delete: { deleting = conversation }) {
                                     ConversationRow(conversation: conversation)
                                 }
-                                .buttonStyle(PressStyle(scale: 0.985))
-                                .contextMenu { ProjectMenu(conversation: conversation) }
+                                .contextMenu {
+                                    ProjectMenu(conversation: conversation)
+                                    if archive.on, archive.waiting(conversation.id) == nil {
+                                        Button("Archive", systemImage: "archivebox") {
+                                            Task { await archive.archive([conversation.id], title: conversation.title) }
+                                        }
+                                    }
+                                }
                                 .arrives(min(index, 12) + 1)
                             }
                         }
+                    }
+                    if archive.count(inProject: projectID) > 0 {
+                        ArchivedCountRow(count: archive.count(inProject: projectID)) { router.push(.archive(projectID), on: .home) }
+                            .padding(.top, chats.isEmpty ? 0 : -12)
                     }
                 } else {
                     Text("This project is no longer on your desktop.")
@@ -223,6 +238,21 @@ struct ProjectScreen: View {
             .background { HeaderFade() }
         }
         .kScreen()
+        .actionNotice()
+        .confirmationDialog("Delete this chat?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                guard let chat = deleting else { return }
+                deleting = nil
+                Task {
+                    let state = store.modelChat(chat.id)
+                    let gone = await state.delete()
+                    ActionNotices.shared.show(gone ? "Chat deleted" : state.notice ?? "Could not delete that chat.", symbol: "trash", failed: !gone, seconds: 4)
+                }
+            }
+            Button("Keep it", role: .cancel) { deleting = nil }
+        } message: {
+            Text("The chat and its messages are removed from your desktop. This cannot be undone.")
+        }
         .onChange(of: store.generation) { dismiss() }
     }
 }

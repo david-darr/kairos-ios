@@ -10,6 +10,8 @@ struct SearchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var calling: Bot?
+    /// How many archived chats match.
+    @State private var archivedFound = 0
     @FocusState private var typing: Bool
 
     private struct Hit: Identifiable {
@@ -201,7 +203,11 @@ struct SearchView: View {
                             row(hit)
                         }
                     }
-                    if sections.isEmpty {
+                    ArchivedFound(query: query, found: $archivedFound) { id in
+                        dismiss()
+                        router.push(.chat(id), on: .home)
+                    }
+                    if sections.isEmpty, archivedFound == 0 {
                         VStack(spacing: 6) {
                             Text("Nothing matches \"\(query)\".")
                                 .font(KFont.ui(15.5, relativeTo: .subheadline))

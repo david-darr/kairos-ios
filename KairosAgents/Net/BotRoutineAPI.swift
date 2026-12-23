@@ -61,6 +61,11 @@ nonisolated struct BotRoutineDTO: Decodable, Sendable {
     var waiting: Bool?
     var recentRuns: [BotRoutineLossy<BotRoutineRunDTO>]?
     var lastRun: BotRoutineLossy<BotRoutineRunDTO>?
+    /// Only while its bot picks its models: the list, the one this routine always uses (nil when the bot picks), and
+    /// the job that waits for one.
+    var models: [BotRoutineLossy<BotListModelDTO>]?
+    var model: JSONValue?
+    var modelHold: BotRoutineLossy<BotModelHoldDTO>?
     /// Only with a start and an end: ISO times inside them, for the calendar.
     var occurrences: [String]?
     var createdAt: Double?
@@ -89,6 +94,7 @@ nonisolated struct BotRoutineRunDTO: Decodable, Sendable {
     var seen: Bool?
     var summary: String?
     var error: String?
+    var modelPick: BotRoutineLossy<BotModelPickDTO>?
 }
 
 /// GET /api/bot-routines: {"routines": [...]}.

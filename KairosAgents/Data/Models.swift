@@ -35,6 +35,8 @@ nonisolated struct Conversation: Identifiable, Hashable, Sendable {
     var starred = false
     /// The chat project this model chat belongs to, or nil.
     var projectID: String? = nil
+    /// The bot that answers in this model chat, or nil (Kairos).
+    var answererID: String? = nil
 }
 
 nonisolated struct ChatMessage: Identifiable, Hashable, Sendable {
@@ -177,6 +179,8 @@ nonisolated enum Route: Hashable, Sendable {
     case madeChat(String)
     /// One chat project and its chats.
     case project(String)
+    /// The archived chats, of one project or (nil) all of them.
+    case archive(String?)
     case area(JumpArea)
     case page(String) // Custom tab slug
 }

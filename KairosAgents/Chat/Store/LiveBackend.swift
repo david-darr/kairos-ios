@@ -191,7 +191,7 @@ final class LiveBackend: ChatBackend {
                 preview: working ? "Working on it" : (previews[row.id]?.text ?? ""),
                 time: working ? "now" : ChatFormat.listTime(Date(timeIntervalSince1970: updated)),
                 unread: !working && updated > (seen[row.id] ?? updated) + 0.5, working: working,
-                starred: row.starred == true, projectID: row.projectId)))
+                starred: row.starred == true, projectID: row.projectId, answererID: row.attachedAgentId)))
         }
         if learned { UserDefaults.standard.set(seen, forKey: LiveBackend.seenKey) }
         // Starred first, then newest: the desktop's own order (session_manager.list_sessions).
@@ -306,6 +306,13 @@ final class LiveBackend: ChatBackend {
         case "design_changed":
             // A design was made or edited. The chats on screen read their design list again (rate limited there).
             onEvent?(.designChanged(chatID: packet.sessionId))
+        case "chat_archive":
+            onEvent?(.archiveChanged(chatID: packet.sessionId))
+        case "chat_bot":
+            if let chatID = packet.sessionId { onEvent?(.answererChanged(chatID: chatID)) }
+        case "bot_model_hold":
+            let bot = try? KJSON.decode(BotLivePacketDTO.self, from: data)
+            onEvent?(.modelHold(threadID: packet.sessionId, hold: bot?.hold))
         default:
             guard packet.type.hasPrefix("bot"), let bot = try? KJSON.decode(BotLivePacketDTO.self, from: data),
                   let threadID = bot.sessionId else { return }
@@ -345,7 +352,8 @@ final class LiveBackend: ChatBackend {
                 title: (chat.title ?? "").isEmpty ? "New chat" : (chat.title ?? ""),
                 entries: TranscriptParsing.entries(chat.messages ?? [], modelName: settings.versionName ?? settings.modelName),
                 settings: settings, starred: chat.starred ?? false, contextPercent: chat.contextState?.percent,
-                background: (work?.items ?? []).map(TranscriptParsing.background))
+                background: (work?.items ?? []).map(TranscriptParsing.background),
+                archivedAt: chat.archivedAt, answerer: chat.answerer, answerFaces: chat.answerFaces)
         }
     }
 
@@ -410,19 +418,19 @@ final class LiveBackend: ChatBackend {
     }
 
     func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
-                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer {
+                   approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?) async throws -> ApprovalTextAnswer {
         try await desk { client in
             let ids = attachments.compactMap(\.remoteID)
             let answer: ChatStartDTO
             do {
                 answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
-                                                    approvalId: approvalID, origin: origin.rawValue)
+                                                    approvalId: approvalID, origin: origin.rawValue, answerBy: answerBy)
             } catch let error as APIError where error.isOffline {
                 // The answer may have been lost on the way back. The same request id never starts a second turn,
                 // and is never read again as words (the desktop answers a resend with what it answered first).
                 try? await Task.sleep(for: .seconds(1.2))
                 answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
-                                                    approvalId: approvalID, origin: origin.rawValue)
+                                                    approvalId: approvalID, origin: origin.rawValue, answerBy: answerBy)
             }
             return ApprovalTextAnswer(turnID: answer.turnId, control: ApprovalTextControl(answer.textControl))
         }
@@ -758,7 +766,8 @@ final class LiveBackend: ChatBackend {
                 queue: TranscriptParsing.queued(state.queue?.items), queueRevision: state.queue?.revision ?? 0,
                 queuePaused: state.queue?.paused ?? false,
                 requests: (cards?.cards ?? []).filter { $0.waiting ?? ($0.status == "pending") }.compactMap(TranscriptParsing.request(card:)),
-                modelLine: state.model?.label, lastID: page.lastId)
+                modelLine: state.model?.label, lastID: page.lastId,
+                choice: state.modelChoice, hold: state.modelHold, branchRevision: state.branchRevision ?? 0)
         }
     }
 
@@ -793,6 +802,14 @@ final class LiveBackend: ChatBackend {
                 let result = try await client.botChatSend(threadID, sendId: UUID().uuidString, text: text, expectedLeafId: state.activeLeafId, attachmentIds: ids)
                 return BotSendOutcome(queued: result.queued ?? false, turnID: result.turnId, leafID: result.activeLeafId)
             }
+        }
+    }
+
+    func rerunBot(threadID: String, modelKey: String) async throws {
+        try await desk { client in
+            let state = try await client.botChatState(threadID)
+            _ = try await client.botChatRegenerate(threadID, sendId: UUID().uuidString, expectedLeafId: state.activeLeafId,
+                                                   expectedRevision: state.branchRevision ?? 0, modelKey: modelKey)
         }
     }
 

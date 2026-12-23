@@ -21,6 +21,12 @@ struct HomeView: View {
     @State private var renameText = ""
     @State private var deleting: Conversation?
     @State private var openTeam: BotTeam?
+    /// The row swiped open, and the chats ticked while picking (nil: not picking).
+    @State private var swiped: String?
+    @State private var picked: Set<String>?
+    @State private var deletingPicked = false
+    private var picking: Bool { picked != nil }
+    private var archive: ChatArchive { ChatArchive.shared }
 
     var body: some View {
         ScrollView {
@@ -29,11 +35,11 @@ struct HomeView: View {
                     connectionBanner(banner).arrives(0)
                 }
                 // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
-                if regular ? showsUsageCard : showsUsageCard || needsYou > 0 {
+                if !picking, regular ? showsUsageCard : showsUsageCard || needsYou > 0 {
                     glanceRow.arrives(0)
                 }
 
-                if !regular {
+                if !regular, !picking {
                     PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
                         switch face {
                         case .bot(let bot): FaceDeparture.shared.leave("home", bot.id, home: true) { router.push(.bot(bot.id), on: .home) }
@@ -46,7 +52,7 @@ struct HomeView: View {
                     .animation(Motion.snappy, value: store.pinnedTeamIDs)
                 }
 
-                if store.homeLoaded {
+                if store.homeLoaded, !picking {
                     if regular {
                         RegularProjects(projects: store.projects, selectedID: openProjectID) { router.push(.project($0.id), on: .home) }
                             .arrives(3)
@@ -65,15 +71,11 @@ struct HomeView: View {
                         SectionLabel(text: "Recent").padding(.horizontal, 12)
                         LazyVStack(spacing: 0) {
                             ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
-                                Button {
-                                    router.open(conversation)
-                                } label: {
+                                chatRow(conversation) {
                                     RegularChatRow(conversation: conversation,
                                                    tag: conversation.projectID.flatMap { store.project($0)?.name },
                                                    selected: openChatID == conversation.id)
                                 }
-                                .buttonStyle(PressStyle(scale: 0.985))
-                                .contextMenu { menu(for: conversation) }
                                 .arrives(min(index, 12) + 4)
                             }
                         }
@@ -81,19 +83,21 @@ struct HomeView: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(store.chats.enumerated()), id: \.element.id) { index, conversation in
-                            Button {
-                                router.open(conversation)
-                            } label: {
+                            chatRow(conversation) {
                                 ConversationRow(conversation: conversation, tag: conversation.projectID.flatMap { store.project($0)?.name })
                             }
-                            .buttonStyle(PressStyle(scale: 0.985))
-                            .contextMenu { menu(for: conversation) }
                             .arrives(min(index, 12) + 4)
                         }
                     }
                 }
 
-                if store.isSample && store.homeLoaded {
+                if archive.total > 0, store.homeLoaded, !picking {
+                    ArchivedCountRow(count: archive.total) { router.push(.archive(nil), on: .home) }
+                        .padding(.horizontal, regular ? 8 : 0)
+                        .padding(.top, -12)
+                }
+
+                if store.isSample && store.homeLoaded && !picking {
                     Button { showConnection = true } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "desktopcomputer").font(.system(size: 13, weight: .medium))
@@ -123,14 +127,34 @@ struct HomeView: View {
             await store.refreshHome()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if regular {
+            if let picked {
+                PickHeader(count: picked.count, all: picked.count == store.chats.count, chooseAll: {
+                    withAnimation(Motion.snappy) { self.picked = picked.count == store.chats.count ? [] : Set(store.chats.map(\.id)) }
+                }, done: stopPicking)
+            } else if regular {
                 // Wide layout: the gold button in the sidebar is the one New chat, so nothing is repeated here.
                 TabHeader(title: "Chats") { EmptyView() }
             } else {
                 phoneHeader
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let picked {
+                PickFoot(count: picked.count, projects: store.projects, archive: archive.on ? { archivePicked(picked) } : nil,
+                         move: { move(picked, to: $0) }, delete: { deletingPicked = true })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .kScreen()
+        .onChange(of: picking, initial: true) { router.choosing = picking }
+        .onDisappear { router.choosing = false }
+        .onChange(of: router.tab) { stopPicking() }
+        .confirmationDialog("Delete \(ArchiveWords.chats(picked?.count ?? 0))?", isPresented: $deletingPicked, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { deletePicked() }
+            Button("Keep them", role: .cancel) {}
+        } message: {
+            Text("The chats and their messages are removed from your desktop. This cannot be undone.")
+        }
         .sheet(isPresented: $showConnection) {
             NavigationStack { ConnectionScreen() }
                 .kSheet()
@@ -370,9 +394,70 @@ struct HomeView: View {
                 }
             }
             ProjectMenu(conversation: conversation)
+            if archive.on {
+                Button("Select", systemImage: "checklist") { withAnimation(Motion.snappy) { picked = [conversation.id] } }
+                Divider()
+                if archive.waiting(conversation.id) == nil {
+                    Button("Archive", systemImage: "archivebox") { Task { await archive.archive([conversation.id], title: conversation.title) } }
+                } else {
+                    Button("Do not archive", systemImage: "arrow.uturn.backward") { Task { await archive.keep(conversation.id) } }
+                }
+            }
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = conversation }
         } else {
             Button("Open", systemImage: "bubble.left") { router.open(conversation) }
+        }
+    }
+
+    /// One chat: tap to open, hold for its menu, swipe for Archive and Delete. While picking, a tap ticks it.
+    private func chatRow(_ conversation: Conversation, @ViewBuilder label: () -> some View) -> some View {
+        ArchiveSwipeRow(id: conversation.id, open: $swiped, enabled: archive.on && !picking, tap: {
+            if picked != nil {
+                Haptics.select()
+                if picked?.remove(conversation.id) == nil { picked?.insert(conversation.id) }
+            } else {
+                router.open(conversation)
+            }
+        }, archive: { Task { await archive.archive([conversation.id], title: conversation.title) } }, delete: { deleting = conversation }) {
+            HStack(spacing: 6) {
+                if let picked { PickTick(on: picked.contains(conversation.id)) }
+                label()
+            }
+        }
+        .contextMenu { if !picking { menu(for: conversation) } }
+        .accessibilityAddTraits(picked?.contains(conversation.id) == true ? .isSelected : [])
+    }
+
+    private func stopPicking() {
+        guard picking else { return }
+        withAnimation(Motion.snappy) { picked = nil }
+    }
+
+    private func archivePicked(_ ids: Set<String>) {
+        let ordered = store.chats.map(\.id).filter { ids.contains($0) }
+        stopPicking()
+        Task { await archive.archive(ordered, title: ordered.count == 1 ? store.chats.first { $0.id == ordered[0] }?.title : nil) }
+    }
+
+    private func move(_ ids: Set<String>, to project: ChatProject?) {
+        stopPicking()
+        Task {
+            var problem: String?
+            for id in ids { if let said = await store.move(chat: id, toProject: project?.id) { problem = said } }
+            chrome.say(problem ?? project.map { "Moved to \($0.name)" } ?? "Taken out of the project")
+        }
+    }
+
+    private func deletePicked() {
+        let ids = picked ?? []
+        stopPicking()
+        Task {
+            var problem: String?
+            for id in ids {
+                let state = store.modelChat(id)
+                if await !state.delete() { problem = state.notice ?? "Could not delete that chat." }
+            }
+            chrome.say(problem ?? (ids.count == 1 ? "Chat deleted" : "\(ids.count) chats deleted"))
         }
     }
 
@@ -731,13 +816,13 @@ struct ConversationRow: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(conversation.time)
+                    ChatRowTime(conversation: conversation)
                         .font(KFont.ui(13, relativeTo: .footnote))
                         .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
                 }
                 HStack(spacing: 6) {
                     if conversation.working { CalmDot(color: Palette.working, size: 6) }
-                    if let tag {
+                    if let tag, ChatArchive.shared.waiting(conversation.id) == nil {
                         Text(tag)
                             .font(KFont.ui(12, .medium, relativeTo: .caption))
                             .foregroundStyle(Palette.inkDim)
@@ -747,7 +832,7 @@ struct ConversationRow: View {
                             .background(Palette.ink.opacity(0.07), in: Capsule())
                             .fixedSize()
                     }
-                    Text(conversation.preview.isEmpty ? " " : conversation.preview)
+                    ChatRowLine(conversation: conversation)
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(conversation.unread ? Palette.ink.opacity(0.9) : Palette.inkFaint)
                         .lineLimit(1)
@@ -766,7 +851,7 @@ struct ConversationRow: View {
 
     @ViewBuilder
     private var avatar: some View {
-        if let bot {
+        if let bot = bot ?? ChatRowBot.of(conversation) {
             BotFace(bot: bot, size: 58)
         } else {
             Image(systemName: "sparkle")

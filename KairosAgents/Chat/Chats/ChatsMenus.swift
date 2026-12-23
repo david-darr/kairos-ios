@@ -8,7 +8,7 @@ nonisolated enum ChatPopupKind: Hashable, Sendable { case usage, more, plus, mod
 
 /// The drawers (bottom sheets) of a chat.
 nonisolated enum ChatDrawerKind: String, Identifiable, Hashable, Sendable {
-    case files, workspace, project, summary, compact, delete, connectors
+    case files, workspace, project, summary, compact, delete, connectors, bot, pickBot
     var id: String { rawValue }
 }
 
@@ -19,9 +19,13 @@ nonisolated enum ChatDrawerKind: String, Identifiable, Hashable, Sendable {
 struct ChatMoreMenu: View {
     let fileCount: Int
     let canAct: Bool
+    /// Who answers here ("Kairos" or a bot's name), where that can be changed; nil draws no row.
+    var answers: String? = nil
+    /// Archive, or Restore in an archived chat; nil draws no row.
+    var archived: Bool? = nil
     let choose: (Choice) -> Void
 
-    enum Choice { case newChat, rename, find, files, workspace, project, summary, compact, delete }
+    enum Choice { case newChat, rename, find, files, workspace, project, summary, compact, delete, bot, archive }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,6 +33,7 @@ struct ChatMoreMenu: View {
             PopupRow(symbol: "pencil", title: "Rename") { choose(.rename) }.disabled(!canAct)
             PopupRow(symbol: "magnifyingglass", title: "Find in chat") { choose(.find) }
             PopupDivider()
+            if let answers { PopupRow(symbol: "person.2", title: "Bot", detail: answers) { choose(.bot) } }
             PopupRow(symbol: "doc.on.doc", title: "Files in this chat", detail: fileCount > 0 ? "\(fileCount)" : nil) { choose(.files) }
             PopupRow(symbol: "folder", title: "Workspace") { choose(.workspace) }.disabled(!canAct)
             PopupRow(symbol: "arrow.up.right.square", title: "Send to project") { choose(.project) }.disabled(!canAct)
@@ -36,6 +41,9 @@ struct ChatMoreMenu: View {
             PopupRow(symbol: "text.alignleft", title: "Chat summary") { choose(.summary) }.disabled(!canAct)
             PopupRow(symbol: "rectangle.compress.vertical", title: "Compact this chat") { choose(.compact) }.disabled(!canAct)
             PopupDivider()
+            if let archived {
+                PopupRow(symbol: archived ? "arrow.uturn.backward" : "archivebox", title: archived ? "Restore" : "Archive") { choose(.archive) }
+            }
             PopupRow(symbol: "trash", title: "Delete", role: .destructive) { choose(.delete) }.disabled(!canAct)
         }
         .padding(.vertical, 6)

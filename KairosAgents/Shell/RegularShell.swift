@@ -142,6 +142,7 @@ private struct RegularToasts: View {
 
     var body: some View {
         VStack {
+            if let notice = ActionNotices.shared.now { ActionNoticePill(notice: notice).id(notice.id) }
             if let toast = chrome.toast {
                 ToastPill(text: toast).transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -537,7 +538,7 @@ struct RegularChatRow: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                Text(conversation.time)
+                ChatRowTime(conversation: conversation)
                     .font(KFont.ui(12.5, relativeTo: .caption))
                     .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
                 if conversation.unread {
@@ -546,7 +547,7 @@ struct RegularChatRow: View {
                 }
             }
             if !conversation.preview.isEmpty {
-                Text(conversation.preview)
+                ChatRowLine(conversation: conversation)
                     .font(KFont.ui(14, relativeTo: .footnote))
                     .foregroundStyle(conversation.unread ? Palette.ink.opacity(0.9) : Palette.inkFaint)
                     .lineLimit(1)

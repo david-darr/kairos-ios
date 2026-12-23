@@ -263,6 +263,7 @@ struct BotPanelRoot: View {
     /// Access: what it can reach, how far it may go on its own, then every setting.
     private var accessSection: some View {
         VStack(alignment: .leading, spacing: 28) {
+            BotModelSection(botID: botID)
             Group {
                 AccessSettings(botID: botID)
                 ApprovalSettings(botID: botID)

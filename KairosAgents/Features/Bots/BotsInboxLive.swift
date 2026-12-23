@@ -54,6 +54,7 @@ nonisolated enum BotsInboxWire {
         case "routine-deferred": BotNoticeLook(label: "Routine moved", symbol: "clock")
         case "turn-failed": BotNoticeLook(label: "Could not finish", symbol: "exclamationmark.triangle", problem: true)
         case "incident": BotNoticeLook(label: "Problem", symbol: "exclamationmark.octagon", problem: true)
+        case "model-hold": BotNoticeLook(label: "Waiting for a model", symbol: "powerplug", needsYou: true)
         case "sign-in": BotNoticeLook(label: "Sign-in needed", symbol: "key", needsYou: true)
         case "delegation-settled": BotNoticeLook(label: "Hand-off settled", symbol: "arrow.left.arrow.right")
         case "mention": BotNoticeLook(label: "Mention", symbol: "at")

@@ -453,13 +453,16 @@ struct AutomationDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var deleting = false
     @State private var running = false
+    /// Why its bot used the model of one run.
+    @State private var why: ModelWhy?
     /// The last write's result, shown in the sheet (the screen's own message is behind it).
     @State private var note: String?
 
     private var isLive: Bool { !Connection.shared.usesSampleData }
 
     var body: some View {
-        if isLive { liveBody } else { sampleBody }
+        Group { if isLive { liveBody } else { sampleBody } }
+            .sheet(item: $why) { ModelWhySheet(botID: routine.botID, why: $0, edit: {}, runAgain: nil, canEdit: false) }
     }
 
     // MARK: Paired
@@ -501,6 +504,7 @@ struct AutomationDetailSheet: View {
                         .padding(12)
                         .background(Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                     }
+                    RoutineModelSection(routine: current, say: show)
                     BotsSection(title: "Next times") {
                         if desk.detailLoad[id] == .loaded || !times.isEmpty {
                             if times.isEmpty {
@@ -532,6 +536,10 @@ struct AutomationDetailSheet: View {
                                     runRow(when.map(sentenceCase) ?? "A run",
                                            word.word,
                                            color: word.bad ? Palette.danger : (word.quiet ? Palette.inkFaint : Palette.success))
+                                    if let pick = run.modelPick?.value {
+                                        ModelLine(pick: pick) { why = ModelWhy(pick: pick, runID: run.id, canRunAgain: false) }
+                                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, -8).padding(.bottom, 6)
+                                    }
                                 }
                             }
                             .kCard(radius: Radius.card)

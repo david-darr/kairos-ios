@@ -522,6 +522,9 @@ nonisolated struct BotChatStateDTO: Decodable, Hashable, Sendable {
     var capabilities: BotCapabilitiesDTO?
     var pinnedMessageId: String?
     var lastReadMessageId: String?
+    /// Host feature bot_model_choice: whether the bot picks its model, and the job waiting for one.
+    var modelChoice: BotModelChoiceDTO?
+    var modelHold: BotModelHoldDTO?
 
     /// The id of the turn that is running now, or nil.
     var runningTurnId: String? {
@@ -596,6 +599,8 @@ nonisolated struct BotMessageDTO: Decodable, Hashable, Sendable {
     /// Set on the summary a call leaves in the conversation.
     var callSummaryId: String?
     var callDetails: JSONValue?
+    /// Which model answered, where the bot picks one for each job.
+    var modelPick: BotModelPickDTO?
     var goalStep: JSONValue?
     var goalRoot: String?
     var digest: JSONValue?
@@ -917,6 +922,8 @@ nonisolated struct BotInboxRowDTO: Decodable, Hashable, Sendable {
     var bucket: String?
     /// Only on a row of kind "skill": a bot asking to share a skill (SkillShareAPI.swift).
     var skill: SkillRequestDTO?
+    /// Only on a row of kind "model-hold": a job that waits for one of the bot's models.
+    var modelHold: BotModelHoldDTO?
 }
 
 /// GET /api/bot-attention/inbox and /needs-you (bot_attention.py: inbox, needs_you).
@@ -1073,6 +1080,10 @@ nonisolated struct BotLivePacketDTO: Decodable, Hashable, Sendable {
     var message: BotStoredMessageDTO?
     var card: BotCardDTO?
     var receipt: JSONValue?
+    /// bot_model_hold: the job waiting for a model, or null once it no longer waits.
+    var hold: BotModelHoldDTO?
+    var botId: String?
+    var taskId: String?
 }
 
 // MARK: - Routes
@@ -1276,10 +1287,12 @@ extension APIClient {
         _ sessionId: String,
         sendId: String,
         expectedLeafId: String?,
-        expectedRevision: Int
+        expectedRevision: Int,
+        modelKey: String? = nil
     ) async throws -> BotSendResultDTO {
         var body: [String: Any] = ["send_id": sendId, "expected_revision": expectedRevision]
         if let expectedLeafId { body["expected_leaf_id"] = expectedLeafId }
+        if let modelKey { body["model_key"] = modelKey }
         return try await post("/api/bot-chat/\(sessionId)/regenerate", json: body)
     }
 

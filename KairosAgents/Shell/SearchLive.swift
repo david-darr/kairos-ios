@@ -619,6 +619,8 @@ struct SearchLiveView: View {
     private let calendar = CalStore.shared
     private let mail = MailStore.shared
 
+    /// How many archived chats match.
+    @State private var archivedFound = 0
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var needle: String { trimmed.lowercased() }
 
@@ -1138,8 +1140,12 @@ struct SearchLiveView: View {
                             row(hit)
                         }
                     }
+                    ArchivedFound(query: trimmed, found: $archivedFound) { id in
+                        dismiss()
+                        router.push(.chat(id), on: .home)
+                    }
                     // Never while anything is still being asked, and never under a line saying something failed.
-                    if !needle.isEmpty && unreachable == nil
+                    if !needle.isEmpty && unreachable == nil && archivedFound == 0
                         && !shown.contains(where: { !$0.hits.isEmpty || $0.waiting || !$0.problems.isEmpty }) {
                         Text("Nothing found")
                             .font(KFont.ui(15.5, relativeTo: .subheadline))

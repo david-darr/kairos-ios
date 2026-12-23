@@ -13,11 +13,14 @@ struct BottomChrome: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let notice = ActionNotices.shared.now, !expanded {
+                ActionNoticePill(notice: notice).id(notice.id)
+            }
             if let toast = chrome.toast {
                 ToastPill(text: toast)
                     .frame(maxWidth: .infinity)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let work = chrome.liveWork, !expanded, !chrome.collapsed {
+            } else if let work = chrome.liveWork, !expanded, !chrome.collapsed, ActionNotices.shared.now == nil {
                 LiveWorkPill(work: work)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }

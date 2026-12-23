@@ -73,6 +73,8 @@ private struct BotChatScreen: View {
     @State private var mediaViewer: ViewerStart?
     /// The design open in the full-screen cover. Held here, not by a card, so it stays open when the turn ends.
     @State private var openDesign: ChatThumbOpen?
+    /// Why the bot picked the model of one reply.
+    @State private var why: ModelWhy?
     @FocusState private var typing: Bool
 
     private enum AfterDrawer { case open(ChatFile), connectorsSettings }
@@ -148,6 +150,10 @@ private struct BotChatScreen: View {
         .sheet(isPresented: $showModel) {
             BotModelSheet(chat: chat)
         }
+        .sheet(item: $why) { one in
+            ModelWhySheet(botID: bot.id, why: one, edit: { Task { try? await Task.sleep(for: .milliseconds(450)); openPage(.access) } },
+                          runAgain: { key in Task { await chat.runAgain(with: key) } })
+        }
         .fullScreenCover(item: $openDesign) { design in
             ChatThumbDesignCover(designID: design.id)
                 .environment(router)
@@ -168,6 +174,12 @@ private struct BotChatScreen: View {
             }
         }
         .onChange(of: chat.phase) {
+            #if DEBUG
+            if chat.phase == .loaded, router.debugScreen == "quill-why", let last = chat.transcript.last(where: { $0.pick != nil }), let pick = last.pick {
+                router.debugScreen = nil
+                why = ModelWhy(pick: pick, runID: last.runID, canRunAgain: true)
+            }
+            #endif
             // Debug screenshots: open the model drawer once the conversation is read.
             if modelAfterLoad && chat.phase == .loaded {
                 modelAfterLoad = false
@@ -183,6 +195,8 @@ private struct BotChatScreen: View {
             case "botpanel": router.debugScreen = nil; openPage(.inbox)
             case "bottools": router.debugScreen = nil; popups.open = .plus
             case "botmore": router.debugScreen = nil; popups.open = .more
+            case "quill-model": router.debugScreen = nil; openPage(.access)
+            case "quill-list": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .conversations }
             case "botsettings": router.debugScreen = nil; openPage(.access)
             case "call": router.debugScreen = nil; showCall = true
             default: break
@@ -251,6 +265,11 @@ private struct BotChatScreen: View {
                     .id(entry.id)
             }
             if let line = workLine { BotStatusLine(text: line, waiting: chat.run?.request != nil) }
+            if let hold = chat.hold {
+                ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }
+                    .id("model-hold")
+                    .transition(.opacity)
+            }
             ForEach(chat.requests) { request in
                 RequestCard(
                     request: request,
@@ -327,6 +346,12 @@ private struct BotChatScreen: View {
             }
             let designs = chat.designCards(for: entry)
             if let key = chat.threadID, !designs.isEmpty { ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
+            if let pick = entry.pick, !entry.running, !entry.text.isEmpty {
+                ModelLine(pick: pick) {
+                    why = ModelWhy(pick: pick, runID: entry.runID, canRunAgain: !chat.isBusy && chat.transcript.last { $0.kind == .theirs }?.id == entry.id)
+                }
+                .padding(.top, -6)
+            }
             if entry.failed {
                 Text("This reply did not finish.")
                     .font(KFont.ui(12.5, relativeTo: .caption))
@@ -515,9 +540,19 @@ private struct BotChatScreen: View {
     private func drawerView(_ kind: BotDrawerKind) -> some View {
         switch kind {
         case .conversations:
-            BotConversationsDrawer(chat: chat) { id in
-                drawer = nil
-                Task { await chat.load(thread: id) }
+            if DeskFeatures.shared.has(.chatBot), !bot.isKip {
+                ChatsWithBotSheet(chat: chat, open: { id in
+                    drawer = nil
+                    Task { await chat.load(thread: id) }
+                }, openChat: { id in
+                    drawer = nil
+                    router.push(.chat(id), on: hostTab ?? router.tab)
+                })
+            } else {
+                BotConversationsDrawer(chat: chat) { id in
+                    drawer = nil
+                    Task { await chat.load(thread: id) }
+                }
             }
         case .files:
             FilesDrawer(files: chat.files, sessionID: nil) { file in
@@ -617,13 +652,18 @@ private struct BotChatScreen: View {
 
     private var modelLogo: String? {
         if let model = chat.model, model.modelID != nil { return model.logo }
+        if picks { return nil }
         return ModelLogo.key(chat.modelLine)
     }
 
     private var modelName: String {
         if let model = chat.model, model.modelID != nil { return model.versionName ?? model.modelName }
+        if picks { return chat.choice?.count.map { "\($0) model\($0 == 1 ? "" : "s")" } ?? "Picks" }
         return chat.modelLine ?? "Model"
     }
+
+    /// The bot chooses for each job here.
+    private var picks: Bool { chat.choice?.on == true && chat.choice?.pinned != true && chat.model?.modelID == nil }
 
     private var modelEffort: String? {
         guard let model = chat.model, model.modelID != nil else { return nil }

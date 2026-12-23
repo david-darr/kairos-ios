@@ -124,6 +124,7 @@ struct TabRoot: View {
                 case .newChatInProject(let id): ModelChatView(chatID: nil, projectID: id).kReadable(regular)
                 case .madeChat(let token): ModelChatView(chatID: nil, started: ChatStore.shared.madeChat(token)).kReadable(regular)
                 case .project(let id): ProjectScreen(projectID: id).kReadable(regular)
+                case .archive(let project): ArchivedScreen(startProject: project).kReadable(regular)
                 case .area(let area): AreaScreens.view(for: area)
                 case .page(let slug): AddedTabRouteScreen(slug: slug)
                 }
@@ -213,6 +214,11 @@ enum DebugScreens {
             #endif
         case "allbots": router.allBotsShown = true
         case "project": router.push(.project("p-shop"), on: .home)
+        case "archived": router.push(.archive(nil), on: .home)
+        case "archivedchat": router.push(.chat("k-1"), on: .home)
+        case "cleanup": router.push(.chat("c-clean"), on: .home)
+        case "botinchat", "botinchat-who", "botinchat-add", "botinchat-more": router.push(.chat("c-garden"), on: .home)
+        case "quill", "quill-model", "quill-list", "quill-why": router.push(.bot("quill"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
         // Recorded openings: Home first, then the push, so the recording holds every frame of it.
         case "openbot":

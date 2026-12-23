@@ -74,6 +74,50 @@ final class SampleBackend: ChatBackend {
         seedChats()
         let seeded = ["c-bike": "p-shop", "c-zip": "p-shop", "c-garden": "p-home"]
         for index in conversations.indices { conversations[index].projectID = seeded[conversations[index].id] }
+        ChatsStandIn.shared.chats = self
+    }
+
+    // MARK: What the made-up desktop's archive and bots ask (ChatsStandIn)
+
+    func row(_ id: String) -> Conversation? { conversations.first { $0.id == id } }
+
+    /// Why a chat cannot be archived yet, or nil.
+    func busyWhy(_ id: String) -> String? {
+        guard let run = runs[id], run.isRunning else { return nil }
+        return run.request == nil ? "working" : "needs_you"
+    }
+
+    /// An archived chat only the made-up archive knew is back in the list.
+    func adopt(id: String, title: String, projectID: String?) {
+        seed(id, title: title)
+        guard row(id) == nil else { return }
+        conversations.insert(Conversation(id: id, kind: .model, title: title, preview: "Here is what I found.", time: "now", projectID: projectID), at: 0)
+    }
+
+    private func seed(_ id: String, title: String) {
+        guard chats[id] == nil else { return }
+        if id == "c-clean" {
+            var card = TranscriptEntry(id: "clean-3", role: .note, text: "24 chats to archive", index: 2)
+            card.archiveBatch = "b-clean"
+            chats[id] = Chat(title: title, entries: [
+                TranscriptEntry(id: "clean-1", role: .user, text: "Archive the chats I have not opened in three months.", index: 0),
+                TranscriptEntry(id: "clean-2", role: .assistant, text: "I found 24. Nothing moves until you press Apply.", index: 1), card])
+        } else {
+            chats[id] = pair(title, "Can you help me with this: \(title.lowercased())?", "Here is what I found. The short version is that it is easier than it looks.")
+        }
+    }
+
+    func write(line: ChatAnswererLineDTO, in id: String) {
+        var entry = TranscriptEntry(id: line.id ?? UUID().uuidString, role: .note, text: ChatBotWords.line(line), time: Date())
+        entry.answererLine = line
+        chats[id]?.entries.append(entry)
+    }
+
+    /// Undo on the newest line: it goes, unless someone has written since.
+    func takeBack(line: String, in id: String) -> ChatAnswererLineDTO? {
+        guard let entries = chats[id]?.entries, let last = entries.last, last.id == line, let made = last.answererLine else { return nil }
+        chats[id]?.entries.removeLast()
+        return made
     }
 
     // MARK: Seeds
@@ -209,7 +253,9 @@ final class SampleBackend: ChatBackend {
         var list = conversations
         for index in list.indices where list[index].kind == .model {
             list[index].starred = chats[list[index].id]?.starred ?? false
+            list[index].answererID = ChatsStandIn.shared.attached(list[index].id)?.id
         }
+        list.removeAll { ChatsStandIn.shared.isArchived($0.id) }
         // Starred chats first, then the list's own newest-first order.
         list = list.filter(\.starred) + list.filter { !$0.starred }
         return HomeData(bots: SampleData.allBots, pinned: pinnedBots, conversations: list, projects: projects)
@@ -281,12 +327,14 @@ final class SampleBackend: ChatBackend {
 
     func openModelChat(_ id: String) async throws -> ModelChatSnapshot {
         announce()
+        if chats[id] == nil, let title = ChatsStandIn.shared.seededTitle(id) { seed(id, title: title) }
         guard let chat = chats[id] else { throw ChatFailure("That chat is not in the sample data.") }
         // Stands in for a desktop that answers after the screen is up.
         if id == "c-long-slow" { try? await Task.sleep(for: .milliseconds(900)) }
         if let index = conversations.firstIndex(where: { $0.id == id }) { conversations[index].unread = false }
         return ModelChatSnapshot(title: chat.title, entries: chat.entries, settings: chat.settings, starred: chat.starred,
-                                 contextPercent: 15.8, background: chat.background)
+                                 contextPercent: 15.8, background: chat.background,
+                                 archivedAt: ChatsStandIn.shared.archivedAt(id), answerer: ChatsStandIn.shared.answerer(id))
     }
 
     /// The project the last new chat asked for, for the checks page.
@@ -308,12 +356,14 @@ final class SampleBackend: ChatBackend {
         var requestID: String
         var approvalID: String?
         var origin: ApprovalTextOrigin
+        var answerBy: String?
     }
     static var lastModelSend: SentModel?
 
     func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
-                   approvalID: String?, origin: ApprovalTextOrigin) async throws -> ApprovalTextAnswer {
-        SampleBackend.lastModelSend = SentModel(chatID: chatID, text: text, requestID: requestID, approvalID: approvalID, origin: origin)
+                   approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?) async throws -> ApprovalTextAnswer {
+        SampleBackend.lastModelSend = SentModel(chatID: chatID, text: text, requestID: requestID, approvalID: approvalID, origin: origin,
+                                                answerBy: answerBy)
         if approvalID != nil {
             // Words answering a card, as the desktop reads them: yes or no answers, anything else keeps the words.
             let words = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
@@ -339,11 +389,15 @@ final class SampleBackend: ChatBackend {
                                               projectID: waitingProjects[chatID]), at: 0)
         }
         chats[chatID] = chat
+        ChatsStandIn.shared.wrote(chatID)
         let turnID = "sample-" + requestID
-        let run = RunState(turnID: turnID, title: chat.title, prompt: text, startedAt: Date(), provider: "Claude")
+        var run = RunState(turnID: turnID, title: chat.title, prompt: text, startedAt: Date(), provider: "Claude")
+        if answerBy != "kairos", let bot = ChatsStandIn.shared.attached(chatID) {
+            run.answeredBy = ChatAnsweredByDTO(id: bot.id, name: bot.name, job: bot.job)
+        }
         runs[chatID] = run
         onEvent?(.started(chatID: chatID, run: run))
-        play(chatID: chatID, turnID: turnID, steps: ["Reading your message"], reply: SampleBackend.reply, delay: 0.5)
+        play(chatID: chatID, turnID: turnID, steps: ["Reading your message"], reply: run.answeredBy == nil ? SampleBackend.reply : SampleBackend.botReply, delay: 0.5)
         return ApprovalTextAnswer(turnID: turnID)
     }
 
@@ -397,6 +451,7 @@ final class SampleBackend: ChatBackend {
         } else if var chat = chats[chatID] {
             var entry = TranscriptEntry(id: "reply-\(run.turnID)", role: .assistant, text: run.text, time: Date())
             entry.index = chat.entries.filter { $0.isUser || $0.isAssistant }.count
+            entry.answeredBy = run.answeredBy
             if status == .stopped {
                 entry.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
             }
@@ -406,12 +461,17 @@ final class SampleBackend: ChatBackend {
                 conversations[index].working = false
                 conversations[index].preview = ChatFormat.oneLine(run.text.isEmpty ? "Stopped" : run.text)
             }
+            ChatsStandIn.shared.replyEnded(chatID)
         }
         var change = RunChange()
         change.status = status
         change.stopping = false
         change.requestChanged = true
         onEvent?(.changed(chatID: chatID, turnID: run.turnID, change: change))
+        if !chatID.hasPrefix("t-") {
+            onEvent?(.archiveChanged(chatID: chatID))
+            onEvent?(.answererChanged(chatID: chatID))
+        }
         if chatID.hasPrefix("t-"), status == .done { sendNextQueued(threadID: chatID) }
     }
 
@@ -597,9 +657,33 @@ final class SampleBackend: ChatBackend {
             threadID: self.threadID(botID),
             threads: [BotThreadSummary(id: self.threadID(botID), title: "Main conversation", preview: ChatFormat.oneLine(thread.entries.last?.text ?? ""),
                                        time: "now", unread: false, working: false, isMain: true)],
-            entries: thread.entries, hasOlder: false, firstID: thread.entries.first?.id, leafID: thread.entries.last?.id,
+            entries: picked(botID, thread.entries), hasOlder: false, firstID: thread.entries.first?.id, leafID: thread.entries.last?.id,
             queue: thread.queue, queueRevision: thread.queueRevision, queuePaused: false, requests: thread.requests,
-            modelLine: bot.model, lastID: thread.entries.last?.id)
+            modelLine: bot.model, lastID: thread.entries.last?.id,
+            choice: ChatsStandIn.shared.choice(bot: botID), hold: ChatsStandIn.shared.holdNow(bot: botID))
+    }
+
+    /// While a bot picks its model, its replies say which one they used. With the setting off none of them do.
+    private func picked(_ botID: String, _ entries: [BotEntry]) -> [BotEntry] {
+        let choosing = ChatsStandIn.shared.choice(bot: botID) != nil
+        var asked = ""
+        return entries.map { entry in
+            var entry = entry
+            if entry.kind == .mine { asked = entry.text }
+            if !choosing { entry.pick = nil } else if entry.kind == .theirs, entry.pick == nil {
+                entry.pick = ChatsStandIn.shared.pick(bot: botID, prompt: asked)
+                entry.runID = "sample-run"
+            }
+            return entry
+        }
+    }
+
+    func rerunBot(threadID: String, modelKey: String) async throws {
+        let botID = self.botID(ofThread: threadID)
+        guard var thread = threads[botID], let last = thread.entries.lastIndex(where: { $0.kind == .theirs }) else { return }
+        thread.entries[last].pick = ChatsStandIn.shared.picked(modelKey)
+        threads[botID] = thread
+        onEvent?(.botChanged(threadID: threadID))
     }
 
     /// The sample keeps one conversation per bot: a new one starts it over.
@@ -614,7 +698,7 @@ final class SampleBackend: ChatBackend {
 
     func newestBotMessages(threadID: String) async throws -> BotMessagePage {
         let thread = self.thread(botID(ofThread: threadID))
-        return BotMessagePage(entries: thread.entries, hasOlder: false, firstID: thread.entries.first?.id,
+        return BotMessagePage(entries: picked(botID(ofThread: threadID), thread.entries), hasOlder: false, firstID: thread.entries.first?.id,
                               leafID: thread.entries.last?.id, lastID: thread.entries.last?.id)
     }
 

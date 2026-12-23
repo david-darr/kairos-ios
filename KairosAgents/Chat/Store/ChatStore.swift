@@ -246,6 +246,35 @@ final class ChatStore {
             homeError = error.plainWords
         }
         await refreshGlance()
+        // The desktop's optional parts, and how many chats are archived.
+        await DeskFeatures.shared.refresh()
+        await ChatArchive.shared.refresh()
+        if homeWanted {
+            homeWanted = false
+            loadingHome = false
+            await refreshHome()
+        }
+    }
+
+    // MARK: Archived chats (ChatArchive)
+
+    /// Chats just archived, and when: a Home read already on its way still lists them.
+    @ObservationIgnored private var leftHome: [String: Date] = [:]
+    @ObservationIgnored private var homeWanted = false
+
+    /// These rows leave now.
+    func dropArchived(_ ids: Set<String>) {
+        for id in ids { leftHome[id] = Date() }
+        withAnimation(Motion.snappy) { conversations.removeAll { ids.contains($0.id) } }
+    }
+
+    /// Some of them are back: what was hidden may show again.
+    func letBack() { leftHome = [:] }
+
+    /// Read Home's list again, after the read under way if there is one.
+    func homeChanged() async {
+        guard loadingHome else { return await refreshHome() }
+        homeWanted = true
     }
 
     func refreshGlance() async {
@@ -287,7 +316,8 @@ final class ChatStore {
     private func show(_ home: HomeData) {
         bots = home.bots
         pinnedIDs = home.pinned
-        conversations = home.conversations
+        leftHome = leftHome.filter { Date().timeIntervalSince($0.value) < 6 }
+        conversations = leftHome.isEmpty ? home.conversations : home.conversations.filter { leftHome[$0.id] == nil }
         projects = home.projects
         for conversation in home.conversations {
             if case .bot(let botID) = conversation.kind { threadOwners[conversation.id] = botID }
@@ -476,6 +506,19 @@ final class ChatStore {
             botChat(forThread: threadID)?.refreshNewest()
         case .designChanged(let chatID):
             ChatThumbDesigns.shared.changed(chat: chatID)
+        case .archiveChanged(let chatID):
+            Task { await ChatArchive.shared.changed() }
+            if let chatID, openChats.contains(chatID), let chat = modelChats[chatID], !chat.isBusy { Task { await chat.load() } }
+        case .answererChanged(let chatID):
+            if let chat = modelChats[chatID] {
+                Task {
+                    await chat.answerer.refresh()
+                    if openChats.contains(chatID), !chat.isBusy { await chat.load() }
+                }
+            }
+            refreshHomeSoon()
+        case .modelHold(let threadID, let hold):
+            if let threadID { botChat(forThread: threadID)?.holdChanged(hold) }
         }
     }
 
@@ -599,6 +642,10 @@ final class ModelChatState {
     private(set) var entries: [TranscriptEntry] = []
     private(set) var settings: ChatSettings
     private(set) var starred = false
+    /// When it was archived (epoch seconds). Sending in it brings it back.
+    private(set) var archivedAt: Double?
+    /// Who answers in this chat.
+    let answerer = ChatAnswerer()
     private(set) var contextPercent: Double?
     fileprivate(set) var background: [BackgroundItem] = []
     private(set) var phase: Phase = .idle
@@ -656,6 +703,8 @@ final class ModelChatState {
             if !store.isSample { ChatDefaultModel.fill(&settings) }
         }
         tray.onNotice = { [weak self] words in self?.notice = words }
+        answerer.chatID = id
+        answerer.reload = { [weak self] in if self?.isBusy == false { await self?.load() } }
         tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
         // Words kept from before are the app's to put back, so they never answer an approval card.
         let kept = self.place.map(UnsentText.shared.text) ?? ""
@@ -733,6 +782,7 @@ final class ModelChatState {
         live.sources = parsed.sources
         live.streaming = run.isRunning
         live.control = run.control
+        live.answeredBy = run.answeredBy
         switch run.status {
         case .failed: live.failure = run.error ?? "The reply failed. Check the model's connection, or pick another model."
         case .stopped: live.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
@@ -778,9 +828,14 @@ final class ModelChatState {
         entries = fresh
         settings = snapshot.settings
         starred = snapshot.starred
+        if archivedAt != snapshot.archivedAt { withAnimation(Motion.snappy) { archivedAt = snapshot.archivedAt } }
+        answerer.take(snapshot.answerer, faces: snapshot.answerFaces)
         contextPercent = snapshot.contextPercent
         background = snapshot.background
     }
+
+    /// It is back in the list (Restore, or a message sent in it).
+    func cameBack() { withAnimation(Motion.snappy) { archivedAt = nil } }
 
     // MARK: Sending, queueing, stopping
 
@@ -854,7 +909,7 @@ final class ModelChatState {
             defer { answeringInWords = false }
             do {
                 let answer = try await store.source.sendModel(chatID: id, text: text, attachments: [], requestID: requestID,
-                                                              approvalID: approvalID, origin: .typed)
+                                                              approvalID: approvalID, origin: .typed, answerBy: nil)
                 switch ApprovalTextRule.reply(to: answer) {
                 case .sent, .answered:
                     // Clear the box unless the person typed more while it went.
@@ -905,6 +960,7 @@ final class ModelChatState {
         var mine = TranscriptEntry(id: "local-\(requestID)", role: .user, text: text.isEmpty ? "(attachment)" : text, time: Date())
         mine.files = attachments.map(\.file)
         entries.append(mine)
+        let answerBy = answerer.forKairos ? "kairos" : nil
         Task {
             do {
                 var chatID = id
@@ -913,6 +969,7 @@ final class ModelChatState {
                     let made = created.id
                     id = made
                     chatID = made
+                    answerer.chatID = made
                     // Anything typed since the send belongs to the made chat now.
                     if let place { UnsentText.shared.set("", at: place) }
                     place = UnsentText.chat(made)
@@ -928,8 +985,23 @@ final class ModelChatState {
                 }
                 guard let chatID else { return }
                 _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID,
-                                                     approvalID: nil, origin: origin)
+                                                     approvalID: nil, origin: origin, answerBy: answerBy)
+                answerer.sent()
+                if archivedAt != nil {
+                    cameBack()
+                    store.letBack()
+                    Task { await ChatArchive.shared.changed() }
+                }
                 store.touched()
+                // The bot is busy elsewhere: the message waits, and the bar over the prompt says so.
+                if answerer.bot != nil, run == nil {
+                    await answerer.refresh()
+                    if answerer.state?.waiting != nil, run == nil {
+                        sending = false
+                        await load()
+                        return
+                    }
+                }
                 // "started" usually arrives first on the stream; if the stream is down, do not stay stuck.
                 try? await Task.sleep(for: .seconds(4))
                 if sending, run == nil {
@@ -943,6 +1015,7 @@ final class ModelChatState {
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(attachments)
                 notice = error.plainWords
+                if answerer.bot != nil { await answerer.refresh() }
             }
         }
     }
@@ -1244,6 +1317,12 @@ final class BotChatState {
     let tray: AttachmentTray
     private(set) var sending = false
     private(set) var modelLine: String?
+    /// The bot picks its model for each job (nil: that is off, or the desktop has no such setting).
+    private(set) var choice: BotModelChoiceDTO?
+    /// The job waiting for one of the bot's models.
+    private(set) var hold: BotModelHoldDTO?
+    private(set) var holdBusy = false
+    @ObservationIgnored private var holdLeaving: Task<Void, Never>?
     /// This conversation's model, read when the model drawer first opens. nil until then.
     private(set) var model: ChatSettings?
     var notice: String?
@@ -1302,7 +1381,7 @@ final class BotChatState {
         let savedForm = run.isRunning ? text : TranscriptParsing.body(run.text, takeDesigns: true).text
         if (!text.isEmpty && result.last(where: { $0.kind == .theirs })?.text != savedForm) || (text.isEmpty && run.isRunning && !run.steps.isEmpty) {
             result.append(BotEntry(id: "live-\(run.turnID)", kind: .theirs, text: text, time: run.startedAt,
-                                   steps: run.steps, workNotes: run.notes, running: run.isRunning))
+                                   steps: run.steps, workNotes: run.notes, running: run.isRunning, pick: run.pick))
         }
         return result
     }
@@ -1362,6 +1441,8 @@ final class BotChatState {
             queuePaused = snapshot.queuePaused
             cardRequests = snapshot.requests
             modelLine = snapshot.modelLine
+            choice = snapshot.choice
+            if snapshot.hold != nil || hold?.state != "going" { hold = snapshot.hold }
             model = nil
             bot = store.bot(botID)
             phase = .loaded
@@ -1587,6 +1668,52 @@ final class BotChatState {
             } catch {
                 notice = error.plainWords
             }
+        }
+    }
+
+    // MARK: A job that waits for a model
+
+    /// The desktop says the job waits, started, or no longer waits. "Starting with" stays six seconds, then goes.
+    func holdChanged(_ next: BotModelHoldDTO?) {
+        if next == nil, hold?.state == "going" { return }
+        holdLeaving?.cancel()
+        withAnimation(Motion.snappy) { hold = next }
+        guard next?.state == "going" else { return }
+        holdLeaving = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { withAnimation(Motion.snappy) { self.hold = nil } }
+        }
+    }
+
+    /// Try again, use this model, or cancel the job.
+    func actOnHold(_ tail: String, _ body: [String: Any] = [:]) async {
+        guard let now = hold, !holdBusy else { return }
+        holdBusy = true
+        defer { holdBusy = false }
+        do {
+            let answer: BotHolds.Answer = try await ChatsWire.ask("POST", BotHolds.path(now, tail), json: body)
+            if tail == "cancel" { withAnimation(Motion.snappy) { hold = nil } } else if let next = answer.hold { holdChanged(next) }
+            await load()
+        } catch {
+            if ChatsWire.isMissing(error) {
+                withAnimation(Motion.snappy) { hold = nil }
+                await load()
+            }
+            notice = ChatsWire.refusal(error) ?? "Could not do that. Try again."
+        }
+    }
+
+    /// Answer the newest question again with this model of the bot's list.
+    func runAgain(with key: String) async {
+        guard let threadID, !isBusy else {
+            notice = "Wait for the reply to finish."
+            return
+        }
+        do {
+            try await store.source.rerunBot(threadID: threadID, modelKey: key)
+            store.touched()
+        } catch {
+            notice = error.plainWords
         }
     }
 

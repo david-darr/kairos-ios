@@ -128,7 +128,9 @@ struct BotModelSheet: View {
                         }
                     }
 
-                    if settings.followsBot == false {
+                    BotPicksSection(chat: chat)
+
+                    if settings.followsBot == false, chat.choice?.on != true {
                         Button {
                             Haptics.select()
                             chat.applyModel { $0 = ChatSettings(approvals: [], followsBot: true) }
@@ -151,7 +153,7 @@ struct BotModelSheet: View {
                     }
 
                     ModelPickerList(
-                        settings: settings, options: options, loaded: loaded, title: "Models",
+                        settings: settings, options: options, loaded: loaded, title: chat.choice?.on == true ? "Always this one" : "Models",
                         versions: { await chat.versions(of: $0) }
                     ) { option, version in
                         if let current = options.first(where: { $0.id == settings.modelID }), current.source != option.source, !chat.isSample {

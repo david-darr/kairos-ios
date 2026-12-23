@@ -116,6 +116,8 @@ private struct ModelChatScreen: View {
     @State private var limit: ChatLimitDTO?
     /// Your message being edited (C-Msg-edit): the next send cuts the chat back to before it and sends the new words.
     @State private var editing: TranscriptEntry?
+    /// The page of the bot that answers here.
+    @State private var openingBot: BotOpening?
 
     private var store: ChatStore { ChatStore.shared }
 
@@ -232,6 +234,12 @@ private struct ModelChatScreen: View {
                                fetch: chat.fileURL, close: { viewer = nil }, ask: askAbout)
             }
         }
+        .fullScreenCover(item: $openingBot, onDismiss: { Task { await chat.answerer.refresh() } }) { one in
+            BotPanelView(bot: store.bot(one.id), tab: one.tab)
+                .environment(router)
+                .environment(chrome)
+        }
+        .actionNotice(bottom: 100)
         .fullScreenCover(item: $openDesign) { design in
             ChatThumbDesignCover(designID: design.id)
                 .environment(router)
@@ -291,6 +299,9 @@ private struct ModelChatScreen: View {
                 }
             case "tools": router.debugScreen = nil; popup = .plus
             case "chatmore": router.debugScreen = nil; popup = .more
+            case "botinchat-more": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); popup = .more }
+            case "botinchat-who": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .bot }
+            case "botinchat-add": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .pickBot }
             case "docviewer": router.debugScreen = nil; viewer = ViewerStart(id: 0)
             case "chatfile", "chatfilediff":
                 debugFileDiff = router.debugScreen == "chatfilediff"
@@ -316,7 +327,7 @@ private struct ModelChatScreen: View {
     /// The person can see this chat: the app in front, the screen up, and no sheet or cover over it.
     private var canSeeChat: Bool {
         let covered = showModel || showDetails || confirmFull || showPhotos || showCamera || showFiles
-            || viewer != nil || mediaViewer != nil || openDesign != nil || popup != nil || drawer != nil || renaming
+            || viewer != nil || mediaViewer != nil || openDesign != nil || openingBot != nil || popup != nil || drawer != nil || renaming
         // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
         // settings, the notification ask.
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
@@ -539,7 +550,9 @@ private struct ModelChatScreen: View {
             case .usage:
                 ChatUsagePanel(reading: usageRow, modelLine: ChatUsageReading.heading(usageRow, chat.settings), loading: usageReads > 0)
             case .more:
-                ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample, choose: moreChoice)
+                ChatMoreMenu(fileCount: chat.files.count, canAct: chat.id != nil && !chat.isSample,
+                             answers: chat.answerer.canChange ? chat.answerer.bot?.shownName ?? "Kairos" : nil,
+                             archived: ChatArchive.shared.on && chat.id != nil ? chat.archivedAt != nil : nil, choose: moreChoice)
             case .plus:
                 ChatPlusMenu(choose: plusChoice)
             case .model:
@@ -566,8 +579,32 @@ private struct ModelChatScreen: View {
         case .summary: drawer = .summary
         case .compact: drawer = .compact
         case .delete: drawer = .delete
+        case .bot: drawer = .bot
+        case .archive:
+            guard let id = chat.id else { return }
+            if chat.archivedAt != nil { Task { await restore() } } else {
+                dismiss()
+                Task { await ChatArchive.shared.archive([id], title: chat.title) }
+            }
         }
     }
+
+    private func restore() async {
+        guard let id = chat.id, await ChatArchive.shared.restore([id], title: chat.title, quiet: true) else { return }
+        Haptics.success()
+        chat.cameBack()
+    }
+
+    /// A button of the bar over the prompt.
+    private func answererAct(_ act: ChatBotWords.Act) {
+        switch act {
+        case .pick: drawer = .pickBot
+        case .fix: if let bot = chat.answerer.bot { openingBot = BotOpening(id: bot.id, tab: .access) }
+        default: Task { await chat.answerer.press(act) }
+        }
+    }
+
+    private struct BotOpening: Identifiable { let id: String; let tab: BotPanelView.Tab }
 
     private func plusChoice(_ choice: ChatPlusMenu.Choice) {
         closePopup()
@@ -617,6 +654,11 @@ private struct ModelChatScreen: View {
                     }
                 }
             }, cancel: { drawer = nil })
+        case .bot, .pickBot:
+            WhoAnswersSheet(answerer: chat.answerer, startOnList: kind == .pickBot) { id in
+                afterDrawer = .bot(id)
+                drawer = nil
+            }
         case .connectors:
             ConnectorsDrawer(sessionID: chat.id) {
                 afterDrawer = .connectorsSettings
@@ -625,7 +667,7 @@ private struct ModelChatScreen: View {
         }
     }
 
-    private enum AfterDrawer { case open(ChatFile), followUp, connectorsSettings }
+    private enum AfterDrawer { case open(ChatFile), followUp, connectorsSettings, bot(String) }
 
     private func runAfterDrawer() {
         guard let next = afterDrawer else { return }
@@ -633,6 +675,7 @@ private struct ModelChatScreen: View {
         switch next {
         case .open(let file): open(file)
         case .followUp: typing = true
+        case .bot(let id): openingBot = BotOpening(id: id, tab: .inbox)
         // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
         case .connectorsSettings: router.sheet = .you
         }
@@ -765,6 +808,14 @@ private struct ModelChatScreen: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant:
             reply(entry)
+        case .note where entry.archiveBatch != nil:
+            ArchiveCard(batchID: entry.archiveBatch ?? "") { router.push(.archive(nil), on: hostTab ?? router.tab) }
+        case .note where entry.answererLine != nil:
+            if let line = entry.answererLine {
+                let newest = chat.entries.last { $0.answererLine != nil }?.id == entry.id
+                AnswererLine(line: line, face: chat.answerer.face(line.bot?.id),
+                             undo: ChatBotWords.canUndo(line, newest: newest) && chat.answerer.canChange ? { Task { await chat.answerer.undo(line: line.id) } } : nil)
+            }
         case .note:
             Text(entry.text)
                 .font(KFont.ui(13, relativeTo: .footnote))
@@ -788,6 +839,7 @@ private struct ModelChatScreen: View {
 
     private func answer(_ entry: TranscriptEntry) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let by = entry.answeredBy { AnsweredHead(by: by, face: chat.answerer.face(by.id)) }
             if let caption = entry.caption {
                 Text(caption)
                     .font(KFont.ui(12.5, .medium, relativeTo: .caption))
@@ -928,9 +980,16 @@ private struct ModelChatScreen: View {
                 })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if let at = chat.archivedAt, ChatArchive.shared.on {
+                ArchivedChatBar(at: at, restore: restore)
+            } else if limited == nil, let bar = chat.answerer.bar {
+                AnswererBar(bar: bar, press: answererAct).id(bar.key)
+            }
             composer
         }
         .animation(Motion.snappy, value: editing?.id)
+        .animation(Motion.snappy, value: chat.answerer.bar)
+        .animation(Motion.snappy, value: chat.archivedAt)
     }
 
     /// Words or picked files (also ones still being made ready, which the send waits for).
@@ -943,6 +1002,8 @@ private struct ModelChatScreen: View {
     /// The box's words for where the chat is.
     private var placeholder: String {
         if chat.waitingCard != nil { return "Or tell it what to do instead" }
+        if chat.archivedAt != nil, ChatArchive.shared.on { return "Write to bring it back" }
+        if let bot = chat.answerer.bot, !chat.answerer.forKairos { return chat.isBusy ? "Message \(bot.shownName) while it works" : "Message \(bot.shownName)" }
         if chat.isBusy { return "Reply while it works" }
         if chat.isEmpty { return words?.placeholder ?? "Ask anything, or type / for commands" }
         return "Reply"
@@ -967,12 +1028,12 @@ private struct ModelChatScreen: View {
             ChatPromptBar(
                 text: draftBinding, selection: selectionBinding, focus: $typing, placeholder: placeholder,
                 hasDraft: hasDraft, showsStop: showsStop, stopBeside: buttons.stopBeside, stopping: chat.isStopping,
-                sendDisabled: chat.isStopping || chat.answeringInWords,
+                sendDisabled: chat.isStopping || chat.answeringInWords || chat.answerer.blocks,
                 sendLabel: ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard),
                 modelName: chat.settings.versionName ?? chat.settings.modelName,
                 modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
                 modelLogo: chat.settings.logo,
-                canCall: chat.id != nil && !chat.isSample, inCall: inOwnCall, dimmed: limited != nil,
+                canCall: chat.id != nil && !chat.isSample, inCall: inOwnCall, dimmed: limited != nil || chat.answerer.blocks,
                 tray: {
                     if !chat.tray.isEmpty {
                         StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
@@ -1004,6 +1065,7 @@ private struct ModelChatScreen: View {
             typing = true
             return
         }
+        guard !chat.answerer.blocks else { return }
         Haptics.tap()
         if let editing {
             Task {

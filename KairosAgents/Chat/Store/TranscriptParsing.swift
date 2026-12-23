@@ -175,6 +175,20 @@ nonisolated enum TranscriptParsing {
                 result.append(line)
                 continue
             }
+            if message.kind == "answerer", let answerer = message.answerer {
+                var line = TranscriptEntry(id: "m\(index)", role: .note, text: ChatBotWords.line(answerer), time: time)
+                line.index = index
+                line.answererLine = answerer
+                result.append(line)
+                continue
+            }
+            if message.type == "chat_archive", let batch = message.chatArchive?.batchId, !batch.isEmpty {
+                var card = TranscriptEntry(id: "m\(index)", role: .note, text: content, time: time)
+                card.index = index
+                card.archiveBatch = batch
+                result.append(card)
+                continue
+            }
             let parsed = body(content, takeDesigns: true)
             var entry = TranscriptEntry(id: "m\(index)", role: .assistant, text: parsed.text, time: time)
             entry.index = index
@@ -182,6 +196,7 @@ nonisolated enum TranscriptParsing {
             entry.sources = parsed.sources
             entry.designs = parsed.designs
             entry.steps = savedSteps(message.work)
+            entry.answeredBy = message.answeredBy
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
             }
@@ -254,6 +269,8 @@ nonisolated enum TranscriptParsing {
         run.provider = dto.provider ?? ""
         run.providerDetail = dto.providerDetail
         run.revision = dto.revision ?? 0
+        run.answeredBy = dto.answeredBy
+        run.pick = dto.modelPick
         for step in dto.toolSteps ?? [] {
             apply(step: step, to: &run.steps)
         }
@@ -388,7 +405,7 @@ nonisolated enum TranscriptParsing {
                 }
                 guard !text.isEmpty || !parsed.files.isEmpty || !parsed.designs.isEmpty else { continue }
                 result.append(BotEntry(id: message.id, kind: .theirs, text: text, time: time, files: parsed.files, failed: failed,
-                                       designs: parsed.designs))
+                                       designs: parsed.designs, pick: message.modelPick, runID: message.runId))
             }
         }
         return result

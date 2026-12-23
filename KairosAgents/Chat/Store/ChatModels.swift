@@ -274,6 +274,12 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var designs: [ChatThumbRef] = []
     /// A line a command typed in words wrote (a permission or model change): drawn as a quiet line, not a reply.
     var control: ApprovalTextControl?
+    /// The card with a proposed list of chats to archive: its batch's id.
+    var archiveBatch: String?
+    /// "Pia answers from here".
+    var answererLine: ChatAnswererLineDTO?
+    /// The bot that wrote this reply.
+    var answeredBy: ChatAnsweredByDTO?
 
     var isUser: Bool { role == .user }
     var isAssistant: Bool { role == .assistant }
@@ -370,6 +376,10 @@ nonisolated struct RunState: Hashable, Sendable {
     var revision = 0
     /// What a command typed in words did, when this turn is one (it starts and ends at once).
     var control: ApprovalTextControl?
+    /// The bot answering, in a chat a bot answers in.
+    var answeredBy: ChatAnsweredByDTO?
+    /// The model a bot picked for this job.
+    var pick: BotModelPickDTO?
 
     var isRunning: Bool { status == .processing }
 }
@@ -547,6 +557,10 @@ nonisolated struct ModelChatSnapshot: Sendable {
     var starred = false
     var contextPercent: Double?
     var background: [BackgroundItem] = []
+    /// When it was archived (epoch seconds), or nil.
+    var archivedAt: Double?
+    var answerer: ChatAnswererDTO?
+    var answerFaces: [String: ChatBotFace]?
 }
 
 // MARK: - A bot conversation
@@ -581,6 +595,9 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var running = false
     /// A notice of Kip's (a reminder, a meeting's prep), drawn as a gold card.
     var notice: ChatNotice?
+    /// The model the bot picked for this reply, and the run it came from.
+    var pick: BotModelPickDTO?
+    var runID: String?
 }
 
 /// What a gold notice card says above its words, and the reminder its buttons answer.
@@ -619,6 +636,9 @@ nonisolated struct BotChatSnapshot: Sendable {
     var modelLine: String?
     /// The id of the newest message, for the read mark.
     var lastID: String?
+    var choice: BotModelChoiceDTO?
+    var hold: BotModelHoldDTO?
+    var branchRevision = 0
 }
 
 nonisolated struct BotMessagePage: Sendable {
@@ -650,6 +670,12 @@ nonisolated enum StoreEvent: Sendable {
     case changed(chatID: String, turnID: String, change: RunChange)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)
+    /// Something was archived or came back, on any device. The chat, when the desktop names one.
+    case archiveChanged(chatID: String?)
+    /// Who answers in this chat changed.
+    case answererChanged(chatID: String)
+    /// A job waits for one of the bot's models, or no longer does.
+    case modelHold(threadID: String?, hold: BotModelHoldDTO?)
     case botQueue(threadID: String, items: [QueuedMessage], revision: Int, paused: Bool)
     case botRequest(threadID: String, request: PendingRequest, open: Bool)
     /// Something in a bot conversation changed that is not a run: reload its newest messages.

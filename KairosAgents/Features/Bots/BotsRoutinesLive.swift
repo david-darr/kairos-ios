@@ -556,6 +556,31 @@ final class BotsRoutinesLive {
 
     // MARK: Routine writes
 
+    /// The one model a routine always uses, or nil for the bot's own pick.
+    func setModel(_ routine: Routine, _ key: String?, say: @escaping (String) -> Void) {
+        guard active, let id = desktopID(routine), !busy.contains(id) else { return }
+        let account = self.account
+        var fields: [String: Any] = ["model": key.map { $0 as Any } ?? NSNull()]
+        if let revision = records[id]?.revision { fields["expected_revision"] = revision }
+        busy.insert(id)
+        beginWrite()
+        Task {
+            defer { if stillLive(account) { busy.remove(id) } }
+            do {
+                let saved = try await client().botRoutineUpdate(id, fields)
+                endWrite()
+                guard stillLive(account) else { return }
+                replace(saved)
+            } catch {
+                endWrite()
+                Connection.shared.note(error)
+                guard stillLive(account) else { return }
+                say(unconfirmed(error) ? unsure("The model was changed") : ChatsWire.refusal(error) ?? "The model was not changed.")
+                await refreshRoutines(force: false)
+            }
+        }
+    }
+
     /// Turn a routine on or off: shown at once, put back if the desktop refuses.
     func setOn(_ routine: Routine, _ on: Bool, say: @escaping (String) -> Void) {
         guard active, let id = desktopID(routine), !busy.contains(id),

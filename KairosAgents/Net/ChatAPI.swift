@@ -21,6 +21,8 @@ nonisolated struct ChatSessionRowDTO: Decodable, Hashable, Sendable {
     var isForge: Bool?
     var launchDir: String?
     var thread: BotThreadMetaDTO?
+    /// The bot that answers in this chat (host feature chat_bot).
+    var attachedAgentId: String?
 }
 
 /// A file sent with a message (services/chat_service.py: _user_message_extra).
@@ -60,6 +62,19 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     /// A reply's work strip: the steps its turn took (core/work_steps.py). With the desktop's step_times on, each step
     /// carries `started_at` and `ended_at`.
     var work: ChatWorkDTO?
+    /// "chat_archive": the card with a proposed list of chats to archive.
+    var type: String?
+    var chatArchive: ArchiveCardDTO?
+    /// The bot that wrote this reply, in a chat a bot answers in.
+    var answeredBy: ChatAnsweredByDTO?
+    /// `kind` "answerer": who answers from here.
+    var answerer: ChatAnswererLineDTO?
+}
+
+/// What the archive card's message carries (host feature chat_archive_from_chat).
+nonisolated struct ArchiveCardDTO: Decodable, Hashable, Sendable {
+    var batchId: String?
+    var count: Int?
 }
 
 /// `work` on a saved reply.
@@ -123,6 +138,13 @@ nonisolated struct ChatSessionDTO: Decodable, Hashable, Sendable {
     var compactions: [JSONValue]?
     /// Which connectors this chat may use: nil means every ordinary one (routes/session_routes.py set_session_integrations).
     var enabledIntegrationIds: [String]?
+    /// When the chat was archived, and why it has not gone yet (host feature chat_archive).
+    var archivedAt: Double?
+    var archiveWaiting: String?
+    /// Who answers here, and the present face of every bot named in the chat (host feature chat_bot).
+    var attachedAgentId: String?
+    var answerer: ChatAnswererDTO?
+    var answerFaces: [String: ChatBotFace]?
 }
 
 /// POST /api/sessions/{id}/fork (routes/session_routes.py: fork_session).
@@ -226,6 +248,8 @@ nonisolated struct ChatRunDTO: Decodable, Hashable, Sendable {
     var provider: String?
     var waitingSince: Double?
     var providerDetail: String?
+    var answeredBy: ChatAnsweredByDTO?
+    var modelPick: BotModelPickDTO?
 }
 
 /// `changes` of an update packet (services/chat_live.py: _update): only the fields that changed.
@@ -618,10 +642,13 @@ extension APIClient {
     /// `approvalId` names the card the person's draft was begun under (only for words answering it);
     /// `origin` says how the words came.
     func chatStart(sessionId: String, message: String, attachmentIds: [String], requestId: String,
-                   approvalId: String? = nil, origin: String = "typed") async throws -> ChatStartDTO {
-        try await post("/api/chat/live", json: APIClient.chatStartBody(
+                   approvalId: String? = nil, origin: String = "typed", answerBy: String? = nil) async throws -> ChatStartDTO {
+        var body = APIClient.chatStartBody(
             sessionId: sessionId, message: message, attachmentIds: attachmentIds, requestId: requestId,
-            approvalId: approvalId, origin: origin))
+            approvalId: approvalId, origin: origin)
+        // "Ask Kairos": this one message goes to Kairos in a chat a bot answers in.
+        if let answerBy { body["answer_by"] = answerBy }
+        return try await post("/api/chat/live", json: body)
     }
 
     nonisolated static func chatStartBody(sessionId: String, message: String, attachmentIds: [String], requestId: String,
