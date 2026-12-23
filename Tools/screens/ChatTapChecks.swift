@@ -205,9 +205,9 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertTrue(asked(23).isHittable, "It did not open at its end")
         XCTAssertFalse(asked(10).exists, "It built everything at once")
         let list = app.scrollViews.firstMatch
-        var seen = 23
+        var seen = (1...23).filter { asked($0).exists && asked($0).isHittable }.min() ?? 23
         for _ in 1...60 where !(asked(1).exists && asked(1).isHittable) {
-            let before = (1...23).filter { asked($0).exists && asked($0).isHittable }.min() ?? seen
+            let before = seen
             list.swipeDown()
             let after = (1...23).filter { asked($0).exists && asked($0).isHittable }.min() ?? before
             XCTAssertLessThanOrEqual(after, before + 1, "It lost its place: from step \(before) to step \(after)")
