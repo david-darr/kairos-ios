@@ -1,0 +1,5 @@
+chat-call-on -kScreen openlong -kAppearance night
+chat-call-off -kScreen openlong -kChatCalls off -kAppearance night
+chat-call-off-parchment -kScreen openlong -kChatCalls old -kAppearance light
+additions-checks -kDebugView chat.additions-checks
+additions-checks-2 -kDebugView chat.additions-checks-2

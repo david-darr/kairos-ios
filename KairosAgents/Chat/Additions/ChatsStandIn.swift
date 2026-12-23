@@ -14,6 +14,8 @@ final class ChatsStandIn {
     /// What the last write carried, for the checks.
     private(set) var lastBody: [String: Any] = [:]
     var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"]
+    /// Calls in a chat: on, off, or nil for a desktop too old to say. `-kChatCalls off|old` for the pictures.
+    var chatCalls: Bool? = UserDefaults.standard.string(forKey: "kChatCalls") == "old" ? nil : UserDefaults.standard.string(forKey: "kChatCalls") != "off"
     var delay = 0.12
 
     private init() {
@@ -202,6 +204,10 @@ final class ChatsStandIn {
         }
         let parts = path.split(separator: "/").map(String.init)
         let body = json ?? [:]
+        if path == "/api/agent-calls/features" {
+            guard let chatCalls else { throw APIError.server(status: 404, detail: "Call not found") }
+            return try JSONSerialization.data(withJSONObject: ["chat_calls": chatCalls])
+        }
         let made: Any
         switch parts.dropFirst().first ?? "" {
         case "field": made = ["on": on.sorted()]

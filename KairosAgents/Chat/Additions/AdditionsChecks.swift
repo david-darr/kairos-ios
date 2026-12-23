@@ -211,6 +211,34 @@ enum AdditionsChecks {
                 try expect(!BotModels.of("quill").offered, "the model switch shows")
                 return "nothing of the three shows"
             }),
+            // Call in an ordinary chat: only where the desktop takes it. 2.3 has no route to ask; beta 2 answers no.
+            ("calls.only-where-taken", {
+                let calls = ChatCalls.shared
+                defer { desk.chatCalls = true }
+                desk.reset()
+                desk.chatCalls = true
+                await calls.refresh(force: true)
+                try expect(calls.offered, "a desktop that takes calls has no Call")
+                desk.failing = ["GET /api/agent-calls/features": 0]
+                await calls.refresh(force: true)
+                try expect(calls.offered, "one lost read took Call away")
+                desk.failing = [:]
+                desk.chatCalls = false
+                await calls.refresh(force: true)
+                try expect(!calls.offered, "Call is offered with chat_calls off")
+                desk.chatCalls = true
+                await calls.refresh(force: true)
+                desk.chatCalls = nil
+                await calls.refresh(force: true)
+                try expect(!calls.offered, "Call is offered on a desktop without the route")
+                desk.chatCalls = true
+                await calls.refresh(force: true)
+                calls.refused()
+                try expect(!calls.offered, "Call stays after the desktop refused it")
+                await calls.refresh(force: true)
+                try expect(calls.offered, "Call never comes back")
+                return "on: Call; off or an older desktop: none"
+            }),
             ("bot.add-switch-undo", {
                 await fresh()
                 let chat = store.modelChat("c-trip")

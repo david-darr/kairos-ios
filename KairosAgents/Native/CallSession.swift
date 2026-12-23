@@ -68,6 +68,7 @@ final class CallSession {
         }
     }
 
+    static let noChatCallsLine = "Your desktop can't take a call in a chat yet. Update Kairos on it, or call a bot."
     static let setUpSpeechLine = "Set up Speech in Kairos on your desktop to talk on a call."
 
     // MARK: State
@@ -405,7 +406,13 @@ final class CallSession {
         } catch CallAudioError.noMicrophone {
             if current(mine) { fail("No microphone is available for the call.") }
         } catch let error as APIError {
-            if current(mine) { fail(error.plain) }
+            guard current(mine) else { return }
+            if chatCall, recordID == nil, case .server(let status, _) = error, status == 404 {
+                ChatCalls.shared.refused()
+                fail(Self.noChatCallsLine)
+            } else {
+                fail(error.plain)
+            }
         } catch {
             if current(mine) { fail("The call audio could not start. End the call and try again.") }
         }
