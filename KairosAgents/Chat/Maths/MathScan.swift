@@ -1,7 +1,8 @@
 import Foundation
 
 // Maths in a reply, part 1: finding it. A formula is written `\( \)` or `$ $` inside a line, `\[ \]`, `$$ $$` or a
-// ```math / ```latex fence on its own. Money, shell names and code are never maths. The desktop follows the same rules.
+// ```math / ```latex fence on its own. Money, shell names and code are never maths. The rules are the desktop's
+// (jarvis-app static/js/chatMathModel.js), so one reply reads the same on both: change them together.
 
 nonisolated enum MathScan {
     /// One formula in a piece of text: where it is (character offsets, marks included) and what is inside the marks.
@@ -49,16 +50,17 @@ nonisolated enum MathScan {
                 }
                 guard c[i + 1] == "(" || c[i + 1] == "[" else { i += 2; continue }
                 let display = c[i + 1] == "["
-                if let end = closing(c, from: i + 2, mark: display ? "]" : ")") {
-                    let inside = Array(c[(i + 2)..<end])
-                    if readsAsMarked(inside, brackets: true) {
+                if let end = closing(c, from: i + 2, mark: display ? "\\]" : "\\)") {
+                    let inside = String(c[(i + 2)..<end])
+                    if bracketsAreMaths(inside, block: display) {
                         found.spans.append(Span(start: i, end: end + 2, tex: trimmed(inside), display: display))
                         i = end + 2
                     } else {
                         i += 2
                     }
                 } else {
-                    if found.open == nil, mayStillClose(Array(c[(i + 2)...])) { found.open = i }
+                    let rest = String(c[(i + 2)...])
+                    if found.open == nil, trimmed(rest).count <= 3 || bracketsAreMaths(rest, block: display), !hasGap(rest) { found.open = i }
                     if display { found.openDisplay = i; return found }
                     i += 2
                 }
@@ -67,9 +69,9 @@ nonisolated enum MathScan {
                 while run < n && c[run] == "$" { run += 1 }
                 if run - i > 2 { i = run; continue }
                 if run - i == 2 {
-                    if let end = closingDollars(c, from: i + 2) {
-                        let inside = Array(c[(i + 2)..<end])
-                        if readsAsMarked(inside, brackets: false) {
+                    if let end = closing(c, from: i + 2, mark: "$$") {
+                        let inside = String(c[(i + 2)..<end])
+                        if !trimmed(inside).isEmpty, inside.count <= longest, !hasGap(inside) {
                             found.spans.append(Span(start: i, end: end + 2, tex: trimmed(inside), display: true))
                             i = end + 2
                         } else {
@@ -77,24 +79,21 @@ nonisolated enum MathScan {
                         }
                         continue
                     }
-                    if found.open == nil, mayStillClose(Array(c[(i + 2)...])) { found.open = i }
+                    if found.open == nil, !hasGap(String(c[(i + 2)...])) { found.open = i }
                     found.openDisplay = i
                     return found
                 }
                 // One dollar: money unless everything says otherwise.
-                if i > 0, c[i - 1].isASCII, c[i - 1].isLetter || c[i - 1].isNumber { i += 1; continue }
-                var end = i + 1
-                while end < n, c[end] != "$", c[end] != "\n", c[end] != "`" { end += c[end] == "\\" ? 2 : 1 }
-                if end < n, c[end] == "$" {
-                    let inside = Array(c[(i + 1)..<end])
-                    let next: Character? = end + 1 < n ? c[end + 1] : nil
-                    if let first = inside.first, let last = inside.last, !first.isWhitespace, !last.isWhitespace,
-                       next != "$", !(next?.isNumber ?? false), looksLikeMaths(inside) {
-                        found.spans.append(Span(start: i, end: end + 1, tex: String(inside), display: false))
+                if i > 0, isWord(c[i - 1]) { i += 1; continue }
+                if let end = closing(c, from: i + 1, mark: "$") {
+                    // The closing dollar touches the formula and nothing that would make it a price or a name ("$HOME/$USER").
+                    let inside = String(c[(i + 1)..<end])
+                    if end + 1 == n || !(isWord(c[end + 1]) || c[end + 1] == "$"), dollarsAreMaths(inside) {
+                        found.spans.append(Span(start: i, end: end + 1, tex: inside, display: false))
                         i = end + 1
                         continue
                     }
-                } else if end >= n, found.open == nil, dollarMayStillClose(Array(c[(i + 1)...])) {
+                } else if found.open == nil, dollarMayStillClose(String(c[(i + 1)...])) {
                     found.open = i
                 }
                 i += 1
@@ -109,10 +108,7 @@ nonisolated enum MathScan {
     static func holdBack(_ text: String) -> String {
         guard mayHold(text) else { return text }
         let c = Array(text)
-        let found = scan(c)
-        guard let cut = [found.open, found.openDisplay].compactMap({ $0 }).min() else { return text }
-        // An open `$$` followed by plain words is not maths and is not held.
-        if found.open == nil, let display = found.openDisplay, !mayStillClose(Array(c[min(c.count, display + 2)...])) { return text }
+        guard let cut = scan(c).open else { return text }
         var kept = String(c[..<cut])
         while kept.last?.isWhitespace == true { kept.removeLast() }
         return kept
@@ -138,157 +134,74 @@ nonisolated enum MathScan {
         return start
     }
 
-    /// The backslash of `\)` or `\]`. A blank line ends the search.
-    private static func closing(_ c: [Character], from i: Int, mark: Character) -> Int? {
-        var j = i
-        while j < c.count {
-            if c[j] == "\\" {
-                if j + 1 < c.count && c[j + 1] == mark { return j }
-                j += 2
-                continue
-            }
-            if c[j] == "\n" && j + 1 < c.count && c[j + 1] == "\n" { return nil }
-            j += 1
+    /// Where a closing mark is, past anything a backslash escapes.
+    private static func closing(_ c: [Character], from: Int, mark: String) -> Int? {
+        let mark = Array(mark)
+        var i = from
+        while i + mark.count <= c.count {
+            if c[i] == mark[0], mark.count == 1 || c[i + 1] == mark[1] { return i }
+            i += c[i] == "\\" ? 2 : 1
         }
         return nil
     }
 
-    private static func closingDollars(_ c: [Character], from i: Int) -> Int? {
-        var j = i
-        while j < c.count {
-            if c[j] == "\\" { j += 2; continue }
-            if c[j] == "$" && j + 1 < c.count && c[j + 1] == "$" { return j }
-            if c[j] == "\n" && j + 1 < c.count && c[j + 1] == "\n" { return nil }
-            j += 1
-        }
-        return nil
-    }
-
-    private static func trimmed(_ c: [Character]) -> String {
-        String(c).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static func isWord(_ c: Character) -> Bool { c.isASCII && (c.isLetter || c.isNumber || c == "_") }
+    /// A blank line: no formula goes across one.
+    private static func hasGap(_ text: String) -> Bool { has(text, "\\n[ \\t]*\\n") }
 
     // MARK: What reads as maths
 
-    /// Small words that belong to a sentence, never to a formula: "$5 and 10$".
-    private static let smallWords: Set<String> = [
-        "and", "or", "to", "of", "in", "is", "at", "by", "for", "the", "per", "with", "than", "from", "on", "as", "if",
-        "it", "be", "we", "a", "an", "are", "was", "not", "off", "each", "vs", "via", "but", "so",
-    ]
-    private static let operators = Set<Character>("+-*/=<>^_|!≤≥≠≈×·÷±∞∈∉→⇒√∑∫∏−∂∇⊂⊆∪∩")
+    private static let longest = 8000
+    private static let signs = "[\\\\^_=<>+*|{}]"
 
-    private static func letterRuns(_ c: [Character]) -> [Range<Int>] {
-        var runs: [Range<Int>] = []
-        var i = 0
-        while i < c.count {
-            guard c[i].isLetter else { i += 1; continue }
-            let start = i
-            while i < c.count && c[i].isLetter { i += 1 }
-            runs.append(start..<i)
+    private static func has(_ text: String, _ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+
+    /// The words left once commands (`\frac`, `\text{…}`) are out of it.
+    private static func bare(_ tex: String) -> String {
+        var out = tex
+        for pattern in ["\\\\(?:text[a-z]*|mathrm|mathit|mathbf|mathsf|operatorname\\*?|mbox)\\s*\\{[^{}]*\\}", "\\\\[a-zA-Z]+", "[_^]\\{[^{}]*\\}"] {
+            out = out.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
         }
-        return runs
+        return out
     }
 
-    private static func hasCommand(_ c: [Character]) -> Bool {
-        for i in c.indices.dropLast() where c[i] == "\\" {
-            if c[i + 1].isLetter || "{},;:!|\\".contains(c[i + 1]) { return true }
-        }
-        return false
+    /// Between single dollars: a formula, or two prices with words between them?
+    static func dollarsAreMaths(_ tex: String) -> Bool {
+        guard let first = tex.first, let last = tex.last, !first.isWhitespace, !last.isWhitespace, tex.count <= longest, !hasGap(tex), !tex.contains("`") else { return false }
+        let words = bare(tex)
+        if has(tex, "^[0-9]"), has(words, "[A-Za-z]{3,}|\\s[A-Za-z]{2,}(?:\\s|$)") { return false }
+        if has(tex, signs) { return true }
+        return !(tex.contains(where: \.isWhitespace) && has(words, "(?:^|\\s)[A-Za-z]{2,}(?=[\\s,.;:]|$)"))
     }
 
-    /// The inside of a lone `$…$`: a command, or symbols that make sense together. Words, prices and shell names do not.
-    static func looksLikeMaths(_ c: [Character]) -> Bool {
-        guard let first = c.first, let last = c.last else { return false }
-        if c.contains("`") { return false }
-        if hasCommand(c) { return true }
-        if c.contains(where: { "\"#@&?~;$“”‘’".contains($0) }) { return false }
-        if c.count == 1 { return first.isLetter || first.isNumber || "<>=+−".contains(first) }
-        if "/,:*).".contains(first) { return false }
-        if "+-*/=<>,:(".contains(last), c.count < 2 || !"^_".contains(c[c.count - 2]) { return false }
-        if last == "|", c.filter({ $0 == "|" }).count % 2 == 1 { return false }
-        var depth = 0
-        for ch in c {
-            if "([{".contains(ch) { depth += 1 }
-            if ")]}".contains(ch) { depth -= 1 }
-            if depth < 0 { return false }
-        }
-        guard depth == 0 else { return false }
-
-        let runs = letterRuns(c)
-        let words = runs.map { String(c[$0]) }
-        // "a" is a variable, unless longer words stand around it.
-        let sentence = !c.contains("=") && words.contains { $0.count > 1 }
-        if words.contains(where: { smallWords.contains($0.lowercased()) && ($0.count > 1 || ($0 == "a" && sentence)) }) { return false }
-        for run in runs where run.count >= 3 && run.upperBound < c.count {
-            // `my_var` and "follow-up" are names and words.
-            if c[run.upperBound] == "_", !["log", "lim", "max", "min", "sup", "inf"].contains(String(c[run])) { return false }
-            if c[run.upperBound] == "-", let next = runs.first(where: { $0.lowerBound == run.upperBound + 1 }), next.count >= 2 { return false }
-        }
-        for run in runs where run.count == 2 && run.upperBound < c.count && c[run.upperBound] == "_" {
-            if let next = runs.first(where: { $0.lowerBound == run.upperBound + 1 }), next.count >= 2 { return false }
-        }
-        let used = Set(c).intersection(operators)
-        let call = zip(c, c.dropFirst()).contains { $0.isLetter && $1 == "(" }
-        if used.isEmpty && !call {
-            if last == "." { return false }
-            if runs.count == 1, runs[0].count == c.count { return c.count <= 3 }
-            return words.allSatisfy { $0.count <= 2 }
-        }
-        if words.contains(where: { $0.count >= 4 }), !call, used.isSubset(of: ["-", "/", "!", "|"]) { return false }
-        return true
+    /// Between `\( \)` or `\[ \]`: Markdown also escapes plain brackets this way ("\[1\]", "\(optional\)").
+    static func bracketsAreMaths(_ tex: String, block: Bool) -> Bool {
+        let inner = trimmed(tex)
+        guard !inner.isEmpty, inner.count <= longest, !hasGap(inner) else { return false }
+        if has(inner, signs) { return true }
+        if block { return has(inner, "[-/]") && has(inner, "[A-Za-z]") && !has(inner, "[A-Za-z]{3,}") }
+        return !has(inner, "[A-Za-z]{3,}")
     }
 
-    /// Inside `\( \)`, `\[ \]` or `$$ $$` the marks already say maths; only plain words ("\[sic\]") and a footnote
-    /// number ("\[1\]") are turned away.
-    static func readsAsMarked(_ c: [Character], brackets: Bool) -> Bool {
-        let body = c.filter { !$0.isWhitespace }
-        guard !body.isEmpty else { return false }
-        if hasCommand(c) { return true }
-        if brackets, c.count == body.count, c.count <= 3, body.allSatisfy(\.isNumber), c.first != nil { return false }
-        if body.contains(where: { $0.isNumber || operators.contains($0) }) { return true }
-        return letterRuns(c).allSatisfy { $0.count <= 2 } || (body.count <= 3)
-    }
-
-    /// Whether an open `\(`, `\[` or `$$` can still turn out to be maths: not a long run, not a sentence.
-    static func mayStillClose(_ c: [Character]) -> Bool {
-        if c.count > 4000 { return false }
-        if c.allSatisfy(\.isWhitespace) || hasCommand(c) { return true }
-        if c.last == "\\" { return true }
-        if c.contains(where: { operators.contains($0) }) { return true }
-        return letterRuns(c).allSatisfy { $0.count <= 3 }
-    }
-
-    /// The same for one open dollar, where money is the likelier reading: held only while it is short and has no words.
-    static func dollarMayStillClose(_ c: [Character]) -> Bool {
-        guard let first = c.first else { return true }
-        if first.isWhitespace || c.count > 160 || c.contains("\n") { return false }
-        if first.isNumber, c.contains(where: \.isWhitespace), !c.contains(where: { "\\^_=".contains($0) }) { return false }
-        // Letters that are part of a command, or inside \text{…}, are not words.
-        var i = 0
-        while i < c.count {
-            if c[i] == "\\" {
-                i += 1
-                let start = i
-                while i < c.count && c[i].isLetter { i += 1 }
-                if i == start { i += 1; continue }
-                if String(c[start..<i]).hasPrefix("text") || String(c[start..<i]).hasPrefix("operatorname") {
-                    while i < c.count && c[i] != "}" { i += 1 }
-                }
-                continue
-            }
-            var end = i
-            while end < c.count && c[end].isLetter { end += 1 }
-            if end - i >= 3 { return false }
-            i = max(end, i + 1)
+    /// Whether one open dollar at the end of a streaming reply can still be a formula: three characters, or once a maths
+    /// sign follows. A price goes straight to the screen.
+    private static func dollarMayStillClose(_ tex: String) -> Bool {
+        guard let first = tex.first else { return true }
+        if first.isWhitespace || tex.contains("\n") || tex.count > 400 { return false }
+        if first.isASCII, first.isNumber {
+            if !has(tex, "[\\\\^_=]") { return false }
+        } else if tex.count > 3, !has(tex, "[\\\\^_=+]") {
+            return false
         }
-        return true
+        return dollarsAreMaths(trimmed(tex))
     }
 
     // MARK: Formulas over several lines
 
     /// The reply's lines with every `$$ … $$` and `\[ … \]` pulled onto one line, so a formula's own lines are not
-    /// read as list items or headings. `open` is a formula at the very end that nothing closes: still arriving in a
-    /// streaming reply (`arriving`), or left unfinished in a whole one.
+    /// read as list items or headings. `open` is a formula at the end of a streaming reply (`arriving`) that nothing
+    /// closes yet; in a finished one an open mark is only text.
     static func joined(_ text: String, arriving: Bool = false) -> (lines: [String], open: String?) {
         let lines = text.components(separatedBy: "\n")
         var out: [String] = []
@@ -296,7 +209,7 @@ nonisolated enum MathScan {
         var i = 0
         while i < lines.count {
             var line = lines[i]
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+            if trimmed(line).hasPrefix("```") {
                 fenced.toggle()
                 out.append(line)
                 i += 1
@@ -311,43 +224,37 @@ nonisolated enum MathScan {
             while true {
                 let c = Array(line)
                 guard let at = scan(c).openDisplay else { break }
-                let dollars = c[at] == "$"
+                let mark = c[at] == "$" ? "$$" : "\\]"
                 let head = String(c[..<at])
-                let bare = isMark(head)
-                let quoted = head.trimmingCharacters(in: .whitespaces).hasPrefix(">")
+                let quoted = trimmed(head).hasPrefix(">")
                 var body = [withoutComment(Array(c[(at + 2)...]))]
-                var k = next
                 var rest: String?
-                var gap = false
-                while k < lines.count, k - next < 300 {
-                    var inner = lines[k].trimmingCharacters(in: .whitespacesAndNewlines)
-                    if inner.hasPrefix("```") { break }
-                    if quoted, inner.hasPrefix(">") { inner = String(inner.dropFirst()) }
+                var k = next
+                while k < lines.count {
+                    var inner = trimmed(lines[k])
+                    if quoted, inner.hasPrefix(">") { inner = trimmed(String(inner.dropFirst())) }
+                    if inner.isEmpty || inner.hasPrefix("```") { break }
                     k += 1
-                    if inner.isEmpty {
-                        // A blank line ends a sentence's formula; one that has its own lines may hold a gap.
-                        if !bare { k -= 1; break }
-                        if body.contains(where: { !$0.allSatisfy(\.isWhitespace) }) { gap = true }
-                        continue
-                    }
                     let chars = Array(inner)
-                    if let end = dollars ? closingDollars(chars, from: 0) : closing(chars, from: 0, mark: "]") {
+                    if let end = closing(chars, from: 0, mark: mark) {
                         body.append(withoutComment(Array(chars[..<end])))
                         rest = String(chars[(end + 2)...])
                         break
                     }
                     body.append(withoutComment(chars))
                 }
-                let inside = body.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                let inside = trimmed(body.joined(separator: " "))
+                let reads = mark == "$$" ? !inside.isEmpty : bracketsAreMaths(inside, block: true)
                 if let rest {
-                    guard readsAsMarked(Array(inside), brackets: !dollars) else { break }
-                    line = head + (dollars ? "$$" : "\\[") + " " + inside + " " + (dollars ? "$$" : "\\]") + rest
+                    guard reads else { break }
+                    line = head + String(c[at..<(at + 2)]) + " " + inside + " " + mark + rest
                     next = k
                     continue
                 }
-                let unfinished = arriving ? mayStillClose(Array(inside)) : bare && readsAsMarked(Array(inside), brackets: !dollars)
-                if k >= lines.count, !gap, unfinished {
-                    if !bare { out.append(head) }
+                // Only the very end of a reply is held back.
+                let ends = lines[k...].allSatisfy { trimmed($0).isEmpty } && lines.count - k <= 1
+                if arriving, ends, reads || inside.count <= 3 {
+                    if !isMark(head) { out.append(head) }
                     return (out, inside)
                 }
                 break
@@ -360,7 +267,7 @@ nonisolated enum MathScan {
 
     /// Nothing before the formula but a list or quote mark.
     private static func isMark(_ head: String) -> Bool {
-        let text = head.trimmingCharacters(in: .whitespaces)
+        let text = trimmed(head)
         if text.isEmpty || [">", "-", "*", "+"].contains(text) { return true }
         guard let last = text.last, last == "." || last == ")" else { return false }
         return text.dropLast().allSatisfy(\.isNumber)

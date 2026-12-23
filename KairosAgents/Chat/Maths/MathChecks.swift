@@ -47,12 +47,15 @@ enum MathChecks {
                 return "\(face.name), axis \(face.constant(.axis)), powers at \(face.scriptScale)"
             }),
             ("Money is never maths", {
+                // The desktop's own list (scripts/test_chat_math.cjs) and a few more.
                 try isMaths(["$5 and $10", "$5-$10", "costs $5, or $6 with tax", "$1.50/$2.00", "US$5 = C$7", "from $20k to $30k", "between $5 and 10$ more",
-                             "$5, $10, $15", "**$5**-**$10**", "a $5 or 10$ note", "$ 5 $", "it costs $$ or $$$ there", "about $5"], false)
+                             "$5, $10, $15", "**$5**-**$10**", "a $5 or 10$ note", "$ 5 $", "about $5", "US$5 or US$10", "$1,000 and $2,000.50", "a $100k plan, or $2M",
+                             "I paid 5$ and 6$", "$5/month + tax, or 10$", "It was $30 (now $20)", "Budget: $4-5k; spend: $3k", "\\$5 and \\$6", "earn $$$ fast, $$$ now",
+                             "- $5\n- $10", "$5\n\n$10", "Pay $5=five or $6", "it costs $$ a lot"], false)
             }),
-            ("Shell and code names are never maths", {
-                try isMaths(["$HOME", "$HOME/bin:$PATH", "echo $HOME and $USER", "$AAPL,$MSFT", "$my_var$", "$HOME$ is set", "`$x^2$`", "``a $x$ b``", "`\\(x\\)`",
-                             "[a](https://x.example/?a=$b$c)", "https://x.example/$a$/b", "\\$x\\$"], false)
+            ("Shell and code names, links and escaped brackets are never maths", {
+                try isMaths(["$HOME", "$HOME/bin:$PATH", "echo $HOME and $USER", "$AAPL,$MSFT", "$HOME/$USER/bin", "`$x^2$`", "``a $x$ b``", "`\\(x\\)`", "```sh\necho $A $B\n```",
+                             "[$5](https://x.example/?a=$b$)", "https://x.example/$a$/b", "\\$x\\$", "see \\[1\\] and \\[note\\]", "\\(optional\\)", "\\[sic\\]"], false)
             }),
             ("Prices in a table stay, a bar inside a formula too", {
                 let blocks = MarkdownText.parse("| Item | Price |\n|---|---|\n| Tea | $5 |\n| Cake | $10 |\n| $|x|$ | $6 |\n| $P(A \\| B)$ | 2 |\n|$5|$6|")
@@ -62,11 +65,11 @@ enum MathChecks {
                 return "5 rows of 2 cells"
             }),
             ("Every way to write a formula in a line", {
-                try isMaths(["\\(x^2\\)", "so $x$ is", "$x^2 + 1$.", "($n$)", "$ABC$", "$f(x)$", "$\\alpha$", "$3 \\times 4$", "$x_1, x_2$", "$n$th", "$$a+b$$", "\\[a\\]",
+                try isMaths(["\\(x^2\\)", "so $x$ is", "$x^2 + 1$.", "($n$)", "$ABC$", "$f(x)$", "$\\alpha$", "$3 \\times 4$", "$x_1, x_2$", "$n$-th", "$$a+b$$", "\\[a+b\\]", "Let $x$ and $5$ of them", "$10x + 5$", "$3 \\text{ apples}$",
                              "$|x|$", "$P(A|B)$", "$a = b$", "$10^{-3}$", "当$x$时", "$x'$", "$\\text{cost} = \\$5$"], true)
             }),
             ("A lone dollar needs all three rules", {
-                try isMaths(["$ x$", "$x $", "$x$5", "$x+$", "$follow-up$", "$see the notes$", "$a and b$", "$(x$", "$x\ny$", "a$x$"], false)
+                try isMaths(["$ x$", "$x $", "$x$5", "$x$th", "a$x$", "$see the notes$", "$a and b$", "$5 of them$", "$x\n\ny$"], false)
             }),
             ("Blocks: every fence and pair of marks", {
                 let sources = ["$$x^2$$", "\\[x^2\\]", "$$\nx^2\n$$", "\\[\nx^2\n\\]", "```math\nx^2\n```", "```latex\nx^2\n```", "```latex\n\\[x^2\\]\n```"]
@@ -78,13 +81,13 @@ enum MathChecks {
                 return "\(sources.count) ways, all x²"
             }),
             ("A formula over many lines is one block", {
-                let text = "Then\n$$\n\\begin{aligned}\na &= b \\\\\n+ c &= d % a remark\n\n\\end{aligned}\n$$\nand so on.\n- one\n- \\[\n  y\n  \\]\n> \\[ a\n> + b \\]"
+                let text = "Then\n$$\n\\begin{aligned}\na &= b \\\\\n+ c &= d % a remark\n\\end{aligned}\n$$\nand so on.\n- one\n- \\[\n  y = 1\n  \\]\n> \\[ a\n> + b \\]"
                 let blocks = MarkdownText.parse(text)
                 try expect(blocks.count == 6 && count(blocks) == 1, "\(blocks)")
                 guard case .math(let tex) = blocks[1] else { throw CheckFailed("second is \(blocks[1])") }
                 try expect(!tex.contains("remark") && tex.contains("+ c"), tex)
                 guard case .bullet(let item, _, _) = blocks[4], case .quote(let quote) = blocks[5] else { throw CheckFailed("\(blocks.suffix(2))") }
-                try expect(spans(item).first?.tex == "y" && spans(quote).first?.tex == "a + b", "\(item) / \(quote)")
+                try expect(spans(item).first?.tex == "y = 1" && spans(quote).first?.tex == "a + b", "\(item) / \(quote)")
                 return "paragraph, formula, paragraph, 2 items, quote"
             }),
             ("Text without formulas is read as before", {
@@ -136,10 +139,11 @@ enum MathChecks {
                 }
                 return "\(broken.count) broken formulas"
             }),
-            ("An unfinished block shows its source", {
-                let blocks = MarkdownText.parse("So\n\n$$\nx^2 + 1")
-                try expect(blocks == [.paragraph("So"), .mathOpen("x^2 + 1")], "\(blocks)")
-                try expect(MarkdownText.parse("```math\nx") == [.math("x")], "an open fence")
+            ("An unfinished block waits while it arrives, then is text", {
+                let text = "So\n\n$$\nx^2 + 1"
+                try expect(MarkdownText.parse(text, arriving: true) == [.paragraph("So"), .mathOpen("x^2 + 1")], "arriving: \(MarkdownText.parse(text, arriving: true))")
+                try expect(MarkdownText.parse(text) == [.paragraph("So"), .paragraph("$$\nx^2 + 1")], "\(MarkdownText.parse(text))")
+                try expect(MarkdownText.parse("```math\nx") == [.math("x")] && MarkdownText.parse("```math\nx", arriving: true) == [.mathOpen("x")], "an open fence")
                 return "$$ with no end"
             }),
             ("Very deep and very long", {
@@ -232,7 +236,7 @@ enum MathChecks {
                 return "\(text.count) steps, at most \(most) blocks"
             }),
             ("A price in a streaming reply is not held back", {
-                for text in ["It costs $5 ", "It costs $5 and", "set $HOME", "$20 bills are", "costs $5, or"] { try expect(MathScan.holdBack(text) == text, "held: \(text) → \(MathScan.holdBack(text))") }
+                for text in ["It costs $5", "It costs $5 and", "set $HOME", "$20 bills are", "costs $5, or"] { try expect(MathScan.holdBack(text) == text, "held: \(text) → \(MathScan.holdBack(text))") }
                 for (text, shown) in [("so $x", "so"), ("so \\(x^2 + ", "so"), ("so \\", "so"), ("so $\\frac{1}{", "so"), ("so $", "so")] { try expect(MathScan.holdBack(text) == shown, "\(text) → \(MathScan.holdBack(text))") }
                 return "5 shown, 5 held"
             }),

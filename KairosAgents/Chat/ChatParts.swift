@@ -29,7 +29,7 @@ struct MarkdownText: View {
         case note(String)
         /// A formula on its own: `$$ … $$`, `\[ … \]` or a ```math fence.
         case math(String)
-        /// The same with its end missing: still arriving, or never closed.
+        /// The same at the end of a streaming reply, with its closing mark still to come.
         case mathOpen(String)
     }
 
@@ -99,12 +99,9 @@ struct MarkdownText: View {
             NoteCallout(text: text, size: size, arriving: last && streaming)
         case .math(let source):
             MathBlock(source: source, size: size)
-        case .mathOpen(let source):
-            if last && streaming {
-                Text("▍").font(KFont.ui(size)).foregroundStyle(Palette.ink).accessibilityHidden(true)
-            } else {
-                SyntaxCodeBlock(language: "latex", text: source)
-            }
+        case .mathOpen:
+            // It is drawn once it is whole; nothing of its source flashes past.
+            Text("▍").font(KFont.ui(size)).foregroundStyle(Palette.ink).accessibilityHidden(true)
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Palette.gold.opacity(0.7)).frame(width: 3)
