@@ -7,7 +7,7 @@ import UIKit
 // MARK: - Formatted text
 
 /// A reply's Markdown as native text: headings, lists, quotes, code and tables, with inline bold, italic,
-/// code and links. Nothing is a web view.
+/// code, links and formulas (Maths/). Nothing is a web view.
 struct MarkdownText: View {
     let text: String
     var streaming = false
@@ -27,11 +27,15 @@ struct MarkdownText: View {
         case diagram(String)
         /// A quote that is a note (`> [!NOTE]`, `> **Note:**`): a gold bar on a tile.
         case note(String)
+        /// A formula on its own: `$$ … $$`, `\[ … \]` or a ```math fence.
+        case math(String)
+        /// The same at the end of a streaming reply, with its closing mark still to come.
+        case mathOpen(String)
     }
 
     var body: some View {
         // Cached by text: a finished reply is parsed once, not again on every token another reply streams.
-        let blocks = ReplyCache.parse(text)
+        let blocks = ReplyCache.parse(text, arriving: streaming)
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
                 view(for: block, last: offset == blocks.count - 1)
@@ -47,15 +51,14 @@ struct MarkdownText: View {
     private func view(for block: Block, last: Bool) -> some View {
         switch block {
         case .paragraph(let text):
-            Text(MarkdownText.inline(text + (last && streaming ? " ▍" : "")))
-                .font(KFont.ui(size))
+            MathText(text: text, size: size, arriving: last && streaming, cursor: last && streaming)
                 .lineSpacing(4)
                 .foregroundStyle(Palette.ink)
                 .tint(Palette.goldText)
                 .textSelection(.enabled)
         case .heading(let level, let text):
-            Text(MarkdownText.inline(text))
-                .font(KFont.ui(level <= 1 ? size + 5 : (level == 2 ? size + 3 : size + 1), .semibold, relativeTo: .headline))
+            MathText(text: text, size: level <= 1 ? size + 5 : (level == 2 ? size + 3 : size + 1), weight: .semibold, style: .headline,
+                     arriving: last && streaming)
                 .foregroundStyle(Palette.ink)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
@@ -68,8 +71,7 @@ struct MarkdownText: View {
                 } else {
                     Circle().fill(Palette.goldText).frame(width: 5, height: 5).offset(y: -3)
                 }
-                Text(MarkdownText.inline(text))
-                    .font(KFont.ui(size))
+                MathText(text: text, size: size, arriving: last && streaming)
                     .lineSpacing(3)
                     .foregroundStyle(Palette.ink)
                     .tint(Palette.goldText)
@@ -78,8 +80,7 @@ struct MarkdownText: View {
         case .numbered(let mark, let text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(mark).font(KFont.ui(size, .medium)).foregroundStyle(Palette.goldText).monospacedDigit()
-                Text(MarkdownText.inline(text))
-                    .font(KFont.ui(size))
+                MathText(text: text, size: size, arriving: last && streaming)
                     .lineSpacing(3)
                     .foregroundStyle(Palette.ink)
                     .tint(Palette.goldText)
@@ -95,12 +96,16 @@ struct MarkdownText: View {
                 DiagramCard(source: source)
             }
         case .note(let text):
-            NoteCallout(text: text, size: size)
+            NoteCallout(text: text, size: size, arriving: last && streaming)
+        case .math(let source):
+            MathBlock(source: source, size: size)
+        case .mathOpen:
+            // It is drawn once it is whole; nothing of its source flashes past.
+            Text("▍").font(KFont.ui(size)).foregroundStyle(Palette.ink).accessibilityHidden(true)
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Palette.gold.opacity(0.7)).frame(width: 3)
-                Text(MarkdownText.inline(text))
-                    .font(KFont.ui(size - 0.5))
+                MathText(text: text, size: size - 0.5, arriving: last && streaming)
                     .lineSpacing(3)
                     .foregroundStyle(Palette.inkDim)
             }
@@ -122,7 +127,8 @@ struct MarkdownText: View {
         return out
     }
 
-    nonisolated static func parse(_ text: String) -> [Block] {
+    /// `arriving`: the text is a reply still streaming in, so an unfinished formula at its end is kept back.
+    nonisolated static func parse(_ text: String, arriving: Bool = false) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
         var code: [String]?
@@ -130,17 +136,27 @@ struct MarkdownText: View {
 
         func flush() {
             if !paragraph.isEmpty {
-                blocks.append(.paragraph(paragraph.joined(separator: "\n")))
+                for piece in MathScan.pieces(paragraph.joined(separator: "\n")) {
+                    switch piece {
+                    case .text(let words): blocks.append(.paragraph(words))
+                    case .maths(let tex): blocks.append(.math(tex))
+                    }
+                }
                 paragraph = []
             }
         }
+        func fence(_ body: String) -> Block {
+            if MathScan.isMathFence(language) { return .math(body) }
+            return language.lowercased() == "mermaid" ? .diagram(body) : .code(language: language, text: body)
+        }
 
-        for raw in text.components(separatedBy: "\n") {
+        // A formula written over several lines comes as one, so its own lines are not read as lists.
+        let (lines, open) = MathScan.mayHold(text) ? MathScan.joined(text, arriving: arriving) : (text.components(separatedBy: "\n"), nil)
+        for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") {
                 if let lines = code {
-                    let body = lines.joined(separator: "\n")
-                    blocks.append(language.lowercased() == "mermaid" ? .diagram(body) : .code(language: language, text: body))
+                    blocks.append(fence(lines.joined(separator: "\n")))
                     code = nil
                 } else {
                     flush()
@@ -213,8 +229,7 @@ struct MarkdownText: View {
             }
             if line.hasPrefix("|") && line.hasSuffix("|") && line.count > 1 {
                 // A table row. The first row is the header; the divider row is dropped.
-                let cells = line.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                let cells = MathScan.cells(String(line.dropFirst().dropLast()))
                 if cells.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0 == "-" || $0 == ":" } }) { continue }
                 flush()
                 if case .table(let header, let rows)? = blocks.last {
@@ -228,9 +243,10 @@ struct MarkdownText: View {
         }
         if let lines = code {
             let body = lines.joined(separator: "\n")
-            blocks.append(language.lowercased() == "mermaid" ? .diagram(body) : .code(language: language, text: body))
+            blocks.append(MathScan.isMathFence(language) && arriving ? .mathOpen(body) : fence(body))
         }
         flush()
+        if let open { blocks.append(.mathOpen(open)) }
         return blocks
     }
 }

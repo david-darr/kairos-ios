@@ -398,8 +398,8 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate {
             return
         }
         synthesizer.stopSpeaking(at: .immediate)
-        // Spoken as plain words: the Markdown marks are dropped.
-        let plain = String(MarkdownText.inline(text).characters)
+        // Spoken as plain words: the Markdown marks are dropped, and formulas are put into words.
+        let plain = String(MarkdownText.inline(MathSpeech.plain(text)).characters)
         synthesizer.speak(AVSpeechUtterance(string: plain))
         speaking = text
     }

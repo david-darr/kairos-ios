@@ -1,0 +1,17 @@
+# Formulas in replies: the checks first, then made-up replies in the three looks and at a large text size.
+checks -kDebugView chat.maths-checks -kAppearance night
+checks-2 -kDebugView chat.maths-checks-2 -kAppearance night
+checks-3 -kDebugView chat.maths-checks-3 -kAppearance night
+checks-4 -kDebugView chat.maths-checks-4 -kAppearance night
+1 -kDebugView chat.maths-1 -kAppearance night
+2 -kDebugView chat.maths-2 -kAppearance night
+3 -kDebugView chat.maths-3 -kAppearance night
+4 -kDebugView chat.maths-4 -kAppearance night
+1-black -kDebugView chat.maths-1 -kAppearance black
+4-black -kDebugView chat.maths-4 -kAppearance black
+2-light -kDebugView chat.maths-2 -kAppearance light
+4-light -kDebugView chat.maths-4 -kAppearance light
+1-large -kDebugView chat.maths-1 -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+4-large -kDebugView chat.maths-4 -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
+long -kDebugView chat.maths-long -kAppearance night
+arriving -kDebugView chat.maths-arriving -kAppearance night -kRecord YES

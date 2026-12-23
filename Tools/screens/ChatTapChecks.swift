@@ -54,6 +54,45 @@ final class ChatTapChecks: XCTestCase {
         return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
     }
 
+    /// A paragraph with a formula: VoiceOver has it in words, the link beside it opens, and the source is not on screen.
+    @MainActor
+    func testMathsSpokenAndLinked() {
+        open("-kDebugView", "chat.maths-tap")
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'x squared plus 1 over 2'")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 25), "The formula is not read in words: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        XCTAssertFalse(line.label.contains("frac"), line.label)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'the square root of x'")).firstMatch.exists, "The block is not read in words")
+        let link = app.links["shown here"].firstMatch
+        XCTAssertTrue(link.exists, "The link is gone")
+        link.tap()
+        let opened = app.staticTexts["opened"]
+        XCTAssertTrue(opened.waitForExistence(timeout: 5))
+        XCTAssertEqual(opened.label, "opened https://example.com/area")
+    }
+
+    /// Holding a formula of its own copies its source; what copying a paragraph gives is recorded.
+    @MainActor
+    func testMathsCopied() {
+        open("-kDebugView", "chat.maths-tap")
+        let block = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'the square root of x'")).firstMatch
+        XCTAssertTrue(block.waitForExistence(timeout: 25))
+        block.press(forDuration: 1.2)
+        let copy = app.buttons["Copy formula"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "No Copy formula")
+        copy.tap()
+        sleep(1)
+        app.buttons["Show what was copied"].tap()
+        let copied = app.staticTexts["copied"]
+        XCTAssertEqual(copied.label, "\\sqrt{x}")
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'x squared'")).firstMatch.press(forDuration: 1.2)
+        let whole = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+        XCTAssertTrue(whole.waitForExistence(timeout: 5), "No Copy for the paragraph")
+        whole.tap()
+        sleep(1)
+        app.buttons["Show what was copied"].tap()
+        XCTAssertTrue(copied.label.contains("x^2 + \\frac{1}{2}"), "The paragraph copied as: \(copied.label.debugDescription)")
+    }
+
     @MainActor
     func testScrollButtonIdleNear() {
         openLongChat()

@@ -62,6 +62,16 @@ enum ChatDebug {
         case "kip-checks": return AnyView(ChecksPage(title: "Kip's notes, Inbox and drafts", run: KipChecks.run))
         case "project-checks": return AnyView(NewChatProjectChecksPage())
 
+        // Formulas in replies: pictures, taps, a reply arriving, a long one scrolling, and the checks.
+        case "maths-tap": return AnyView(MathTapPage())
+        case "maths-arriving": return AnyView(MathArrivingPage())
+        case "maths-long": return AnyView(MathLongPage())
+        case "maths-checks": return AnyView(ChecksPage(title: "Formulas", run: MathChecks.run))
+        case "maths-checks-2": return AnyView(ChecksPage(title: "Formulas", page: 2, run: MathChecks.run))
+        case "maths-checks-3": return AnyView(ChecksPage(title: "Formulas", page: 3, run: MathChecks.run))
+        case "maths-checks-4": return AnyView(ChecksPage(title: "Formulas", page: 4, run: MathChecks.run))
+        case let name where name.hasPrefix("maths-"): return AnyView(MathPage(name: String(name.dropFirst(6))))
+
         // The workspace file reader in each state.
         case let name where name.hasPrefix("file-"): return AnyView(FileReaderPicture(state: String(name.dropFirst(5))))
         case "leftover-checks": return AnyView(ChecksPage(title: "Waiting, viewer, cards", run: ChatLeftoverChecks.run))
