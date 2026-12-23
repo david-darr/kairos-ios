@@ -987,8 +987,12 @@ extension ChatTapChecks {
         let picture = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 20), "No photos to pick")
         sleep(2)
-        picture.tap()
-        app.buttons["Add"].firstMatch.tap()
+        // The picker is another process: its photos are there, but only a tap on the place reaches them.
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "The picker has no Add")
+        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let staged = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', ready to send'")).firstMatch
         XCTAssertTrue(staged.waitForExistence(timeout: 20), "The photo did not go up")
         let name = String(staged.label.dropLast(", ready to send".count))
