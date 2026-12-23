@@ -166,10 +166,10 @@ final class SpeedBench {
         Task {
             let state = ChatStore.shared.modelChat(chat)
             for letter in "what would the shop need to open late on" {
-                state.draft.append(letter)
+                state.typed(state.composer.text + String(letter))
                 try? await Task.sleep(for: .milliseconds(60))
             }
-            state.draft = ""
+            state.typed("")
         }
     }
 }

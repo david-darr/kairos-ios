@@ -134,7 +134,7 @@ private struct ModelChatScreen: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .defaultScrollAnchor(chat.id == nil ? .top : .bottom)
+            .opensAtEnd(chat.id == nil ? .top : .bottom, writing: chat.isBusy)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: findAt) { scrollToMatch(proxy) }
             .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }

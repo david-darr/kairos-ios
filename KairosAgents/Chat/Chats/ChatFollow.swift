@@ -135,6 +135,10 @@ final class ChatFollow {
         if isNear {
             if !jumping, !following { following = true }
             if unseenFrom != nil { unseenFrom = nil }
+            // It was at the end, and something under the newest words grew by a little, or the keyboard came up.
+            if following, !jumping, !byHand, old.distance <= 20, new.distance > 20, new.offset >= old.offset - 1 {
+                proxy.scrollTo(Self.end, anchor: .bottom)
+            }
         } else if !jumping, following {
             // Up, or by hand: the person (or VoiceOver, or a tap on the clock) went to read. Otherwise the reply grew,
             // or the keyboard came up, and the end is still wanted.
@@ -164,6 +168,17 @@ final class ChatFollow {
 }
 
 extension View {
+    /// A conversation opens at its end, and a short one sits there.
+    ///
+    /// While a reply is being written the list is not also pinned to its end whenever its size changes: in a long lazy list
+    /// that pinning and the guessed heights of the rows above moved each other for ever, and the app froze when somebody
+    /// scrolled up (F8). `followsEnd` keeps the newest words in view then.
+    func opensAtEnd(_ anchor: UnitPoint = .bottom, writing: Bool) -> some View {
+        defaultScrollAnchor(anchor, for: .initialOffset)
+            .defaultScrollAnchor(anchor, for: .alignment)
+            .defaultScrollAnchor(writing ? nil : anchor, for: .sizeChanges)
+    }
+
     /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd(follow:)`.
     /// - replies: how many replies there are from an entry on, and the first one's id.
     func followsEnd(_ follow: ChatFollow, _ proxy: ScrollViewProxy, stamp: ChatFollowStamp, busy: Bool = false,
