@@ -49,6 +49,13 @@ enum ChatSpeedChecks {
         *The* end 👩‍🔧 of $n
         """
 
+    /// What replies are made of, put together in any order: marks left open, lists and tables cut by a blank line, a link
+    /// explained further down.
+    private static let pieces = ["Word ", "two words, ", "\n", "\n", "\n\n", "\n\n", " \n", "\t\n", "| a | b |\n", "|---|---|\n", "| $x$ | c |\n",
+                                 "```\n", "\n```swift\n", "\n```math\n", "\n```\n", "let a = 1\n", "$$", "\n$$\n", "$x^2$ ", "\\[", "\\]\n", "a = b\n", "% ",
+                                 "> said\n", "> [!NOTE] so\n", "> $$\n", "- item\n", "  - [ ] deeper\n", "- [x] ", "1. one\n", "## Head\n", "---\n", "`$", "`",
+                                 "**", "[shop][1] ", "\n[1]: https://example.com\n", "é", "👩‍🔧", "\r\n"]
+
     static func run() async -> [CheckOutcome] {
         await runChecks([
             ("arriving.reads-as-the-whole", {
@@ -66,6 +73,20 @@ enum ChatSpeedChecks {
                 }
                 try expect(ReplyCache.parse(reply) == MarkdownText.parse(reply), "the finished reply")
                 return "\(count) states of one reply"
+            }),
+            ("arriving.any-order", {
+                var seed: UInt64 = 7, count = 0
+                for reply in 1...150 {
+                    var text = ""
+                    for _ in 1...40 {
+                        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                        text += pieces[Int((seed >> 33) % UInt64(pieces.count))]
+                        let grown = ReplyCache.parse(text, arriving: true), whole = MarkdownText.parse(text, arriving: true)
+                        try expect(grown == whole, "reply \(reply), after \(text.suffix(60).debugDescription): \(grown.suffix(2)), not \(whole.suffix(2))")
+                        count += 1
+                    }
+                }
+                return "\(count) states of 150 replies"
             }),
             ("arriving.two-at-once", {
                 var one = "", two = ""
@@ -115,11 +136,46 @@ enum ChatSpeedChecks {
                 try expect(drawn >= 5 && drawn <= 40, "\(drawn) rows drawn for 20 words, with \(chat.entries.count) messages above")
                 let around = ChatRowCount.screens - screens
                 try expect(around <= 3, "the bars and the box were drawn \(around) times for 20 words")
+                // What the bars and the box say about the turn still reaches them while it runs.
+                let news: [(String, (inout RunState) -> Void)] = [
+                    ("a stop", { $0.stopping = true }), ("a step", { $0.steps = [StepLine(id: "s1", text: "Read the opening hours", done: false)] }),
+                    ("what the model says it does", { $0.providerDetail = "Looking it up" })]
+                for (what, change) in news {
+                    let seen = ChatRowCount.screens
+                    change(&run)
+                    store.debugSetRun("c-long", run)
+                    try expect(await waitUntil { ChatRowCount.screens > seen }, "\(what) did not reach the bars")
+                }
                 // The end of the reply is news to every row: each may be edited or tried again now.
+                let told = ChatRowCount.drawn
                 run.status = .done
                 store.debugSetRun("c-long", run)
-                try expect(await waitUntil { ChatRowCount.drawn - start - drawn >= chat.entries.count }, "the rows did not hear of the end")
+                try expect(await waitUntil { ChatRowCount.drawn - told >= chat.entries.count }, "the rows did not hear of the end")
                 return "\(drawn) rows drawn for 20 words, the screen around them \(around)"
+            }),
+            ("turn.changes-with-all-but-words", {
+                let chat = ChatStore.shared.modelChat("c-long"), store = ChatStore.shared
+                defer { store.debugSetRun("c-long", nil) }
+                var run = RunState(turnID: "check-turn", title: "Hours", text: "It")
+                store.debugSetRun("c-long", run)
+                let start = chat.turn
+                run.text += " could open late"
+                run.revision += 1
+                store.debugSetRun("c-long", run)
+                try expect(chat.turn == start && chat.run?.text == "It could open late", "a word changed the turn")
+                let changes: [(String, (inout RunState) -> Void)] = [
+                    ("title", { $0.title = "Sunday" }), ("steps", { $0.steps = [StepLine(id: "s1", text: "Read", done: false)] }),
+                    ("a step done", { $0.steps[0].done = true }), ("stopping", { $0.stopping = true }), ("detail", { $0.providerDetail = "Looking" }),
+                    ("provider", { $0.provider = "Sonnet" }), ("first narration", { $0.notes = "Let me check" }), ("error", { $0.error = "The line dropped." }),
+                    ("status", { $0.status = .failed }), ("the turn", { $0.turnID = "check-turn-2" })]
+                for (what, change) in changes {
+                    let before = chat.turn
+                    change(&run)
+                    store.debugSetRun("c-long", run)
+                    try expect(chat.turn != before, "\(what) did not change the turn")
+                }
+                try expect(!chat.isBusy, "still busy after the end")
+                return "\(changes.count) changes seen, words not"
             }),
             ("chat.read-beside-the-screen", {
                 let client = APIClient(base: try require(URL(string: "https://desk.example.com"), "no address"), token: nil, protocols: [LongChatDesk.self])
