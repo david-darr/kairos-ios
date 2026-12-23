@@ -57,6 +57,17 @@ enum MathCache {
         return out
     }
 
+    /// Whether a line of text puts a picture's own baseline on its baseline. If not, the picture is lowered instead, and the
+    /// line then keeps room for all of it above the baseline. Measured once: half of a tall picture hangs below a letter.
+    static let standsLow: Bool = {
+        let tall = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 100)).image { _ in }
+            .withRenderingMode(.alwaysTemplate).withBaselineOffset(fromBottom: 50)
+        guard tall.baselineOffsetFromBottom == 50, tall.renderingMode == .alwaysTemplate else { return false }
+        let line = Text("\(Text(Image(uiImage: tall)).font(.system(size: 1)))\(Text(verbatim: "x").font(.system(size: 50)))")
+        let height = ImageRenderer(content: line).uiImage?.size.height ?? 0
+        return height > 90 && height < 106
+    }()
+
     /// The outlines filled once into a picture that is tinted like text. Its baseline is on a whole pixel.
     private static func picture(of formula: MathPicture, scale: CGFloat) -> Inline.Piece {
         func whole(_ value: CGFloat) -> CGFloat { (value * scale).rounded(.up) / scale }
@@ -77,7 +88,8 @@ enum MathCache {
             context.addPath(formula.rules)
             context.fillPath()
         }
-        return Inline.Piece(image: image.withRenderingMode(.alwaysTemplate), width: size.width, descent: down, height: size.height)
+        let tinted = image.withRenderingMode(.alwaysTemplate)
+        return Inline.Piece(image: standsLow ? tinted.withBaselineOffset(fromBottom: down) : tinted, width: size.width, descent: down, height: size.height)
     }
 
     /// A formula on its own, or nil when it cannot be read.
@@ -153,8 +165,29 @@ struct MathText: View {
                 copying(segments, joined(segments).font(font))
             }
         } else {
-            Text(MarkdownText.inline(shown)).font(font)
+            Text(words(of: shown)).font(font)
         }
+    }
+
+    /// The text with its Markdown. Each weight of the app's font is a family of its own, so the system finds no bold or
+    /// italic to go with it and draws both plain: they are named here, for every kind of line a reply has.
+    private func words(of text: String) -> AttributedString {
+        var out = MarkdownText.inline(text)
+        for run in out.runs {
+            guard let intent = run.inlinePresentationIntent, !intent.contains(.code) else { continue }
+            let strong = intent.contains(.stronglyEmphasized), leaning = intent.contains(.emphasized)
+            guard strong || leaning else { continue }
+            let heavy = strong ? KFont.Weight.semibold : weight
+            if leaning {
+                out[run.range].font = KFont.slanted(MathSize.scaled(size, style, typeSize), heavy)
+            } else {
+                let font = KFont.ui(size, heavy, relativeTo: style)
+                // A table's numbers keep their even width.
+                out[run.range].font = oneLine ? font.monospacedDigit() : font
+            }
+            out[run.range].inlinePresentationIntent = intent.subtracting([.stronglyEmphasized, .emphasized])
+        }
+        return out
     }
 
     /// The system's own Copy and Share for text give nothing at all once a picture is in it, so these stand in for them:
@@ -214,7 +247,8 @@ struct MathText: View {
                 for piece in formula.pieces {
                     // A tiny font: the text font's own depth would be added below the picture and push the lines apart. A
                     // table's cell has one line and keeps its font, so a formula alone in it stands level with its row.
-                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1)).baselineOffset(-piece.descent)
+                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1))
+                        .baselineOffset(MathCache.standsLow ? 0 : -piece.descent)
                     line.appendInterpolation(link == nil ? picture : picture.foregroundStyle(Palette.goldText))
                 }
             }
@@ -240,7 +274,7 @@ struct MathText: View {
         source += String(c[at...]).replacingOccurrences(of: String(mark), with: "")
 
         let points = MathSize.scaled(size, style, typeSize)
-        let words = MarkdownText.inline(source)
+        let words = self.words(of: source)
         var out: [Segment] = []
         var start = words.startIndex
         var next = 0

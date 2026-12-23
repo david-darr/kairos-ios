@@ -17,6 +17,41 @@ enum MathChecks {
         return image.size.height
     }
 
+    @MainActor
+    private static func drawn(_ view: some View) throws -> UIImage {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 3
+        guard let image = renderer.uiImage else { throw CheckFailed("not drawn") }
+        return image
+    }
+
+    /// Bold is as wide as the heavier cut, italic is as wide as plain and drawn otherwise: in every size and kind of line.
+    @MainActor
+    private static func emphasis() throws -> String {
+        let link = "](https://example.com)"
+        let kinds: [(String, CGFloat, Font.TextStyle, Bool)] = [("paragraph", 16.5, .body, false), ("quote", 16, .body, false), ("table", 14.5, .footnote, true)]
+        for (kind, size, style, oneLine) in kinds {
+            @MainActor func width(_ text: String) throws -> CGFloat { try drawn(MathText(text: text, size: size, style: style, oneLine: oneLine)).size.width }
+            func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.7 }
+            let plain = try width("Bold words"), heavy = try drawn(Text(verbatim: "Bold words").font(KFont.ui(size, .semibold, relativeTo: style))).size.width
+            try expect(heavy > plain + 1.5, "\(kind): the two cuts are as wide, \(plain)")
+            let bold = try width("**Bold words**"), linked = try width("[**Bold words**" + link), both = try width("***Bold words***"), italic = try width("*Bold words*")
+            let beside = try width("**Bold words** $x$"), plainBeside = try width("Bold words $x$")
+            try expect(near(bold, heavy), "\(kind): bold is \(bold) wide, not \(heavy)")
+            try expect(near(linked, heavy), "\(kind): bold is lost in a link")
+            try expect(near(both, heavy), "\(kind): bold is lost with italic")
+            try expect(near(beside - plainBeside, heavy - plain), "\(kind): bold is lost beside a formula")
+            @MainActor func picture(_ text: String) throws -> Data? { try drawn(MathText(text: text, size: size, style: style, oneLine: oneLine)).pngData() }
+            let drawnPlain = try picture("Bold words"), drawnItalic = try picture("*Bold words*"), drawnBold = try picture("**Bold words**"), drawnBoth = try picture("***Bold words***")
+            try expect(near(italic, plain) && drawnItalic != drawnPlain, "\(kind): italic is lost")
+            try expect(drawnBoth != drawnBold, "\(kind): italic is lost with bold")
+        }
+        // What the system makes of them alone, as it was before.
+        @MainActor func alone(_ text: String) throws -> Data? { try drawn(Text(MarkdownText.inline(text)).font(KFont.ui(16.5))).pngData() }
+        let plain = try alone("Bold words"), bold = try alone("**Bold words**"), italic = try alone("*Bold words*")
+        return "3 kinds of line; the system alone \(bold == plain ? "loses" : "keeps") bold, \(italic == plain ? "loses" : "keeps") italic"
+    }
+
     /// Every one is read and drawn with ink.
     private static func draws(_ list: [String]) throws -> String {
         for tex in list {
@@ -211,6 +246,16 @@ enum MathChecks {
                 try expect(abs(words - formula) <= 1, "words \(words), formula \(formula)")
                 return "\(Int(words)) and \(Int(formula)) pt"
             }),
+            ("A fraction makes its line only as tall as it must", {
+                let font = try expectFont("Jost-Regular", 16.5)
+                guard let made = MathCache.inline("\\frac{b}{2a}", block: false, size: 16.5, scale: 3), let piece = made.pieces.first else { throw CheckFailed("no fraction") }
+                let least = max(font.ascender, piece.height - piece.descent) + max(-font.descender, piece.descent)
+                let own = MathCache.standsLow
+                let line = try drawn(MathText(text: "at $\\frac{b}{2a}$ here").environment(\.displayScale, 3)).size.height
+                try expect(line <= least + 1.5, "the line is \(line) pt, it needs \(least); own baseline \(own)")
+                return "\(Int(line)) pt, it needs \(Int(least))"
+            }),
+            ("Bold and italic are drawn, in every kind of line", { try emphasis() }),
             ("Formulas in words", {
                 try says([("x^2 + \\frac{1}{2}", "x squared plus 1 over 2"), ("\\frac{x^2+1}{2}", "x squared plus 1, all over 2"), ("a^2 + b^2 = c^2", "a squared plus b squared equals c squared"),
                           ("\\sqrt{x}", "the square root of x"), ("\\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"), ("\\int_0^1 f(x)\\,dx", "the integral from 0 to 1 of f of x d x"),
@@ -296,6 +341,30 @@ struct MathPage: View {
     }
 
     static let replies: [String: String] = [
+        "5": """
+        ## A **bold** and *italic* heading
+
+        Plain words, **bold words**, *italic words*, ***both at once***, ~~struck out~~ and `code`.
+
+        A [**bold link**](https://example.com/a), a [plain link](https://example.com/b), an [*italic link*](https://example.com/c) and **`bold code`**.
+
+        **Bold beside** $x^2$, *italic beside* $y_1$, at $\\frac{1}{2}$ **of it**, and **with $E$ inside**.
+
+        - **A bold start:** then plain words, *leaning ones* and plain again, long enough for a second line.
+        - Plain, then **bold at the end**
+
+        1. **First** and *second*
+
+        > A quote with **bold** and *italic* words.
+
+        > [!NOTE]
+        > A note with **bold** and *italic* words.
+
+        | Item | **Bold** head | Price |
+        |---|---|---|
+        | **Total** | *leaning* | **$12.50** |
+        | Tea | plain | $11.10 |
+        """,
         "1": """
         ## The quadratic formula
 
