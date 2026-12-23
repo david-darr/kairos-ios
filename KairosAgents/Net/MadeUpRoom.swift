@@ -20,8 +20,6 @@ nonisolated struct MadeUpRoom {
     var working = false
     var queue: [[String: Any]] = []
     var pinned: String?
-    /// Whether it fails when asked about one file.
-    var deafToAsking = false
 
     private var files: [String: (name: String, data: Data)] = [
         "f0000001": ("Sale poster.png", MadeUpDesk.picture()),
@@ -49,14 +47,10 @@ nonisolated struct MadeUpRoom {
         case ("POST", "messages"):
             let body = (try? JSONSerialization.jsonObject(with: sent) as? [String: Any]) ?? [:]
             sends.append(body)
-            // As routes/bot_room_routes.py SendBody, then services/bot_room_turns.py submit: the send id's length, the files, the reply.
-            if (body["send_id"] as? String ?? "").count < 8 { return json(["detail": [["msg": "String should have at least 8 characters"]]], status: 422) }
             let ids = body["attachment_ids"] as? [String] ?? []
-            if deafToAsking, body["reply_to_id"] != nil { return json([:], status: 503) }
             if refusals.isEmpty, ids.contains(where: { files[$0] == nil }) {
                 return json(["detail": "An attachment is no longer available; attach it again."], status: 422)
             }
-            if body["reply_to_id"] != nil { return json(["detail": "The message you are replying to is gone"], status: 422) }
             if !refusals.isEmpty {
                 let refusal = refusals.removeFirst()
                 return json(["detail": refusal.words], status: refusal.status)

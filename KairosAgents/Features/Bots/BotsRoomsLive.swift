@@ -63,8 +63,6 @@ nonisolated struct BotRmOutgoing: Identifiable, Equatable, Sendable {
     let text: String
     /// The files that go with it, already on the desktop. A retry sends the same ones.
     var files: [StagedAttachment] = []
-    /// The desktop said it lost one of them, and could not be asked which: Send again asks, and does not send.
-    var lostFile = false
     var state: BotRmSendState
     var id: String { sendID }
 }
@@ -183,7 +181,7 @@ final class BotRoomLiveStore {
     var threads: [String: [BotRmThreadDTO]] = [:]
     var threadsLoad: [String: BotsLiveLoad] = [:]
     var outgoing: [BotRmOutgoing] = []
-    /// Which files the desktop lost from a message that went back in the composer: under the bar until the next send.
+    /// What to say of a file the desktop lost, once its message went back in the composer: under the bar until the next send.
     private(set) var lost: [String: String] = [:]
     /// What is typed in each room's composer, kept while the room, or the app, is closed (`UnsentText`).
     var drafts: [String: String] {
@@ -771,7 +769,6 @@ final class BotRoomLiveStore {
     func sendAgain(_ sendID: String) {
         guard let item = outgoing.first(where: { $0.sendID == sendID }) else { return }
         switch item.state {
-        case .refused(let words) where item.lostFile: Task { await putBackWithoutLost(item, words: words) }
         case .notSent, .refused: deliver(sendID)
         case .unchecked: Task { await check(sendID) }
         case .sending, .checking: return
@@ -791,29 +788,12 @@ final class BotRoomLiveStore {
         withAnimation(Motion.snappy) { outgoing.removeAll { $0.sendID == item.sendID } }
     }
 
-    /// The desktop no longer has one of a message's files, and does not say which: with several, each is asked about.
-    /// The words and the files it still has go back in the composer, so the lost one is never sent again. When it cannot
-    /// be asked, the message stays with its `words`.
-    private func putBackWithoutLost(_ item: BotRmOutgoing, words: String) async {
-        let account = self.account
-        var missing = item.files
-        setState(item.sendID, .sending)
-        if item.files.count > 1 {
-            do {
-                for file in item.files {
-                    let here = try await client().botRoomHasFile(item.roomID, file.remoteID ?? "", threadID: item.threadID)
-                    if here { missing.removeAll { $0.id == file.id } }
-                }
-            } catch { missing = [] }
-        }
-        guard stillLive(account) else { return }
-        guard !missing.isEmpty else {
-            if let index = outgoing.firstIndex(where: { $0.sendID == item.sendID }) { outgoing[index].lostFile = true }
-            return setState(item.sendID, .refused(words))
-        }
-        putBack(item, files: item.files.filter { !missing.contains($0) })
-        let names = missing.map(\.file.name).formatted(.list(type: .and))
-        lost[item.roomID] = missing.count == 1 ? "\(names) is gone from your desktop. Attach it again." : "\(names) are gone from your desktop. Attach them again."
+    /// The desktop no longer has one of a message's files. It does not say which, and has no read that would, so nothing
+    /// is asked: the words and all the files go back in the composer, and nothing is sent until the person sends it.
+    private func putBackLost(_ item: BotRmOutgoing) {
+        putBack(item, files: item.files)
+        lost[item.roomID] = item.files.count == 1 ? "\(item.files[0].file.name) is gone from your desktop. Attach it again."
+            : "One of these files is gone from your desktop. Attach them again."
     }
 
     private func setState(_ sendID: String, _ state: BotRmSendState) {
@@ -856,7 +836,7 @@ final class BotRoomLiveStore {
                 if status(error) == 404 {
                     setState(item.sendID, .refused("This room or conversation is no longer on your desktop."))
                 } else if !item.files.isEmpty, BotRoomFeaturesDTO.lostFile(error) {
-                    await putBackWithoutLost(item, words: error.plainWords)
+                    putBackLost(item)
                 } else {
                     setState(item.sendID, .refused(error.plainWords))
                 }
