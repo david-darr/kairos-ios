@@ -588,6 +588,20 @@ extension ChatTapChecks {
         XCTAssertTrue(left(app.buttons["Turn on"]), "It is still off")
     }
 
+    /// A message waits for a busy bot: the next one can be written, not sent.
+    @MainActor
+    func testChatBotBusy() {
+        open("-kScreen", "botinchat", "-kAdditions", "bot-busy")
+        let app = XCUIApplication()
+        XCTAssertTrue(text("Quill is busy. You are next.").waitForExistence(timeout: 25), "No bar")
+        sleep(1)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("And one for the shed")
+        XCTAssertEqual(field.value as? String, "And one for the shed", "The next message cannot be written")
+        sleep(1)
+    }
+
     @MainActor
     func testModelsList() {
         open("-kScreen", "quill-model")

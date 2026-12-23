@@ -23,6 +23,8 @@ final class ChatAnswerer {
     var canChange: Bool { on && state?.canChange == true }
     var bar: ChatBotWords.Bar? { on ? ChatBotWords.bar(state, failed: failed, forKairos: forKairos) : nil }
     var blocks: Bool { !forKairos && bar?.blocks == true }
+    /// The prompt bar is closed. While a message waits for a busy bot the next one can be written, just not sent.
+    var closes: Bool { blocks && bar?.key != "busy" }
 
     func take(_ state: ChatAnswererDTO?, faces: [String: ChatBotFace]?) {
         if self.state != state { self.state = state }
