@@ -63,9 +63,18 @@ final class MadeUpVoiceDesk {
         guard let phrase else { return "no_offer" }
         let words = CallAnswerWords.words(heard.text)
         guard !heard.noise, let sure = heard.confidence, sure >= 0.85, !words.isEmpty, words.count <= 8 else { return "unclear" }
-        if words == CallAnswerWords.words(phrase) { return "approved" }
-        return Set(words).isSubset(of: ["no", "thanks", "cancel", "stop"]) ? "declined" : "not_confirmed"
+        let key = CallAnswerWords.words(phrase)
+        guard let at = words.indices.first(where: { Array(words[$0...].prefix(key.count)) == key }) else {
+            let no = Set(words).intersection(Self.declines)
+            return !no.isEmpty && Set(words).isSubset(of: Self.declines.union(Self.fillers)) ? "declined" : "not_confirmed"
+        }
+        let near = Array(words[max(0, at - 3)..<at]) + Array(words[(at + key.count)...].prefix(2))
+        return Self.negations.isDisjoint(with: near) ? "approved" : "not_confirmed"
     }
+
+    private static let declines: Set<String> = ["no", "nope", "cancel", "reject", "decline", "deny", "stop"]
+    private static let fillers: Set<String> = ["thanks", "thank", "you", "please", "it", "that", "i", "do", "say"]
+    private static let negations: Set<String> = ["no", "not", "dont", "don't", "never", "cancel", "stop", "wait", "nope", "reject", "decline", "deny"]
 }
 
 /// An approver with everything around it made up, and a clock the check moves by hand.
@@ -226,6 +235,17 @@ enum CallVoiceChecks {
                 try expect((rig.approver.cardVoice?.settled == true) == (result == "approved"), "\(result) reads as approved")
             }
             return "nine answers, each in plain words; only approved reads as approved"
+        }),
+        // The desktop's own rule: the phrase counts inside a short sentence, unless a no is near it.
+        ("approve.said-in-a-sentence", {
+            for (words, result) in [("Okay, confirm amber 47 please.", "Approved."), ("No thank you.", "Declined."), ("Please decline that.", "Declined."),
+                                    ("Don’t confirm amber 47.", "Not confirmed."), ("Confirm amber 47? No.", "Not confirmed.")] {
+                let rig = ApproverRig(ApproverRig.approval("r1"))
+                try await rig.toListening()
+                _ = await rig.say(words)
+                try expect(rig.approver.note?.text.hasPrefix(result) == true, "\(words): \(rig.approver.note?.text ?? "nothing")")
+            }
+            return "approved, declined and not confirmed as voice_approval.py says"
         }),
         ("approve.unclear", {
             let rig = ApproverRig(ApproverRig.approval("r1"))

@@ -101,6 +101,29 @@ enum KipChecks {
                 try expect(gone && said.last == "Kip will bring this back later.", "\(said)")
                 return "it leaves the list and Kip says it comes back"
             }),
+            // As kip_reminders.py answers for one that was finished on its card or on Today: 404.
+            ("inbox.done-already", {
+                let inbox = try KJSON.decode(KipInboxDTO.self, from: """
+                {"filter": "all", "notices": [
+                  {"key": "kip-reminder:r1:1766480000", "kind": "reminder", "label": "Reminder", "card": "reminder", "title": "Pick up the wheel", "at": 1766480000.0,
+                   "status": "open", "unread": true, "reminder_id": "r1", "detail": "", "time_label": "9:00 AM"},
+                  {"key": "prep:1", "kind": "update", "label": "Update", "card": "prep", "title": "Team meeting", "at": 1766470000.0,
+                   "status": "open", "unread": false, "reminder_id": null, "detail": "", "time_label": "6:13 AM"}],
+                 "counts": {"all": 2, "needs": 0, "reminders": 1, "ideas": 0}, "unread": 1, "new_from": "kip-reminder:r1:1766480000"}
+                """)
+                try expect(inbox.notices.map(\.reminderId) == ["r1", nil] && inbox.unread == 1 && inbox.counts?["reminders"] == 1, "\(inbox)")
+                let hide = "POST /api/front-desk/notices/" + (try KipWire.segment(inbox.notices[0].key)) + "/hide"
+                let desk = try DeskStub.client(["POST /api/front-desk/reminders/r1/done": DeskStub.Answer(status: 404, json: #"{"detail": "Reminder not found"}"#),
+                                                hide: DeskStub.Answer(json: #"{"key": "kip-reminder:r1:1766480000", "status": "hidden"}"#)])
+                try await desk.client.kipInboxDone(inbox.notices[0])
+                try expect(DeskStub.log(desk.host) == ["POST /api/front-desk/reminders/r1/done", hide], "\(DeskStub.log(desk.host))")
+                // Anything else that goes wrong is still said, and the notice stays.
+                let broken = try DeskStub.client(["POST /api/front-desk/reminders/r1/done": DeskStub.Answer(status: 500, json: #"{"detail": "Could not save."}"#)])
+                var why = ""
+                do { try await broken.client.kipInboxDone(inbox.notices[0]) } catch { why = APIError.plain(error) }
+                try expect(!why.isEmpty && DeskStub.log(broken.host).count == 1, "\(DeskStub.log(broken.host))")
+                return "a reminder finished elsewhere leaves the Inbox with Done"
+            }),
             ("note.answers", {
                 for (index, action, status) in [(0, "do-it", "started"), (1, "dont-suggest", "dismissed")] {
                     guard let note = live.shownNotes.first else { throw CheckFailed("no note") }

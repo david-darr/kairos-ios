@@ -75,16 +75,37 @@ enum BotChatModelChecks {
                 try expect(desk.lastBody["model_endpoint_id"] is NSNull && chat.answerer.choice?.pinned == nil, "the bot does not pick again")
                 return "Opus 5.6, then its own pick"
             }),
+            ("list.a-local-one", {
+                let chat = try await garden()
+                guard let local = chat.answerer.choice?.models?.first(where: { $0.kind == "local" }) else { throw CheckFailed("no local model") }
+                try expect(await chat.answerer.pick(local), ActionNotices.shared.now?.text ?? "not taken")
+                try expect(desk.lastBody["model_endpoint_id"] as? String == "ep-qwen" && desk.lastBody["model_override"] == nil, "sent \(desk.lastBody)")
+                try expect(chat.answerer.choice?.pinned == local.key, "no tick on it")
+                return "taken, without a version"
+            }),
+            ("own-chat.set-and-back", {
+                _ = try await garden()
+                let chat = store.botChat("quill")
+                await chat.load()
+                await chat.loadModel()
+                try expect(chat.choice?.on == true && chat.choice?.pinned == nil, "Quill does not pick to begin with")
+                chat.applyModel { $0.modelID = "ep-codex"; $0.versionID = "gpt-6.1-sol-mini" }
+                try expect(await waitUntil { chat.choice?.pinned == "ep-codex|gpt-6.1-sol-mini" }, chat.notice ?? "the tick did not move")
+                chat.applyModel { $0 = ChatSettings(approvals: [], followsBot: true) }
+                try expect(await waitUntil { chat.choice?.pinned == nil }, chat.notice ?? "it does not pick again")
+                return "always one, then a model for each job"
+            }),
             ("list.another-is-refused", {
                 let chat = try await garden()
                 let words = "That model is not on Quill's list. Add it in Access first."
                 guard let sol = try KJSON.decode([BotListModelDTO].self, from: Data(#"[{"key":"x","endpoint_id":"ep-codex","model":"gpt-6.1-sol"}]"#.utf8)).first else { throw CheckFailed("no model") }
                 try expect(!(await chat.answerer.pick(sol)), "it was taken")
                 try expect(ActionNotices.shared.now?.text == words, ActionNotices.shared.now?.text ?? "nothing said why")
-                let was = chat.settings.modelID
-                chat.apply { ModelPickerList.pick(SampleBackend.options[was == "ep-codex" ? 0 : 1], nil, into: &$0) }
+                let was = chat.settings
+                chat.apply { ModelPickerList.pick(SampleBackend.options[1], SampleBackend.catalogs["ep-codex"]?.first, into: &$0) }
+                try expect(chat.settings != was, "nothing was picked")
                 try expect(await waitUntil { chat.notice == words }, chat.notice ?? "the usual way says nothing")
-                try expect(chat.settings.modelID == was, "it kept the refused model")
+                try expect(chat.settings == was, "it kept the refused model")
                 return words
             }),
             ("waits.card-and-refusal", {

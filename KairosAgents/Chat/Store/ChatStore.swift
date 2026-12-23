@@ -586,6 +586,8 @@ final class ChatStore {
             modelChats[chatID]?.background = items
         case .followup(let chatID, let entry):
             modelChats[chatID]?.followup(entry)
+        case .callLine(let chatID, let entry):
+            modelChats[chatID]?.said(entry)
         case .botQueue(let threadID, let items, let revision, let paused):
             botChat(forThread: threadID)?.queueChanged(items, revision: revision, paused: paused)
         case .botRequest(let threadID, let request, let open):
@@ -614,6 +616,12 @@ final class ChatStore {
                 modelChats[threadID]?.answerer.holdChanged(hold)
             }
         }
+    }
+
+    /// A call's summary is in its conversation now: what is on screen reads it.
+    func callSummarySaved(in id: String) {
+        if openChats.contains(id), let chat = modelChats[id], !chat.isBusy { Task { await chat.load() } }
+        botChat(forThread: id)?.refreshNewest()
     }
 
     private func botChat(forThread id: String) -> BotChatState? {
@@ -915,7 +923,9 @@ final class ModelChatState {
     private func transcript(with run: RunState, waits: Bool) -> [TranscriptEntry] {
         var result = entries
         let lastTalk = result.last { $0.isUser || $0.isAssistant }
-        if !run.prompt.isEmpty, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
+        // Work asked for in a call runs on the person's own spoken line; its prompt is the call's rewording of it.
+        let spoken = result.last { $0.isUser }.map { $0.id.hasPrefix(TranscriptParsing.callLineID) && abs(($0.time ?? .distantPast).timeIntervalSince(run.startedAt ?? .distantFuture)) < 120 } == true
+        if !run.prompt.isEmpty, !spoken, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
             // A turn started somewhere else: show its question too.
             if run.isRunning || lastTalk?.isUser == true || lastTalk == nil {
                 result.append(TranscriptEntry(id: "live-user-\(run.turnID)", role: .user, text: run.prompt, time: run.startedAt))
@@ -965,6 +975,8 @@ final class ModelChatState {
             show(snapshot)
             phase = .loaded
             loadedOnce = true
+            // A chat no bot ever answered in says nothing about who answers, nor whether this person may add one.
+            if answerer.state == nil { await answerer.refresh() }
             // Paired: read the chat's designs too (each open, and after each turn). Not paired: nothing is read.
             if !isSample { ChatThumbDesigns.shared.refresh(chat: id) }
             // Left waiting by a try that failed, or by a card: tried again on each open and after each turn.
@@ -991,7 +1003,7 @@ final class ModelChatState {
         store.modelsChanged()
         starred = snapshot.starred
         if archivedAt != snapshot.archivedAt { withAnimation(Motion.snappy) { archivedAt = snapshot.archivedAt } }
-        answerer.take(snapshot.answerer, faces: snapshot.answerFaces)
+        if snapshot.answerer != nil || answerer.bot != nil { answerer.take(snapshot.answerer, faces: snapshot.answerFaces) }
         contextPercent = snapshot.contextPercent
         background = snapshot.background
     }
@@ -1251,6 +1263,14 @@ final class ModelChatState {
                 queuePaused = true
             }
         }
+    }
+
+    /// A line said in a call. A chat read just before it arrived may hold it already, as a saved message.
+    fileprivate func said(_ line: TranscriptEntry) {
+        let known = entries.suffix(6).contains { entry in
+            entry.role == line.role && entry.text == line.text && abs((entry.time ?? .distantPast).timeIntervalSince(line.time ?? .distantFuture)) < 3
+        }
+        if !known { followup(line) }
     }
 
     fileprivate func followup(_ entry: TranscriptEntry) {
@@ -2098,6 +2118,8 @@ final class BotChatState {
                 let saved = try await store.source.saveBotModel(threadID: threadID, settings: next)
                 model = saved
                 modelLine = saved.versionName ?? saved.modelName
+                // Whether the bot picks here now, or always uses this one.
+                if choice?.on == true, let now = try? await store.source.botChoice(threadID: threadID) { choice = now }
             } catch {
                 model = before
                 notice = error.plainWords

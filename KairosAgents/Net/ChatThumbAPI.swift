@@ -196,7 +196,8 @@ extension APIClient {
 
     /// The request for a chat file's bytes. The phone token rides in the header the client sets, nowhere else.
     func chatThumbFileRequest(sessionId: String, url: String, download: Bool, rangeEnd: Int?) throws -> URLRequest {
-        var request = try urlRequest("GET", "/api/chat/artifacts/content", query: [
+        // A room's file has its own address.
+        var request = try url.hasPrefix(BotRoomFeaturesDTO.filePath) ? urlRequest("GET", url) : urlRequest("GET", "/api/chat/artifacts/content", query: [
             "session_id": sessionId,
             "url": url,
             "download": download ? "true" : nil,

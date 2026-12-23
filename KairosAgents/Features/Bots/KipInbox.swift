@@ -120,6 +120,15 @@ extension APIClient {
         try await call("POST", "/api/front-desk/notices/" + KipWire.segment(key) + "/hide", json: [:])
     }
 
+    /// Done on a notice: its reminder first, then the notice. The desktop answers 404 for a reminder that is no longer
+    /// open (kip_reminders.py: _change), because it was finished on its card or on Today; the notice still goes.
+    func kipInboxDone(_ notice: KipInboxNotice) async throws {
+        if let id = notice.reminderId {
+            _ = try await APIClient.unlessMissing { try await kipReminderDone(id) }
+        }
+        try await kipInboxHide(notice.key)
+    }
+
     func kipDrafts() async throws -> [KipDraftDTO] {
         let answer: KipDraftsDTO = try await get("/api/front-desk/drafts")
         return answer.drafts

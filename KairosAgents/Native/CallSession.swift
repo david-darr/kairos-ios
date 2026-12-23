@@ -400,15 +400,14 @@ final class CallSession {
             // Its own task, not cancelled with the setup: a record the desktop opened always comes back here, so a
             // call hung up meanwhile still ends it below.
             let opened = Task { () async throws -> (CallRecordDTO, Bool) in
-                do {
-                    let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: ring, roomID: room?.id)
-                    return (made, ring != nil)
-                } catch APIError.server(let code, _) where code == 409 && ring != nil {
-                    let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: nil, roomID: room?.id)
-                    return (made, false)
-                }
+                try await Self.openRecord(ring: ring, talk: (talkEndpoint, talkModel), listed: {
+                    // A bot may keep its own list of models; a Chats call has no bot.
+                    guard !chatCall, let list = try? await client.callBotModels(botID) else { return nil }
+                    return CallDefaults.listed(list, connections, instead: (talkEndpoint, talkModel))
+                }, start: { talk, ring in
+                    try await client.callStart(parentID: parent, agentID: botID, endpointID: talk.endpoint,
+                                               model: talk.model, ringID: ring, roomID: room?.id)
+                })
             }
             let (record, opening) = try await opened.value
             guard current(mine) else {
@@ -470,6 +469,28 @@ final class CallSession {
             }
         } catch {
             if current(mine) { fail("The call audio could not start. End the call and try again.") }
+        }
+    }
+
+    typealias Talk = (endpoint: String, model: String)
+
+    /// Opens the call's record. Two of the desktop's refusals (409) have another way in: a model that is not on the bot's
+    /// own list (`listed` gives one that is), and a ring it no longer offers (a plain call). True: the ring was taken.
+    static func openRecord(ring: String?, talk: Talk, listed: () async -> Talk?,
+                           start: (Talk, String?) async throws -> CallRecordDTO) async throws -> (CallRecordDTO, Bool) {
+        do {
+            return (try await start(talk, ring), ring != nil)
+        } catch APIError.server(let code, let detail) where code == 409 {
+            var next = talk
+            if let other = await listed() {
+                next = other
+                do {
+                    return (try await start(next, ring), ring != nil)
+                } catch APIError.server(let code, _) where code == 409 && ring != nil {}
+            } else if ring == nil {
+                throw APIError.server(status: code, detail: detail)
+            }
+            return (try await start(next, nil), false)
         }
     }
 
@@ -578,8 +599,9 @@ final class CallSession {
         audio?.close()
         audio = nil
         audioRunning = false
-        if let id = recordID, !recordEnded, let client {
-            Self.endRecord(id, client: client)
+        if let id = recordID, let client {
+            if !recordEnded { Self.endRecord(id, client: client) }
+            Self.followSummary(id, client: client)
         }
         recordEnded = true
         recordID = nil
@@ -599,6 +621,22 @@ final class CallSession {
         Task {
             try? await client.callEnd(id)
             hold.end()
+        }
+    }
+
+    /// The desktop writes the call's summary into its conversation some seconds after the end and sends no event for it
+    /// (agent_calls.py: schedule_summary), so the record is asked until it is there, as the desktop's own page does.
+    private static func followSummary(_ id: String, client: APIClient) {
+        Task {
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .seconds(3))
+                guard let record = try? await client.callStatus(id) else { continue }
+                if record.summaryState == "failed" { return }
+                if record.summaryState == "saved" {
+                    if let parent = record.parentId { ChatStore.shared.callSummarySaved(in: parent) }
+                    return
+                }
+            }
         }
     }
 

@@ -1,0 +1,12 @@
+# Files in a room (host feature bot_room_files), on the made-up desktop: messages with files, one waiting, two in the bar.
+checks -kDebugView bots.room-files-checks -kMadeUpDesk YES -kWait 12
+night -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
+black -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles YES -kAppearance black -kWait 9
+light -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles YES -kAppearance light -kWait 9
+large -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL -kWait 9
+refused -kDebugView bots.room-files-refused -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
+off -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles NO -kAppearance night -kWait 9
+off-light -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles NO -kAppearance light -kWait 9
+lost -kDebugView bots.room-files-lost -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
+only-off -kDebugView bots.room-files-only -kMadeUpDesk YES -kRoomFiles NO -kAppearance night -kWait 9
+only-on -kDebugView bots.room-files-only -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9

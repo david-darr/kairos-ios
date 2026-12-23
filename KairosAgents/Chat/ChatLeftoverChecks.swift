@@ -101,6 +101,11 @@ enum ChatLeftoverChecks {
                 try expect(TableLook.number("−3%") == -3 && TableLook.number("(1,200)") == -1200 && TableLook.number("2 days") == nil && TableLook.number("-") == nil, "numbers")
                 return "money sorts as numbers, empty last; words filter; one column charts"
             }),
+            ("table.bold-numbers", {
+                try expect(TableCard.isNumber("**$12.50**") && TableCard.isNumber("*-3%*") && TableCard.isNumber("1,200"), "a bold number is not a number")
+                try expect(!TableCard.isNumber("**Total**") && !TableCard.isNumber("2 days") && !TableCard.isNumber("**"), "words are numbers")
+                return "a bold number lines up on the right too"
+            }),
             ("pdf.pages", {
                 let url = try require(FileCache.temporaryURL(for: DocDebugFiles.all[0], data: DocDebugFiles.pdf), "not written")
                 let document = try require(PDFPages.open(url), "not opened")

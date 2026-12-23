@@ -61,6 +61,8 @@ nonisolated struct BotRmOutgoing: Identifiable, Equatable, Sendable {
     let roomID: String
     let threadID: String?
     let text: String
+    /// The files that go with it, already on the desktop. A retry sends the same ones.
+    var files: [StagedAttachment] = []
     var state: BotRmSendState
     var id: String { sendID }
 }
@@ -179,11 +181,17 @@ final class BotRoomLiveStore {
     var threads: [String: [BotRmThreadDTO]] = [:]
     var threadsLoad: [String: BotsLiveLoad] = [:]
     var outgoing: [BotRmOutgoing] = []
+    /// What to say of a file the desktop lost, once its message went back in the composer: under the bar until the next send.
+    private(set) var lost: [String: String] = [:]
     /// What is typed in each room's composer, kept while the room, or the app, is closed (`UnsentText`).
     var drafts: [String: String] {
         get { UnsentText.shared.rooms }
         set { UnsentText.shared.rooms = newValue }
     }
+    /// This desktop's rooms take files (host feature bot_room_files). False until it says so.
+    private(set) var takesFiles = false
+    /// The files picked for each room's next message, kept with its draft while the app is open.
+    @ObservationIgnored private var trays: [String: AttachmentTray] = [:]
     /// Writes on their way, by a key ("stop|room|bot", "hold|room|bot", "pin|room", "queue|id", "thread|id").
     var busy: Set<String> = []
     var createCheck: BotRmCreateCheck?
@@ -233,7 +241,7 @@ final class BotRoomLiveStore {
         // Unsent messages and drafts belong to the desktop they were typed for: they are not sent anywhere else.
         UnsentText.shared.follow()
         let typed = UnsentText.shared.takeDroppedRooms()
-        if account != "sample" && (!outgoing.isEmpty || typed) {
+        if account != "sample" && (!outgoing.isEmpty || typed || trays.values.contains { !$0.isEmpty }) {
             say("Room messages and drafts not yet on your previous desktop were cleared from this \(Device.noun).")
         }
         roomList = nil
@@ -256,6 +264,10 @@ final class BotRoomLiveStore {
         threads = [:]
         threadsLoad = [:]
         outgoing = []
+        lost = [:]
+        takesFiles = false
+        for tray in trays.values { tray.items.forEach(tray.remove) }
+        trays = [:]
         busy = []
         createCheck = nil
         writing = 0
@@ -434,8 +446,11 @@ final class BotRoomLiveStore {
         guard active else { return }
         await BotsStore.waitWhileConnecting()
         guard active else { return }
+        // Known before the messages show: files that came in later would move them.
+        async let features: Void = readFeatures()
         await loadRoom(roomID)
         guard rooms[roomID] != nil else { return }
+        await features
         await loadMessages(roomID)
         await loadQueue(roomID)
         await markRead(roomID)
@@ -637,20 +652,115 @@ final class BotRoomLiveStore {
         }
     }
 
+    // MARK: Files
+
+    /// Ask the desktop whether its rooms take files. One without the route, or that does not say so, does not.
+    func readFeatures() async {
+        guard active else { return }
+        let account = self.account
+        do {
+            let on = try await client().botRoomFeatures().botRoomFiles == true
+            if stillLive(account) { takesFiles = on }
+        } catch {
+            Connection.shared.note(error)
+            // A desktop that did not answer keeps what it said last.
+            guard stillLive(account), !(error is CancellationError), (error as? APIError)?.isOffline != true else { return }
+            takesFiles = false
+        }
+    }
+
+    /// The files picked for this room's next message. Each one goes up as in a bot's chat.
+    func tray(_ roomID: String) -> AttachmentTray {
+        if let tray = trays[roomID] { return tray }
+        let account = self.account
+        let tray = AttachmentTray(upload: { [weak self] file, progress in
+            guard let self, self.stillLive(account) else { throw CancellationError() }
+            do {
+                return try await self.client().chatUpload(file, progress: progress).id
+            } catch {
+                // A slow line is said on the file's own chip; it does not mark the desktop offline (LiveBackend.upload).
+                if (error as? APIError) == .unauthorized { Connection.shared.note(error) }
+                throw error
+            }
+        })
+        tray.onNotice = { [weak self] in self?.say($0) }
+        tray.knownNames = { [weak self] in self?.files(roomID).map(\.name) ?? [] }
+        trays[roomID] = tray
+        return tray
+    }
+
+    func files(of message: BotRmMessageDTO) -> [ChatFile] { takesFiles ? message.files : [] }
+
+    /// Every file in the shown conversation, oldest first.
+    func files(_ roomID: String) -> [ChatFile] {
+        var seen = Set<String>()
+        return (shownMessages(roomID).flatMap(files(of:)) + pending(roomID).flatMap { $0.files.map(\.file) })
+            .filter { seen.insert($0.id).inserted }
+    }
+
+    /// A message in one line: its words, or its files' names when it has none.
+    func line(_ message: BotRmMessageDTO) -> String {
+        let text = message.text ?? ""
+        return text.isEmpty ? held(message) ?? files(of: message).map(\.name).joined(separator: ", ") : text
+    }
+
+    /// What a message with files and no words says when its files are not shown: "1 photo", "2 files". nil when it has
+    /// words, or shows its files.
+    func held(_ message: BotRmMessageDTO) -> String? {
+        guard message.role == "person", (message.text ?? "").isEmpty, files(of: message).isEmpty else { return nil }
+        return Self.count(message.files)
+    }
+
+    /// A waiting message in one line. The desktop words one with only files as "Files only"; its own message says more.
+    func line(_ item: BotRmQueueItemDTO, in roomID: String) -> String {
+        if let message = shownMessages(roomID).first(where: { $0.id == item.messageId }), let held = held(message) { return held }
+        let text = item.text ?? ""
+        return text.isEmpty ? "Files only" : text
+    }
+
+    static func count(_ files: [ChatFile]) -> String {
+        let what = files.allSatisfy { $0.kind == .image } ? "photo" : "file"
+        return files.isEmpty ? "Files only" : files.count == 1 ? "1 \(what)" : "\(files.count) \(what)s"
+    }
+
+    func fileData(_ file: ChatFile) async throws -> Data {
+        if let local = file.local { return local }
+        return try await client().bytes(address(file))
+    }
+
+    func fileURL(_ file: ChatFile) async throws -> URL {
+        let place = FileCache.place(for: file)
+        try await client().download(address(file), to: place)
+        return place
+    }
+
+    private func address(_ file: ChatFile) throws -> String {
+        guard file.id.hasPrefix(BotRoomFeaturesDTO.filePath) else { throw ChatFailure("This file is not on the desktop yet.") }
+        return file.id
+    }
+
     // MARK: Sending
 
-    /// Send what is typed in the room's composer. The text leaves the composer only into a bubble that keeps it
+    /// Send what is typed and picked in the room's composer. It leaves the composer only into a bubble that keeps it
     /// until the desktop's list shows the message.
     func send(_ roomID: String) {
         let text = (drafts[roomID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, canSend(roomID), !text.isEmpty else { return }
+        let picked = takesFiles ? tray(roomID) : nil
+        guard active, canSend(roomID), !text.isEmpty || picked?.isEmpty == false else { return }
         guard BotRoomLiveMap.length(text) <= 100_000 else {
             say("That message is too long for a room. Shorten it and send again.")
             return
         }
-        let item = BotRmOutgoing(sendID: BotRoomLiveMap.sendID(), roomID: roomID, threadID: threadOf[roomID], text: text, state: .sending)
+        var files: [StagedAttachment] = []
+        if let picked {
+            // Still going up, or one failed: the tray says so, and nothing is sent.
+            guard let ready = picked.takeForSend() else { return }
+            files = ready
+        }
+        let item = BotRmOutgoing(sendID: BotRoomLiveMap.sendID(), roomID: roomID, threadID: threadOf[roomID], text: text, files: files, state: .sending)
         withAnimation(Motion.snappy) { outgoing.append(item) }
         drafts[roomID] = ""
+        lost[roomID] = nil
         deliver(item.sendID)
     }
 
@@ -668,9 +778,22 @@ final class BotRoomLiveStore {
     /// A refused message goes back into the composer to change.
     func edit(_ sendID: String) {
         guard let item = outgoing.first(where: { $0.sendID == sendID }), case .refused = item.state else { return }
+        putBack(item, files: item.files)
+    }
+
+    private func putBack(_ item: BotRmOutgoing, files: [StagedAttachment]) {
         let typed = (drafts[item.roomID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        drafts[item.roomID] = typed.isEmpty ? item.text : item.text + "\n" + typed
-        withAnimation(Motion.snappy) { outgoing.removeAll { $0.sendID == sendID } }
+        drafts[item.roomID] = typed.isEmpty || item.text.isEmpty ? item.text + typed : item.text + "\n" + typed
+        if !files.isEmpty { tray(item.roomID).restore(files) }
+        withAnimation(Motion.snappy) { outgoing.removeAll { $0.sendID == item.sendID } }
+    }
+
+    /// The desktop no longer has one of a message's files. It does not say which, and has no read that would, so nothing
+    /// is asked: the words and all the files go back in the composer, and nothing is sent until the person sends it.
+    private func putBackLost(_ item: BotRmOutgoing) {
+        putBack(item, files: item.files)
+        lost[item.roomID] = item.files.count == 1 ? "\(item.files[0].file.name) is gone from your desktop. Attach it again."
+            : "One of these files is gone from your desktop. Attach them again."
     }
 
     private func setState(_ sendID: String, _ state: BotRmSendState) {
@@ -686,7 +809,7 @@ final class BotRoomLiveStore {
         Task {
             do {
                 let answer = try await client().botRoomSend(item.roomID, text: item.text, sendID: item.sendID,
-                                                            threadID: item.threadID, replyTo: nil)
+                                                            threadID: item.threadID, replyTo: nil, files: item.files.compactMap(\.remoteID))
                 endWrite()
                 guard stillLive(account) else { return }
                 if let message = answer.message, message.threadId == nil || message.threadId == threadOf[item.roomID] {
@@ -712,6 +835,8 @@ final class BotRoomLiveStore {
                 }
                 if status(error) == 404 {
                     setState(item.sendID, .refused("This room or conversation is no longer on your desktop."))
+                } else if !item.files.isEmpty, BotRoomFeaturesDTO.lostFile(error) {
+                    putBackLost(item)
                 } else {
                     setState(item.sendID, .refused(error.plainWords))
                 }

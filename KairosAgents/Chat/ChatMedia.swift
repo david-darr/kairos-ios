@@ -242,6 +242,8 @@ struct ChatMediaPickers: ViewModifier {
     @Binding var camera: Bool
     @Binding var files: Bool
     let tray: AttachmentTray
+    /// Files dropped on the chat are taken too.
+    let drops: Bool
     let refuse: (String) -> Void
 
     @State private var picked: [PhotosPickerItem] = []
@@ -268,7 +270,7 @@ struct ChatMediaPickers: ViewModifier {
                 Task { await load(urls) }
             }
             // Files and pictures dropped on the chat (iPad, Mac) go through the same rules as the pickers.
-            .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
+            .onDrop(of: drops ? [.fileURL, .image] : [], isTargeted: nil) { providers in
                 drop(providers)
             }
             .fullScreenCover(isPresented: $camera) {
@@ -408,8 +410,8 @@ struct ChatMediaPickers: ViewModifier {
 
 extension View {
     func chatMediaPickers(photos: Binding<Bool>, camera: Binding<Bool>, files: Binding<Bool>, tray: AttachmentTray,
-                          refuse: @escaping (String) -> Void) -> some View {
-        modifier(ChatMediaPickers(photos: photos, camera: camera, files: files, tray: tray, refuse: refuse))
+                          drops: Bool = true, refuse: @escaping (String) -> Void) -> some View {
+        modifier(ChatMediaPickers(photos: photos, camera: camera, files: files, tray: tray, drops: drops, refuse: refuse))
     }
 }
 

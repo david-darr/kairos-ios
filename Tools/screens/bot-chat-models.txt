@@ -21,8 +21,8 @@ off -kScreen botinchat -kAppearance night -kAdditions garden-answered,models-gon
 list-large -kScreen botinchat-models -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
 lost-large -kScreen botinchat -kAppearance night -kAdditions chat-hold-lost -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
 again-large -kScreen botinchat-why -kAppearance light -kAdditions garden-answered -kAdditionsOpen why-again -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
-checks -kDebugView chat.bot-model-checks
-checks-2 -kDebugView chat.bot-model-checks-2
+checks -kDebugView chat.bot-model-checks -kWait 120
+checks-2 -kDebugView chat.bot-model-checks-2 -kWait 120
 additions -kDebugView chat.additions-checks
 additions-2 -kDebugView chat.additions-checks-2
 decoders -kDebugView chat.decoders

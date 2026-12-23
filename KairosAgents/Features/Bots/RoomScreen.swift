@@ -342,7 +342,8 @@ struct RoomTitle: View {
     }
 }
 
-/// The chats' prompt bar for a room (B-Room): words, dictation and Call. A room takes no files yet and has no model of its own.
+/// The chats' prompt bar for a room (B-Room): words, dictation, Call, and files where the desktop's rooms take them. A room has
+/// no model of its own.
 struct RoomPromptBar: View {
     @Binding var draft: String
     var focus: FocusState<Bool>.Binding
@@ -350,6 +351,9 @@ struct RoomPromptBar: View {
     var ready = true
     /// The room as a call sees it. nil hides Call: no bot in the room can answer.
     var call: CallRoom? = nil
+    /// The files picked for the next message. nil: this room takes none, and there is no +.
+    var tray: AttachmentTray? = nil
+    var onPlus: () -> Void = {}
     let onSend: () -> Void
     let onStop: () -> Void
     @State private var selection: TextSelection?
@@ -359,7 +363,7 @@ struct RoomPromptBar: View {
     @State private var calling: Bot?
 
     var body: some View {
-        let has = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let has = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tray?.isEmpty == false
         let stops = working && !has
         Group {
             if dictation.isOn {
@@ -375,14 +379,22 @@ struct RoomPromptBar: View {
                 ChatPromptBar(
                     text: $draft, selection: $selection, focus: focus, placeholder: "Message the room", hasDraft: has, showsStop: stops,
                     stopBeside: false, stopping: false, sendDisabled: !ready && !stops, sendLabel: stops ? "Stop everyone" : (working ? "Add to the queue" : "Send"),
-                    modelName: "", modelEffort: nil, canCall: call != nil, callLabel: "Call \(call?.name ?? "the room")", inCall: call != nil && CallCenter.shared.session?.room?.id == call?.id, boxID: "kairos-room-composer", wordsOnly: true,
-                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {
+                    modelName: "", modelEffort: nil, canCall: call != nil, callLabel: "Call \(call?.name ?? "the room")", inCall: call != nil && CallCenter.shared.session?.room?.id == call?.id, boxID: "kairos-room-composer", wordsOnly: tray == nil, isRoom: true,
+                    tray: {
+                        if let tray, !tray.isEmpty {
+                            StagedStrip(items: tray.items, preparing: tray.preparing,
+                                        remove: { item in withAnimation(Motion.snappy) { tray.remove(item) } }, retry: { tray.retry($0) })
+                                .padding(.trailing, 8)
+                        }
+                    },
+                    onPlus: onPlus, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {
                         guard let call else { return }
                         Haptics.tap()
                         CallCenter.shared.startRoomCall(call, present: false)
                         calling = call.standIn
                     },
                     onSend: { selection = nil; onSend() }, onStop: onStop)
+                    .animation(Motion.snappy, value: tray?.items.isEmpty)
             }
         }
         .fullScreenCover(item: $calling) { CallView(bot: $0) }
@@ -649,6 +661,12 @@ struct BotRoomLiveScreen: View {
     @State private var hit = 0
     @State private var opened = false
     @State private var follow = ChatFollow()
+    @State private var popups = ChatPopups()
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showFiles = false
+    /// A file from the conversation, open full screen.
+    @State private var viewer: ViewerStart?
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -729,12 +747,12 @@ struct BotRoomLiveScreen: View {
                     }
                     ForEach(follow.shown(rows, id: \.id), id: \.id) { message in
                         BotRoomLiveBubble(message: message, roomID: roomID, pinned: room.pinnedMessageId == message.id,
-                                          highlighted: matches.indices.contains(hit) && matches[hit] == message.id)
+                                          highlighted: matches.indices.contains(hit) && matches[hit] == message.id, open: openFile)
                             .id(message.id)
                             .contextMenu { menu(message, room: room) }
                     }
                     ForEach(mine) { item in
-                        BotRoomLiveOutgoingBubble(item: item).id(item.sendID)
+                        BotRoomLiveOutgoingBubble(item: item, open: openFile).id(item.sendID)
                     }
                     ForEach(active, id: \.self) { member in
                         workingRow(member)
@@ -769,6 +787,18 @@ struct BotRoomLiveScreen: View {
         }
         .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
         .botsToast()
+        .overlay { if live.takesFiles { popupLayer } }
+        .environment(popups)
+        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: live.tray(roomID), drops: live.takesFiles,
+                          refuse: { store.say($0) })
+        .fullScreenCover(item: $viewer) { start in
+            let files = live.files(roomID)
+            if !files.isEmpty {
+                FileViewer(files: files, index: min(start.id, files.count - 1), load: live.fileData, thumbChat: roomID,
+                           close: { viewer = nil }, fetch: live.fileURL)
+                    .background(Palette.ground.ignoresSafeArea())
+            }
+        }
         .sheet(item: $sheet) { which in
             BotRoomLiveSheet(roomID: roomID, which: which)
         }
@@ -799,7 +829,7 @@ struct BotRoomLiveScreen: View {
 
     private func queueRow(_ position: Int, _ item: BotRmQueueItemDTO) -> some View {
         HStack {
-            Text("\(position + 1). \(item.text ?? "") (waiting)").font(KFont.ui(14)).foregroundStyle(Palette.inkDim).lineLimit(1)
+            Text("\(position + 1). \(live.line(item, in: roomID)) (waiting)").font(KFont.ui(14)).foregroundStyle(Palette.inkDim).lineLimit(1)
             Spacer()
             if item.state == "pending" {
                 PillButton(title: "Cancel") { live.cancelQueued(roomID, item) }
@@ -820,10 +850,12 @@ struct BotRoomLiveScreen: View {
             }
             .disabled(live.busy.contains("pin|\(roomID)"))
         }
-        Button {
-            UIPasteboard.general.string = message.text ?? ""
-            store.say("Copied")
-        } label: { Label("Copy", systemImage: "doc.on.doc") }
+        if message.text?.isEmpty == false || (live.files(of: message).isEmpty && live.held(message) == nil) {
+            Button {
+                UIPasteboard.general.string = message.text ?? ""
+                store.say("Copied")
+            } label: { Label("Copy", systemImage: "doc.on.doc") }
+        }
         if message.role == "bot", let botID = message.botId {
             Button {
                 // The mention goes in front; nothing already typed is lost.
@@ -929,7 +961,7 @@ struct BotRoomLiveScreen: View {
     private func pinnedBar(_ pinnedID: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "pin.fill").font(.system(size: 12)).foregroundStyle(Palette.goldText)
-            Text(live.shownMessages(roomID).first { $0.id == pinnedID }?.text ?? "A message further up is pinned.")
+            Text(live.shownMessages(roomID).first { $0.id == pinnedID }.map(live.line) ?? "A message further up is pinned.")
                 .font(KFont.ui(13.5)).foregroundStyle(Palette.ink).lineLimit(1)
             Spacer()
             Button { live.pin(roomID, messageID: nil) } label: {
@@ -962,6 +994,7 @@ struct BotRoomLiveScreen: View {
         } ?? []
         let ready = live.canSend(roomID)
         let running = room.working == true
+        let tray = live.takesFiles ? live.tray(roomID) : nil
         return VStack(spacing: 8) {
             if !suggestions.isEmpty {
                 ScrollView(.horizontal) {
@@ -983,8 +1016,9 @@ struct BotRoomLiveScreen: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             RoomPromptBar(draft: draft, focus: $typing, working: running, ready: ready, call: live.callRoom(room),
+                          tray: tray, onPlus: { Haptics.thud(); popups.open = .plus },
                           onSend: {
-                              if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                              if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, tray?.isEmpty != false {
                                   typing = true
                               } else {
                                   Haptics.tap()
@@ -992,11 +1026,40 @@ struct BotRoomLiveScreen: View {
                               }
                           },
                           onStop: { live.stop(roomID, botID: nil) })
-            Text(running ? "Messages wait their turn." : live.whoAnswers(roomID))
-                .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
+            let lost = live.lost[roomID]
+            Text(lost ?? (running ? "Messages wait their turn." : live.whoAnswers(roomID)))
+                .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(lost == nil ? Palette.inkFaint : Palette.goldText)
+                .multilineTextAlignment(.center)
         }
         .padding(.bottom, 8)
         .animation(Motion.snappy, value: suggestions)
+    }
+
+    // MARK: Files
+
+    private var popupLayer: some View {
+        ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { _ in "Add" }) { _ in
+            ChatPlusMenu(connectors: false, choose: plusChoice)
+        }
+    }
+
+    /// The same choices as a bot chat's +.
+    private func plusChoice(_ choice: ChatPlusMenu.Choice) {
+        popups.open = nil
+        if let full = live.tray(roomID).fullRefusal {
+            store.say(full)
+            return
+        }
+        switch choice {
+        case .camera: showCamera = true
+        case .photos: showPhotos = true
+        case .files: showFiles = true
+        case .connectors: break
+        }
+    }
+
+    private func openFile(_ file: ChatFile) {
+        viewer = ViewerStart(id: live.files(roomID).firstIndex { $0.id == file.id } ?? 0)
     }
 
     private func currentMention(_ text: String) -> String? {
@@ -1020,7 +1083,7 @@ struct BotRoomLiveScreen: View {
             case "system": who = "Room"
             default: who = live.name(roomID, message.botId ?? "")
             }
-            return "**\(who)** (\(BotRoomLiveBubble.time(message))): \(message.text ?? "")"
+            return "**\(who)** (\(BotRoomLiveBubble.time(message))): \(live.line(message))"
         }
         return (["# \(room.name ?? "Room")"] + lines).joined(separator: "\n\n")
     }
@@ -1032,6 +1095,7 @@ struct BotRoomLiveBubble: View {
     let roomID: String
     var pinned = false
     var highlighted = false
+    let open: (ChatFile) -> Void
     let store = BotsStore.shared
     let live = BotRoomLiveStore.shared
 
@@ -1046,8 +1110,14 @@ struct BotRoomLiveBubble: View {
     }
 
     private var person: some View {
-        UserLine(text: message.text ?? "")
-            .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+        let files = live.files(of: message)
+        return VStack(alignment: .trailing, spacing: 6) {
+            if !files.isEmpty { SentMedia(files: files, load: live.fileData, thumbChat: roomID, open: open) }
+            if message.text?.isEmpty == false || files.isEmpty {
+                UserLine(text: live.held(message) ?? message.text ?? "")
+                    .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+            }
+        }
     }
 
     private var line: some View {
@@ -1070,11 +1140,14 @@ struct BotRoomLiveBubble: View {
 /// One of this iPhone's messages the desktop's list does not show yet, with where it stands.
 struct BotRoomLiveOutgoingBubble: View {
     let item: BotRmOutgoing
+    let open: (ChatFile) -> Void
     let live = BotRoomLiveStore.shared
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            UserLine(text: item.text).opacity(0.7)
+            let files = item.files.map(\.file)
+            if !files.isEmpty, live.takesFiles { SentMedia(files: files, load: live.fileData, open: open).opacity(0.7) }
+            if !item.text.isEmpty || !live.takesFiles { UserLine(text: item.text.isEmpty ? BotRoomLiveStore.count(files) : item.text).opacity(0.7) }
             Text(words)
                 .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(problem ? Palette.goldText : Palette.inkFaint)
                 .multilineTextAlignment(.trailing)

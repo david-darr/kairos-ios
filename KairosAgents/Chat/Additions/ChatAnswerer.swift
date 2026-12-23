@@ -95,7 +95,8 @@ final class ChatAnswerer {
         var body: [String: Any] = ["model_endpoint_id": model?.endpointId ?? NSNull()]
         if let model {
             body["effort"] = NSNull()
-            if let id = model.model { body["model_override"] = id }
+            // A model on the desktop itself has no versions: the desktop refuses one that names a version (400).
+            if let id = model.model, model.kind != "local" { body["model_override"] = id }
         }
         do {
             let _: AnyAnswer = try await ChatsWire.ask("POST", "/api/sessions/\(ChatsWire.part(chatID))/model", json: body)

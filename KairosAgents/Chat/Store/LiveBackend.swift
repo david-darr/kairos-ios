@@ -361,6 +361,11 @@ final class LiveBackend: ChatBackend {
             entry.designs = parsed.designs
             entry.caption = "After background work"
             onEvent?(.followup(chatID: chatID, entry: entry))
+        case "call_line":
+            // What is said in a Chats call is written into its chat as it is said (agent_calls.py: _chat_line).
+            guard let chatID = packet.sessionId, let message = packet.message,
+                  let entry = TranscriptParsing.callLine(message, call: packet.callId ?? "") else { return }
+            onEvent?(.callLine(chatID: chatID, entry: entry))
         case "design_changed":
             // A design was made or edited. The chats on screen read their design list again (rate limited there).
             onEvent?(.designChanged(chatID: packet.sessionId))
@@ -648,13 +653,19 @@ final class LiveBackend: ChatBackend {
             if self.choices.isEmpty { self.choices = (try? await client.modelChoices()) ?? [] }
             let state = try await client.botChatState(threadID)
             await self.loadCatalog(state.model?.endpointId, client: client)
-            return self.botSettings(state.model, threadID: threadID)
+            return self.botSettings(state, threadID: threadID)
         }
     }
 
-    private func botSettings(_ model: BotModelDTO?, threadID: String) -> ChatSettings {
+    func botChoice(threadID: String) async throws -> BotModelChoiceDTO? {
+        try await desk { client in try await client.botChatState(threadID).modelChoice }
+    }
+
+    private func botSettings(_ state: BotChatStateDTO, threadID: String) -> ChatSettings {
+        let model = state.model
         var settings = ChatSettings()
-        settings.followsBot = threadFollows[threadID] ?? true
+        // A bot that picks its models is followed unless one is set here: what it used last is only its last pick.
+        settings.followsBot = state.modelChoice?.on == true ? state.modelChoice?.pinned == nil : threadFollows[threadID] ?? true
         settings.approvals = []
         guard let model, let endpointID = model.endpointId else { return settings }
         let choice = choices.first { $0.id == endpointID }
@@ -675,25 +686,30 @@ final class LiveBackend: ChatBackend {
         return settings
     }
 
+    nonisolated struct BotModelSend: Equatable, Sendable { var endpoint: String?; var version: String?; var effort: String? }
+
+    /// What the desktop is sent for a bot conversation's model. Following the bot again is no model at all where the bot
+    /// picks one for each job (naming one would keep it there), else the bot's own (`own`), as static/js/botsPanel.js does.
+    nonisolated static func botModelSend(_ settings: ChatSettings, picks: Bool, own: BotModelSend) -> BotModelSend {
+        if let endpoint = settings.modelID { return BotModelSend(endpoint: endpoint, version: settings.versionID, effort: settings.effort) }
+        return picks ? BotModelSend() : own
+    }
+
     func saveBotModel(threadID: String, settings: ChatSettings) async throws -> ChatSettings {
         try await desk { client in
-            var endpoint = settings.modelID
-            var version = settings.versionID
-            var effort = settings.effort
-            if endpoint == nil {
-                // Follow the bot again: its own connection, version and level, as static/js/botsPanel.js does.
-                let agent = self.threadBots[threadID].flatMap { id in self.agents.first { $0.id == id } }
-                endpoint = agent?.endpointId ?? self.choices.first { $0.kind == "claude_cli" }?.id
-                version = agent?.modelOverride
-                effort = agent?.modelEffort
-            }
-            _ = try await client.chatSetModel(threadID, endpointId: endpoint, override: version, effort: effort)
+            var picks = false
+            if settings.modelID == nil { picks = try await client.botChatState(threadID).modelChoice?.on == true }
+            let agent = self.threadBots[threadID].flatMap { id in self.agents.first { $0.id == id } }
+            let own = BotModelSend(endpoint: agent?.endpointId ?? self.choices.first { $0.kind == "claude_cli" }?.id,
+                                   version: agent?.modelOverride, effort: agent?.modelEffort)
+            let send = LiveBackend.botModelSend(settings, picks: picks, own: own)
+            _ = try await client.chatSetModel(threadID, endpointId: send.endpoint, override: send.version, effort: send.effort)
             if let botID = self.threadBots[threadID], let list = try? await client.agentThreads(botID) {
                 for thread in list.threads ?? [] { self.threadFollows[thread.id] = thread.followsBotModel }
             }
             let state = try await client.botChatState(threadID)
             await self.loadCatalog(state.model?.endpointId, client: client)
-            return self.botSettings(state.model, threadID: threadID)
+            return self.botSettings(state, threadID: threadID)
         }
     }
 
