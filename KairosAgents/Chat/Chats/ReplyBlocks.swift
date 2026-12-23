@@ -52,7 +52,7 @@ struct TableCard: View {
     private func height(_ cells: [String], head: Bool) -> CGFloat {
         guard cells.contains(where: MathScan.mayHold) else { return TableCard.rowHeight }
         let tallest = cells.map { formulas($0, head: head).height }.max() ?? 0
-        return max(TableCard.rowHeight, (tallest + 14).rounded(.up))
+        return max(TableCard.rowHeight, (tallest + 18).rounded(.up))
     }
 
     private func formulas(_ cell: String, head: Bool) -> CGSize {
