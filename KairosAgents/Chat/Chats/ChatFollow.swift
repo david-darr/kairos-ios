@@ -82,18 +82,25 @@ final class ChatFollow {
         }
     }
 
-    /// A row got much shorter (a list on a card closed up): the place it was read from may be past the end now.
-    func shrank(_ id: String) {
+    /// A tall row is about to get much shorter (the open list on a card): its top first, so it is still on screen after.
+    func lift(_ id: String) {
+        guard let proxy else { return }
+        jumpNumber += 1
+        jumping = true
+        proxy.scrollTo(id, anchor: .top)
+    }
+
+    /// It has closed: the end again, or the row where more was said after it.
+    func settle(_ id: String) {
         guard let proxy else { return }
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
-        // It closes over a moment, and each step moves what is around it: keep it in view until that is over.
         Task {
-            for _ in 0..<20 {
+            for _ in 0..<6 {
                 guard number == jumpNumber else { return }
                 proxy.scrollTo(id == last ? Self.end : id, anchor: .bottom)
-                try? await Task.sleep(for: .milliseconds(60))
+                try? await Task.sleep(for: .milliseconds(50))
             }
             guard number == jumpNumber else { return }
             jumping = false

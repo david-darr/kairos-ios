@@ -3,8 +3,8 @@ import SwiftUI
 /// The list a conversation proposes to archive (P-Archive-card and its states). Nothing moves until Apply.
 struct ArchiveCard: View {
     let batchID: String
-    /// The whole list was open and has closed up: the chat brings the card back into view.
-    var shrank: () -> Void = {}
+    /// Around closing the open list: the chat brings the card's top into view first (true), and settles after (false).
+    var closing: (Bool) -> Void = { _ in }
     let openArchived: () -> Void
 
     @State private var view: ArchiveBatchDTO?
@@ -46,14 +46,11 @@ struct ArchiveCard: View {
         .animation(Motion.snappy, value: expanded)
         .animation(Motion.snappy, value: card)
         .animation(Motion.snappy, value: going)
-        .onChange(of: listed) { _, now in if !now { shrank() } }
         .task(id: ChatArchive.shared.changes) { if going == nil { await load() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("archive-card")
     }
 
-    /// Every chat is on the card now.
-    private var listed: Bool { expanded && card.state == "preview" && read && failed == nil && !unreadable }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
     private var tone: Color { card.state == "applied" ? Palette.success : card.state == "gone" || card.state == "cancelled" ? Palette.inkDim : Palette.goldText }
 
@@ -100,7 +97,7 @@ struct ArchiveCard: View {
             CardButton(title: "Cancel", busy: going == "cancel") { act("cancel") }
             CardButton(title: "Apply", gold: true) { act("apply") }.disabled(card.chosen == 0).opacity(card.chosen == 0 ? 0.5 : 1)
         }
-        Button { Haptics.tap(); expanded.toggle() } label: {
+        Button { Haptics.tap(); if expanded { Task { await close() } } else { expanded = true } } label: {
             Text(expanded ? "Show less" : "Show all \(items.count)")
                 .font(KFont.ui(15, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.goldText)
                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -204,11 +201,25 @@ struct ArchiveCard: View {
         }
     }
 
+    /// The open list is many screens tall. Closed from its foot, the chat would be left far below its own end, so the
+    /// card's top is on screen before it closes.
+    private func close() async {
+        guard expanded else { return }
+        closing(true)
+        try? await Task.sleep(for: .milliseconds(120))
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { expanded = false }
+        try? await Task.sleep(for: .milliseconds(60))
+        closing(false)
+    }
+
     private func act(_ what: String) {
         Haptics.tap()
         failed = nil
         going = what
         Task {
+            await close()
             do {
                 let next: ArchiveBatchDTO = try await ChatsWire.ask("POST", "\(path)/\(what)", json: what == "apply" ? ["leave": Array(left)] : [:])
                 withAnimation(Motion.snappy) { view = next; going = nil }

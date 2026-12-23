@@ -809,7 +809,7 @@ private struct ModelChatScreen: View {
         case .assistant:
             reply(entry)
         case .note where entry.archiveBatch != nil:
-            ArchiveCard(batchID: entry.archiveBatch ?? "", shrank: { follow.shrank(entry.id) }) { router.push(.archive(nil), on: hostTab ?? router.tab) }
+            ArchiveCard(batchID: entry.archiveBatch ?? "", closing: { $0 ? follow.lift(entry.id) : follow.settle(entry.id) }) { router.push(.archive(nil), on: hostTab ?? router.tab) }
         case .note where entry.answererLine != nil:
             if let line = entry.answererLine {
                 let newest = chat.entries.last { $0.answererLine != nil }?.id == entry.id
