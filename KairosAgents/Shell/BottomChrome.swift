@@ -13,7 +13,7 @@ struct BottomChrome: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let notice = ActionNotices.shared.now, !expanded {
+            if let notice = ActionNotices.shared.now, !expanded, !router.barHidden {
                 ActionNoticePill(notice: notice).id(notice.id)
             }
             if let toast = chrome.toast {
