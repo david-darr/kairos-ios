@@ -188,8 +188,10 @@ nonisolated enum AddressBook {
         }
         ranked.sort { ($0.rank, $0.index) < ($1.rank, $1.index) }
         var out = ranked.map(\.address)
-        let pairedKey = key(paired)
-        if !out.contains(where: { key($0.url) == pairedKey }), let base = APIClient.baseURL(from: paired) {
+        // A pairing typed as "desk.example.com" is that desktop over https.
+        let base = APIClient.baseURL(from: paired)
+        let pairedKey = key(base?.absoluteString ?? paired)
+        if !out.contains(where: { key($0.url) == pairedKey }), let base {
             out.append(DesktopAddress(kind: kind(of: base.absoluteString), url: base.absoluteString))
         }
         return pinned ? out : out.filter { key($0.url) == pairedKey }

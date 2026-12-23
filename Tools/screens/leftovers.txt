@@ -25,3 +25,4 @@ media-checks -kDebugView chat.media-checks
 media-checks-2 -kDebugView chat.media-checks-2
 media-checks-3 -kDebugView chat.media-checks-3
 media-checks-4 -kDebugView chat.media-checks-4
+decoders -kDebugView chat.decoders
