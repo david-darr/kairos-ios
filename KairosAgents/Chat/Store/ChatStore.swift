@@ -923,7 +923,9 @@ final class ModelChatState {
     private func transcript(with run: RunState, waits: Bool) -> [TranscriptEntry] {
         var result = entries
         let lastTalk = result.last { $0.isUser || $0.isAssistant }
-        if !run.prompt.isEmpty, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
+        // Work asked for in a call runs on the person's own spoken line; its prompt is the call's rewording of it.
+        let spoken = result.last { $0.isUser }.map { $0.id.hasPrefix(TranscriptParsing.callLineID) && abs(($0.time ?? .distantPast).timeIntervalSince(run.startedAt ?? .distantFuture)) < 120 } == true
+        if !run.prompt.isEmpty, !spoken, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
             // A turn started somewhere else: show its question too.
             if run.isRunning || lastTalk?.isUser == true || lastTalk == nil {
                 result.append(TranscriptEntry(id: "live-user-\(run.turnID)", role: .user, text: run.prompt, time: run.startedAt))

@@ -398,6 +398,10 @@ enum CallChecks {
                 for event in got + got { store.apply(event) }
                 try expect(chat.entries.map(\.text) == ["Is the shop open on Friday?", "It opens at nine."], "\(chat.entries.map(\.text))")
                 try expect(chat.entries.map(\.isUser) == [true, false] && chat.entries.allSatisfy { $0.index == nil && $0.failure == nil }, "\(chat.entries)")
+                // Work asked for in those words: the reply is written under them, with no second message from the person.
+                defer { store.debugSetRun("check-lines", nil) }
+                store.debugSetRun("check-lines", RunState(turnID: "t1", prompt: "Look up the shop's Friday hours", text: "Checking.", startedAt: Date(timeIntervalSince1970: 1_766_480_004)))
+                try expect(chat.transcript.map(\.isUser) == [true, false, false], "\(chat.transcript.map(\.text))")
                 return "your words and the reply, once each, as they are said"
             }),
             // Call B (the Chats call screen): what it shows in each state, and where a minimised Chats call goes.
