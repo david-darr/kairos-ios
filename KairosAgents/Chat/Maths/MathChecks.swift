@@ -9,6 +9,14 @@ enum MathChecks {
     private static func picture(_ tex: String, size: CGFloat = 16) throws -> MathPicture { try MathLayout(size: size).block(try MathParser.parse(tex)) }
     private static func box(_ tex: String, level: Int = 0) throws -> MathBox { try MathLayout(size: 16).box(try MathParser.parse(tex), MathStyle(level: level)) }
 
+    /// A table cell's text as it is drawn.
+    @MainActor
+    private static func cellHeight(_ text: String) throws -> CGFloat {
+        let cell = MathText(text: text, size: 14.5, style: .footnote, oneLine: true)
+        guard let image = ImageRenderer(content: cell).uiImage else { throw CheckFailed("\(text) not drawn") }
+        return image.size.height
+    }
+
     /// Every one is read and drawn with ink.
     private static func draws(_ list: [String]) throws -> String {
         for tex in list {
@@ -199,12 +207,7 @@ enum MathChecks {
                 return "the line is \(Int(font.lineHeight)) pt"
             }),
             ("A formula alone in a table's cell has the height of its row's words", {
-                func height(_ text: String) throws -> CGFloat {
-                    let cell = MathText(text: text, size: 14.5, style: .footnote, oneLine: true)
-                    guard let image = ImageRenderer(content: cell).uiImage else { throw CheckFailed("\(text) not drawn") }
-                    return image.size.height
-                }
-                let words = try height("x"), formula = try height("$x$")
+                let words = try cellHeight("x"), formula = try cellHeight("$x$")
                 try expect(abs(words - formula) <= 1, "words \(words), formula \(formula)")
                 return "\(Int(words)) and \(Int(formula)) pt"
             }),
