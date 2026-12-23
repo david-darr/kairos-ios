@@ -43,7 +43,7 @@ struct RoomScreen: View {
         let matches = query.count < 2 ? [] : room.messages.filter { $0.text.localizedCaseInsensitiveContains(query) }.map(\.id)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
+                ChatColumn(spacing: 16) {
                     if room.messages.isEmpty {
                         VStack(spacing: 10) {
                             FaceStack(ids: room.members, size: 56)
@@ -681,8 +681,8 @@ struct BotRoomLiveScreen: View {
         let state = live.messageState(roomID)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    if live.hasMore[roomID] == true {
+                ChatColumn(spacing: 16) {
+                    if live.hasMore[roomID] == true, follow.showsAll(rows, id: \.id) {
                         Button {
                             Haptics.tap()
                             Task { await live.loadOlder(roomID) }
@@ -711,7 +711,7 @@ struct BotRoomLiveScreen: View {
                         HintLine(text: "Some messages on your desktop could not be read, so some may be missing here.", symbol: "info.circle")
                             .padding(.horizontal, 4)
                     }
-                    ForEach(rows, id: \.id) { message in
+                    ForEach(follow.shown(rows, id: \.id), id: \.id) { message in
                         BotRoomLiveBubble(message: message, roomID: roomID, pinned: room.pinnedMessageId == message.id,
                                           highlighted: matches.indices.contains(hit) && matches[hit] == message.id)
                             .id(message.id)
@@ -740,7 +740,7 @@ struct BotRoomLiveScreen: View {
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: rows.count + mine.count, first: rows.first?.id ?? mine.first?.sendID, last: lastID,
                                                mine: !mine.isEmpty, growth: active.count + waiting.count + (rows.last?.text?.count ?? 0)),
-                        busy: active.contains { $0.working == true }) { index in
+                        busy: active.contains { $0.working == true }, ids: { live.shownMessages(roomID).map(\.id) }) { index in
                 rows.dropFirst(index).filter { $0.role == "bot" }.map(\.id)
             }
             .safeAreaInset(edge: .top, spacing: 0) { header(room, matches: matches.count) }
