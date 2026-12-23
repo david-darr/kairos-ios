@@ -582,7 +582,7 @@ struct BotPicksSection: View {
         if chat.choice?.on == true {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "It picks").padding(.horizontal, 4)
-                PickRow(title: "A model for each job", line: "From \(chat.bot.name)’s list", on: chat.choice?.pinned == nil) {
+                BotPickRow(title: "A model for each job", line: "From \(chat.bot.name)’s list", on: chat.choice?.pinned == nil) {
                     chat.applyModel { $0 = ChatSettings(approvals: [], followsBot: true) }
                 }
                 .kCard(radius: 20)
@@ -592,7 +592,7 @@ struct BotPicksSection: View {
 }
 
 /// A model to choose, or the bot's own pick, with a tick on the one in use.
-struct PickRow: View {
+struct BotPickRow: View {
     /// nil draws the arrows of "it picks".
     var model: BotListModelDTO? = nil
     let title: String
@@ -634,7 +634,7 @@ struct ChatBotModelsSheet: View {
         PartSheet(title: "\(name)’s models", estimate: 480) {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "It picks").padding(.horizontal, 4)
-                PickRow(title: "A model for each job", line: "From \(name)’s list", on: choice?.pinned == nil) { choose(nil) }
+                BotPickRow(title: "A model for each job", line: "From \(name)’s list", on: choice?.pinned == nil) { choose(nil) }
                     .kDrawerCard()
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -642,7 +642,7 @@ struct ChatBotModelsSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array((choice?.models ?? []).enumerated()), id: \.element.id) { index, model in
                         if index > 0 { RowLine(inset: 0) }
-                        PickRow(model: model, title: model.shownName, line: BotModelWords.rowLine(model), on: choice?.pinned == model.key) { choose(model) }
+                        BotPickRow(model: model, title: model.shownName, line: BotModelWords.rowLine(model), on: choice?.pinned == model.key) { choose(model) }
                     }
                 }
                 .kDrawerCard()
