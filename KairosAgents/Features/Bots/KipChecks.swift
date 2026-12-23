@@ -124,6 +124,22 @@ enum KipChecks {
                 try expect(!why.isEmpty && DeskStub.log(broken.host).count == 1, "\(DeskStub.log(broken.host))")
                 return "a reminder finished elsewhere leaves the Inbox with Done"
             }),
+            ("inbox.waiting-step", {
+                // kip_notices.py: _notices. A step waiting for an answer has no card, and may have nowhere to lead.
+                let inbox = try KJSON.decode(KipInboxDTO.self, from: """
+                {"filter": "all", "notices": [
+                  {"key": "permission:5f5f5f5f", "kind": "needs", "label": "Needs you", "card": null, "title": "Run a command", "at": 1766480000.0,
+                   "status": "open", "unread": true, "reminder_id": null, "detail": "From a routine.", "waiting": true, "target": null, "time_label": "9:00 AM"},
+                  {"key": "expired:7a7a7a7a", "kind": "needs", "label": "Needs you", "card": null, "title": "Save a file", "at": 1766475000.0,
+                   "status": "open", "unread": true, "reminder_id": null, "detail": "", "waiting": true, "target": {"tab": "chat", "sessionId": "abc123"}, "time_label": "7:36 AM"},
+                  {"key": "prep:1", "kind": "update", "label": "Update", "card": "prep", "title": "Team meeting", "at": 1766470000.0,
+                   "status": "open", "unread": true, "reminder_id": null, "detail": "", "time_label": "6:13 AM"}],
+                 "counts": {"all": 3, "needs": 2, "reminders": 0, "ideas": 0}, "unread": 3, "new_from": "prep:1"}
+                """)
+                try expect(inbox.notices.map { $0.answerNote != nil } == [true, true, false], "\(inbox.notices)")
+                try expect(KipInboxNotice.allRead(inbox.notices).map(\.unread) == [true, true, false], "\(KipInboxNotice.allRead(inbox.notices))")
+                return "it says where to answer, and Mark everything read leaves it unread"
+            }),
             ("note.answers", {
                 for (index, action, status) in [(0, "do-it", "started"), (1, "dont-suggest", "dismissed")] {
                     guard let note = live.shownNotes.first else { throw CheckFailed("no note") }

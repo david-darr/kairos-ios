@@ -268,7 +268,7 @@ final class KipLive {
 
     func readAll(say: @escaping (String) -> Void) {
         let before = notices
-        withAnimation(Motion.snappy) { for index in (notices ?? []).indices { notices?[index].unread = false } }
+        withAnimation(Motion.snappy) { notices = notices.map(KipInboxNotice.allRead) }
         guard paired else { return }
         let key = account
         Task {
