@@ -163,6 +163,17 @@ final class SampleBackend: ChatBackend {
                                "Two routes, both under four hours.\n\n1. **The lake loop**: 3 h 10 min, a short hike and a swim.\n2. **The old rail trail**: 3 h 40 min, flat, good for bikes.")
         chats["c-garden"] = pair("Raised bed layout", "Lay out a 4 by 8 raised bed for tomatoes and herbs.",
                                  "A 4 by 8 plan with spacing for tomatoes.\n\n- Tomatoes along the north edge, 24 inches apart\n- Basil between them\n- Thyme and chives at the south corners")
+        #if DEBUG
+        // Quill has already answered in it, for the pictures (`-kAdditionsOpen bot-answers`).
+        if ChatsStandIn.opening == "bot-answers" {
+            let quill = ChatsStandIn.face("quill")
+            write(line: ChatAnswererLineDTO(id: "garden-line", bot: quill, before: nil, undo: false), in: "c-garden")
+            chats["c-garden"]?.entries.append(TranscriptEntry(id: "garden-ask", role: .user, text: "Now write the planting note for the fridge.", index: 3))
+            var reply = TranscriptEntry(id: "garden-reply", role: .assistant, text: "It is ready. Tomatoes go in first, and the herbs a week later.", index: 4)
+            reply.answeredBy = ChatAnsweredByDTO(id: quill.id, name: quill.name, job: quill.job)
+            chats["c-garden"]?.entries.append(reply)
+        }
+        #endif
 
         // Two chats that exist to show a request waiting on the person.
         chats["c-approve"] = Chat(title: "Rebuild the shop site", entries: [

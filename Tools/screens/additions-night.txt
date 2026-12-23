@@ -15,7 +15,7 @@ card-undone -kScreen cleanup -kAppearance black -kAdditions card-undone
 card-gone -kScreen cleanup -kAppearance black -kAdditions card-gone
 card-cancelled -kScreen cleanup -kAppearance black -kAdditions card-cancelled
 card-full -kScreen cleanup -kAppearance black -kAdditions card-full
-bot-chat -kScreen botinchat -kAppearance black
+bot-chat -kScreen botinchat -kAppearance black -kAdditionsOpen bot-answers
 bot-more -kScreen botinchat-more -kAppearance black
 bot-here -kScreen botinchat-who -kAppearance black
 bot-who -kScreen botinchat-add -kAppearance black

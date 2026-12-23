@@ -109,6 +109,7 @@ struct BotPanelRoot: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { header(bot) }
         .background { Ground(glowAt: UnitPoint(x: 0.5, y: 0.12)) }
+        .actionNotice(covering: presented)
         .toolbar(.hidden, for: .navigationBar)
         .animation(Motion.snappy, value: shown)
         .task(id: BotsStore.connectionKey) {

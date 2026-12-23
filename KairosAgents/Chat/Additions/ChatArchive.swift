@@ -190,17 +190,19 @@ struct ActionNoticePill: View {
 
 extension View {
     /// The notice on a pushed page, where the tab bar (which carries it on Home) is hidden.
-    func actionNotice(bottom: CGFloat = 6) -> some View { modifier(ActionNoticeFoot(bottom: bottom)) }
+    /// `covering`: the page is over the whole window, so the wide layout's own notice is behind it.
+    func actionNotice(bottom: CGFloat = 6, covering: Bool = false) -> some View { modifier(ActionNoticeFoot(bottom: bottom, covering: covering)) }
 }
 
 private struct ActionNoticeFoot: ViewModifier {
     let bottom: CGFloat
+    let covering: Bool
     @Environment(AppRouter.self) private var router: AppRouter?
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             // The wide layout draws its notices once, over the detail column.
-            if let notice = ActionNotices.shared.now, router?.regular != true {
+            if let notice = ActionNotices.shared.now, covering || router?.regular != true {
                 ActionNoticePill(notice: notice).id(notice.id).padding(.horizontal, 16).padding(.bottom, bottom)
             }
         }
