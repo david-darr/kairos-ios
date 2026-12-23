@@ -534,7 +534,13 @@ struct RegularChatRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let model = conversation.model, let logo = model.logo, ChatRowBot.of(conversation) == nil {
+                if let bot = ChatRowBot.of(conversation) {
+                    // A chat a bot answers keeps the bot's face here too, as on the phone.
+                    BotFace(bot: bot, size: 18)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(bot.name)
+                } else if let model = conversation.model, let logo = model.logo {
                     ModelLogoView(key: logo, size: 13)
                         .foregroundStyle(ModelLogo.tint(logo))
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
