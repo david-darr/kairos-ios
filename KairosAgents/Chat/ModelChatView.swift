@@ -1051,7 +1051,7 @@ private struct ModelChatScreen: View {
                 modelName: chat.settings.versionName ?? chat.settings.modelName,
                 modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
                 modelLogo: chat.settings.logo,
-                canCall: chat.id != nil && !chat.isSample && (ChatCalls.shared.offered || inOwnCall), inCall: inOwnCall, dimmed: limited != nil || chat.answerer.closes,
+                canCall: chat.id != nil && (!chat.isSample || ChatCalls.madeUp) && (ChatCalls.shared.offered || inOwnCall), inCall: inOwnCall, dimmed: limited != nil || chat.answerer.closes,
                 tray: {
                     if !chat.tray.isEmpty {
                         StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
