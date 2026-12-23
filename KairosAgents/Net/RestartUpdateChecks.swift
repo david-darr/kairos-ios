@@ -214,6 +214,13 @@ enum RestartUpdateChecks {
                 try expect(await waitUntil { !update.isSignedIn }, "the sign-in was kept")
                 try await signedOut()
                 try expect(update.question == .signIn && update.problem?.contains("away") == true, "\(update.problem ?? "nothing")")
+                // Closed while the sign-in is on its way.
+                let early = begin(Desk())
+                early.ask()
+                early.wentAway()
+                await early.send(password: pass, code: "")
+                try expect(await waitUntil { !early.isSignedIn && early.question == .signIn }, "a sign-in made while away was kept")
+                try await signedOut()
                 return "kept for a code from another app, ended when left"
             }),
             ("public.address", {

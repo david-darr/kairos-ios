@@ -69,6 +69,7 @@ final class RestartUpdate {
     @ObservationIgnored private var limit = Date.distantPast
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var away: Task<Void, Never>?
+    @ObservationIgnored private var isAway = false
 
     init(host: Host) { self.host = host }
 
@@ -133,6 +134,8 @@ final class RestartUpdate {
             if !look.twoStep { try? await person.confirm(password: password, code: "") }
             guard mine == ticket else { end(person); return }
             self.person = person
+            // The app was closed while this was on its way: the same limit as when it closes later.
+            if isAway { wentAway() }
             question = .restart(Offer(version: version, running: running, busy: found.busy ?? [],
                                       asksPassword: !person.isConfirmed, twoStep: look.twoStep))
         } catch {
@@ -277,6 +280,7 @@ final class RestartUpdate {
     // MARK: The app going away and coming back
 
     func wentAway() {
+        isAway = true
         guard person != nil, away == nil else { return }
         let hold = RestartUpdate.hold()
         away = Task { [weak self, host] in
@@ -294,6 +298,7 @@ final class RestartUpdate {
     }
 
     func cameBack() {
+        isAway = false
         away?.cancel()
         away = nil
         // Nothing was asked while the app was closed, so the desktop gets one more half minute to answer.
