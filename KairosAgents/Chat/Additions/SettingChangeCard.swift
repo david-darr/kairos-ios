@@ -7,6 +7,10 @@ import SwiftUI
 /// GET /api/chat-settings/{id}, and the answer of each press.
 nonisolated struct SettingChangeDTO: Decodable, Hashable, Sendable {
     var label: String?
+    /// The setting by its own name ("Models Pia may use"), and what became of a list ("Added Sonnet 5.6"). Missing from an
+    /// older desktop.
+    var title: String?
+    var did: String?
     var bot: String?
     /// "device": kept on each device, so changed by the window that shows it first.
     var kind: String?
@@ -35,8 +39,8 @@ nonisolated enum SettingChangeWords {
     static func card(_ view: SettingChangeDTO) -> Card {
         let state = view.state ?? "", device = view.kind == "device", here = view.here == true, waits = state == "waiting"
         let before = view.before ?? "", after = view.after ?? "", name = view.label ?? "A setting", bot = view.bot ?? ""
-        var card = Card(title: bot.isEmpty ? name : "\(name), \(bot)")
-        if state != "page" { card.line = before.isEmpty || (device && waits) ? after : "\(before) to \(after)" }
+        var card = Card(title: view.title.flatMap { $0.isEmpty ? nil : $0 } ?? (bot.isEmpty ? name : "\(name), \(bot)"))
+        if let did = view.did, !did.isEmpty, state != "page" { card.line = did } else if state != "page" { card.line = before.isEmpty || (device && waits) ? after : "\(before) to \(after)" }
         card.status = switch state {
         case "waiting": device ? "Waiting for Kairos on your computer" : "Waiting for you"
         case "changing": "Changing"

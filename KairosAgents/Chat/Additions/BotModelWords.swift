@@ -231,11 +231,16 @@ nonisolated enum BotModelWords {
         switch hold.reason {
         case "none": return [HoldButton(act: .connect, title: "Connect a model", gold: true)]
         case "limit": return [another, HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
+        // The bot's own limit, its other work, or it is off: no model changes that, so the desktop offers none either.
+        case "spend", "busy", "off": return [HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
         default:
             guard let first = hold.fix?.first, first.why != "removed" else { return [another] }
             return [HoldButton(act: .fix, title: fixTitle(kind: first.kind, name: first.name, provider: first.provider), gold: true), another]
         }
     }
+
+    /// The model to start for "Start …". The desktop's row carries no `model`: for one it runs itself, the name is its id.
+    static func startable(_ fix: BotModelHoldDTO.Fix) -> String? { fix.model ?? (fix.kind == "local" ? fix.name : nil) }
 
     static func fixTitle(kind: String?, name: String?, provider: String?) -> String {
         if kind == "local" { return "Start \(name ?? "it")" }

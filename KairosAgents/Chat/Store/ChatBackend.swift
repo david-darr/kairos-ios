@@ -63,6 +63,8 @@ protocol ChatBackend: AnyObject {
     func botModel(threadID: String) async throws -> ChatSettings
     /// Choose the model of one bot conversation. A nil `modelID` follows the bot's own model again.
     func saveBotModel(threadID: String, settings: ChatSettings) async throws -> ChatSettings
+    /// Whether the bot picks its model in this conversation, and the one always used here (host feature bot_model_choice).
+    func botChoice(threadID: String) async throws -> BotModelChoiceDTO?
 
     /// Answer a bot's newest question again with another model of its list (host feature bot_model_choice).
     func rerunBot(threadID: String, modelKey: String) async throws

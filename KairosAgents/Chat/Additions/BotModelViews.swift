@@ -560,7 +560,7 @@ struct ModelHoldCard: View {
             guard let fix = hold.fix?.first else { return }
             fixing = true
             Task {
-                await BotReconnect.run(kind: fix.kind, endpointID: fix.endpointId, model: fix.model, provider: fix.provider)
+                await BotReconnect.run(kind: fix.kind, endpointID: fix.endpointId, model: BotModelWords.startable(fix), provider: fix.provider)
                 fixing = false
                 // A sign-in happens on the desktop, which starts the job by itself. Anything else is tried now.
                 if ChatsWire.sample || fix.kind == "local" { act("retry", [:]) }

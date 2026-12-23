@@ -21,6 +21,39 @@ nonisolated enum AdditionsDecodeChecks {
             try same(ArchiveWords.months(items).map(\.items.count), [2, 1])
             return "\(items.count) chats, 2 months"
         },
+        DecodeCheck("additions.where-the-switches-are") {
+            // routes/phone_app_routes.py: session, and routes/field_report_routes.py: SCREENS, which has none of the three.
+            let session = try read(PhoneSessionDTO.self, """
+            {"account": {"username": "sample", "is_admin": true}, "device_id": "d1", "server": {"name": "Kairos", "version": "2.4.0-beta.2",
+             "features": {"bot_model_choice": true, "chat_archive": true, "chat_archive_from_chat": false, "chat_bot": true}}}
+            """)
+            let on = session.server?.features?.on ?? []
+            try same(["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"].map(on.contains), [true, false, true, true])
+            let old = try read(PhoneSessionDTO.self, #"{"server": {"name": "Kairos", "version": "2.3.0"}}"#)
+            try same(old.server?.features?.on ?? [], [])
+            return "in the phone's session; none on an older desktop"
+        },
+        DecodeCheck("archive.open-chat") {
+            // core/chat_archive.py: state. Every chat carries both with the feature on, so a wrong type closes every chat.
+            func chat(_ state: String) throws -> ChatSessionDTO { try read(ChatSessionDTO.self, "{\"id\":\"a\",\"title\":\"Trip\",\"messages\":[],\(state)}") }
+            let here = try chat(#""archived_at":null,"archive_waiting":false"#), waits = try chat(#""archived_at":null,"archive_waiting":true"#)
+            let gone = try chat(#""archived_at":1764633600.5,"archive_waiting":false"#)
+            try same([here.archiveWaiting, waits.archiveWaiting], [false, true])
+            try same([here.archivedAt, gone.archivedAt], [nil, 1764633600.5])
+            return "here, waiting, archived"
+        },
+        DecodeCheck("archive.desktop-answers") {
+            // services/chat_archive_batches.py: apply's own words, and core/chat_archive.py: what was skipped.
+            let card = ArchiveWords.card(try read(ArchiveBatchDTO.self, """
+            {"id": "b", "state": "applied", "asked": 24, "done": 21, "waiting": 0, "missing": [], "problems": [
+              {"id": "1", "title": "A", "why": "you wrote in it 3 minutes ago."}, {"id": "2", "title": "B", "why": "it was deleted."}, {"id": "3", "title": "C", "why": "it was archived already."}]}
+            """))
+            try same(card.notes.map(\.symbol), ["bubble.left", "trash", "archivebox"])
+            try same(card.notes.first?.text, "A: you wrote in it 3 minutes ago.")
+            let answer = try read(ArchiveAnswerDTO.self, #"{"group":"g","archived":[],"waiting":[],"skipped":[{"id":"a","title":"Trip","why":"already"}]}"#)
+            try same(answer.skipped?.map(\.why), ["already"])
+            return "three left alone, each with why"
+        },
         DecodeCheck("archive.answer-words") {
             func words(_ json: String) throws -> String { ArchiveWords.archived(try read(ArchiveAnswerDTO.self, json)) }
             try same(try words(#"{"group":"g","archived":[{"id":"a","title":"Trip","with":0,"schedule":null}],"waiting":[],"skipped":[]}"#), "Archived “Trip”")
@@ -60,7 +93,11 @@ nonisolated enum AdditionsDecodeChecks {
             try same(try card(#"{"label":"Motion","kind":"device","state":"waiting","before":"","after":"Off"}"#).line, "Off")
             try same(try card(#"{"label":"Password","kind":"page","state":"page","before":"","after":"","note":"Its own page."}"#).open, true)
             try same(try card(#"{"label":"Quiet hours","state":"failed","before":"Off","after":"On","problem":"It was changed since."}"#).note, "It was changed since.")
-            return "7 states"
+            // services/chat_settings.py: view, for a list. Its two whole lists would hide what became of it.
+            let list = try card(#"{"id":"b","title":"Models Pia may use","did":"Added Opus 5.6","label":"Models the bot may use","bot":"Pia","kind":"safety","here":false,"state":"applied","before":"Sonnet 5.6","after":"Sonnet 5.6, Opus 5.6"}"#)
+            try same(list, .init(title: "Models Pia may use", line: "Added Opus 5.6", status: "Changed", undo: true))
+            try same(try card(#"{"title":"Reply length","did":"","label":"Reply length","state":"applied","before":"Direct","after":"Detailed"}"#).line, "Direct to Detailed")
+            return "7 states, and a list"
         },
         DecodeCheck("setting.messages") {
             let kept = #"{"role":"assistant","content":"Changed Reply length from Direct to Detailed.","type":"setting_change","setting_change":{"change_id":"abc"}}"#
@@ -141,7 +178,39 @@ nonisolated enum AdditionsDecodeChecks {
             try same(try titles("lost", "waiting", #"[{"kind":"local","name":"Qwen 3","why":"not_running"}]"#), ["Start Qwen 3", "Use another model"])
             try same(try titles("lost", "failed"), ["Try again", "Use another model"])
             try same(try titles("lost", "going"), [])
-            return "6 cards"
+            // In the Inbox: a job nobody typed in a chat. Another model would not start it.
+            try same([try titles("spend"), try titles("busy"), try titles("off")], [["Cancel the job"], ["Cancel the job"], ["Cancel the job"]])
+            return "9 cards"
+        },
+        DecodeCheck("models.start-from-a-card") {
+            // services/bot_model_holds.py: view. A fix has no `model`.
+            let fixes = try read([BotModelHoldDTO.Fix].self, """
+            [{"endpoint_id": "e1", "account": "On this computer", "provider": "Local", "kind": "local", "name": "qwen3-8b", "why": "not_running"},
+             {"endpoint_id": "e2", "account": "Claude", "provider": "Claude", "kind": "claude_cli", "name": "Sonnet 5.6", "why": "signed_out"}]
+            """)
+            try same(fixes.map(BotModelWords.startable), ["qwen3-8b", nil])
+            return "qwen3-8b is started by its name"
+        },
+        DecodeCheck("models.back-to-its-pick") {
+            let own = LiveBackend.BotModelSend(endpoint: "ep-claude", version: "claude-sonnet-5-6", effort: "high")
+            let follow = ChatSettings(approvals: [], followsBot: true)
+            var set = ChatSettings()
+            (set.modelID, set.versionID) = ("ep-codex", "gpt-6.1-sol")
+            try same(LiveBackend.botModelSend(follow, picks: true, own: own), LiveBackend.BotModelSend())
+            try same(LiveBackend.botModelSend(follow, picks: false, own: own), own)
+            try same(LiveBackend.botModelSend(set, picks: true, own: own), LiveBackend.BotModelSend(endpoint: "ep-codex", version: "gpt-6.1-sol", effort: nil))
+            return "no model named while the bot picks, its own when it does not"
+        },
+        DecodeCheck("live.item-fields") {
+            // services/chat_live.py with chat_item_ids and chat_item_kinds: each packet names its item. The phone reads on.
+            let packets = try read([ChatLivePacketDTO].self, """
+            [{"type": "chunk", "sessionId": "s", "turnId": "t", "revision": 3, "chunk": "Hi", "kind": "text", "itemId": "t:text:0", "parentId": "t", "category": "answer", "evidence": null},
+             {"type": "tool_step", "sessionId": "s", "turnId": "t", "revision": 4, "value": {"id": "1", "name": "read"}, "kind": "tool_step", "itemId": "t:step:0", "parentId": "t"},
+             {"type": "file_status", "sessionId": "s", "turnId": "t", "revision": 5, "items": {"a": 1}, "kind": "file_status", "itemId": "t:files", "parentId": "t"}]
+            """)
+            try same(packets.map(\.type), ["chunk", "tool_step", "file_status"])
+            try same([packets[0].chunk == "Hi", packets[1].step != nil, packets[2].items == nil], [true, true, true])
+            return "named items, and a kind this app does not know"
         },
         DecodeCheck("models.in-a-chat") {
             let bot = #""session_id":"s","can_change":true,"bot":{"id":"p","name":"Pia"},"status":"no_model""#
@@ -319,7 +388,8 @@ enum AdditionsChecks {
                 await fresh()
                 let chat = store.modelChat("c-trip")
                 await chat.load()
-                try expect(chat.answerer.bot == nil && chat.answerer.canChange, "does not start with Kairos")
+                try expect(desk.answerer("c-trip") == nil, "the chat itself says who answers, as no desktop does before a bot was added")
+                try expect(chat.answerer.bot == nil && chat.answerer.canChange, "does not start with Kairos, or no bot can be added")
                 await chat.answerer.choose(ChatsStandIn.face("scout"))
                 try expect(chat.answerer.bot?.id == "scout", "Scout was not added")
                 try expect(desk.lastBody["bot_id"] as? String == "scout", "sent \(desk.lastBody)")
