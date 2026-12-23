@@ -3,7 +3,7 @@
 set -uo pipefail
 UDID="$1"; OUT="$2"; TURNS="${TURNS:-6}"
 BUNDLE="app.kairos-agents.mobile"
-BASE=0112bf313a9fafe1fa624d2dfaff6ff336613c2e
+BASE=ff1e13b0b2eec669572215eff60f144d2f1c0ae4
 HERE="$PWD"
 build() {
   sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
@@ -29,8 +29,8 @@ begin() {
   sleep 3
   PID=$(xcrun simctl launch "$UDID" "$BUNDLE" -onboarded YES -kAppearance night "${@:2}" | awk '{print $2}')
 }
-one() { # app, name
-  begin "$1" -kScreen speed
+one() { # app, name, more launch arguments
+  begin "$1" -kScreen speed "${@:3}"
   for _ in $(seq 1 100); do sleep 2; grep -q DONE "$(docs)/speed.log" 2>/dev/null && break; done
   cp "$(docs)/speed.log" "$OUT/$2.log" 2>/dev/null || cp "$(docs)/speed-trail.log" "$OUT/$2.stuck.log"
   echo "== $2"; cat "$OUT/$2.log" 2>/dev/null
@@ -42,6 +42,6 @@ profile() { # app, name: what the main thread does while a chat opens, and while
   sleep 10; sudo sample "$PID" 15 1 -file "$OUT/$2-stream.sample.txt" >/dev/null 2>&1
   sudo chmod a+r "$OUT"/*.sample.txt
 }
-profile "$A" warm; profile "$A" before; profile "$B" after
+profile "$B" warm; profile "$B" after
 one "$A" warm-up >/dev/null
-for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; done
+for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; one "$B" "page20-$turn" -kChatPage 20; done
