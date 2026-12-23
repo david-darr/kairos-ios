@@ -577,7 +577,8 @@ struct CallApprovePage: View {
             if tapped != CallSession.debugAnswers.count { tapped = CallSession.debugAnswers.count }
             if CallSession.debugAnswers.count > answered {
                 answered = CallSession.debugAnswers.count
-                next(after: 0.8)
+                // The answered card stays long enough for a check on a slow machine to read it.
+                next(after: 4)
             }
             if !pictured, approver.stage == .listening, look == .unclear || look == .approved {
                 pictured = true
