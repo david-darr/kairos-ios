@@ -216,7 +216,7 @@ enum DebugScreens {
                 }
             }
             #endif
-        case "room": router.push(.room("launch"), on: .home)
+        case "room": router.room = "launch"
         case "botmore": router.push(.bot("kip"), on: .home)
         case "scout", "scoutwork", "kipwork", "scoutmore":
             let id = name.hasPrefix("kip") ? "kip" : "scout"
