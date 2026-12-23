@@ -42,7 +42,15 @@ These match `KairosAgents/PrivacyInfo.xcprivacy`.
 - With no desktop paired, every screen works on sample data. No account is needed.
 - Pairing: on the desktop, Settings, Phone, then type the six digits here.
 - `voip` in background modes is for bots that call; `audio` keeps a call going with the screen off.
-- The microphone is used only in a call or while dictating. The camera is used only for a photo to send.
+- The microphone is used only in a call or while dictating.
+- Speech recognition is used only in a call while a request waits, to hear the word that approves or declines it. It runs on the phone, and no sound leaves it for this.
+- The camera is used for a photo or video to send. In a call it stays off until the person turns it on and agrees to a notice; then one still picture goes with each thing they say. A desktop has to allow it, and none does yet.
+
+## Checked against the code, 23 December 2026
+
+- `UserDefaults` is the only API in use that Apple asks a reason for. No file dates, start-up time, disk space or keyboard list are read.
+- Encryption: `ITSAppUsesNonExemptEncryption` is false; the app uses only the system's own.
+- Every permission the app asks for has its sentence in `project.yml`.
 
 ## Still needed from the owner
 
