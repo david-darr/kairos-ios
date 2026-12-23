@@ -31,3 +31,4 @@ document-light -kDebugView chat.viewer-document -kAppearance light
 app -kDebugView chat.viewer-app
 diagram -kDebugView chat.viewer-diagram
 leftover-checks-2 -kDebugView chat.leftover-checks-2 -kSlow YES
+speed-checks -kDebugView chat.speed-checks -kSlow YES
