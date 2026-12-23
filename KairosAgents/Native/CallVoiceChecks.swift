@@ -21,7 +21,7 @@ nonisolated final class MadeUpEar: CallListening, @unchecked Sendable {
 }
 
 /// A desktop that answers as core/voice_approval.py does, for requests that are made up.
-final class MadeUpDesk {
+final class MadeUpVoiceDesk {
     static let phrases = ["confirm amber 47", "confirm cedar 52", "confirm quartz 18", "confirm olive 63"]
     private(set) var offered: [String] = []
     private(set) var sent: [CallHeard] = []
@@ -71,7 +71,7 @@ final class MadeUpDesk {
 /// An approver with everything around it made up, and a clock the check moves by hand.
 private final class ApproverRig {
     let approver = CallApprover()
-    let desk = MadeUpDesk()
+    let desk = MadeUpVoiceDesk()
     let ear = MadeUpEar()
     var now = Date()
     var hears = true
@@ -480,10 +480,13 @@ struct CallApprovePage: View {
     let look: Look
 
     private let chatID = "debug-call-approve"
-    @State private var desk = MadeUpDesk()
+    @State private var desk = MadeUpVoiceDesk()
     @State private var ear = MadeUpEar()
     @State private var waiting: [PendingRequest] = []
     @State private var toBot = 0
+    /// Copied from the desk and the card, which the screen does not watch.
+    @State private var sent = 0
+    @State private var tapped = 0
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
 
@@ -525,7 +528,7 @@ struct CallApprovePage: View {
                 say("Say no", sure: 0.95) { "no" }
                 say("Say other", sure: 0.95) { "what is the weather tomorrow" }
             }
-            Text("Sent \(desk.sent.count), to the bot \(toBot), tapped \(CallSession.debugAnswers.count)").font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
+            Text("Sent \(sent), to the bot \(toBot), tapped \(tapped)").font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
         }
         .padding(.horizontal, 8)
     }
@@ -558,7 +561,8 @@ struct CallApprovePage: View {
                 if look != .bot { voice.debugSpeak(words) }
                 guard look != .reading else { return }
                 Task {
-                    try? await Task.sleep(for: .seconds(look == .tryIt ? 1.2 : 0.2))
+                    // Long enough for a tap to land while it reads.
+                    try? await Task.sleep(for: .seconds(look == .tryIt ? 3 : 0.2))
                     approver.readingEnded(whole: true)
                     if look != .bot { voice.debugSpeak(nil) }
                 }
@@ -569,6 +573,8 @@ struct CallApprovePage: View {
         while !Task.isCancelled {
             approver.tick(request: look == .bot ? waiting.first : ChatStore.shared.runs[chatID]?.request,
                           canHear: !calls.muted && look != .buttons, floorFree: true)
+            if sent != desk.sent.count { sent = desk.sent.count }
+            if tapped != CallSession.debugAnswers.count { tapped = CallSession.debugAnswers.count }
             if CallSession.debugAnswers.count > answered {
                 answered = CallSession.debugAnswers.count
                 next(after: 0.8)

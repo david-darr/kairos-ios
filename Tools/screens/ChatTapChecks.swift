@@ -667,7 +667,7 @@ extension ChatTapChecks {
         sleep(1)
         app.buttons["Say phrase"].firstMatch.tap()
         XCTAssertTrue(labelled("Approved.").waitForExistence(timeout: 5), "It does not say Approved")
-        XCTAssertTrue(labelled("Sent 3, to the bot 1, tapped 1").exists, "Words went to the wrong place")
+        XCTAssertTrue(labelled("Sent 3, to the bot 1, tapped 1").waitForExistence(timeout: 3), "Words went to the wrong place")
         XCTAssertTrue(gone(app.buttons["Allow once"].firstMatch, within: 5), "The card stayed")
         sleep(1)
     }
@@ -688,9 +688,11 @@ extension ChatTapChecks {
         app.buttons["Say no"].firstMatch.tap()
         XCTAssertTrue(labelled("Declined.").waitForExistence(timeout: 5), "No did not decline")
         XCTAssertTrue(labelled("confirm cedar 52").waitForExistence(timeout: 8), "The next request has no phrase")
+        XCTAssertTrue(labelled("Reading it to you").exists, "It is not reading, so the tap would prove nothing")
         app.buttons["Deny"].firstMatch.tap()
         XCTAssertTrue(labelled("tapped 1").waitForExistence(timeout: 5), "The tap was not the answer")
         XCTAssertTrue(gone(labelled("confirm cedar 52"), within: 3), "It went on after the tap")
+        XCTAssertTrue(labelled("Sent 1, to the bot 0, tapped 1").waitForExistence(timeout: 3), "Words went to the wrong place")
         sleep(1)
     }
 
