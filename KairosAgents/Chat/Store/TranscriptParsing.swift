@@ -189,6 +189,13 @@ nonisolated enum TranscriptParsing {
                 result.append(card)
                 continue
             }
+            if message.type == "setting_change", let change = SettingChangeWords.id(message.settingChange) {
+                var card = TranscriptEntry(id: "m\(index)", role: .note, text: content, time: time)
+                card.index = index
+                card.settingChange = change
+                result.append(card)
+                continue
+            }
             let parsed = body(content, takeDesigns: true)
             var entry = TranscriptEntry(id: "m\(index)", role: .assistant, text: parsed.text, time: time)
             entry.index = index
@@ -399,6 +406,10 @@ nonisolated enum TranscriptParsing {
                 let title = frontDeskTitle(message.fdKind)
                 let text = content.isEmpty ? (message.fdData?["text"]?.string ?? message.fdData?["title"]?.string ?? "") : content
                 if !text.isEmpty { result.append(BotEntry(id: message.id, kind: .card(title: title), text: text, time: time)) }
+                continue
+            case "setting_change" where SettingChangeWords.id(message.settingChange) != nil:
+                result.append(BotEntry(id: message.id, kind: .card(title: "Setting"), text: content, time: time,
+                                       settingChange: SettingChangeWords.id(message.settingChange)))
                 continue
             case "bot_created":
                 let name = message.botCreated?["name"]?.string ?? "A new bot"

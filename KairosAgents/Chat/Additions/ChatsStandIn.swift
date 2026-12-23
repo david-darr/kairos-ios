@@ -46,6 +46,7 @@ final class ChatsStandIn {
     private var choosing: Set<String> = ["quill"]
     private var nothingConnected = false
     private var hold: [String: Any]?
+    private var settings: [String: [String: Any]] = [:]
 
     static let projectNames = ["p-shop": "Bike shop", "p-home": "Home and garden"]
     static let bots = ["producer", "scout", "quill", "ledger", "atlas", "mason", "posy", "wisp"]
@@ -65,6 +66,7 @@ final class ChatsStandIn {
         hold = nil
         schedules = ["c-inbox": "weekdays at 8:00", "k-3": "Fridays at 17:00"]
         lists = [:]
+        settings = Self.seedSettings()
         archived = Self.seedArchive()
         batches = ["b-clean": Self.cleanBatch()]
     }
@@ -163,7 +165,7 @@ final class ChatsStandIn {
     func attached(_ chatID: String) -> ChatBotFace? { on.contains("chat_bot") ? answerers[chatID]?.bot.map(Self.face) : nil }
 
     /// A chat only the archive or a card's pictures know.
-    func seededTitle(_ id: String) -> String? { archived.first { $0.id == id }?.title ?? (id == "c-clean" ? "Clean up my chats" : nil) }
+    func seededTitle(_ id: String) -> String? { archived.first { $0.id == id }?.title ?? (id == "c-settings" ? "Longer replies" : nil) ?? (id == "c-clean" ? "Clean up my chats" : nil) }
 
     /// The person wrote in it: it is back.
     func wrote(_ id: String) {
@@ -214,6 +216,7 @@ final class ChatsStandIn {
         case "chat-archive":
             guard on.contains("chat_archive") else { throw missing() }
             made = try archive(method, Array(parts.dropFirst(2)), query, body)
+        case "chat-settings": made = try setting(method, Array(parts.dropFirst(2)))
         case "chat-bot":
             guard on.contains("chat_bot") else { throw missing() }
             made = try bot(method, Array(parts.dropFirst(2)), query, body)
@@ -249,6 +252,30 @@ final class ChatsStandIn {
     }
 
     private func missing(_ words: String = "not available") -> APIError { .server(status: 404, detail: words) }
+
+    // MARK: Settings changed from a chat
+
+    static let settingChanges: [(id: String, text: String)] = [
+        ("length", "Changed Reply length from Direct to Detailed."), ("computer", "Proposed: Computer use, from Off to On."),
+        ("motion", "Background motion: Off."), ("password", "Sign-in, password and two-factor is changed on its page."),
+        ("gone", "Changed Quiet hours from Off to On.")]
+
+    private static func seedSettings() -> [String: [String: Any]] {
+        ["length": ["label": "Reply length", "kind": "normal", "here": false, "state": "applied", "before": "Direct", "after": "Detailed"],
+         "computer": ["label": "Computer use", "kind": "normal", "here": true, "state": "waiting", "before": "Off", "after": "On", "note": "Kairos uses the screen."],
+         "motion": ["label": "Background motion", "kind": "device", "here": false, "state": "applied", "before": "On", "after": "Off"],
+         "password": ["label": "Sign-in, password and two-factor", "kind": "page", "here": false, "state": "page", "note": "Set on its own page, never from a chat."]]
+    }
+
+    private func setting(_ method: String, _ rest: [String]) throws -> Any {
+        guard let id = rest.first, var change = settings[id] else { throw missing("change not found") }
+        guard method == "POST" else { return change }
+        let from = rest.last == "undo" ? "applied" : "waiting"
+        guard change["state"] as? String == from else { throw APIError.server(status: 409, detail: "This card was already answered.") }
+        change["state"] = rest.last == "undo" ? "undone" : "cancelled"
+        settings[id] = change
+        return change
+    }
 
     // MARK: Archive
 

@@ -625,6 +625,8 @@ nonisolated struct BotMessageDTO: Decodable, Hashable, Sendable {
     var inboxItemId: String?
     var questionStatus: String?
     var botCreated: JSONValue?
+    /// `kind` "setting_change": the change its card reads.
+    var settingChange: JSONValue?
     var botId: String?
 }
 

@@ -585,6 +585,31 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// A setting changed from the chat (F31): Undo, Cancel, and what the desktop alone may do.
+    @MainActor
+    func testSettingCards() {
+        open("-kScreen", "setting-cards")
+        let app = XCUIApplication()
+        func says(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        XCTAssertTrue(says("Direct to Detailed").waitForExistence(timeout: 25), "No card")
+        XCTAssertFalse(app.buttons["Apply"].exists, "It offers Apply, which only the desktop's computer may press")
+        XCTAssertEqual(app.buttons.matching(identifier: "Undo").count, 1, "Undo shows where the phone cannot undo")
+        sleep(1)
+        let cancel = app.buttons["Cancel"].firstMatch
+        for _ in 0..<4 where !cancel.isHittable { app.swipeDown(velocity: .slow) }
+        cancel.tap()
+        XCTAssertTrue(says("Cancelled").waitForExistence(timeout: 5), "Cancel did nothing")
+        let undo = app.buttons["Undo"].firstMatch
+        for _ in 0..<4 where !undo.isHittable { app.swipeDown(velocity: .slow) }
+        undo.tap()
+        XCTAssertTrue(says("Undone").waitForExistence(timeout: 5), "Undo did nothing")
+        XCTAssertFalse(app.buttons["Undo"].exists, "Undo stayed")
+        // The desktop no longer has this one: its sentence stays.
+        for _ in 0..<4 where !says("Changed Quiet hours from Off to On.").exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(says("Changed Quiet hours from Off to On.").exists, "A change the desktop let go shows nothing")
+        sleep(1)
+    }
+
     @MainActor
     func testChatBotAddRemoveUndo() {
         open("-kScreen", "chatlive")

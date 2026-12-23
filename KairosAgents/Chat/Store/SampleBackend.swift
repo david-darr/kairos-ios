@@ -104,6 +104,14 @@ final class SampleBackend: ChatBackend {
             chats[id] = Chat(title: title, entries: [
                 TranscriptEntry(id: "clean-1", role: .user, text: "Archive the chats I have not opened in three months.", index: 0),
                 TranscriptEntry(id: "clean-2", role: .assistant, text: "I found 24. Nothing moves until you press Apply.", index: 1), card])
+        } else if id == "c-settings" {
+            chats[id] = Chat(title: title, entries: [
+                TranscriptEntry(id: "set-ask", role: .user, text: "Give me longer replies, and turn computer use on.", index: 0)]
+                + ChatsStandIn.settingChanges.map { change in
+                    var card = TranscriptEntry(id: "set-\(change.id)", role: .note, text: change.text)
+                    card.settingChange = change.id
+                    return card
+                })
         } else {
             chats[id] = pair(title, "Can you help me with this: \(title.lowercased())?", "Here is what I found. The short version is that it is easier than it looks.")
         }

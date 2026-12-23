@@ -65,6 +65,8 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     /// "chat_archive": the card with a proposed list of chats to archive.
     var type: String?
     var chatArchive: ArchiveCardDTO?
+    /// `type` "setting_change": the change its card reads (Chat/Additions/SettingChangeCard.swift).
+    var settingChange: JSONValue?
     /// The bot that wrote this reply, in a chat a bot answers in.
     var answeredBy: ChatAnsweredByDTO?
     /// `kind` "answerer": who answers from here.
