@@ -17,10 +17,12 @@ enum ReplyCache {
     private final class BlocksBox { let value: [MarkdownText.Block]; init(_ value: [MarkdownText.Block]) { self.value = value } }
     private final class CodeBox { let value: AttributedString; init(_ value: AttributedString) { self.value = value } }
 
-    static func parse(_ text: String) -> [MarkdownText.Block] {
-        let key = text as NSString
+    static func parse(_ text: String, arriving: Bool = false) -> [MarkdownText.Block] {
+        // A dollar sign or backslash may start a formula that is still arriving; other text reads the same either way.
+        let arriving = arriving && (MathScan.mayHold(text) || text.contains("```"))
+        let key = (arriving ? "\u{1}" + text : text) as NSString
         if let hit = blocks.object(forKey: key) { return hit.value }
-        let parsed = MarkdownText.parse(text)
+        let parsed = MarkdownText.parse(text, arriving: arriving)
         blocks.setObject(BlocksBox(parsed), forKey: key)
         return parsed
     }
@@ -43,19 +45,35 @@ struct TableCard: View {
     let rows: [[String]]
 
     private static let rowHeight: CGFloat = 38
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var scale
+
+    /// A row is taller when a formula in it is.
+    private func height(_ cells: [String], head: Bool) -> CGFloat {
+        guard cells.contains(where: MathScan.mayHold) else { return TableCard.rowHeight }
+        let tallest = cells.map { formulas($0, head: head).height }.max() ?? 0
+        return max(TableCard.rowHeight, (tallest + 14).rounded(.up))
+    }
+
+    private func formulas(_ cell: String, head: Bool) -> CGSize {
+        MathText.measure(cell, size: head ? 13.5 : 14.5, style: .footnote, typeSize: typeSize, scale: scale)
+    }
 
     var body: some View {
         let columns = max(header.count, rows.map(\.count).max() ?? 0)
         let numeric = (0..<columns).map { column in
             !rows.isEmpty && rows.allSatisfy { row in column < row.count && TableCard.isNumber(row[column]) }
         }
+        let heights = [height(header, head: true)] + rows.map { height($0, head: false) }
+        // A wide formula in the first column scrolls with the rest: kept in place it would fill the screen.
+        let pinned = !rows.contains { !$0.isEmpty && formulas($0[0], head: false).width > 150 }
         HStack(alignment: .top, spacing: 0) {
-            if columns > 0 { column(0, numeric: numeric[0]) }
-            if columns > 1 {
-                Palette.line.frame(width: 1)
+            if columns > 0, pinned { column(0, numeric: numeric[0], heights) }
+            if columns > (pinned ? 1 : 0) {
+                if pinned { Palette.line.frame(width: 1) }
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 0) {
-                        ForEach(1..<columns, id: \.self) { index in column(index, numeric: numeric[index]) }
+                        ForEach((pinned ? 1 : 0)..<columns, id: \.self) { index in column(index, numeric: numeric[index], heights) }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -68,25 +86,24 @@ struct TableCard: View {
         .accessibilityLabel(accessibleText)
     }
 
-    private func column(_ index: Int, numeric: Bool) -> some View {
+    private func column(_ index: Int, numeric: Bool, _ heights: [CGFloat]) -> some View {
         VStack(alignment: numeric ? .trailing : .leading, spacing: 0) {
-            cell(index < header.count ? header[index] : "", head: true, numeric: numeric)
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            cell(index < header.count ? header[index] : "", head: true, numeric: numeric, height: heights[0])
+            ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
                 Palette.line.frame(height: 1)
-                cell(index < row.count ? row[index] : "", head: false, numeric: numeric)
+                cell(index < row.count ? row[index] : "", head: false, numeric: numeric, height: heights[offset + 1])
             }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private func cell(_ text: String, head: Bool, numeric: Bool) -> some View {
-        Text(MarkdownText.inline(text))
-            .font(KFont.ui(head ? 13.5 : 14.5, head ? .semibold : .regular, relativeTo: .footnote))
+    private func cell(_ text: String, head: Bool, numeric: Bool, height: CGFloat) -> some View {
+        MathText(text: text, size: head ? 13.5 : 14.5, weight: head ? .semibold : .regular, style: .footnote, oneLine: true)
             .foregroundStyle(head ? Palette.inkDim : Palette.ink)
             .monospacedDigit()
             .lineLimit(1)
             .padding(.horizontal, 12)
-            .frame(minWidth: 60, maxWidth: 260, minHeight: TableCard.rowHeight, maxHeight: TableCard.rowHeight,
+            .frame(minWidth: 60, maxWidth: formulas(text, head: head).width > 0 ? .infinity : 260, minHeight: height, maxHeight: height,
                    alignment: numeric ? .trailing : .leading)
     }
 
@@ -98,7 +115,7 @@ struct TableCard: View {
     }
 
     private var accessibleText: String {
-        let lines = rows.map { row in zip(header, row).map { "\($0): \($1)" }.joined(separator: ", ") }
+        let lines = rows.map { row in zip(header, row).map { "\(MathSpeech.plain($0)): \(MathSpeech.plain($1))" }.joined(separator: ", ") }
         return "Table, \(rows.count) rows. " + lines.joined(separator: ". ")
     }
 }
@@ -251,12 +268,12 @@ struct SyntaxCodeBlock: View {
 struct NoteCallout: View {
     let text: String
     var size: CGFloat = 16.5
+    var arriving = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Capsule().fill(Palette.gold).frame(width: 3)
-            Text(MarkdownText.inline(text))
-                .font(KFont.ui(size - 0.5))
+            MathText(text: text, size: size - 0.5, arriving: arriving)
                 .lineSpacing(3)
                 .foregroundStyle(Palette.ink)
                 .tint(Palette.goldText)
