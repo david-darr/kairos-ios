@@ -97,6 +97,61 @@ enum MathCache {
     }
 }
 
+/// Bold and italic inside a link's words (`[**like this**](…)`), which the system's Markdown drops: their marks go through it
+/// as private characters and become bold and italic again after it.
+nonisolated enum LinkMarks {
+    private static let written = ["*", "**", "***", "_", "__", "___"]
+    private static let hidden: [Character] = ["\u{E001}", "\u{E002}", "\u{E003}", "\u{E004}", "\u{E005}", "\u{E006}"]
+
+    static func inline(_ text: String) -> AttributedString {
+        guard text.contains("](") else { return MarkdownText.inline(text) }
+        let marked = text.replacing(#/\[([^\[\]`\\]+)\]\(/#) { match in "[" + hide(String(match.1)) + "](" }
+        return marked == text ? MarkdownText.inline(text) : shown(MarkdownText.inline(marked))
+    }
+
+    private static func hide(_ label: String) -> String {
+        guard label.contains(where: { $0 == "*" || $0 == "_" }) else { return label }
+        return label.replacing(#/(\*{1,3})([^*\s](?:[^*]*[^*\s])?)\1/#) { match in
+            let mark = String(hidden[match.1.count - 1])
+            return mark + String(match.2) + mark
+        }
+        .replacing(#/(^|[^\w_])(_{1,3})([^_\s](?:[^_]*[^_\s])?)\2(?![\w_])/#) { match in
+            let mark = String(hidden[match.2.count + 2])
+            return String(match.1) + mark + String(match.3) + mark
+        }
+    }
+
+    private static func shown(_ words: AttributedString) -> AttributedString {
+        var out = AttributedString()
+        var on: InlinePresentationIntent = []
+        for run in words.runs {
+            let linked = run.link != nil
+            if !linked { on = [] }
+            var start = run.range.lowerBound
+            func add(to end: AttributedString.Index) {
+                guard start < end else { return }
+                var piece = AttributedString(words[start..<end])
+                if !on.isEmpty { piece.inlinePresentationIntent = (run.inlinePresentationIntent ?? []).union(on) }
+                out += piece
+            }
+            for index in words.characters[run.range].indices {
+                guard let mark = hidden.firstIndex(of: words.characters[index]) else { continue }
+                add(to: index)
+                start = words.characters.index(after: index)
+                if linked {
+                    let kinds: [InlinePresentationIntent] = [.emphasized, .stronglyEmphasized, [.emphasized, .stronglyEmphasized]]
+                    on.formSymmetricDifference(kinds[mark % 3])
+                } else {
+                    // Not a link after all, such as code: as it was written.
+                    out += AttributedString(written[mark], attributes: run.attributes)
+                }
+            }
+            add(to: run.range.upperBound)
+        }
+        return out
+    }
+}
+
 /// A text size as the phone's text size setting makes it, the same way `KFont` does.
 enum MathSize {
     static func scaled(_ size: CGFloat, _ style: Font.TextStyle, _ type: DynamicTypeSize) -> CGFloat {
@@ -153,8 +208,34 @@ struct MathText: View {
                 copying(segments, joined(segments).font(font))
             }
         } else {
-            Text(MarkdownText.inline(shown)).font(font)
+            Text(words(of: shown)).font(font)
         }
+    }
+
+    /// The text with its Markdown. Each weight of the app's font is a family of its own, so the system finds no bold or
+    /// italic to go with it and draws both plain: they are named here, for every kind of line a reply has.
+    private func words(of text: String) -> AttributedString {
+        var out = LinkMarks.inline(text)
+        let points = MathSize.scaled(size, style, typeSize)
+        for run in out.runs {
+            guard let intent = run.inlinePresentationIntent, !intent.contains(.code) else { continue }
+            let strong = intent.contains(.stronglyEmphasized), leaning = intent.contains(.emphasized)
+            guard strong || leaning else { continue }
+            let heavy = strong ? KFont.Weight.semibold : weight
+            if leaning {
+                out[run.range].font = KFont.slanted(points, heavy)
+                // A letter leaning over the end of the text would be cut off there.
+                if run.range.upperBound == out.endIndex {
+                    out[out.characters.index(before: out.endIndex)..<out.endIndex].swiftUI.kern = points * 0.13
+                }
+            } else {
+                let font = KFont.ui(size, heavy, relativeTo: style)
+                // A table's numbers keep their even width.
+                out[run.range].font = oneLine ? font.monospacedDigit() : font
+            }
+            out[run.range].inlinePresentationIntent = intent.subtracting([.stronglyEmphasized, .emphasized])
+        }
+        return out
     }
 
     /// The system's own Copy and Share for text give nothing at all once a picture is in it, so these stand in for them:
@@ -240,7 +321,7 @@ struct MathText: View {
         source += String(c[at...]).replacingOccurrences(of: String(mark), with: "")
 
         let points = MathSize.scaled(size, style, typeSize)
-        let words = MarkdownText.inline(source)
+        let words = self.words(of: source)
         var out: [Segment] = []
         var start = words.startIndex
         var next = 0

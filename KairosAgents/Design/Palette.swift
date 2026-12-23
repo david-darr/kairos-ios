@@ -118,13 +118,21 @@ nonisolated enum KFont {
     enum Weight { case regular, medium, semibold }
 
     static func ui(_ size: CGFloat, _ weight: Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
-        let name: String
+        .custom(name(weight), size: size, relativeTo: style)
+    }
+
+    private static func name(_ weight: Weight) -> String {
         switch weight {
-        case .regular: name = "Jost-Regular"
-        case .medium: name = "Jost-Medium"
-        case .semibold: name = "Jost-SemiBold"
+        case .regular: "Jost-Regular"
+        case .medium: "Jost-Medium"
+        case .semibold: "Jost-SemiBold"
         }
-        return .custom(name, size: size, relativeTo: style)
+    }
+
+    /// Jost has no italic: its upright letters leaned over, as the desktop shows them. `points`: already at the phone's text size.
+    static func slanted(_ points: CGFloat, _ weight: Weight = .regular) -> Font {
+        var lean = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
+        return Font(CTFontCreateWithName(name(weight) as CFString, points, &lean))
     }
 
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {

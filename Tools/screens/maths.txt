@@ -15,3 +15,7 @@ checks-4 -kDebugView chat.maths-checks-4 -kAppearance night
 4-large -kDebugView chat.maths-4 -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
 long -kDebugView chat.maths-long -kAppearance night
 arriving -kDebugView chat.maths-arriving -kAppearance night -kRecord YES
+5 -kDebugView chat.maths-5 -kAppearance night
+5-black -kDebugView chat.maths-5 -kAppearance black
+5-light -kDebugView chat.maths-5 -kAppearance light
+5-large -kDebugView chat.maths-5 -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
