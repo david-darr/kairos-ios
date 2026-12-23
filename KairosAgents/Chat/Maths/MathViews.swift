@@ -212,8 +212,9 @@ struct MathText: View {
                 words.link = link
                 line.appendInterpolation(Text(words))
                 for piece in formula.pieces {
-                    // A tiny font: the text font's own depth would be added below the picture and push the lines apart.
-                    let picture = Text(Image(uiImage: piece.image)).font(.system(size: 1)).baselineOffset(-piece.descent)
+                    // A tiny font: the text font's own depth would be added below the picture and push the lines apart. A
+                    // table's cell has one line and keeps its font, so a formula alone in it stands level with its row.
+                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1)).baselineOffset(-piece.descent)
                     line.appendInterpolation(link == nil ? picture : picture.foregroundStyle(Palette.goldText))
                 }
             }

@@ -198,6 +198,16 @@ enum MathChecks {
                 }
                 return "the line is \(Int(font.lineHeight)) pt"
             }),
+            ("A formula alone in a table's cell has the height of its row's words", {
+                func height(_ text: String) throws -> CGFloat {
+                    let cell = MathText(text: text, size: 14.5, style: .footnote, oneLine: true)
+                    guard let image = ImageRenderer(content: cell).uiImage else { throw CheckFailed("\(text) not drawn") }
+                    return image.size.height
+                }
+                let words = try height("x"), formula = try height("$x$")
+                try expect(abs(words - formula) <= 1, "words \(words), formula \(formula)")
+                return "\(Int(words)) and \(Int(formula)) pt"
+            }),
             ("Formulas in words", {
                 try says([("x^2 + \\frac{1}{2}", "x squared plus 1 over 2"), ("\\frac{x^2+1}{2}", "x squared plus 1, all over 2"), ("a^2 + b^2 = c^2", "a squared plus b squared equals c squared"),
                           ("\\sqrt{x}", "the square root of x"), ("\\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"), ("\\int_0^1 f(x)\\,dx", "the integral from 0 to 1 of f of x d x"),
