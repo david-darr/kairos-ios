@@ -704,13 +704,13 @@ extension ChatStore {
         runs[chatID] = run
     }
 
-    func debugStream(_ chatID: String, after wait: Double) {
+    func debugStream(_ chatID: String, after wait: Double, parts: Int = 300) {
         Task {
             try? await Task.sleep(for: .seconds(wait))
             var run = RunState(turnID: "debug-stream", prompt: "One more thing: what about Sunday?")
             run.steps = [StepLine(id: "s1", text: "Read the opening hours", done: true, failed: false, name: "Read"),
                          StepLine(id: "s2", text: "Checking Sunday", done: false, failed: false, name: "Read")]
-            for part in 1...300 {
+            for part in 1...parts {
                 run.text += part % 30 == 0 ? "Line \(part).\n\n" : "The shop could open late on Sunday. "
                 runs[chatID] = run
                 try? await Task.sleep(for: .milliseconds(200))

@@ -247,7 +247,10 @@ for list in Tools/screens/*.txt; do
   while read -r name args; do
     case "$name" in ""|\#*) continue ;; esac
     # "-kSlow YES" in a line gives that screen 30 seconds before its picture (a screen that builds a lot first).
-    if [[ " $args " == *" -kSlow YES "* ]]; then
+    if [[ " $args " =~ \ -kWait\ ([0-9]+)\  ]]; then
+      # shellcheck disable=SC2086
+      WAIT="${BASH_REMATCH[1]}" shot "$area-$name" -onboarded YES $args
+    elif [[ " $args " == *" -kSlow YES "* ]]; then
       # shellcheck disable=SC2086
       WAIT=30 shot "$area-$name" -onboarded YES $args
       # The app's own log lines for the last two minutes, and any fault, to see why such a screen ended.

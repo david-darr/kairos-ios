@@ -157,6 +157,9 @@ final class SampleBackend: ChatBackend {
         for id in ["c-long", "c-long-slow"] {
             chats[id] = Chat(title: "A long chat", entries: Self.longEntries())
         }
+        if SpeedBench.on {
+            for id in ["c-400", "c-400b"] { chats[id] = Chat(title: "400 messages", entries: Self.longEntries(200)) }
+        }
         #endif
 
         chats["c-inbox"] = pair("Summarise my inbox", "Summarise my inbox from this morning.",
@@ -336,8 +339,8 @@ final class SampleBackend: ChatBackend {
     }
 
     #if DEBUG
-    private static func longEntries() -> [TranscriptEntry] {
-        (0..<24).flatMap { n -> [TranscriptEntry] in
+    private static func longEntries(_ pairs: Int = 24) -> [TranscriptEntry] {
+        (0..<pairs).flatMap { n -> [TranscriptEntry] in
             let code = "```swift\nfunc step\(n)(_ items: [Int]) -> Int {\n    items.filter { $0 > \(n) }.reduce(0, +)\n}\n```"
             let reply = n % 3 == 0
                 ? "Here is step \(n).\n\n\(code)\n\nIt adds what is over \(n)."
