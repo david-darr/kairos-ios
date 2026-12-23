@@ -125,8 +125,7 @@ private struct ModelChatScreen: View {
         let transcript = chat.transcript
         ScrollViewReader { proxy in
             ScrollView {
-                // Lazy, so a long chat (the desktop bench is 400 messages) builds only the rows near the screen.
-                LazyVStack(alignment: .leading, spacing: 14) {
+                ChatColumn {
                     content(transcript)
                     ChatFollowEnd(follow: follow)
                 }
@@ -143,7 +142,7 @@ private struct ModelChatScreen: View {
                                                mine: transcript.last?.role == .user, growth: transcript.last?.text.count ?? 0),
                         busy: chat.isBusy,
                         arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
-                        steps: transcript.last?.steps ?? []) { newReplies(since: $0) }
+                        steps: transcript.last?.steps ?? [], ids: { chat.transcript.map(\.id) }) { newReplies(since: $0) }
             .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
             // A card that arrives is brought into view; its second starts only once it is actually on screen.
             .onChange(of: chat.request?.id) {
@@ -717,7 +716,7 @@ private struct ModelChatScreen: View {
             } else {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
-                ForEach(transcript) { entry in
+                ForEach(follow.shown(transcript, id: \.id)) { entry in
                     line(entry)
                 }
                 if let request = chat.request {

@@ -184,6 +184,9 @@ if [ "${AREA:-}" = "chat-taps" ]; then
       echo "FAIL $name"; grep -E "error:|failed" "$OUT/$FILE.log" | sort -u | head -8 || true; BAD=1
     fi
     kill "$WATCH" 2>/dev/null || true
+    # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
+    xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \
+      | tail -400 > "$OUT/$FILE-follow.txt" || true
     kill -INT "$RECORDER" || true
     wait "$RECORDER" || true
   done

@@ -86,7 +86,7 @@ private struct BotChatScreen: View {
         let transcript = chat.transcript
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                ChatColumn {
                     content(transcript)
                     ChatFollowEnd(follow: follow)
                 }
@@ -101,7 +101,8 @@ private struct BotChatScreen: View {
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                mine: transcript.last?.kind == .mine, growth: transcript.last?.text.count ?? 0),
-                        busy: chat.isBusy, arrived: chat.run?.text.isEmpty == false, steps: chat.isBusy ? chat.run?.steps ?? [] : []) { index in
+                        busy: chat.isBusy, arrived: chat.run?.text.isEmpty == false, steps: chat.isBusy ? chat.run?.steps ?? [] : [],
+                        ids: { chat.transcript.map(\.id) }) { index in
                 chat.transcript.dropFirst(index).filter { entry in
                     switch entry.kind {
                     case .theirs, .card: true
@@ -247,7 +248,7 @@ private struct BotChatScreen: View {
             .padding(.top, 120)
             .padding(.horizontal, 20)
         default:
-            if chat.hasOlder {
+            if chat.hasOlder, follow.showsAll(transcript, id: \.id) {
                 Button {
                     Task { await chat.loadOlder() }
                 } label: {
@@ -261,7 +262,7 @@ private struct BotChatScreen: View {
                 .disabled(chat.loadingOlder)
             }
             // No entrance animation on rows: a chat opens with its messages already in place (Tools/check_chat_open.py).
-            ForEach(transcript) { entry in
+            ForEach(follow.shown(transcript, id: \.id)) { entry in
                 row(entry)
                     .id(entry.id)
             }

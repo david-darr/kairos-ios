@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import os
+#endif
 
 // Where a conversation is, for every kind of chat (Chats, bots and Kip, rooms): it keeps the newest words in view only
 // while the person is at the end, never moves the place of someone reading higher up, and shows the scroll-down button.
@@ -24,6 +27,10 @@ final class ChatFollow {
 
     /// How far the end is, in points.
     @ObservationIgnored private var distance: CGFloat = 0
+    @ObservationIgnored private var offset: CGFloat = 0
+    /// Left far below its own last row, on an empty page: a jump measured against guessed heights that came out shorter.
+    /// A short conversation is not that: it never scrolled.
+    private var past: Bool { distance < -140 && offset > 1 }
     /// A finger is on the conversation, or it still glides from one.
     @ObservationIgnored private var byHand = false
     /// A jump is under way: the places it passes say nothing about what the person wants.
@@ -36,6 +43,87 @@ final class ChatFollow {
     @ObservationIgnored fileprivate var proxy: ScrollViewProxy?
 
     static let end = "end"
+
+    // MARK: How much is built
+
+    /// So many entries are built at once, the newest first. Earlier ones follow when somebody gets to the top.
+    static let page: Int = {
+        #if DEBUG
+        let asked = UserDefaults.standard.integer(forKey: "kChatPage")
+        if asked > 0 { return asked }
+        #endif
+        return 60
+    }()
+    /// The first entry built. nil until something is there.
+    private(set) var from: String?
+    /// Every entry's id, in order. nil where the whole conversation is always built.
+    @ObservationIgnored fileprivate var ids: (() -> [String])?
+    /// What stays where it is while earlier rows come in above: the row that was first, or the end for somebody at the end
+    /// (a conversation shorter than the screen).
+    @ObservationIgnored fileprivate var held: (id: String, anchor: UnitPoint)?
+    @ObservationIgnored private var top: CGFloat = .infinity
+
+    func shown<Entry>(_ all: [Entry], id: (Entry) -> String) -> ArraySlice<Entry> {
+        let start = from.flatMap { from in all.firstIndex { id($0) == from } } ?? max(0, all.count - Self.page)
+        return all[start...]
+    }
+
+    /// Nothing earlier waits to be built: only then does a chat offer to read earlier messages from the desktop.
+    func showsAll<Entry>(_ all: [Entry], id: (Entry) -> String) -> Bool { shown(all, id: id).startIndex == all.startIndex }
+
+    /// Holds the start, so a new message never takes the oldest row away under somebody reading it. At the end it moves back
+    /// to a full page: a chat opens with what this phone had saved, and the rest arrives a moment later.
+    fileprivate func pin() {
+        guard let all = ids?(), !all.isEmpty else { return }
+        let page = max(0, all.count - Self.page)
+        if let from, let at = all.firstIndex(of: from), at <= page || !following { return }
+        if from != all[page] { from = all[page] }
+    }
+
+    /// The top is reached: the page before it, with the row that was first kept in its place.
+    private func earlier() {
+        guard top < 40, !byHand, !jumping, let from, let all = ids?(), let at = all.firstIndex(of: from), at > 0 else { return }
+        jumpNumber += 1
+        let number = jumpNumber
+        jumping = true
+        let hold = following ? (id: Self.end, anchor: UnitPoint.bottom) : (id: from, anchor: UnitPoint.top)
+        held = hold
+        self.from = all[max(0, at - Self.page)]
+        note("earlier rows")
+        Task {
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard number == jumpNumber else { return }
+                proxy?.scrollTo(hold.id, anchor: hold.anchor)
+            }
+            held = nil
+            jumping = false
+        }
+    }
+
+    /// An entry somebody jumps to is built first, with a few before it.
+    private func reveal(_ id: String) -> Bool {
+        guard let from, let all = ids?(), let at = all.firstIndex(of: id), let start = all.firstIndex(of: from), at < start else { return false }
+        held = nil
+        self.from = all[max(0, at - 10)]
+        return true
+    }
+
+    /// The longest way a jump glides. Further than this it goes straight there: gliding past rows that were never drawn,
+    /// while a reply grows under them, hung the app (F8).
+    static let glide: CGFloat = 1200
+
+    #if DEBUG
+    /// What moved the conversation, for the tap checks (Tools/screenshots.sh keeps it next to each recording).
+    private static let trace = Logger(subsystem: "app.kairos-agents.follow", category: "chat")
+    #endif
+
+    private func note(_ what: String) {
+        #if DEBUG
+        let line = "\(what) distance \(Int(distance)) following \(following) byHand \(byHand) jumping \(jumping)"
+        Self.trace.notice("\(line, privacy: .public)")
+        #endif
+    }
 
     var showsButton: Bool { !near && !following }
 
@@ -50,15 +138,18 @@ final class ChatFollow {
     /// To one entry (a search match, the first new reply). The end is not wanted any more, unless this lands near it.
     func toEntry(_ id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy) {
         following = false
-        go(to: id, anchor: anchor, proxy, animated: true)
+        let new = reveal(id)
+        go(to: id, anchor: anchor, proxy, animated: !new)
     }
 
     /// Rows far away have only a guessed height until they are drawn, so one jump can stop short. It is asked again until
     /// it is really there.
     private func go(to id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy, animated: Bool) {
+        let animated = animated && abs(distance) < Self.glide
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
+        note("jump to \(id), glides \(animated)")
         if animated {
             withAnimation(Motion.snappy) { proxy.scrollTo(id, anchor: anchor) }
         } else {
@@ -69,10 +160,10 @@ final class ChatFollow {
             var before = CGFloat.infinity
             for turn in 0..<15 {
                 guard number == jumpNumber else { return }
-                if id == Self.end ? endDrawn && (abs(distance) <= 20 || turn > 3 && distance <= 20) : abs(distance - before) < 1 { break }
+                if id == Self.end ? endDrawn && (abs(distance) <= 20 || turn > 3 && distance <= 20 && !past) : abs(distance - before) < 1 { break }
                 before = distance
                 // Left past the end, asking for the end again changes nothing: go by the newest entry.
-                if id == Self.end, !endDrawn, turn % 2 == 1, let last { proxy.scrollTo(last, anchor: .bottom) }
+                if id == Self.end, !endDrawn || past, turn % 2 == 1, let last { proxy.scrollTo(last, anchor: .bottom) }
                 proxy.scrollTo(id, anchor: anchor)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -116,6 +207,7 @@ final class ChatFollow {
         if new.count > old.count, new.last == old.last {
             // Earlier messages came in above.
             if let unseen = unseenFrom { unseenFrom = unseen + new.count - old.count }
+            earlier()
             return
         }
         if new.last != old.last || new.count != old.count {
@@ -131,9 +223,19 @@ final class ChatFollow {
 
     func moved(from old: Place, to new: Place, _ proxy: ScrollViewProxy) {
         distance = new.distance
+        offset = new.offset
+        top = new.top
+        if top < 40, old.top != new.top { earlier() }
+        if past, following, !jumping, !byHand {
+            note("past the end")
+            toEnd(proxy, animated: false)
+            return
+        }
+        if abs(new.offset - old.offset) > 60 { note("moved \(Int(old.offset)) to \(Int(new.offset)), the end was \(Int(old.distance)) away") }
         let isNear = new.distance < JumpToLatest.showsAfter
         if isNear {
-            if !jumping, !following { following = true }
+            // Back at the end only by going down to it: a conversation that got shorter for a moment is not a wish to follow.
+            if !jumping, !following, new.offset > old.offset { following = true; note("following again") }
             if unseenFrom != nil { unseenFrom = nil }
             // It was at the end, and something under the newest words grew by a little, or the keyboard came up.
             if following, !jumping, !byHand, old.distance <= 20, new.distance > 20, new.offset >= old.offset - 1 {
@@ -144,6 +246,7 @@ final class ChatFollow {
             // or the keyboard came up, and the end is still wanted.
             if byHand || new.offset < old.offset - 1 {
                 following = false
+                note("stopped following")
             } else {
                 toEnd(proxy, animated: false)
             }
@@ -159,20 +262,32 @@ final class ChatFollow {
             jumping = false
         }
         byHand = hand
+        if phase == .idle { earlier() }
     }
 
     nonisolated struct Place: Equatable, Sendable {
         var distance: CGFloat
         var offset: CGFloat
+        /// How far its first row is above the screen.
+        var top: CGFloat
     }
+}
+
+/// The rows of a conversation: all of them built, none with a guessed height. A lazy list guesses, and while a reply grew
+/// under somebody who scrolled up, its guesses and the scroll view moved each other for ever: the app froze (F8). A long
+/// chat stays quick because only its newest entries are handed over (`ChatFollow.shown`).
+struct ChatColumn<Content: View>: View {
+    var spacing: CGFloat = 14
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { VStack(alignment: .leading, spacing: spacing) { content() } }
 }
 
 extension View {
     /// A conversation opens at its end, and a short one sits there.
     ///
-    /// While a reply is being written the list is not also pinned to its end whenever its size changes: in a long lazy list
-    /// that pinning and the guessed heights of the rows above moved each other for ever, and the app froze when somebody
-    /// scrolled up (F8). `followsEnd` keeps the newest words in view then.
+    /// While a reply is being written the list is not also pinned to its end whenever its size changes: `followsEnd` keeps
+    /// the newest words in view then, and leaves somebody who reads higher up where they are.
     func opensAtEnd(_ anchor: UnitPoint = .bottom, writing: Bool) -> some View {
         defaultScrollAnchor(anchor, for: .initialOffset)
             .defaultScrollAnchor(anchor, for: .alignment)
@@ -180,11 +295,13 @@ extension View {
     }
 
     /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd(follow:)`.
+    /// - ids: every entry's id, for a conversation whose rows come from `follow.shown`.
     /// - replies: how many replies there are from an entry on, and the first one's id.
     func followsEnd(_ follow: ChatFollow, _ proxy: ScrollViewProxy, stamp: ChatFollowStamp, busy: Bool = false,
-                    arrived: Bool = false, steps: [StepLine] = [], replies: @escaping (Int) -> [String]) -> some View {
+                    arrived: Bool = false, steps: [StepLine] = [], ids: (() -> [String])? = nil,
+                    replies: @escaping (Int) -> [String]) -> some View {
         modifier(ChatFollowModifier(follow: follow, proxy: proxy, stamp: stamp, busy: busy, arrived: arrived, steps: steps,
-                                    replies: replies))
+                                    ids: ids, replies: replies))
     }
 }
 
@@ -206,6 +323,7 @@ private struct ChatFollowModifier: ViewModifier {
     let busy: Bool
     let arrived: Bool
     let steps: [StepLine]
+    let ids: (() -> [String])?
     let replies: (Int) -> [String]
 
     func body(content: Content) -> some View {
@@ -213,11 +331,18 @@ private struct ChatFollowModifier: ViewModifier {
             .onScrollPhaseChange { _, phase in follow.touched(phase) }
             .onScrollGeometryChange(for: ChatFollow.Place.self) { geometry in
                 .init(distance: (geometry.contentSize.height - geometry.visibleRect.maxY).rounded(),
-                      offset: geometry.contentOffset.y.rounded())
+                      offset: geometry.contentOffset.y.rounded(),
+                      top: (geometry.contentOffset.y + geometry.contentInsets.top).rounded())
             } action: { old, new in
                 follow.moved(from: old, to: new, proxy)
             }
+            .onChange(of: stamp, initial: true) {
+                follow.ids = ids
+                follow.pin()
+            }
             .onChange(of: stamp) { old, new in follow.changed(old, new, proxy) }
+            // In the same pass as the rows that came in above, so the place never jumps on screen.
+            .onChange(of: follow.from) { if let held = follow.held { proxy.scrollTo(held.id, anchor: held.anchor) } }
             .onChange(of: stamp.last, initial: true) { _, new in
                 follow.last = new
                 follow.proxy = proxy

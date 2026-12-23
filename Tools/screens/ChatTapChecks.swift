@@ -169,6 +169,59 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertFalse(peek.exists, "The peek stayed")
     }
 
+    /// Up and down eight times while a reply is written: what a reader does, and what hung the app (F8).
+    @MainActor
+    private func upAndDown(_ screen: String, page: String = "0") {
+        open("-kScreen", screen, "-kStream", "3", "-kChatPage", page)
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(12)
+        let list = app.scrollViews.firstMatch
+        for round in 1...8 {
+            for step in 1...6 {
+                let began = Date()
+                if step <= 3 { list.swipeDown(velocity: .fast) } else { list.swipeUp(velocity: .fast) }
+                let took = Date().timeIntervalSince(began)
+                XCTAssertLessThan(took, 40, "Froze in round \(round), swipe \(step): \(Int(took)) s")
+            }
+        }
+    }
+
+    @MainActor
+    func testUpDown() { upAndDown("openlong") }
+    @MainActor
+    func testUpDownBot() { upAndDown("bot") }
+    /// Earlier rows keep coming in above while the reply grows below.
+    @MainActor
+    func testUpDownPages() { upAndDown("openlong", page: "8") }
+
+    /// A long chat builds its newest messages first. Scrolling up brings the earlier ones, a page at a time, and what was
+    /// being read stays on screen; the way back to the end is as before.
+    @MainActor
+    func testEarlierMessages() {
+        open("-kScreen", "openlong", "-kChatPage", "12")
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(4)
+        func asked(_ step: Int) -> XCUIElement { app.staticTexts["What is step \(step)?"].firstMatch }
+        XCTAssertTrue(asked(23).isHittable, "It did not open at its end")
+        XCTAssertFalse(asked(10).exists, "It built everything at once")
+        let list = app.scrollViews.firstMatch
+        var seen = 23
+        for _ in 1...60 where !(asked(1).exists && asked(1).isHittable) {
+            let before = (1...23).filter { asked($0).exists && asked($0).isHittable }.min() ?? seen
+            list.swipeDown()
+            let after = (1...23).filter { asked($0).exists && asked($0).isHittable }.min() ?? before
+            XCTAssertLessThanOrEqual(after, before + 1, "It lost its place: from step \(before) to step \(after)")
+            XCTAssertGreaterThanOrEqual(after, before - 6, "It jumped past messages: from step \(before) to step \(after)")
+            seen = after
+        }
+        XCTAssertTrue(asked(1).isHittable, "The first message never came")
+        let jump = app.buttons["Jump to latest"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 5), "No scroll-down button")
+        jump.tap()
+        sleep(2)
+        XCTAssertTrue(asked(23).isHittable, "It did not go back to the end")
+    }
+
     /// Kip's chat has the same button, and a reply never pulls back someone reading higher up.
     @MainActor
     func testScrollButtonBot() {
