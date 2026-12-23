@@ -1006,7 +1006,7 @@ struct FindBar: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($focused)
-                .onSubmit(next)
+                .onSubmit(previous)
             Text(query.isEmpty ? "" : (count == 0 ? "No matches" : "\(position) of \(count)"))
                 .font(KFont.ui(12.5, relativeTo: .caption))
                 .foregroundStyle(Palette.inkFaint)

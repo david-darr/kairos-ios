@@ -138,7 +138,8 @@ private struct ModelChatScreen: View {
             .opensAtEnd(chat.id == nil ? .top : .bottom, writing: chat.isBusy)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: findAt) { scrollToMatch(proxy) }
-            .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
+            // The newest match first: the oldest would build the whole of a long chat for one letter.
+            .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
@@ -773,7 +774,7 @@ private struct ModelChatScreen: View {
                 let busy = chat.isBusy, newest = transcript.last?.id
                 ForEach(follow.shown(transcript, id: \.id)) { entry in
                     let state = ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
-                    ChatRow(entry: entry, state: state) { line(entry, state) }.equatable()
+                    ChatRow(entry: entry, state: state) { line(entry, state) }.equatable().id(entry.id)
                 }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in

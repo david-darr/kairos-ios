@@ -80,9 +80,19 @@ final class ChatFollow {
         if from != all[page] { from = all[page] }
     }
 
+    /// Back at the end after reading far up, or after a search went far back: the newest page again. Every row built is laid
+    /// out again for each word that arrives, so a long chat would stay slow until it was opened again.
+    private func trim() {
+        guard following, near, !byHand, !jumping, let from, let all = ids?(), let at = all.firstIndex(of: from),
+              at < all.count - 2 * Self.page else { return }
+        held = (id: Self.end, anchor: .bottom)
+        self.from = all[all.count - Self.page]
+        note("one page again")
+    }
+
     /// The top is reached: the page before it, with the row that was first kept in its place.
-    private func earlier() {
-        guard top < 40, !byHand, !jumping, let from, let all = ids?(), let at = all.firstIndex(of: from), at > 0 else { return }
+    private func earlier(within reach: CGFloat = 40) {
+        guard top < reach, !byHand, !jumping, let from, let all = ids?(), let at = all.firstIndex(of: from), at > 0 else { return }
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
@@ -146,6 +156,7 @@ final class ChatFollow {
     /// it is really there.
     private func go(to id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy, animated: Bool) {
         let animated = animated && abs(distance) < Self.glide
+        held = nil
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
@@ -170,12 +181,14 @@ final class ChatFollow {
             guard number == jumpNumber else { return }
             jumping = false
             if near { following = true }
+            if id == Self.end { trim() }
         }
     }
 
     /// A tall row is about to get much shorter (the open list on a card): its top first, so it is still on screen after.
     func lift(_ id: String) {
         guard let proxy else { return }
+        held = nil
         jumpNumber += 1
         jumping = true
         proxy.scrollTo(id, anchor: .top)
@@ -184,6 +197,7 @@ final class ChatFollow {
     /// It has closed: the end again, or the row where more was said after it.
     func settle(_ id: String) {
         guard let proxy else { return }
+        held = nil
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
@@ -205,9 +219,9 @@ final class ChatFollow {
         // The first read is not news: the chat opens at its end (defaultScrollAnchor), with nothing to move.
         guard old.count > 0 else { return }
         if new.count > old.count, new.last == old.last {
-            // Earlier messages came in above.
+            // Earlier messages came in above. The button that asked for them can be tapped while it is not quite at the top.
             if let unseen = unseenFrom { unseenFrom = unseen + new.count - old.count }
-            earlier()
+            earlier(within: 120)
             return
         }
         if new.last != old.last || new.count != old.count {
@@ -258,6 +272,7 @@ final class ChatFollow {
         let hand = phase == .tracking || phase == .interacting || phase == .decelerating
         if hand, !byHand {
             // A finger always wins over a jump.
+            held = nil
             jumpNumber += 1
             jumping = false
         }

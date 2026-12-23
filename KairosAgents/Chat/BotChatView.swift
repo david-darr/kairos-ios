@@ -97,7 +97,8 @@ private struct BotChatScreen: View {
             .opensAtEnd(writing: chat.isBusy)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: findAt) { scrollToMatch(proxy) }
-            .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
+            // The newest match first: the oldest would build the whole of a long chat for one letter.
+            .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                mine: transcript.last?.kind == .mine, growth: transcript.last?.text.utf8.count ?? 0),

@@ -189,8 +189,11 @@ final class RestartUpdate {
         watch?.cancel()
         watch = Task { [weak self, host] in
             while !Task.isCancelled {
+                let asleep = ContinuousClock.now
                 try? await Task.sleep(for: host.every)
                 guard !Task.isCancelled else { return }
+                // Much longer than asked: the app was closed meanwhile, also with this screen left.
+                if ContinuousClock.now - asleep > host.every + .seconds(5) { self?.cameBack() }
                 let running = await host.running()
                 guard let self, !Task.isCancelled, case .restarting = self.card else { return }
                 if running == version { self.settle(.back(version)); return }

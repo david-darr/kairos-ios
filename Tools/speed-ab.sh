@@ -1,9 +1,9 @@
 #!/bin/bash
-# MEASURING ONLY, never to be merged: this branch against eb9121f on the same Mac and simulator, turn about.
+# MEASURING ONLY, never to be merged: this branch against area/night-48 on the same Mac and simulator, turn about.
 set -uo pipefail
 UDID="$1"; OUT="$2"; TURNS="${TURNS:-6}"
 BUNDLE="app.kairos-agents.mobile"
-BASE=eb9121f0c9cc1470fe0d47a729a39eeeccc0c5e3
+BASE="$(git ls-remote origin area/night-48 | cut -f1)"
 HERE="$PWD"
 build() {
   sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
@@ -13,6 +13,7 @@ build() {
     -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
     CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep error: build.log | head; exit 1; }
 }
+echo "Before is $BASE"
 git fetch --depth 1 origin "$BASE"
 git worktree add "$RUNNER_TEMP/base" "$BASE"
 (cd "$RUNNER_TEMP/base" && build) || exit 1
