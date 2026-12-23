@@ -122,6 +122,23 @@ if [ "${AREA:-}" = "pickers" ]; then
   exit 0
 fi
 
+# While a tap check runs: when the app keeps a processor full for 15 seconds, write down what it is doing (its call stacks).
+ROUND=0
+hangwatch() {
+  local busy=0 taken=0 pid cpu
+  while sleep 3; do
+    pid=$(pgrep -f "/KairosAgents.app/KairosAgents" | head -1 || true)
+    [ -n "$pid" ] || { busy=0; continue; }
+    cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' | cut -d. -f1 || true)
+    if [ "${cpu:-0}" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
+    if [ "$busy" -ge 5 ] && [ "$taken" -lt 2 ]; then
+      taken=$((taken + 1)); busy=0
+      echo "BUSY $1: $cpu% (sampled)"
+      sample "$pid" 3 -file "$OUT/$1-busy-$taken.txt" >/dev/null 2>&1 || true
+    fi
+  done
+}
+
 # AREA=chat-taps taps real controls in a chat (Tools/screens/ChatTapChecks.swift), one test at a time, each recorded.
 # TESTS="testA testB" runs only those.
 if [ "${AREA:-}" = "chat-taps" ]; then
@@ -134,15 +151,20 @@ if [ "${AREA:-}" = "chat-taps" ]; then
   for name in ${TESTS:-$(grep -oE 'func test[A-Za-z0-9]+' Tools/screens/ChatTapChecks.swift | cut -d' ' -f2)}; do
     case "$name" in *ReduceMotion) STILL=true ;; *) STILL=false ;; esac
     xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$STILL"
-    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$name.mp4" >/dev/null 2>&1 &
+    # The same test named again keeps its own files.
+    ROUND=$((ROUND + 1)); FILE="$name"; [ -e "$OUT/$name.log" ] && FILE="$name-$ROUND"
+    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$FILE.mp4" >/dev/null 2>&1 &
     RECORDER=$!
+    hangwatch "$FILE" &
+    WATCH=$!
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
       -only-testing:"KairosIPadScreenshots/ChatTapChecks/$name" -destination "platform=iOS Simulator,id=$UDID" \
-      -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$OUT/$name.log" 2>&1; then
+      -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$OUT/$FILE.log" 2>&1; then
       echo "PASS $name"
     else
-      echo "FAIL $name"; grep -E "error:|failed" "$OUT/$name.log" | sort -u | head -8 || true; BAD=1
+      echo "FAIL $name"; grep -E "error:|failed" "$OUT/$FILE.log" | sort -u | head -8 || true; BAD=1
     fi
+    kill "$WATCH" 2>/dev/null || true
     kill -INT "$RECORDER" || true
     wait "$RECORDER" || true
   done
