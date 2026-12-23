@@ -159,7 +159,7 @@ enum BotRoomFilesChecks {
                     // The person takes the lost one out and sends.
                     if let last = tray.items.last { tray.remove(last) }
                     live.send(room)
-                    try expect(await waitUntil { live.outgoing.isEmpty && tray.isEmpty && live.drafts[room] == "" }, "not sent after")
+                    try expect(await waitUntil { live.outgoing.isEmpty && tray.isEmpty && (live.drafts[room] ?? "").isEmpty }, "not sent after")
                     try expect((ids(sends.last) ?? []) == Array(picked.dropLast()) && sends.count == 2, "then sent \(sends)")
                     try expect(live.lost[room] == nil, "it still says so after the next send")
                 }
