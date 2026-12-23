@@ -246,6 +246,8 @@ struct CallOrb: View {
     let state: CallOrbState
     var level: Double = 0
     var size: CGFloat = 220
+    /// Its size while an approval's card shares the screen.
+    static let beside: CGFloat = 84
     /// A bot's call: its own face stands in the sky where Kairos's eyes are (B-Call, K-Call).
     var bot: Bot? = nil
     @Environment(\.colorScheme) private var scheme
@@ -354,6 +356,7 @@ struct CallBState: Equatable {
 struct CallBView: View {
     let sessionID: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
@@ -375,6 +378,8 @@ struct CallBView: View {
     }
     private var live: Bool { voice.isLive(session?.uuid) }
     private var chat: ModelChatState? { ChatStore.shared.knownModelChat(sessionID) }
+    /// An approval's card is on screen: the orb and the captions make room for it.
+    private var approving: Bool { voice.approver.request != nil }
 
     private var state: CallBState {
         CallBState.derive(phase: live ? voice.phase : .connecting, muted: calls.muted, live: live, captions: captions,
@@ -384,15 +389,29 @@ struct CallBView: View {
     var body: some View {
         VStack(spacing: 0) {
             top
+            if voice.share.isOn {
+                CallShareTile(share: voice.share) { voice.hideCamera() }
+            } else if let note = voice.share.note {
+                NoteLine(text: note).padding(.horizontal, 20).padding(.top, 10)
+            }
             middle
+            CallApprovalPanel(approver: voice.approver) { request, choice, failed in
+                CallSession.answer(request, choice, session: calls.session, failed: failed)
+            }
             bottom
         }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         .sheet(isPresented: $showSettings) { CallBSettingsSheet().presentationDetents([.medium]) }
+        .callCameraNotice(voice.share)
         .onAppear {
             if calls.callScreenAppeared(for: CallCenter.chatCallBot.id) { calls.startChatCall(sessionID: sessionID, present: false) }
         }
-        .onDisappear { calls.screenVisible = false }
+        .onDisappear {
+            calls.screenVisible = false
+            // The person can no longer see what the camera shows, so nobody does.
+            voice.hideCamera()
+        }
+        .onChange(of: phase) { if phase == .background { voice.hideCamera() } }
         .onChange(of: calls.session == nil) {
             if calls.session == nil, failure == nil { dismiss() }
         }
@@ -420,8 +439,8 @@ struct CallBView: View {
     }
 
     private var middle: some View {
-        VStack(spacing: 44) {
-            CallOrb(state: state.orb, level: live && !calls.muted ? voice.level : 0)
+        VStack(spacing: approving ? 14 : 44) {
+            CallOrb(state: state.orb, level: live && !calls.muted ? voice.level : 0, size: approving ? CallOrb.beside : 220)
             VStack(spacing: 8) {
                 Text(state.word)
                     .font(KFont.ui(12, .medium, relativeTo: .caption))
@@ -448,14 +467,16 @@ struct CallBView: View {
                         .font(KFont.ui(state.orb == .muted ? 15 : CallBPrefs.captionPoints(captionSize)))
                         .foregroundStyle(state.orb == .muted || state.captionIsYou ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
-                        .lineLimit(4)
+                        .lineLimit(approving ? 2 : 4)
                         .accessibilityLabel(state.captionIsYou ? "You: \(caption)" : caption)
                 }
             }
-            .frame(minHeight: 70, alignment: .top)
+            .frame(minHeight: approving ? 0 : 70, alignment: .top)
         }
         .padding(.horizontal, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, approving ? 12 : 0)
+        .frame(maxWidth: .infinity, maxHeight: approving ? nil : .infinity)
+        .animation(Motion.gentle, value: approving)
     }
 
     // "Type to Kairos" with +, Mute, End.
@@ -535,8 +556,8 @@ struct CallBView: View {
 }
 
 /// The + menu in a call. Camera, Photos and Files add to the chat: the call minimises to its chat, whose picker opens.
-/// Connectors, Live video and Share screen are drawn but not built yet (see the hand-over: they wait on the phone's
-/// connectors drawer and on David's decision about sending camera or screen pictures to the model).
+/// Live video shows the camera to the call (CallShare.swift), on a desktop that takes it. Connectors and Share screen are
+/// drawn but not built: showing other apps needs a broadcast extension, with its own signing profile from Apple.
 private struct CallBPlusItems: View {
     let sessionID: String
     let minimize: () -> Void
@@ -545,6 +566,13 @@ private struct CallBPlusItems: View {
         Button("Camera", systemImage: "camera") { attach(.camera) }
         Button("Photos", systemImage: "photo") { attach(.photos) }
         Button("Files", systemImage: "paperclip") { attach(.files) }
+        if CallSession.shared.share.offered {
+            if CallSession.shared.share.isOn {
+                Button("Stop live video", systemImage: "video.slash") { CallSession.shared.hideCamera() }
+            } else {
+                Button("Live video", systemImage: "video") { Task { await CallSession.shared.showCamera() } }
+            }
+        }
     }
 
     private func attach(_ kind: CallCenter.Attach) {

@@ -101,20 +101,24 @@ struct CallView: View {
         CallScreenState.derive(
             hasSession: session != nil, realCall: CallAudioBridge.hasVoice(), voiceLive: live,
             voiceEnding: live && voice.phase == .ending, onHold: live && voice.phase == .paused,
-            voiceStatus: live ? voice.status(botName: shown.name, muted: calls.muted) : nil,
+            voiceStatus: live ? voice.status(botName: voice.speaking?.name ?? shown.name, muted: calls.muted) : nil,
             voiceLine: live ? voice.line : nil, voiceOpenedAt: live ? voice.openedAt : nil,
             connectedAt: session?.connectedAt, failure: failure?.message)
     }
+
+    private var room: CallRoom? { session?.room ?? failure?.room }
 
     /// The desktop may name the bot after a ring is answered: its own name and face.
     private var shown: Bot { session?.bot ?? failure?.bot ?? bot }
 
     var body: some View {
         CallScreen(
-            bot: shown, state: state, muted: calls.muted, speaker: calls.speaker,
+            bot: shown, face: live ? voice.speaking : nil, hint: live ? room?.hint : nil, state: state, muted: calls.muted, speaker: calls.speaker,
             level: live && !calls.muted ? voice.level : nil,
             orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
             type: typeIn,
+            approver: voice.approver,
+            answer: { request, choice, failed in CallSession.answer(request, choice, session: calls.session, failed: failed) },
             minimize: minimize,
             toggleSpeaker: { calls.toggleSpeaker() },
             toggleMute: { calls.toggleMute() },
@@ -124,6 +128,7 @@ struct CallView: View {
             },
             tryAgain: {
                 let again = failure
+                if let room = again?.room { return calls.startRoomCall(room, present: false) }
                 calls.startCall(with: again?.bot ?? bot, present: false, chatID: again?.chatID ?? chatID)
             },
             close: {
@@ -134,7 +139,8 @@ struct CallView: View {
             .onAppear {
                 // The screen brought up for a failure says why and never dials by itself. Any other call screen
                 // dials, even with an old failure for this bot that no screen showed.
-                if calls.callScreenAppeared(for: bot.id) { calls.startCall(with: bot, present: false, chatID: chatID) }
+                // A room's call was already begun when its screen comes up (startRoomCall).
+                if calls.callScreenAppeared(for: bot.id), calls.session?.room == nil { calls.startCall(with: bot, present: false, chatID: chatID) }
             }
             .onDisappear { calls.screenVisible = false }
             .onChange(of: calls.session == nil) {
@@ -154,6 +160,10 @@ struct CallView: View {
 /// The call screen as drawn, for any state. `CallView` feeds it the real call; debug pictures feed it one state.
 struct CallScreen: View {
     let bot: Bot
+    /// In a room's call: the bot answering, whose face stands in the sky. nil shows `bot`'s.
+    var face: Bot? = nil
+    /// A quiet line while nobody has said anything yet (a room: who is here).
+    var hint: String? = nil
     let state: CallScreenState
     let muted: Bool
     let speaker: Bool
@@ -165,6 +175,9 @@ struct CallScreen: View {
     var captionIsYou = false
     /// Sends typed words into the call. nil hides the box: there is no live voice to send them to.
     var type: ((String) async -> Bool)? = nil
+    /// An approval waiting in the bot's conversation, answered here with its buttons or by voice.
+    var approver: CallApprover? = nil
+    var answer: (PendingRequest, PendingRequest.Choice, @escaping (String) -> Void) -> Void = { _, _, _ in }
     let minimize: () -> Void
     let toggleSpeaker: () -> Void
     let toggleMute: () -> Void
@@ -176,11 +189,14 @@ struct CallScreen: View {
     @State private var showSettings = false
 
     private var failed: Bool { state.stage == .failed }
+    /// An approval's card is on screen: the orb and the captions make room for it.
+    private var approving: Bool { !failed && approver?.request != nil }
 
     var body: some View {
         VStack(spacing: 0) {
             top
             middle
+            if !failed, let approver { CallApprovalPanel(approver: approver, answer: answer) }
             if failed { failedButtons } else { keys }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -237,12 +253,12 @@ struct CallScreen: View {
     private var line: (text: String, quiet: Bool)? {
         if let line = state.line { return (line, false) }
         if muted, state.openedAt != nil { return ("\(bot.name) can’t hear you. Type, or unmute.", true) }
-        return caption.map { ($0, captionIsYou) }
+        return caption.map { ($0, captionIsYou) } ?? hint.map { ($0, true) }
     }
 
     private var middle: some View {
-        VStack(spacing: 44) {
-            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, bot: bot)
+        VStack(spacing: approving ? 14 : 44) {
+            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, size: approving ? CallOrb.beside : 220, bot: face ?? bot)
             VStack(spacing: 8) {
                 Text(word)
                     .font(KFont.ui(12, .medium, relativeTo: .caption))
@@ -255,15 +271,17 @@ struct CallScreen: View {
                         .font(KFont.ui(caption == nil || line.quiet ? 16 : CallBPrefs.captionPoints(captionSize)))
                         .foregroundStyle(line.quiet ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
-                        .lineLimit(5)
+                        .lineLimit(approving ? 2 : 5)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
             }
-            .frame(minHeight: 70, alignment: .top)
+            .frame(minHeight: approving ? 0 : 70, alignment: .top)
         }
         .padding(.horizontal, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, approving ? 12 : 0)
+        .frame(maxWidth: .infinity, maxHeight: approving ? nil : .infinity)
+        .animation(Motion.gentle, value: approving)
     }
 
     // "Type to Scout", Mute, End.

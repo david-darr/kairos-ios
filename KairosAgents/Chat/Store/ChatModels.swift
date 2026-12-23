@@ -335,6 +335,18 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
 
     /// "Run a command?" has the terminal's mark.
     var isCommand: Bool { title.localizedCaseInsensitiveContains("command") }
+
+    /// A bot card's live request on the desktop, when the desktop names it.
+    var liveID: String?
+
+    /// The id a voice approval names: the desktop's own request, never a card's.
+    var voiceID: String? {
+        switch channel {
+        case .permission: return id
+        case .botCard: return liveID
+        case .sample: return nil
+        }
+    }
 }
 
 /// What the person picked for one question: options, and optionally their own words.

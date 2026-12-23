@@ -30,9 +30,17 @@ enum NativeDebug {
         case "call": return AnyView(CallView(bot: SampleData.kip))
         case "call-pill": return AnyView(CallPillPage())
         #if DEBUG
+        case let name where name.hasPrefix("call-approve-"):
+            return CallApprovePage.Look(rawValue: String(name.dropFirst("call-approve-".count))).map { AnyView(CallApprovePage(look: $0)) }
+        case "call-voice-checks": return AnyView(ChecksPage(title: "Calls by voice", run: CallVoiceChecks.run))
+        case "call-voice-checks-2": return AnyView(ChecksPage(title: "Calls by voice", page: 2, run: CallVoiceChecks.run))
+        case "call-voice-checks-3": return AnyView(ChecksPage(title: "Calls by voice", page: 3, run: CallVoiceChecks.run))
         case "call-connecting": return AnyView(CallStatePage(state: CallChecks.connecting))
         case "call-live": return AnyView(CallStatePage(state: CallChecks.listening, level: 0.55))
         case "call-failed": return AnyView(CallStatePage(state: CallChecks.failed))
+        case "call-room": return AnyView(CallRoomPage(speaking: false))
+        case "call-room-speaking": return AnyView(CallRoomPage(speaking: true))
+        case "call-video": return AnyView(CallSharePage())
         case "call-checks": return AnyView(ChecksPage(title: "Calls", run: CallChecks.run))
         case "call-checks-2": return AnyView(ChecksPage(title: "Calls", page: 2, run: CallChecks.run))
         #endif

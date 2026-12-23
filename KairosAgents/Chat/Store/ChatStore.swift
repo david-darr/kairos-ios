@@ -1276,12 +1276,14 @@ final class ModelChatState {
 
     // MARK: Requests
 
-    func answer(_ request: PendingRequest, choice: PendingRequest.Choice) {
+    /// `failed` hears why the answer did not go through, for a screen over the chat that cannot show its notice.
+    func answer(_ request: PendingRequest, choice: PendingRequest.Choice, failed: ((String) -> Void)? = nil) {
         Task {
             do {
                 try await store.source.answer(request, choice: choice)
             } catch {
                 notice = error.plainWords
+                failed?(error.plainWords)
             }
         }
     }
@@ -1922,13 +1924,15 @@ final class BotChatState {
 
     // MARK: Requests
 
-    func answer(_ request: PendingRequest, choice: PendingRequest.Choice) {
+    /// `failed` hears why the answer did not go through, for a screen over the chat that cannot show its notice.
+    func answer(_ request: PendingRequest, choice: PendingRequest.Choice, failed: ((String) -> Void)? = nil) {
         Task {
             do {
                 try await store.source.answer(request, choice: choice)
                 cardRequests.removeAll { $0.id == request.id }
             } catch {
                 notice = error.plainWords
+                failed?(error.plainWords)
             }
         }
     }

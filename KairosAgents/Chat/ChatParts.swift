@@ -301,11 +301,26 @@ nonisolated struct RequestChoices: Equatable, Sendable {
     }
 }
 
+/// What an approval's card says while a call can take the answer by voice.
+struct RequestVoice: Equatable {
+    /// The words that approve it. nil: this one is answered with the buttons.
+    var phrase: String?
+    /// "Listening. Say “no” to decline."
+    var status: String?
+    /// What became of the last words: "Didn’t catch that…".
+    var note: String?
+    var listening = false
+    /// Answered by voice: true approved, false declined. The buttons are done.
+    var settled: Bool?
+}
+
 /// An approval or a question from the model or a bot, answered right in the conversation.
 struct RequestCard: View {
     let request: PendingRequest
     let onChoice: (PendingRequest.Choice) -> Void
     let onRespond: (_ answers: [String: QuestionAnswer], _ skip: Bool) -> Void
+    /// On a call only: the phrase to say, and how it went.
+    var voice: RequestVoice? = nil
 
     @State private var answers: [String: QuestionAnswer] = [:]
     @State private var sent = false
@@ -359,11 +374,17 @@ struct RequestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let voice, !sent, voice.settled == nil { spoken(voice) }
+
             if sent {
                 Label("Sent", systemImage: "checkmark.circle.fill")
                     .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
                     .foregroundStyle(Palette.success)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
+            } else if let voice, let approved = voice.settled {
+                Label(voice.note ?? (approved ? "Approved." : "Declined."), systemImage: approved ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(approved ? Palette.success : Palette.inkDim)
             } else if request.kind == .question {
                 questions
             } else {
@@ -376,6 +397,35 @@ struct RequestCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.2))
         .animation(Motion.bouncy, value: sent)
         .onChange(of: request.id) { sent = false; answers = [:]; wholeTarget = false }
+    }
+
+    /// The phrase that approves it, and what the call is doing or made of the last words.
+    private func spoken(_ voice: RequestVoice) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if voice.phrase != nil {
+                Image(systemName: voice.listening ? "waveform" : "speaker.wave.2")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.goldText)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                if let phrase = voice.phrase {
+                    Text("To approve, say “\(phrase)”")
+                        .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.ink)
+                }
+                if let line = voice.note ?? voice.status {
+                    Text(line)
+                        .font(KFont.ui(13.5, relativeTo: .footnote))
+                        .foregroundStyle(voice.note == nil ? Palette.inkFaint : Palette.ink)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// No and yes beside each other, yes the wider; any longer-lasting yes is a quiet line under them. Words too long for

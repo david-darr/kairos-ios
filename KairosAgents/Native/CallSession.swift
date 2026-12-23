@@ -49,6 +49,8 @@ final class CallSession {
     private(set) var callID: UUID?
     /// The private captions line (Call B): the sentence Kairos is saying now, or the person's last words. Never saved.
     private(set) var caption: String?
+    /// In a room's call: the bot answering now, or the last one that did (agent_calls.py: the "speaker" line of a turn).
+    private(set) var speaking: Bot?
     /// Who `caption` is: true while it is the person's own words.
     private(set) var captionIsYou = false
 
@@ -81,17 +83,20 @@ final class CallSession {
         let revision: Int
         let during: Bool
         let asked: Bool
+        /// An approval was being answered by voice when it ended.
+        var approval: CallApprover.Spoken? = nil
     }
 
-    private struct Sentence {
-        let index: Int
-        let raw: String
+    /// A reply kept until the person has finished: its words, or its pieces when the desktop phrased it.
+    private struct KeptReply {
         let text: String
-        var started = false
-        var done = false
-        var began = false
-        var held: [(Data, Double)] = []
+        let pieces: [CallPiece]
     }
+
+    /// Answering an approval by voice (the desktop's voice_approval). Idle on a desktop without it.
+    let approver = CallApprover()
+    /// Live video: the phone's camera, one picture for each turn.
+    let share = CallShare()
 
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var info: CallAudioStart?
@@ -105,6 +110,10 @@ final class CallSession {
     @ObservationIgnored private var recordEnded = false
     @ObservationIgnored private var speechModel = ""
     @ObservationIgnored private var voice: CallVoiceChoice = .device
+    /// In a room's call: each bot's own voice.
+    @ObservationIgnored private var roomVoices: [String: CallVoiceChoice] = [:]
+    /// The desktop phrases its replies for its own voice, and that voice speaks this call (voice_natural).
+    @ObservationIgnored private var phrased = false
     @ObservationIgnored private var smartTurn = false
     @ObservationIgnored private var turnFailures = 0
     /// Transcriptions and turns that failed in a row; three and the call cannot go on.
@@ -132,11 +141,16 @@ final class CallSession {
     @ObservationIgnored private var texts: [String] = []
     @ObservationIgnored private var workUpdates: [String] = []
     @ObservationIgnored private var announced: Set<String> = []
-    @ObservationIgnored private var deferredReply: String?
+    @ObservationIgnored private var deferredReply: KeptReply?
     @ObservationIgnored private var utterance: (during: Bool, asked: Bool) = (false, false)
+    /// When the microphone last opened, when the person began to speak, and when the call's own voice last stopped:
+    /// what an answer by voice is checked against, so the phone never hears itself.
+    @ObservationIgnored private var micOpened: Date?
+    @ObservationIgnored private var speechBegan: Date?
+    @ObservationIgnored private var voiceEnded: Date?
 
     // The bot's voice: sentences of the reply now playing.
-    @ObservationIgnored private var sentences: [Sentence] = []
+    @ObservationIgnored private var sentences: [CallSentence] = []
     @ObservationIgnored private var head = 0
     @ObservationIgnored private var replyFinished = false
     @ObservationIgnored private var replyEndSent = false
@@ -152,6 +166,7 @@ final class CallSession {
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     @ObservationIgnored private var transcribeTask: Task<Void, Never>?
     @ObservationIgnored private var flushTimer: Task<Void, Never>?
@@ -163,6 +178,24 @@ final class CallSession {
     private let heldLimit = 24_000_000
 
     private init() {}
+
+    #if DEBUG
+    /// Answers given on the call screen's card, for the made-up call (CallVoiceChecks.swift).
+    static var debugAnswers: [String] = []
+
+    /// The made-up call reads as a live one: listening, or saying `words`.
+    func debugLive(_ id: UUID?) {
+        callID = id
+        phase = .listening
+        openedAt = Date().addingTimeInterval(-83)
+    }
+
+    func debugSpeak(_ words: String?) {
+        phase = words == nil ? .listening : .speaking
+        caption = words
+        captionIsYou = false
+    }
+    #endif
 
     // MARK: The call center's bridge
 
@@ -228,6 +261,11 @@ final class CallSession {
 
     /// Whether the words waiting to be sent were typed, spoken, or both (a turn is marked typed only if all were typed).
     private var batchTyped = false
+    /// What is being said now began over the call's own voice.
+    @ObservationIgnored private var overVoice = false
+    @ObservationIgnored private let ear = CallEar()
+    @ObservationIgnored private var earReady = false
+    @ObservationIgnored private var askingEar = false
     private var batchSpoken = false
 
     /// Tell the desktop what Call settings say about this call's transcript. At the start only what differs from the
@@ -249,6 +287,7 @@ final class CallSession {
             // Capture stops and the segmenter forgets the half-said sentence, so no end of it will ever come.
             speechActive = false
             utterance = (false, false)
+            overVoice = false
             level = 0
         }
         applyMicrophone()
@@ -295,7 +334,8 @@ final class CallSession {
         // A Chats session's call (CallCenter.startChatCall) has no bot: agent_id is "", the parent is that session, and
         // the connection and voice are the defaults with no bot's own, as the desktop's call bar picks them.
         let chatCall = session.chatCall
-        let botID = chatCall ? "" : session.bot.id
+        let room = session.room
+        let botID = chatCall ? "" : room?.opener ?? session.bot.id
         guard chatCall || !botID.isEmpty else {
             fail("The call could not start. Try again.")
             return
@@ -306,9 +346,13 @@ final class CallSession {
             async let catalog = try? client.callVoices()
             async let roster = client.agentRoster()
             async let settings = try? client.callLiveSettings()
+            async let features = try? client.callFeatures()
+            async let phrases = try? client.callPhrases()
             let speech = try await status, connections = try await choices, bots = try await roster
-            let voices = await catalog, live = await settings
+            let voices = await catalog, live = await settings, pieces = await phrases
+            let extras = await features
             guard current(mine) else { return }
+            share.offered = (extras ?? nil)?.callLiveVideo == true && room == nil
             let agent = chatCall ? nil : bots.first(where: { $0.id == botID })
             if !chatCall && agent == nil {
                 fail("This bot is not on your desktop any more.")
@@ -324,6 +368,12 @@ final class CallSession {
             }
             speechModel = model
             voice = CallDefaults.voice(voices, botVoice: agent?.voiceId)
+            if let room {
+                roomVoices = Dictionary(uniqueKeysWithValues: room.members.map { member in
+                    (member.id, CallDefaults.voice(voices, botVoice: bots.first { $0.id == member.id }?.voiceId))
+                })
+            }
+            if case .neural = voice { phrased = pieces == true } else { phrased = false }
             idleMinutes = max(1, min(60, live?.idleMinutes ?? 5))
             smartTurn = speech.turnDetect?.ready == true
             if agent?.callMode == "realtime" || agent?.callMode == "live" {
@@ -336,6 +386,8 @@ final class CallSession {
                     return
                 }
                 parent = sessionID
+            } else if let room {
+                parent = room.id
             } else {
                 parent = try await conversationID(client, botID: botID, known: session.chatID)
             }
@@ -348,11 +400,11 @@ final class CallSession {
             let opened = Task { () async throws -> (CallRecordDTO, Bool) in
                 do {
                     let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: ring)
+                                                          model: talkModel, ringID: ring, roomID: room?.id)
                     return (made, ring != nil)
                 } catch APIError.server(let code, _) where code == 409 && ring != nil {
                     let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: nil)
+                                                          model: talkModel, ringID: nil, roomID: room?.id)
                     return (made, false)
                 }
             }
@@ -396,6 +448,7 @@ final class CallSession {
             lastActivity = Date()
             CallCenter.shared.voiceOpened(info.callID)
             watchTask = Task { await self.watch(mine) }
+            approvalTask = Task { await self.watchApprovals(mine) }
             listen()
             if opening {
                 workUpdates.append("ring-opening")
@@ -489,7 +542,7 @@ final class CallSession {
 
     /// At most `limit` Unicode code points: the desktop counts a text's length that way (pydantic's max_length),
     /// not in Swift's characters, so an emoji or an accent can never push a text past its limit.
-    static func clip(_ text: String, _ limit: Int) -> String {
+    nonisolated static func clip(_ text: String, _ limit: Int) -> String {
         var scalars = String.UnicodeScalarView()
         scalars.append(contentsOf: text.unicodeScalars.prefix(limit))
         return String(scalars)
@@ -510,8 +563,12 @@ final class CallSession {
     private func teardown() {
         epoch += 1
         active = false
-        for task in [setupTask, eventsTask, pollTask, watchTask, turnTask, transcribeTask, flushTimer] { task?.cancel() }
-        setupTask = nil; eventsTask = nil; pollTask = nil; watchTask = nil; turnTask = nil; transcribeTask = nil; flushTimer = nil
+        for task in [setupTask, eventsTask, pollTask, watchTask, approvalTask, turnTask, transcribeTask, flushTimer] { task?.cancel() }
+        approver.close()
+        share.stop(tell: nil, client: nil)
+        share.offered = false
+        micOpened = nil; speechBegan = nil; voiceEnded = nil
+        setupTask = nil; eventsTask = nil; pollTask = nil; watchTask = nil; approvalTask = nil; turnTask = nil; transcribeTask = nil; flushTimer = nil
         for task in chores.values { task.cancel() }
         chores = [:]
         cancelSpeech()
@@ -524,7 +581,7 @@ final class CallSession {
         }
         recordEnded = true
         recordID = nil
-        caption = nil; captionIsYou = false
+        caption = nil; captionIsYou = false; speaking = nil; roomVoices = [:]
         audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; workUpdates = []; announced = []; deferredReply = nil
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
@@ -661,8 +718,10 @@ final class CallSession {
         case .playLevel(let value):
             if mode == .speaking { level = value }
         case .speechStarted:
-            guard active, !muted else { return }
+            guard active, !muted, !approver.deaf else { return }
+            speechBegan = Date()
             if !utterance.during { utterance = (mode == .speaking || mode == .thinking || voiceBusy, false) }
+            if mode == .speaking { overVoice = true }
             speechActive = true
         case .utterance(let wav, _):
             segmentEnded(wav)
@@ -676,7 +735,7 @@ final class CallSession {
         case .sentenceBegan(let generation, let index):
             guard generation == playGeneration, sentences.indices.contains(index) else { return }
             sentences[index].began = true
-            caption = sentences[index].text; captionIsYou = false
+            caption = sentences[index].caption; captionIsYou = false
             if active, mode != .speaking {
                 setMode(.speaking)
             }
@@ -690,6 +749,11 @@ final class CallSession {
             pump()
         case .playbackLost(let generation):
             guard generation == playGeneration, active, mode == .speaking || voiceBusy else { return }
+            if approver.stage == .reading {
+                // An approval's read-back is no reply: nothing is told to the desktop, and nothing is offered.
+                approver.readingEnded(whole: false)
+                return
+            }
             interruptReply(spoken: false)
         case .interrupted:
             audioRunning = false
@@ -717,6 +781,7 @@ final class CallSession {
         // Capture stops and the segmenter forgets the half-said sentence, so no end of it will ever come.
         speechActive = false
         utterance = (false, false)
+        overVoice = false
         guard active else { return }
         if voiceBusy || replyPending {
             sendInterrupt(spoken: false, heard: heardNow())
@@ -725,7 +790,7 @@ final class CallSession {
             revision += 1
             // Utterances already cut still count; only the reply is dropped.
             let next = revision
-            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false) }
+            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval) }
             turnTask?.cancel()
         }
         stopPlayback()
@@ -744,8 +809,10 @@ final class CallSession {
     /// to notice the person talking over it (barge-in). Muted, it is off.
     private func applyMicrophone() {
         let duplex = active && !muted && audioRunning && mode == .speaking
-        let enabled = active && !muted && audioRunning && (duplex || ![.speaking, .paused, .preparing].contains(mode))
-        audio?.setCapture(enabled: enabled, barge: duplex)
+        // While an approval is read out, and just after, it is off altogether: the phone must not hear its own phrase.
+        let enabled = active && !muted && audioRunning && !approver.deaf && (duplex || ![.speaking, .paused, .preparing].contains(mode))
+        if !enabled { micOpened = nil } else if micOpened == nil { micOpened = Date() }
+        audio?.setCapture(enabled: enabled, barge: duplex && enabled)
     }
 
     private func updatePhase() {
@@ -773,16 +840,21 @@ final class CallSession {
 
     private func segmentEnded(_ wav: Data?) {
         speechActive = false
-        let spoke = utterance
+        let spoke = utterance, began = speechBegan, over = overVoice
         utterance = (false, false)
-        guard active, !muted else { return }
+        speechBegan = nil
+        overVoice = false
+        guard active, !muted, !approver.deaf else { return }
         if let wav {
             if audioQueue.count >= 6 {
                 line = "Speech is arriving faster than your desktop can follow. The microphone is muted while it catches up."
                 if !CallCenter.shared.muted { CallCenter.shared.toggleMute() }
                 return
             }
-            audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked))
+            // The segmenter keeps the last 0.46 seconds before the start it reports, but none from before it was open.
+            let from = began.map { max($0.addingTimeInterval(-0.46), micOpened ?? .distantPast) }
+            audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked,
+                                        approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded)))
             transcribeQueued()
         }
         scheduleFlush()
@@ -800,6 +872,14 @@ final class CallSession {
             let item = audioQueue.removeFirst()
             if item.revision != revision { continue }
             if !voiceBusy, audioRunning { setMode(.transcribing) }
+            // An approval is waiting for its answer: these words may be it. The desktop decides, and an answer never goes
+            // to the bot. Anything else goes on below as usual.
+            if let spoken = item.approval, await approver.hear(item.wav, spoken) == .answer {
+                guard active, current(mine) else { return }
+                continue
+            }
+            guard active, current(mine) else { return }
+            if item.revision != revision { continue }
             do {
                 let heard = try await client.speechTranscribe(wav: item.wav, model: speechModel, backend: "auto")
                 guard active, current(mine), revision == item.revision else { continue }
@@ -807,6 +887,7 @@ final class CallSession {
                 let text = (heard.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 // A nod over the bot's voice ("mm-hm") is not a turn: nothing is sent, nothing interrupts.
                 if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
+                if let spoken = item.approval, approver.keeps(text, spoken) { continue }
                 if !text.isEmpty {
                     texts.append(text)
                     batchSpoken = true
@@ -863,8 +944,9 @@ final class CallSession {
     /// The person talked over the bot for about a third of a second: stop the voice now, tell the desktop what was
     /// heard, and keep recording what they are saying as the next utterance.
     private func bargeIn() {
-        guard active, mode == .speaking else { return }
+        guard active, mode == .speaking, !approver.deaf else { return }
         let heard = heardNow()
+        overVoice = true
         utterance = (true, Backchannel.endsInQuestion(heard))
         sendInterrupt(spoken: true, heard: heard)
         voiceBusy = false
@@ -894,6 +976,82 @@ final class CallSession {
         chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard) }
     }
 
+    // MARK: Live video
+
+    /// The camera, from the call's + menu.
+    func showCamera() async {
+        guard active else { return }
+        await share.begin()
+    }
+
+    func hideCamera() { share.stop(tell: recordID, client: client) }
+
+    // MARK: Approving by voice
+
+    /// Runs only on a desktop that takes an answer by voice. Looks for the approval waiting in this conversation a few
+    /// times a second, and keeps the read-back, the microphone and the listening in step.
+    private func watchApprovals(_ mine: Int) async {
+        // A room's approvals are answered on their own cards: each belongs to one bot's work, not to the call.
+        guard CallCenter.shared.session?.room == nil else { return }
+        guard let client, (try? await client.callVoiceFeatures())?.voiceApproval == true, current(mine) else { return }
+        if let session = CallCenter.shared.session, !session.chatCall, !session.bot.id.isEmpty {
+            // The bot's own waiting cards arrive once its conversation has been read.
+            let chat = ChatStore.shared.botChat(session.bot.id)
+            if chat.threadID == nil { await chat.load(thread: session.chatID) }
+            guard current(mine) else { return }
+        }
+        approver.open(
+            desk: CallApprover.Desk(
+                offer: { id in
+                    guard let client = Connection.shared.client, let call = self.recordID else { throw APIError.notPaired }
+                    return try await client.callApprovalOffer(call, requestID: id)
+                },
+                hear: { heard in
+                    guard let client = Connection.shared.client, let call = self.recordID else { throw APIError.notPaired }
+                    return try await client.callApprovalHear(call, heard: heard)
+                }),
+            ear: ear,
+            call: CallApprover.Call(
+                read: { words in self.readApproval(words) },
+                stopReading: {
+                    guard self.active, self.mode == .speaking else { return }
+                    self.stopPlayback()
+                    self.listen()
+                },
+                changed: {
+                    self.applyMicrophone()
+                    self.scheduleFlush()
+                }))
+        earReady = false
+        askingEar = false
+        var nextLook = Date.distantPast
+        while current(mine) {
+            let request = Self.waitingApproval(CallCenter.shared.session)
+            if request != nil, !earReady, !askingEar, Date() >= nextLook {
+                askingEar = true
+                nextLook = Date().addingTimeInterval(3)
+                // The permission question can only be asked while the app is on screen.
+                let ask = UIApplication.shared.applicationState == .active
+                chore {
+                    self.earReady = await self.ear.ready(ask: ask)
+                    self.askingEar = false
+                }
+            }
+            let free = mode == .listening && !voiceBusy && !dispatching && !speechActive && !transcribing
+                && audioQueue.isEmpty && texts.isEmpty && deferredReply == nil
+            approver.tick(request: request, canHear: active && !muted && audioRunning && earReady, floorFree: free)
+            if deferredReply != nil || !workUpdates.isEmpty { scheduleFlush() }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Says an approval's read-back in the call's own voice. It is not a reply: cutting it off tells the desktop nothing.
+    private func readApproval(_ words: String) {
+        guard active else { return }
+        say(KeptReply(text: words, pieces: []))
+        replyPending = false
+    }
+
     // MARK: The bot's turn
 
     private func scheduleFlush() {
@@ -913,6 +1071,8 @@ final class CallSession {
         guard active, audioRunning else { return }
         if texts.isEmpty, workUpdates.isEmpty, deferredReply == nil, !transcribing, audioQueue.isEmpty { return }
         if speechActive || transcribing || !audioQueue.isEmpty || dispatching || voiceBusy || mode == .speaking { return }
+        // An approval is being read out: nothing else starts. While its answer is awaited, only the person's words do.
+        if approver.deaf || (texts.isEmpty && approver.expectsAnswer()) { return }
         if texts.isEmpty, workUpdates.isEmpty {
             if let reply = deferredReply {
                 deferredReply = nil
@@ -944,11 +1104,12 @@ final class CallSession {
         case let task?: path = "/api/agent-calls/\(id)/work/\(task)/update"
         case nil:
             path = "/api/agent-calls/\(id)/turn"
-            body = ["text": text, "request_id": UUID().uuidString]
-            if typed { body["typed"] = true }
+            body = CallReply.turnBody(text, typed: typed, pieces: phrased)
         }
-        var output = ""
+        var reply = CallReply()
         var deferred = false
+        // With the camera on, the bot sees how it looks as the person finishes speaking.
+        if work == nil { await share.beforeTurn(id, client: client) }
         do {
             for try await data in try client.callLines(path, json: body, idle: 90, limit: 300) {
                 guard active, current(mine), revision == turn else { break }
@@ -956,15 +1117,25 @@ final class CallSession {
                 switch event.type {
                 case "error":
                     throw APIError.server(status: 0, detail: event.message ?? "The conversation model failed. Check its connection on your desktop.")
-                case "text":
-                    let delta = event.delta ?? ""
-                    if output.count < 120_000 { output += delta }
+                case "text", "speech":
+                    let said = reply.take(event)
                     // The person is already talking again: keep the reply until they finish instead of talking over them.
                     if speechActive || transcribing || !audioQueue.isEmpty || !texts.isEmpty {
                         deferred = true
                         stopPlayback()
                     }
-                    if !deferred { feedSpeech(delta) }
+                    if !deferred {
+                        switch said {
+                        case .words(let delta)?: feedSpeech(delta)
+                        case .piece(let piece)?: enqueuePiece(piece)
+                        case nil: break
+                        }
+                    }
+                case "speaker":
+                    if let id = event.id, let bot = CallCenter.shared.session?.room?.member(id) {
+                        speaking = bot
+                        voice = roomVoices[id] ?? voice
+                    }
                 case "notice":
                     if let message = event.message, !message.isEmpty { line = message }
                 default:
@@ -975,7 +1146,7 @@ final class CallSession {
                 voiceBusy = false
                 stepWorked()
                 if deferred {
-                    deferredReply = output
+                    deferredReply = KeptReply(text: reply.text, pieces: reply.pieces)
                     openingRunning = false
                     listen()
                 } else {
@@ -997,14 +1168,14 @@ final class CallSession {
         scheduleFlush()
     }
 
-    private func say(_ text: String) {
-        guard active, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    private func say(_ reply: KeptReply) {
+        guard active, !reply.pieces.isEmpty || !reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             listen()
             return
         }
         setMode(.speaking)
         resetSpeech()
-        feedSpeech(text)
+        if reply.pieces.isEmpty { feedSpeech(reply.text) } else { reply.pieces.forEach(enqueuePiece) }
         finishSpeech()
     }
 
@@ -1013,6 +1184,10 @@ final class CallSession {
         guard active else { return }
         openingRunning = false
         replyPending = false
+        voiceEnded = Date()
+        if approver.stage == .reading {
+            approver.readingEnded(whole: !sentences.isEmpty && sentences.allSatisfy(\.began))
+        }
         if mode == .speaking || (mode == .thinking && !voiceBusy) {
             if voiceBusy { setMode(.thinking) } else { listen() }
             scheduleFlush()
@@ -1038,6 +1213,7 @@ final class CallSession {
 
     private func cancelSpeech() {
         if !sentences.isEmpty { lastHeard = heardNow() }
+        if mode == .speaking || mode == .paused { voiceEnded = Date() }
         replyPending = false
         playGeneration += 1
         audio?.cancelPlayback(generation: playGeneration)
@@ -1057,7 +1233,7 @@ final class CallSession {
 
     /// The sentences that began to play, as said: what the desktop keeps of a reply the person talked over.
     private func heardNow() -> [String] {
-        sentences.isEmpty ? lastHeard : sentences.filter(\.began).map(\.raw)
+        sentences.isEmpty ? lastHeard : CallSentence.heard(sentences)
     }
 
     private func feedSpeech(_ delta: String) {
@@ -1081,9 +1257,15 @@ final class CallSession {
     }
 
     private func enqueueSentence(_ raw: String) {
-        let text = SpokenText.clean(raw)
-        guard !text.isEmpty, sentences.count < 200 else { return }
-        sentences.append(Sentence(index: sentences.count, raw: raw, text: Self.clip(text, 1600)))
+        guard sentences.count < 200, let sentence = CallSentence(index: sentences.count, sentence: raw) else { return }
+        sentences.append(sentence)
+        launch()
+    }
+
+    /// A piece the desktop phrased goes in as it is: its cuts and its pace are the point.
+    private func enqueuePiece(_ piece: CallPiece) {
+        guard sentences.count < 200, let sentence = CallSentence(index: sentences.count, piece: piece) else { return }
+        sentences.append(sentence)
         launch()
     }
 
@@ -1104,13 +1286,13 @@ final class CallSession {
 
     private func fetchSentence(_ index: Int, model: String, voice name: String) {
         guard let client else { return }
-        let mine = epoch, generation = playGeneration, text = sentences[index].text
+        let mine = epoch, generation = playGeneration, body = sentences[index].speakBody(model: model, voice: name)
         fetches[index] = Task {
             var rate: Double?
             var decoder = PCM16Decoder()
             var failed = false
             do {
-                for try await data in try client.callLines("/api/agent-calls/speak", json: ["text": text, "model": model, "voice": name],
+                for try await data in try client.callLines("/api/agent-calls/speak", json: body,
                                                           idle: 30, limit: 120) {
                     guard self.current(mine), self.playGeneration == generation else { return }
                     guard let event = try? KJSON.decode(CallLineDTO.self, from: data) else { continue }

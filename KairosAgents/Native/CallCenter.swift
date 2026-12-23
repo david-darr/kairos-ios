@@ -48,6 +48,8 @@ final class CallCenter {
         /// session and `bot` is only the stand-in that names it ("Kairos", CallCenter.chatCallBot). Set only by
         /// startChatCall, never inferred from an empty bot id (an answered ring has one until the desktop names it).
         var chatCall = false
+        /// A group call in a room. `bot` is then only the stand-in that names the room.
+        var room: CallRoom?
     }
 
     /// A call that could not connect or could not go on: the call screen stays up and says why, with Try again.
@@ -57,6 +59,8 @@ final class CallCenter {
         let message: String
         /// The failed call was a Chats session's (Session.chatCall).
         var chatCall = false
+        /// The failed call was a room's (Session.room).
+        var room: CallRoom?
     }
 
     static let cannotStartLine = "This \(Device.noun) could not start the call. End any other call, then try again."
@@ -350,6 +354,18 @@ final class CallCenter {
         begin(made, present: present)
     }
 
+    /// A group call in a room: its bots answer one at a time, and the desktop puts one summary back in the room.
+    func startRoomCall(_ room: CallRoom, present: Bool = true) {
+        guard !room.members.isEmpty else { return }
+        if let session, session.room?.id == room.id {
+            if present { showingCall = true }
+            return
+        }
+        var made = Session(uuid: UUID(), bot: room.standIn, viaCallKit: Self.usesCallKit)
+        made.room = room
+        begin(made, present: present)
+    }
+
     private func begin(_ made: Session, present: Bool) {
         if session != nil { endCall() }
         dropFailure()
@@ -625,7 +641,7 @@ final class CallCenter {
         self.session?.opened = true
         if session.viaCallKit, session.ringID == nil { provider?.reportOutgoingCall(with: uuid, connectedAt: .now) }
         let title = session.chatCall ? session.chatID.flatMap { ChatStore.shared.knownModelChat($0)?.title } : nil
-        LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString, title: title)
+        LiveActivities.shared.startCall(bot: session.bot, ringID: session.ringID ?? uuid.uuidString, title: session.room?.name ?? title)
     }
 
     private static func callUpdate(name: String) -> CXCallUpdate {
@@ -664,7 +680,7 @@ final class CallCenter {
         muted = false
         if let message {
             dropFailure()
-            failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message, chatCall: ended.chatCall)
+            failure = Failure(bot: ended.bot, chatID: ended.chatID, message: message, chatCall: ended.chatCall, room: ended.room)
             // No call screen up (the call was minimized): bring one up to say so. If none comes up in time (the
             // shell cannot present over another full-screen view), the failure is dropped, not left behind.
             if !screenVisible {

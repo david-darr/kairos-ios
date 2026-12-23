@@ -473,7 +473,7 @@ nonisolated enum TranscriptParsing {
                 return PendingRequest.Choice(id: id, label: choice.label ?? id.capitalized, allows: choice.behavior == "allow", scope: choice.scope ?? "once")
             }
             return PendingRequest(id: card.id, kind: .approval, channel: channel, title: title, detail: detail,
-                                  target: card.details?.target, choices: choices, expiresAt: expires)
+                                  target: card.details?.target, choices: choices, expiresAt: expires, liveID: card.requestId)
         default:
             // A sign-in, a connector or a computer step: it is finished on the desktop, then marked here.
             let choices = [

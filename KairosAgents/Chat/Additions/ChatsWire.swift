@@ -43,6 +43,8 @@ nonisolated struct DeskFeaturesDTO: Decodable, Sendable {
 /// GET /api/agent-calls/features. Kairos 2.3 has no such route.
 nonisolated struct CallFeaturesDTO: Decodable, Sendable {
     var chatCalls: Bool?
+    /// It takes a phone's camera in a call (Native/CallShare.swift).
+    var callLiveVideo: Bool?
 }
 
 /// Whether this desktop takes a call in a Chats session (its chat_calls feature). Without it the desktop refuses the call,

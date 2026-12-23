@@ -50,7 +50,8 @@ targets:
           - voip
           - remote-notification
         NSMicrophoneUsageDescription: Kairos uses the microphone when you talk to a bot on a call or by voice.
-        NSCameraUsageDescription: Kairos uses the camera when you take a photo to send to a chat.
+        NSSpeechRecognitionUsageDescription: Kairos listens on this device for the words that approve or decline a request during a call.
+        NSCameraUsageDescription: Kairos uses the camera when you take a photo to send to a chat, or show something on a call.
         NSPhotoLibraryAddUsageDescription: Kairos saves a finished video to your photos only when you choose Save Video.
         NSUserActivityTypes:
           - INSendMessageIntent

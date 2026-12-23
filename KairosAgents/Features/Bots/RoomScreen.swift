@@ -236,6 +236,7 @@ struct RoomScreen: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             RoomPromptBar(draft: Binding(get: { draft }, set: { draft = $0 }), focus: $typing, working: !room.working.isEmpty,
+                          call: CallRoom(id: room.id, name: room.name, members: room.members.filter { !room.held.contains($0) }.map(store.bot)),
                           onSend: { send(room, index: index) }, onStop: { stop(room.working, in: index) })
             Text(room.working.isEmpty ? room.whoAnswers : "Messages wait their turn.")
                 .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
@@ -337,12 +338,14 @@ struct RoomTitle: View {
     }
 }
 
-/// The chats' prompt bar for a room: words and dictation. A room takes no files, has no model of its own and no call.
+/// The chats' prompt bar for a room (B-Room): words, dictation and Call. A room takes no files yet and has no model of its own.
 struct RoomPromptBar: View {
     @Binding var draft: String
     var focus: FocusState<Bool>.Binding
     let working: Bool
     var ready = true
+    /// The room as a call sees it. nil hides Call: no bot in the room can answer.
+    var call: CallRoom? = nil
     let onSend: () -> Void
     let onStop: () -> Void
     @State private var selection: TextSelection?
@@ -365,8 +368,8 @@ struct RoomPromptBar: View {
                 ChatPromptBar(
                     text: $draft, selection: $selection, focus: focus, placeholder: "Message the room", hasDraft: has, showsStop: stops,
                     stopBeside: false, stopping: false, sendDisabled: !ready && !stops, sendLabel: stops ? "Stop everyone" : (working ? "Add to the queue" : "Send"),
-                    modelName: "", modelEffort: nil, canCall: false, inCall: false, boxID: "kairos-room-composer", wordsOnly: true,
-                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {},
+                    modelName: "", modelEffort: nil, canCall: call != nil, callLabel: "Call \(call?.name ?? "the room")", inCall: call != nil && CallCenter.shared.session?.room?.id == call?.id, boxID: "kairos-room-composer", wordsOnly: true,
+                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: { if let call { Haptics.tap(); CallCenter.shared.startRoomCall(call) } },
                     onSend: { selection = nil; onSend() }, onStop: onStop)
             }
         }
@@ -962,7 +965,7 @@ struct BotRoomLiveScreen: View {
                 .scrollIndicators(.hidden)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            RoomPromptBar(draft: draft, focus: $typing, working: running, ready: ready,
+            RoomPromptBar(draft: draft, focus: $typing, working: running, ready: ready, call: live.callRoom(room),
                           onSend: {
                               if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                   typing = true

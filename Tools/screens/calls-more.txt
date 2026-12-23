@@ -1,0 +1,17 @@
+# Calls: a room's call and live video, on made-up bots and a drawn camera.
+room-call -kDebugView native.call-room -kAppearance night
+room-call-parchment -kDebugView native.call-room -kAppearance light
+room-call-night -kDebugView native.call-room -kAppearance black
+room-speaking -kDebugView native.call-room-speaking -kAppearance night
+room-large -kDebugView native.call-room -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+video -kDebugView native.call-video -kAppearance night
+video-parchment -kDebugView native.call-video -kAppearance light
+video-night -kDebugView native.call-video -kAppearance black
+video-notice -kDebugView native.call-video -kCameraNotice ask -kAppearance night
+video-notice-large -kDebugView native.call-video -kCameraNotice ask -kAppearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+video-large -kDebugView native.call-video -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+room -kDebugView bots.room -kAppearance night
+room-parchment -kDebugView bots.room -kAppearance light
+checks -kDebugView native.call-checks
+checks-2 -kDebugView native.call-checks-2
+decoders -kDebugView chat.decoders

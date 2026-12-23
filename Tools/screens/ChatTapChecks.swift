@@ -825,6 +825,88 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Anything on screen whose label holds these words.
+    @MainActor
+    private func labelled(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    /// A call with a made-up request: words that were not clear leave it waiting, a tap on the card answers it and ends
+    /// the voice offer, and the next request is read out with a phrase of its own and approved by it.
+    @MainActor
+    func testCallApprove() {
+        open("-kDebugView", "native.call-approve-try")
+        XCTAssertTrue(labelled("confirm amber 47").waitForExistence(timeout: 25), "No phrase on the card")
+        XCTAssertTrue(labelled("Listening. Say").waitForExistence(timeout: 5), "It never listens")
+        app.buttons["Say other"].firstMatch.tap()
+        XCTAssertTrue(labelled("to the bot 1").waitForExistence(timeout: 5), "Other words did not go to the bot")
+        app.buttons["Mumble"].firstMatch.tap()
+        XCTAssertTrue(labelled("Didn’t catch that").waitForExistence(timeout: 5), "It does not say it missed the words")
+        XCTAssertTrue(labelled("confirm amber 47").exists, "Unclear words ended the offer")
+        XCTAssertTrue(app.buttons["Allow once"].firstMatch.isHittable, "The buttons went")
+        sleep(1)
+        app.buttons["Allow once"].firstMatch.tap()
+        XCTAssertTrue(labelled("tapped 1").waitForExistence(timeout: 5), "The tap was not the answer")
+        XCTAssertTrue(gone(labelled("confirm amber 47"), within: 3), "The phrase stayed after the tap")
+        XCTAssertTrue(labelled("confirm cedar 52").waitForExistence(timeout: 8), "The next request has no phrase")
+        XCTAssertTrue(labelled("Listening. Say").waitForExistence(timeout: 5), "It does not listen for the next one")
+        sleep(1)
+        app.buttons["Say phrase"].firstMatch.tap()
+        XCTAssertTrue(labelled("Approved.").waitForExistence(timeout: 5), "It does not say Approved")
+        XCTAssertTrue(labelled("Sent 3, to the bot 1, tapped 1").exists, "Words went to the wrong place")
+        XCTAssertTrue(gone(app.buttons["Allow once"].firstMatch, within: 5), "The card stayed")
+        sleep(1)
+    }
+
+    /// Muted, the card has only its buttons; unmuted, the phrase is back. A tap while it reads ends the reading.
+    @MainActor
+    func testCallApproveMuted() {
+        open("-kDebugView", "native.call-approve-try")
+        XCTAssertTrue(labelled("Listening. Say").waitForExistence(timeout: 25), "It never listens")
+        sleep(1)
+        app.buttons["Mute"].firstMatch.tap()
+        XCTAssertTrue(gone(labelled("To approve, say"), within: 5), "Muted, the phrase stays")
+        XCTAssertTrue(app.buttons["Allow once"].firstMatch.isHittable && app.buttons["Deny"].firstMatch.exists, "Muted, the buttons went")
+        sleep(1)
+        app.buttons["Unmute"].firstMatch.tap()
+        XCTAssertTrue(labelled("To approve, say").waitForExistence(timeout: 5), "Unmuted, the phrase did not come back")
+        sleep(1)
+        app.buttons["Say no"].firstMatch.tap()
+        XCTAssertTrue(labelled("Declined.").waitForExistence(timeout: 5), "No did not decline")
+        XCTAssertTrue(labelled("confirm cedar 52").waitForExistence(timeout: 8), "The next request has no phrase")
+        app.buttons["Deny"].firstMatch.tap()
+        XCTAssertTrue(labelled("tapped 1").waitForExistence(timeout: 5), "The tap was not the answer")
+        XCTAssertTrue(gone(labelled("confirm cedar 52"), within: 3), "It went on after the tap")
+        sleep(1)
+    }
+
+    /// A room is called from its own bar: the call has the room's name, Back leaves it running over the room, its pill
+    /// opens it again, and End ends it.
+    @MainActor
+    func testRoomCall() {
+        open("-kScreen", "room")
+        let call = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Call '")).firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "The room has no Call")
+        let name = String(call.label.dropFirst(5))
+        sleep(1)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        XCTAssertTrue(app.staticTexts[name].exists, "The call is not named after the room")
+        sleep(1)
+        app.buttons["Minimize the call. It keeps going."].tap()
+        let back = app.buttons["Back to the call with \(name)"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        sleep(1)
+        back.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 5), "The pill did not open the call")
+        sleep(1)
+        app.buttons["End call"].tap()
+        XCTAssertTrue(gone(app.buttons["End call"], within: 5), "The call screen stayed")
+        XCTAssertTrue(gone(back, within: 5), "The pill stayed after the end")
+        XCTAssertTrue(call.waitForExistence(timeout: 5), "It did not come back to the room")
+        sleep(1)
+    }
+
     private var pill: XCUIElement { button("live-work") }
 
     /// Wait for the pill to say `words`, then tap it.
