@@ -140,42 +140,30 @@ enum BotRoomFilesChecks {
                 return "every message kept, and only the good file shown"
             }),
             ("room-files.lost", {
-                try await open(MadeUpRoom.on)
-                let (kept, lost) = (try await pick("Prices.txt"), try await pick("Door code.txt"))
-                MadeUpDesk.room { $0.lose(lost) }
-                live.drafts[room] = "The prices"
-                live.send(room)
-                try expect(await waitUntil { live.outgoing.isEmpty }, "still a bubble with Send again: \(String(describing: live.outgoing.first?.state))")
-                try expect(live.drafts[room] == "The prices" && tray.items.map(\.remoteID) == [kept], "in the box: \(live.drafts[room] ?? ""), \(tray.items.map(\.file.name))")
-                try expect(live.lost[room] == "Door code.txt is gone from your desktop. Attach it again.", "says \(live.lost[room] ?? "nothing")")
-                try expect(live.shownMessages(room).allSatisfy { $0.text != "The prices" }, "it was stored")
-                let before = sends.count
-                live.send(room)
-                try expect(await waitUntil { live.outgoing.isEmpty && tray.isEmpty }, "not sent after")
-                try expect(sends.dropFirst(before).map { ids($0) } == [[kept]], "then sent \(sends.dropFirst(before).map { ids($0) ?? [] })")
-                try expect(live.lost[room] == nil, "it still says so after the next send")
-                // The only file is the lost one: no need to ask.
-                let only = try await pick("Hours.txt")
-                MadeUpDesk.room { $0.lose(only) }
-                live.drafts[room] = "The hours"
-                live.send(room)
-                try expect(await waitUntil { live.outgoing.isEmpty && live.drafts[room] == "The hours" } && tray.isEmpty, "the lost file went back in the box")
-                // The desktop cannot be asked: Send again asks again, and the message itself is never sent twice.
-                live.drafts[room] = ""
-                let two = [try await pick("Prices.txt"), try await pick("Hours.txt")]
-                MadeUpDesk.room {
-                    $0.lose(two[1])
-                    $0.sends = []
-                    $0.deafToAsking = true
+                for (names, says) in [(["Door code.txt"], "Door code.txt is gone from your desktop. Attach it again."),
+                                      (["Map.txt", "Key list.txt"], "One of these files is gone from your desktop. Attach them again.")] {
+                    try await open(MadeUpRoom.on)
+                    var picked: [String] = []
+                    for name in names { picked.append(try await pick(name)) }
+                    MadeUpDesk.room { $0.lose(picked.last ?? "") }
+                    live.drafts[room] = "The prices"
+                    let before = MadeUpDesk.log.count
+                    live.send(room)
+                    try expect(await waitUntil { live.outgoing.isEmpty }, "still a bubble with Send again: \(String(describing: live.outgoing.first?.state))")
+                    try expect(live.drafts[room] == "The prices" && tray.items.map(\.remoteID) == picked, "in the box: \(live.drafts[room] ?? ""), \(tray.items.map(\.file.name))")
+                    try expect(live.lost[room] == says, "says \(live.lost[room] ?? "nothing")")
+                    // Long enough for anything it might still ask or send.
+                    try? await Task.sleep(for: .seconds(1))
+                    let wrote = MadeUpDesk.log.dropFirst(before).filter { !$0.hasPrefix("GET ") }
+                    try expect(wrote == ["POST /api/bot-rooms/\(room)/messages"], "besides the message, it sent \(wrote)")
+                    // The person takes the lost one out and sends.
+                    if let last = tray.items.last { tray.remove(last) }
+                    live.send(room)
+                    try expect(await waitUntil { live.outgoing.isEmpty && tray.isEmpty && live.drafts[room] == "" }, "not sent after")
+                    try expect((ids(sends.last) ?? []) == Array(picked.dropLast()) && sends.count == 2, "then sent \(sends)")
+                    try expect(live.lost[room] == nil, "it still says so after the next send")
                 }
-                live.drafts[room] = "Both"
-                live.send(room)
-                try expect(await waitUntil { if case .refused? = live.outgoing.first?.state { true } else { false } }, "not kept when it cannot ask")
-                MadeUpDesk.room { $0.deafToAsking = false }
-                live.sendAgain(live.outgoing[0].sendID)
-                try expect(await waitUntil { live.outgoing.isEmpty } && tray.items.map(\.remoteID) == [two[0]], "Send again did not put it back")
-                try expect(sends.filter { ids($0) == two }.count == 1, "Send again sent the lost file")
-                return "the lost file is named, the rest is back in the box, and only that is sent"
+                return "it says so, all is back in the box, and nothing is sent until Send"
             }),
             ("room-files.held", {
                 for (count, want) in [(1, "1 photo"), (2, "2 files")] {

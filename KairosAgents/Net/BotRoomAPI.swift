@@ -49,8 +49,6 @@ nonisolated struct BotRoomFeaturesDTO: Decodable, Sendable {
     /// Where a room's files are read: /api/bot-rooms/{room}/files/{id}.
     static let filePath = "/api/bot-rooms/"
     var botRoomFiles: Bool?
-    /// An id no message has (`botRoomHasFile`).
-    static let noMessage = "no-message"
 
     /// The desktop refused a message because it no longer has one of its files (services/bot_room_files.py: accept).
     static func lostFile(_ error: Error) -> Bool {
@@ -213,20 +211,6 @@ extension APIClient {
         if let replyTo { body["reply_to_id"] = replyTo }
         if !files.isEmpty { body["attachment_ids"] = files }
         return try await post("/api/bot-rooms/\(id)/messages", json: body)
-    }
-
-    /// Whether the desktop still has a file sent up for a room. It has no route that says so. A message's files are looked
-    /// at before the message it replies to, and both before it is stored (services/bot_room_turns.py: submit): a reply to
-    /// a message that does not exist is always refused, and the refusal tells. Any other answer says nothing.
-    func botRoomHasFile(_ id: String, _ file: String, threadID: String?) async throws -> Bool {
-        do {
-            _ = try await botRoomSend(id, text: "", sendID: BotRoomLiveMap.sendID(), threadID: threadID, replyTo: BotRoomFeaturesDTO.noMessage, files: [file])
-            throw APIError.unreadable("")
-        } catch {
-            if BotRoomFeaturesDTO.lostFile(error) { return false }
-            if case .server(422, let words)? = error as? APIError, words.contains("replying to is gone") { return true }
-            throw error
-        }
     }
 
     /// POST /api/bot-rooms/{id}/stop: one bot's running turn, or with no bot everything: running turns, waiting
