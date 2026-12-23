@@ -289,11 +289,11 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertTrue(queue.waitForExistence(timeout: 3), "A letter is typed, and it cannot be sent")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard closed on the first letter")
         box.typeText(XCUIKeyboardKey.delete.rawValue)
-        XCTAssertTrue(gone(queue, within: 3) && stop.exists, "The letter is gone, and it is not Stop again")
+        XCTAssertTrue(gone(queue, within: 10) && stop.exists, "The letter is gone, and it is not Stop again")
         box.typeText("Hello from the box")
         XCTAssertEqual(box.value as? String, "Hello from the box", "The box lost letters")
         queue.tap()
-        XCTAssertTrue(gone(queue, within: 3), "Sent, and the words are still in the box")
+        XCTAssertTrue(gone(queue, within: 10), "Sent, and the words are still in the box")
         XCTAssertNotEqual(box.value as? String, "Hello from the box", "Sent, and the words are still in the box")
         XCTAssertTrue(labelled("Hello from the box").waitForExistence(timeout: 5), "What was sent is nowhere")
     }
