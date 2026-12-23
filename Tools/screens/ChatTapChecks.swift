@@ -702,6 +702,89 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Restart to update on Your desktop: a wrong password, the right one, the version by name, the restart, and back.
+    @MainActor
+    func testUpdateRestart() {
+        openUpdate("live")
+        let password = XCUIApplication().secureTextFields.firstMatch
+        typePassword("not-it", "Continue")
+        XCTAssertTrue(text("That password is not right.").waitForExistence(timeout: 8), "A wrong password is not said")
+        XCTAssertNotEqual(password.value as? String, "••••••", "The password stayed in its field")
+        sleep(1)
+        typePassword("made-up-pass", "Continue")
+        XCTAssertTrue(text("Kairos 2.5.0 is ready").waitForExistence(timeout: 8), "The update is not named")
+        XCTAssertTrue(left(password, within: 3), "The password is asked a second time")
+        sleep(1)
+        XCUIApplication().buttons["Restart to update"].firstMatch.tap()
+        XCTAssertTrue(text("Restarting into 2.5.0").waitForExistence(timeout: 8), "It does not say it is restarting")
+        XCTAssertTrue(text("Kairos 2.5.0 is running").waitForExistence(timeout: 20), "It does not say Kairos is back")
+        sleep(1)
+    }
+
+    /// With two-step sign-in: the code, then the next code. Closing the sheet restarts nothing.
+    @MainActor
+    func testUpdateTwoStep() {
+        openUpdate("live-code")
+        typePassword("made-up-pass", "Continue")
+        XCTAssertTrue(text("This account uses two-step sign-in").waitForExistence(timeout: 8), "The code is not asked for")
+        sleep(1)
+        typePassword("made-up-pass", "Continue", code: "111111")
+        XCTAssertTrue(text("Kairos 2.5.0 is ready").waitForExistence(timeout: 8), "The update is not named")
+        let go = XCUIApplication().buttons["Restart to update"].firstMatch
+        XCTAssertFalse(go.isEnabled, "It restarts with no new code")
+        sleep(1)
+        typePassword("made-up-pass", "Restart to update", code: "222222")
+        XCTAssertTrue(text("Restarting into 2.5.0").waitForExistence(timeout: 8), "It does not say it is restarting")
+        sleep(1)
+    }
+
+    /// Work is going on that computer: named, nothing restarts, and Cancel puts the page back.
+    @MainActor
+    func testUpdateBusy() {
+        openUpdate("live-busy")
+        typePassword("made-up-pass", "Continue")
+        XCTAssertTrue(text("Not restarting yet").waitForExistence(timeout: 8), "It does not say why not")
+        sleep(1)
+        XCUIApplication().buttons["Restart to update"].firstMatch.tap()
+        sleep(3)
+        XCTAssertTrue(text("1 task is running").exists, "The reason went away")
+        XCUIApplication().buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(left(text("Not restarting yet")), "The sheet stayed")
+        XCTAssertFalse(text("Restarting into").exists, "It restarted")
+        XCTAssertTrue(button("update-card").waitForExistence(timeout: 5), "The way in is gone")
+        sleep(1)
+    }
+
+    @MainActor
+    private func openUpdate(_ state: String) {
+        open("-kDebugView", "chat.update-" + state)
+        let way = button("update-card")
+        XCTAssertTrue(way.waitForExistence(timeout: 25), "No way in")
+        sleep(1)
+        way.tap()
+        XCTAssertTrue(text("Look for an update").waitForExistence(timeout: 5), "No question")
+        sleep(1)
+    }
+
+    /// Fills the question's fields and presses its button.
+    @MainActor
+    private func typePassword(_ words: String, _ press: String, code: String? = nil) {
+        let app = XCUIApplication()
+        let password = app.secureTextFields.firstMatch
+        XCTAssertTrue(password.waitForExistence(timeout: 5), "No password field")
+        password.tap()
+        password.typeText(words)
+        if let code {
+            let field = app.textFields.firstMatch
+            field.tap()
+            field.typeText(code)
+        }
+        sleep(1)
+        let go = app.buttons[press].firstMatch
+        if !go.isHittable { app.swipeUp(velocity: .slow) }
+        go.tap()
+    }
+
     @MainActor
     func testModelsList() {
         open("-kScreen", "quill-model")

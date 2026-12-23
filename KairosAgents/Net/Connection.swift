@@ -88,6 +88,8 @@ final class Connection {
     private(set) var client: APIClient?
     /// When the desktop last answered anything.
     private(set) var lastContact: Date?
+    /// The desktop can be restarted into a downloaded update from here (its last `session` answer said so).
+    private(set) var offersRemoteUpdate = false
 
     /// Called on every state change, for the data store.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -121,8 +123,9 @@ final class Connection {
     }
 
     /// A stand-in for pictures and debug views. It never touches the network or the Keychain.
-    init(preview state: State, desktop: PairedDesktop? = .sample) {
+    init(preview state: State, desktop: PairedDesktop? = .sample, offersRemoteUpdate: Bool = false) {
         isPreview = true
+        self.offersRemoteUpdate = offersRemoteUpdate
         self.state = state
         self.desktop = state == .sample ? nil : desktop
     }
@@ -268,6 +271,7 @@ final class Connection {
         client = makeClient(base: base, token: claim.token)
         lastContact = Date()
         markStarted()
+        offersRemoteUpdate = claim.server?.features?.remoteUpdate ?? false
         let wasConnected = state == .connected
         set(.connected)
         // Paired again while connected: the state did not change, but the account may have.
@@ -382,6 +386,7 @@ final class Connection {
     /// identity, and go on.
     private func answered(_ session: PhoneSessionDTO) {
         lastContact = Date()
+        offersRemoteUpdate = session.server?.features?.remoteUpdate ?? false
         if var current = desktop {
             current.username = session.account?.username ?? current.username
             current.isAdmin = session.account?.isAdmin ?? current.isAdmin
@@ -470,6 +475,7 @@ final class Connection {
         UnsentText.shared.erase()
         client = nil
         desktop = nil
+        offersRemoteUpdate = false
         Keychain.delete(account: Connection.tokenAccount)
         UserDefaults.standard.removeObject(forKey: Connection.desktopKey)
     }

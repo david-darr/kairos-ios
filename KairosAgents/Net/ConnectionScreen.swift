@@ -5,6 +5,7 @@ struct ConnectionScreen: View {
     var connection: Connection = .shared
     /// Debug pictures can show the list of paired phones without a desktop.
     var sampleDevices: [PhoneDeviceDTO] = []
+    var update: RestartUpdate = .shared
 
     @Environment(\.dismiss) private var dismiss
     @State private var pairing = false
@@ -20,6 +21,7 @@ struct ConnectionScreen: View {
                 hero.arrives(0)
                 if let desktop = connection.desktop, connection.state != .sample {
                     details(desktop).arrives(1)
+                    if update.shown(connection) { updateGroup.arrives(1) }
                     if !shownDevices.isEmpty || devicesNote != nil { phones.arrives(2) }
                     actions.arrives(3)
                 } else {
@@ -42,6 +44,7 @@ struct ConnectionScreen: View {
             .padding(.bottom, 8)
             .background { HeaderFade() }
         }
+        .background { RestartUpdateWatcher(update: update, connection: connection) }
         .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
         .sheet(isPresented: $pairing) {
             PairingForm(back: { pairing = false }, onPaired: { pairing = false }, connection: connection)
@@ -62,6 +65,7 @@ struct ConnectionScreen: View {
         }
         .task(id: connection.state) { await loadDevices() }
         .animation(Motion.snappy, value: connection.state)
+        .animation(Motion.snappy, value: update.card)
     }
 
     private var removingShown: Binding<Bool> {
@@ -116,6 +120,13 @@ struct ConnectionScreen: View {
             infoRow("Last answer", lastAnswer, symbol: "clock", last: true)
         }
         .kCard(radius: 22)
+    }
+
+    private var updateGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Update").padding(.leading, 4)
+            RestartUpdateCard(update: update)
+        }
     }
 
     private var lastAnswer: String {

@@ -1,0 +1,34 @@
+# Restart to update, on Your desktop (chat.update-*). Every state is reached against a made-up desktop.
+checks -kDebugView chat.update-checks
+checks-2 -kDebugView chat.update-checks-2
+checks-3 -kDebugView chat.update-checks-3
+decoders -kDebugView chat.decoders
+off -kDebugView chat.update-off
+idle -kDebugView chat.update-idle -kAppearance night
+idle-night -kDebugView chat.update-idle -kAppearance black
+idle-parchment -kDebugView chat.update-idle -kAppearance light
+ask -kDebugView chat.update-ask -kAppearance night
+ask-night -kDebugView chat.update-ask -kAppearance black
+ask-parchment -kDebugView chat.update-ask -kAppearance light
+wrong -kDebugView chat.update-wrong -kAppearance night
+code -kDebugView chat.update-code -kAppearance night
+locked -kDebugView chat.update-locked -kAppearance night
+tailscale -kDebugView chat.update-tailscale -kAppearance night
+ready -kDebugView chat.update-ready -kAppearance night
+ready-night -kDebugView chat.update-ready -kAppearance black
+ready-parchment -kDebugView chat.update-ready -kAppearance light
+again -kDebugView chat.update-again -kAppearance night
+busy -kDebugView chat.update-busy -kAppearance night
+busy-night -kDebugView chat.update-busy -kAppearance black
+busy-parchment -kDebugView chat.update-busy -kAppearance light
+moved -kDebugView chat.update-moved -kAppearance night
+none -kDebugView chat.update-none -kAppearance night
+restarting -kDebugView chat.update-restarting -kAppearance night
+restarting-night -kDebugView chat.update-restarting -kAppearance black
+restarting-parchment -kDebugView chat.update-restarting -kAppearance light
+back -kDebugView chat.update-back -kAppearance night
+back-parchment -kDebugView chat.update-back -kAppearance light
+lost -kDebugView chat.update-lost -kAppearance night
+lost-night -kDebugView chat.update-lost -kAppearance black
+lost-parchment -kDebugView chat.update-lost -kAppearance light
+stayed -kDebugView chat.update-stayed -kAppearance night

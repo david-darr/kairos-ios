@@ -12,6 +12,21 @@ nonisolated struct PhoneAccountDTO: Decodable, Hashable, Sendable {
 nonisolated struct PhoneServerDTO: Decodable, Hashable, Sendable {
     var name: String?
     var version: String?
+    /// What this desktop can do and has switched on (its host features). Missing from a desktop older than 2.4.0.
+    var features: PhoneFeaturesDTO?
+}
+
+/// The host features this app asks about in the session. A value that is not yes or no counts as no.
+nonisolated struct PhoneFeaturesDTO: Decodable, Hashable, Sendable {
+    /// Restart to update (`remote_update`).
+    var remoteUpdate: Bool
+
+    private enum CodingKeys: String, CodingKey { case remoteUpdate }
+
+    init(from decoder: Decoder) throws {
+        let values = try? decoder.container(keyedBy: CodingKeys.self)
+        remoteUpdate = (try? values?.decodeIfPresent(Bool.self, forKey: .remoteUpdate)) ?? false
+    }
 }
 
 /// POST /api/phone/pair/claim. The token is shown once and goes straight to the Keychain.
