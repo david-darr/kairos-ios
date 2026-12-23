@@ -81,10 +81,11 @@ enum BotChatModelChecks {
                 guard let sol = try KJSON.decode([BotListModelDTO].self, from: Data(#"[{"key":"x","endpoint_id":"ep-codex","model":"gpt-6.1-sol"}]"#.utf8)).first else { throw CheckFailed("no model") }
                 try expect(!(await chat.answerer.pick(sol)), "it was taken")
                 try expect(ActionNotices.shared.now?.text == words, ActionNotices.shared.now?.text ?? "nothing said why")
-                let was = chat.settings.modelID
-                chat.apply { ModelPickerList.pick(SampleBackend.options[was == "ep-codex" ? 0 : 1], nil, into: &$0) }
+                let was = chat.settings
+                chat.apply { ModelPickerList.pick(SampleBackend.options[1], SampleBackend.catalogs["ep-codex"]?.first, into: &$0) }
+                try expect(chat.settings != was, "nothing was picked")
                 try expect(await waitUntil { chat.notice == words }, chat.notice ?? "the usual way says nothing")
-                try expect(chat.settings.modelID == was, "it kept the refused model")
+                try expect(chat.settings == was, "it kept the refused model")
                 return words
             }),
             ("waits.card-and-refusal", {
