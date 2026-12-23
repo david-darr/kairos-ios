@@ -42,7 +42,7 @@ final class RestartUpdate {
     /// Where the sign-in goes and how the wait is timed. The checks and pictures bring a made-up desktop.
     struct Host {
         var username: () -> String
-        var open: () async throws -> PersonSession
+        var open: () async throws -> any UpdateRequests
         /// The version the desktop says it runs, by the pairing; nil when it does not answer.
         var running: () async -> String?
         var every: Duration = .seconds(3)
@@ -63,7 +63,7 @@ final class RestartUpdate {
     private(set) var working = false
 
     private let host: Host
-    @ObservationIgnored private var person: PersonSession?
+    @ObservationIgnored private var person: (any UpdateRequests)?
     /// Goes up whenever the question closes: an answer to an older one changes nothing.
     @ObservationIgnored private var ticket = 0
     @ObservationIgnored private var limit = Date.distantPast
@@ -113,10 +113,8 @@ final class RestartUpdate {
     private func signIn(_ password: String, _ code: String, _ mine: Int) async throws {
         let person = try await host.open()
         do {
-            try await person.signIn(username: host.username(), password: password, code: code)
-            let me = try await person.who()
-            guard me.isAdmin == true else { throw UpdateProblem.refused(status: 403, words: UpdateProblem.notAdmin) }
-            let found = try await person.status()
+            let look = try await person.look(username: host.username(), password: password, code: code)
+            let found = look.status
             guard mine == ticket else { end(person); return }
             let running = found.current ?? ""
             guard found.enabled == true, let version = found.ready, !version.isEmpty else {
@@ -131,13 +129,12 @@ final class RestartUpdate {
                 wait(for: version)
                 return
             }
-            let twoStep = me.totpEnabled == true
             // One password is enough without two-step sign-in: the desktop's proof is asked for with it now.
-            if !twoStep { try? await person.confirm(password: password, code: "") }
+            if !look.twoStep { try? await person.confirm(password: password, code: "") }
             guard mine == ticket else { end(person); return }
             self.person = person
             question = .restart(Offer(version: version, running: running, busy: found.busy ?? [],
-                                      asksPassword: !person.isConfirmed, twoStep: twoStep))
+                                      asksPassword: !person.isConfirmed, twoStep: look.twoStep))
         } catch {
             end(person)
             throw error
@@ -211,10 +208,10 @@ final class RestartUpdate {
     }
 
     /// Sign out on the desktop too, even if the app is being closed.
-    private func end(_ person: PersonSession) {
+    private func end(_ person: any UpdateRequests) {
         let hold = RestartUpdate.hold()
         Task {
-            await person.signOut()
+            await person.close()
             hold.end()
         }
     }
@@ -290,7 +287,7 @@ final class RestartUpdate {
                 self.ticket += 1
                 self.question = .signIn
                 self.problem = "You were away, so that sign-in ended. Enter your password again."
-                await person.signOut()
+                await person.close()
             }
             hold.end()
         }
@@ -324,7 +321,7 @@ extension RestartUpdate.Host {
     static var live: RestartUpdate.Host {
         RestartUpdate.Host(
             username: { Connection.shared.desktop?.username ?? "" },
-            open: { try await RestartUpdateDoor.open(Connection.shared.desktop, probe: { await AddressProbe.identity(of: $0, pinned: $1) }) },
+            open: { try await RestartUpdateRoute.open(Connection.shared.desktop) },
             running: {
                 let asked = Date()
                 await Connection.shared.checkSession()

@@ -16,16 +16,13 @@ nonisolated struct PhoneServerDTO: Decodable, Hashable, Sendable {
     var features: PhoneFeaturesDTO?
 }
 
-/// The host features this app asks about in the session. A value that is not yes or no counts as no.
+/// The desktop's switched-on host features, by the desktop's own names. A value that is not yes counts as no.
 nonisolated struct PhoneFeaturesDTO: Decodable, Hashable, Sendable {
-    /// Restart to update (`remote_update`).
-    var remoteUpdate: Bool
-
-    private enum CodingKeys: String, CodingKey { case remoteUpdate }
+    var on: Set<String>
 
     init(from decoder: Decoder) throws {
-        let values = try? decoder.container(keyedBy: CodingKeys.self)
-        remoteUpdate = (try? values?.decodeIfPresent(Bool.self, forKey: .remoteUpdate)) ?? false
+        let all = (try? decoder.singleValueContainer().decode([String: JSONValue].self)) ?? [:]
+        on = Set(all.filter { $0.value.bool == true }.keys)
     }
 }
 

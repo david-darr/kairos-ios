@@ -255,7 +255,7 @@ enum RestartUpdateChecks {
                 try expect(lines().isEmpty, "something was sent: \(lines())")
                 let good = try await RestartUpdateDoor.open(desktop([ts]), probe: { _, _ in .same }, protocols: [UpdateStandIn.self])
                 try expect(good.base.absoluteString == ts, "\(good.base)")
-                await good.signOut()
+                await good.close()
                 return "no password before the address proves itself"
             }),
             ("shown.to", {
@@ -267,11 +267,17 @@ enum RestartUpdateChecks {
                 }
                 try expect(shown(true, true), "an admin does not see it")
                 try expect(!shown(false, true) && !shown(true, false) && !shown(true, true, .offline("")), "shown to someone else")
-                let on = try KJSON.decode(PhoneSessionDTO.self, from: #"{"server": {"version": "2.4.0", "features": {"remote_update": true, "other": false}}}"#)
-                let odd = try KJSON.decode(PhoneSessionDTO.self, from: #"{"server": {"version": "2.4.0", "features": {"remote_update": "yes"}}}"#)
-                let old = try KJSON.decode(PhoneSessionDTO.self, from: #"{"server": {"version": "2.3.0"}}"#)
-                try expect(on.server?.features?.remoteUpdate == true && odd.server?.features?.remoteUpdate == false && old.server?.features == nil, "read as \(on)")
-                return "an admin, on a desktop that says it can"
+                func server(_ features: String) throws -> PhoneServerDTO? {
+                    try KJSON.decode(PhoneSessionDTO.self, from: #"{"server": {"version": "2.4.0""# + features + "}}").server
+                }
+                let on = try server(#", "features": {"phone_route": true, "remote_update": true}"#)
+                try expect(RestartUpdateRoute.offered(by: on, feature: "phone_route"), "read as \(String(describing: on))")
+                for other in ["", #", "features": {"remote_update": true}"#, #", "features": {"phone_route": false}"#, #", "features": {"phone_route": "yes"}"#, #", "features": []"#] {
+                    try expect(!RestartUpdateRoute.offered(by: try server(other), feature: "phone_route"), "offered by \(other)")
+                }
+                try expect(!RestartUpdateRoute.offered(by: on, feature: nil), "shown before the route is known")
+                try expect(RestartUpdateRoute.feature != "remote_update", "the desktop page's own feature shows the row")
+                return "an admin, on a desktop with the phone's own route; nobody until then"
             }),
         ])
     }

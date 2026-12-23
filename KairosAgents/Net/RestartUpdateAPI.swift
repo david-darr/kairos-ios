@@ -1,11 +1,53 @@
 import Foundation
 
-// "Restart to update": the desktop restarts into an update it has already downloaded (its host feature `remote_update`).
+// "Restart to update": the desktop restarts into an update it has already downloaded. Every request it makes is in this
+// file, behind `UpdateRequests`; the screen, its states and the wait know nothing of the routes.
 //
-// The pairing token may not see or start it (the desktop's core/phone_devices.py), and that is on purpose: a lost phone
-// must not be able to restart the computer. So the person signs in for this one thing, with their own password, through
-// the desktop's ordinary sign-in route, exactly as in a browser. That sign-in lives in `PersonSession`: its own network
-// session, its own cookies in memory, no pairing token beside it, and it is signed out as soon as the restart is asked for.
+// WAITING FOR THE DESKTOP. A paired phone's token is refused on /api/update/* today, on purpose: a lost phone must not be
+// able to restart the computer. The desktop is getting a route for a paired phone that still asks for the account's
+// password. Until its shape is known the row is hidden everywhere (`RestartUpdateRoute.feature` is nil). To switch it on:
+// 1. write that route's calls as another `UpdateRequests` and make it in `RestartUpdateRoute.open`;
+// 2. name its host feature in `RestartUpdateRoute.feature`.
+//
+// What stands here meanwhile is the desktop's ordinary sign-in, as a browser does it (`PersonSession`): its own network
+// session, its own cookies in memory, no pairing token beside it, signed out as soon as the restart is asked for.
+
+/// The one place that says whether a desktop offers this to a paired phone, and how it is asked.
+enum RestartUpdateRoute {
+    /// The host feature (`server.features` in the session) of the desktop's route for a paired phone. nil: not known yet,
+    /// so no desktop offers it. Never `remote_update`: that one is the desktop's own page, and it is on without the route.
+    static let feature: String? = nil
+
+    static func offered(by server: PhoneServerDTO?, feature: String? = RestartUpdateRoute.feature) -> Bool {
+        guard let feature else { return false }
+        return server?.features?.on.contains(feature) ?? false
+    }
+
+    static func open(_ desktop: PairedDesktop?) async throws -> any UpdateRequests {
+        try await RestartUpdateDoor.open(desktop, probe: { await AddressProbe.identity(of: $0, pinned: $1) })
+    }
+}
+
+/// What the screen needs from the desktop. The password is only ever an argument: it goes into a request and is not kept.
+protocol UpdateRequests: AnyObject {
+    /// The password was confirmed for one restart, and that has not been used.
+    var isConfirmed: Bool { get }
+    /// The first question's answer: is an update downloaded. Throws for a wrong password, a wanted code, or not an admin.
+    func look(username: String, password: String, code: String) async throws -> UpdateLook
+    /// The same again, later.
+    func status() async throws -> UpdateStatusDTO
+    /// The password again (and a fresh code), for one restart.
+    func confirm(password: String, code: String) async throws
+    /// Ask for the restart. The version is the one the desktop named, never one from here.
+    func restart(into version: String) async throws
+    /// It is over: nothing is left here or on the desktop.
+    func close() async
+}
+
+nonisolated struct UpdateLook: Sendable {
+    var status: UpdateStatusDTO
+    var twoStep: Bool
+}
 
 /// GET /api/update/status, for an admin's own sign-in.
 nonisolated struct UpdateStatusDTO: Decodable, Hashable, Sendable {
@@ -70,7 +112,7 @@ nonisolated final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable 
 }
 
 /// One short sign-in as the person. The password is only ever an argument here: it goes into one request and is not kept.
-final class PersonSession {
+final class PersonSession: UpdateRequests {
     let base: URL
     /// Asked again before the password goes out a second time: is this address still the desktop this phone paired with?
     private let proven: () async -> Bool
@@ -104,7 +146,7 @@ final class PersonSession {
     // MARK: Routes
 
     /// POST /api/auth/login, as the sign-in page does it.
-    func signIn(username: String, password: String, code: String) async throws {
+    private func signIn(username: String, password: String, code: String) async throws {
         var body: [String: Any] = ["username": username, "password": password]
         if !code.isEmpty { body["totp_code"] = code }
         do {
@@ -116,8 +158,15 @@ final class PersonSession {
         guard isSignedIn else { throw UpdateProblem.refused(status: 200, words: "Your desktop did not sign this \(Device.noun) in. Try again.") }
     }
 
+    func look(username: String, password: String, code: String) async throws -> UpdateLook {
+        try await signIn(username: username, password: password, code: code)
+        let me = try await who()
+        guard me.isAdmin == true else { throw UpdateProblem.refused(status: 403, words: UpdateProblem.notAdmin) }
+        return UpdateLook(status: try await status(), twoStep: me.totpEnabled == true)
+    }
+
     /// GET /api/auth/status.
-    func who() async throws -> PersonStatusDTO { try read(await ask("GET", "/api/auth/status")) }
+    private func who() async throws -> PersonStatusDTO { try read(await ask("GET", "/api/auth/status")) }
 
     /// GET /api/update/status.
     func status() async throws -> UpdateStatusDTO { try read(await ask("GET", "/api/update/status")) }
@@ -148,7 +197,7 @@ final class PersonSession {
     }
 
     /// POST /api/auth/logout, twice if the first try gets no answer. Nothing of the sign-in is left here either way.
-    func signOut() async {
+    func close() async {
         if isSignedIn {
             for _ in 0..<2 {
                 do {
