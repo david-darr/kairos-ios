@@ -25,10 +25,7 @@ struct RestartUpdateWatcher: View {
             }
             .onChange(of: connection.desktop?.serverVersion) { _, version in if let version { update.heard(version) } }
             .onChange(of: connection.desktop?.deviceId) { _, _ in update.forget() }
-            .onChange(of: phase) { _, now in
-                if now == .background { update.wentAway() }
-                if now == .active { update.cameBack() }
-            }
+            .onChange(of: phase) { _, now in if now == .active { update.cameBack() } }
             .onDisappear { update.left() }
     }
 }
@@ -47,10 +44,13 @@ struct RestartUpdateCard: View {
     private var words: Words {
         switch update.card {
         case .idle:
-            return Words(symbol: "arrow.down.to.line", title: "Restart to update", note: "Look for an update downloaded on your computer. Asks for your password.")
+            return Words(symbol: update.working ? nil : "arrow.down.to.line", title: "Restart to update",
+                         note: "Look for an update downloaded on your computer. Restarting asks for your password.")
         case .nothing(let running):
             return Words(symbol: "checkmark", tint: Palette.success, title: "No update is downloaded",
                          note: "\(RestartUpdateCard.runs(running))When your computer has downloaded an update, you can restart into it here.", button: "Look again")
+        case .unread(let why):
+            return Words(symbol: "exclamationmark.circle", title: "Could not look for an update", note: why, button: "Try again")
         case .restarting(let version):
             return Words(title: "Restarting into \(version)", note: "This screen will say when Kairos is back.")
         case .back(let version):
@@ -73,9 +73,10 @@ struct RestartUpdateCard: View {
             if update.card == .idle {
                 Button {
                     Haptics.tap()
-                    update.ask()
+                    Task { await update.ask() }
                 } label: { row(chevron: true) }
                 .buttonStyle(PressStyle(scale: 0.985))
+                .disabled(update.working)
             } else {
                 VStack(spacing: 0) {
                     row(chevron: false)
@@ -134,7 +135,7 @@ struct RestartUpdateCard: View {
     private func action(_ title: String) -> some View {
         Button {
             Haptics.tap()
-            if case .lost = update.card { Task { await update.look() } } else { update.ask() }
+            Task { if case .lost = update.card { await update.look() } else { await update.ask() } }
         } label: {
             Text(title)
                 .font(KFont.ui(15, .medium))
@@ -151,7 +152,7 @@ struct RestartUpdateCard: View {
     }
 }
 
-/// The question: the password (and a code), then the version by name and the button that restarts into it.
+/// The question: the version by name, the password (and a code when the account has one), and the button that restarts.
 struct RestartUpdateSheet: View {
     let update: RestartUpdate
     /// Typed here only. Both are emptied the moment they are sent, whatever the answer.
@@ -161,10 +162,9 @@ struct RestartUpdateSheet: View {
 
     private enum Field { case password, code }
 
-    private var offer: RestartUpdate.Offer? {
-        if case .restart(let offer) = update.question { return offer }
-        return nil
-    }
+    /// The last question, so the words stay while the sheet goes down.
+    @State private var last: RestartUpdate.Offer?
+    private var offer: RestartUpdate.Offer? { update.question ?? last }
 
     var body: some View {
         FittedSheet(estimate: 460) {
@@ -182,7 +182,7 @@ struct RestartUpdateSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if let offer, !offer.busy.isEmpty { busy(offer.busy) }
-                if asksPassword { fields }
+                fields
                 if let problem = update.problem {
                     Label(problem, systemImage: "exclamationmark.circle")
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
@@ -191,7 +191,7 @@ struct RestartUpdateSheet: View {
                         .accessibilityIdentifier("update-problem")
                 }
                 VStack(spacing: 4) {
-                    GoldButton(title: offer == nil ? "Continue" : "Restart to update") { send() }
+                    GoldButton(title: "Restart to update") { send() }
                         .disabled(!ready)
                         .opacity(ready ? 1 : 0.55)
                         .overlay { if update.working { ProgressView().tint(Palette.onGold).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 20) } }
@@ -206,35 +206,27 @@ struct RestartUpdateSheet: View {
             .animation(Motion.snappy, value: update.question)
             .animation(Motion.snappy, value: update.problem)
         }
+        .onChange(of: update.question, initial: true) { _, new in if let new { last = new } }
         .onChange(of: update.problem) { _, new in
             if let new { AccessibilityNotification.Announcement(new).post() }
         }
         .onDisappear { password = ""; code = "" }
     }
 
-    private var asksPassword: Bool { offer?.asksPassword ?? true }
-    private var asksCode: Bool { offer?.twoStep ?? true }
+    private var asksCode: Bool { offer?.twoStep ?? false }
     private var ready: Bool {
-        guard !update.working else { return false }
-        guard asksPassword else { return true }
-        return !password.isEmpty && (offer == nil || !asksCode || code.count == 6)
+        !update.working && !update.locked && !password.isEmpty && (!asksCode || code.count == 6)
     }
 
-    private var title: String {
-        guard let offer else { return "Look for an update" }
-        return "Kairos \(offer.version) is ready"
-    }
+    private var title: String { "Kairos \(offer?.version ?? "") is ready" }
 
     private var message: [String] {
-        guard let offer else {
-            let name = update.username
-            return ["Restarting your computer needs your own sign-in, so this asks for \(name.isEmpty ? "your password" : "the password of \(name)"). It goes to your desktop only and is not kept on this \(Device.noun)."]
-        }
+        guard let offer else { return [] }
         let running = offer.running.isEmpty || offer.running == "unknown" ? "" : " It is running \(offer.running)."
-        var lines = ["Downloaded on the computer Kairos runs on.\(running)",
-                     "Kairos closes on that computer, installs \(offer.version) and opens again. This \(Device.noun) loses its connection for a few minutes."]
-        if offer.asksPassword, offer.twoStep { lines.append("Each code works once, so wait for the next one in your authenticator app.") }
-        return lines
+        let name = update.username
+        return ["Downloaded on the computer Kairos runs on.\(running)",
+                "Kairos closes on that computer, installs \(offer.version) and opens again. This \(Device.noun) loses its connection for a few minutes.",
+                "Enter \(name.isEmpty ? "your password" : "the password of \(name)"). It goes to your desktop only and is not kept on this \(Device.noun)."]
     }
 
     private var fields: some View {
@@ -248,7 +240,7 @@ struct RestartUpdateSheet: View {
                     .accessibilityLabel("Your password")
             }
             if asksCode {
-                field(offer == nil ? "Authenticator code, if you use one" : "New authenticator code") {
+                field("Authenticator code") {
                     TextField("", text: $code, prompt: Text("6 digits").foregroundStyle(Palette.inkFaint))
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)

@@ -480,6 +480,9 @@ final class Connection {
         UserDefaults.standard.removeObject(forKey: Connection.desktopKey)
     }
 
+    /// Restart to update answered 404: hidden until the desktop's next session says it is there.
+    func updateSwitchedOff() { offersRemoteUpdate = false }
+
     private func tokenRefused() {
         // An answer that arrives after this phone was unpaired says nothing about the sample state it is in now.
         guard state != .sample else { return }
