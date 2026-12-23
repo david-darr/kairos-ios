@@ -699,6 +699,8 @@ nonisolated enum StoreEvent: Sendable {
     case changed(chatID: String, turnID: String, change: RunChange)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)
+    /// Something said in a call in this chat.
+    case callLine(chatID: String, entry: TranscriptEntry)
     /// Something was archived or came back, on any device. The chat, when the desktop names one.
     case archiveChanged(chatID: String?)
     /// Who answers in this chat changed.

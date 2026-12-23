@@ -586,6 +586,8 @@ final class ChatStore {
             modelChats[chatID]?.background = items
         case .followup(let chatID, let entry):
             modelChats[chatID]?.followup(entry)
+        case .callLine(let chatID, let entry):
+            modelChats[chatID]?.said(entry)
         case .botQueue(let threadID, let items, let revision, let paused):
             botChat(forThread: threadID)?.queueChanged(items, revision: revision, paused: paused)
         case .botRequest(let threadID, let request, let open):
@@ -614,6 +616,12 @@ final class ChatStore {
                 modelChats[threadID]?.answerer.holdChanged(hold)
             }
         }
+    }
+
+    /// A call's summary is in its conversation now: what is on screen reads it.
+    func callSummarySaved(in id: String) {
+        if openChats.contains(id), let chat = modelChats[id], !chat.isBusy { Task { await chat.load() } }
+        botChat(forThread: id)?.refreshNewest()
     }
 
     private func botChat(forThread id: String) -> BotChatState? {
@@ -1251,6 +1259,14 @@ final class ModelChatState {
                 queuePaused = true
             }
         }
+    }
+
+    /// A line said in a call. A chat read just before it arrived may hold it already, as a saved message.
+    fileprivate func said(_ line: TranscriptEntry) {
+        let known = entries.suffix(6).contains { entry in
+            entry.role == line.role && entry.text == line.text && abs((entry.time ?? .distantPast).timeIntervalSince(line.time ?? .distantFuture)) < 3
+        }
+        if !known { followup(line) }
     }
 
     fileprivate func followup(_ entry: TranscriptEntry) {

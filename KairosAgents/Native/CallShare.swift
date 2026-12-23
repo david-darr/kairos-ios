@@ -126,7 +126,21 @@ final class CallShare {
     /// Before the person's words go out: how it looks right now. A picture that does not arrive never holds up the words.
     func beforeTurn(_ callID: String, client: APIClient) async {
         guard isOn, let jpeg = await camera.still(), isOn else { return }
-        try? await client.callShowFrame(callID, jpeg: jpeg)
+        do {
+            try await client.callShowFrame(callID, jpeg: jpeg)
+        } catch {
+            guard isOn, let why = Self.refused(error) else { return }
+            // The desktop takes no picture from this phone in this call: the camera must not look as if it is seen.
+            stop(tell: callID, client: client)
+            note = why
+        }
+    }
+
+    /// Why the desktop will take no more pictures, or nil when only this one was lost. call_routes.py: 404 the feature is
+    /// off, 403 not this phone, 422 not a picture it takes. 429 (two a second at most) and no answer pass.
+    nonisolated static func refused(_ error: Error) -> String? {
+        guard case APIError.server(let status, let detail) = error, [403, 404, 422].contains(status) else { return nil }
+        return "Your camera is off. " + (detail.isEmpty ? "Your desktop did not take its picture." : detail)
     }
 }
 

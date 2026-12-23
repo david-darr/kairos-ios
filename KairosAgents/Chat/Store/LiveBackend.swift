@@ -361,6 +361,11 @@ final class LiveBackend: ChatBackend {
             entry.designs = parsed.designs
             entry.caption = "After background work"
             onEvent?(.followup(chatID: chatID, entry: entry))
+        case "call_line":
+            // What is said in a Chats call is written into its chat as it is said (agent_calls.py: _chat_line).
+            guard let chatID = packet.sessionId, let message = packet.message,
+                  let entry = TranscriptParsing.callLine(message, call: packet.callId ?? "") else { return }
+            onEvent?(.callLine(chatID: chatID, entry: entry))
         case "design_changed":
             // A design was made or edited. The chats on screen read their design list again (rate limited there).
             onEvent?(.designChanged(chatID: packet.sessionId))

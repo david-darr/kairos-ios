@@ -231,6 +231,16 @@ nonisolated enum TranscriptParsing {
         return result
     }
 
+    /// One line said in a call, as it arrives. It has no place among the saved messages until the chat is read again.
+    static func callLine(_ message: ChatMessageDTO, call: String) -> TranscriptEntry? {
+        guard message.content?.isEmpty == false, let made = entries([message], modelName: "").first else { return nil }
+        var line = TranscriptEntry(id: "call-\(call)-\(message.ts ?? 0)", role: made.role, text: made.text, time: made.time)
+        line.files = made.files
+        line.sources = made.sources
+        line.designs = made.designs
+        return line
+    }
+
     static func failureLine(kind: String?, model: String, partial: Bool) -> String {
         let name = model.isEmpty ? "The model" : model
         let saved = partial ? " The partial reply was saved." : ""

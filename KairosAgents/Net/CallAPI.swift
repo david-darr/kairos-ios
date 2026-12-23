@@ -190,6 +190,11 @@ extension APIClient {
         return try await callJSON(try callRequest("POST", "/api/agent-calls", json: body, timeout: 30))
     }
 
+    /// GET /api/bots/{id}/models: the models this bot may use. 404 while the desktop's bot_model_choice is off.
+    func callBotModels(_ botID: String) async throws -> BotModelListDTO {
+        try await callJSON(try callRequest("GET", "/api/bots/\(ChatsWire.part(botID))/models", timeout: 15))
+    }
+
     /// POST /api/agent-calls/{id}/prepare: load the conversation model before the first turn.
     func callPrepare(_ callID: String) async throws {
         _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/prepare", timeout: 90))
@@ -626,6 +631,28 @@ nonisolated enum CallDefaults {
         }
         guard let best = ranked.first?.element, let model = usableModel(best, wanted: "") else { return nil }
         return (best.id, model)
+    }
+
+    /// The connection to call with instead of `picked`, for a bot that may use only the models on its list
+    /// (agent_calls.py start: 409 "That model is not on this bot's list."). nil: the pick is on the list, the bot has no
+    /// such list, or no call can use what is on it. The desktop compares the version it would really run
+    /// (bot_model_choice.py: key), so a pick that sends none counts as its connection's own.
+    static func listed(_ list: BotModelListDTO, _ choices: [CallChoiceDTO], instead picked: (endpoint: String, model: String)) -> (endpoint: String, model: String)? {
+        guard list.on == true, let models = list.models else { return nil }
+        func runs(_ endpoint: String, _ model: String) -> String {
+            endpoint + "|" + (model.isEmpty ? choices.first { $0.id == endpoint }?.model ?? "" : model)
+        }
+        let allowed = models.compactMap { row -> (row: BotListModelDTO, choice: CallChoiceDTO, model: String)? in
+            guard let choice = choices.first(where: { $0.id == row.endpointId }), let model = usableModel(choice, wanted: row.model ?? "") else { return nil }
+            return (row, choice, model)
+        }
+        let now = runs(picked.endpoint, picked.model)
+        if models.contains(where: { runs($0.endpointId ?? "", $0.model ?? "") == now }) { return nil }
+        let working = allowed.filter { $0.row.works }
+        let usable = working.isEmpty ? allowed : working
+        // The bot's ordinary model is first on the list; a connection that answers slowly waits for the others.
+        guard let best = usable.first(where: { $0.choice.slower != true }) ?? usable.first else { return nil }
+        return (best.choice.id, best.model)
     }
 
     /// The speech model (pickSpeechModel): an already downloaded one, the call default first. The phone never starts

@@ -307,6 +307,99 @@ enum CallChecks {
                 try expect(frame.hasPrefix("data:image/jpeg;base64,") && frame.count < 2_400_000 && CallShare.body(jpeg)["source"] as? String == "camera", "\(frame.count)")
                 return "asked for, one picture a turn, off with Stop"
             }),
+            // The desktop's answers to a camera picture (call_routes.py: share_screen), as it sends them.
+            ("call.live-video-refused", {
+                guard let memory = UserDefaults(suiteName: "call-share-check") else { throw CheckFailed("no memory") }
+                memory.set(true, forKey: CallShare.agreedKey)
+                func turn(_ status: Int, _ json: String) async throws -> (share: CallShare, eye: MadeUpEye) {
+                    let desk = try DeskStub.client(["POST /api/agent-calls/c1/screen": DeskStub.Answer(status: status, json: json),
+                                                    "DELETE /api/agent-calls/c1/screen": DeskStub.Answer(json: #"{"sharing": false}"#)])
+                    let eye = MadeUpEye()
+                    let share = CallShare(camera: eye, memory: memory)
+                    share.offered = true
+                    await share.begin()
+                    try expect(share.isOn, "the camera did not come on")
+                    await share.beforeTurn("c1", client: desk.client)
+                    try expect(DeskStub.log(desk.host).first == "POST /api/agent-calls/c1/screen", "\(DeskStub.log(desk.host))")
+                    return (share, eye)
+                }
+                let taken = try await turn(200, #"{"sharing": true}"#)
+                try expect(taken.share.isOn && taken.share.note == nil, "a picture that was taken turned the camera off")
+                let soon = try await turn(429, #"{"detail": "Too many camera pictures. Send at most two a second."}"#)
+                try expect(soon.share.isOn && soon.share.note == nil, "one picture too many turned the camera off")
+                for (status, words) in [(403, "Only the phone that is on this call can show its camera."), (404, "Not available on this Kairos.")] {
+                    let no = try await turn(status, #"{"detail": "\#(words)"}"#)
+                    try expect(!no.share.isOn && !no.eye.running, "\(status): the call says Kairos can see a camera it refused")
+                    try expect(no.share.note == "Your camera is off. " + words, "\(status): \(no.share.note ?? "nothing said")")
+                }
+                return "taken and too soon go on; refused turns it off and says why"
+            }),
+            // A bot that may use only the models on its list (GET /api/bots/{id}/models, bot_model_choice.py: view).
+            ("call.model-on-the-list", {
+                let choices = try KJSON.decode([CallChoiceDTO].self, from: """
+                [{"id": "e_cli", "name": "Claude Code", "model": "", "kind": "claude_cli", "slower": false, "first_output_s": 0.6},
+                 {"id": "e_codex", "name": "Codex", "model": "", "kind": "codex_cli", "slower": true, "first_output_s": null},
+                 {"id": "e_api", "name": "Hosted", "model": "fast-1", "kind": "api", "slower": false, "first_output_s": null}]
+                """)
+                func list(_ on: Bool, _ rows: String) throws -> BotModelListDTO {
+                    try KJSON.decode(BotModelListDTO.self, from: """
+                    {"bot_id": "scout", "offered": true, "on": \(on), "default": null, "models": [\(rows)], "usable": 2, "connected": true, "max": 8}
+                    """)
+                }
+                let codex = #"{"key": "e_codex|", "endpoint_id": "e_codex", "model": null, "effort": null, "good_for": "everyday", "name": "Codex", "kind": "codex_cli", "default": true, "ok": true, "why": "", "why_text": "", "until": null}"#
+                let hosted = #"{"key": "e_api|fast-2", "endpoint_id": "e_api", "model": "fast-2", "effort": null, "good_for": "quick", "name": "Fast 2", "kind": "api", "default": false, "ok": true, "why": "", "why_text": "", "until": null}"#
+                guard let first = CallDefaults.conversation(choices, botEndpoint: "e_codex", botModel: nil) else { throw CheckFailed("no connection") }
+                try expect(first.endpoint == "e_cli", "\(first)")
+                let other = CallDefaults.listed(try list(true, codex + "," + hosted), choices, instead: first)
+                try expect(other?.endpoint == "e_api" && other?.model == "fast-2", "\(String(describing: other))")
+                let slow = CallDefaults.listed(try list(true, codex), choices, instead: first)
+                try expect(slow?.endpoint == "e_codex", "a slow one is better than none")
+                let off = CallDefaults.listed(try list(false, codex), choices, instead: first)
+                try expect(off == nil, "a list that is off changed the call")
+                let own = #"{"key": "e_api|fast-1", "endpoint_id": "e_api", "model": "fast-1", "ok": true}"#
+                let same = CallDefaults.listed(try list(true, own), choices, instead: (endpoint: "e_api", model: ""))
+                try expect(same == nil, "the connection's own model was not known")
+                // As agent_calls.py start: a model off the list is refused, then a ring that is over.
+                let record = try KJSON.decode(CallRecordDTO.self, from: #"{"id": "c1", "parent_id": "s1", "agent_id": "scout", "ended": false, "summary_state": "open", "jobs": []}"#)
+                func open(ring: String?, ringGood: Bool, list: CallSession.Talk?) async throws -> (tried: [String], ringTaken: Bool) {
+                    var tried: [String] = []
+                    let made = try await CallSession.openRecord(ring: ring, talk: first, listed: { list }, start: { talk, ring in
+                        tried.append(talk.endpoint + (ring == nil ? "" : "+ring"))
+                        if let list, talk.endpoint != list.endpoint {
+                            throw APIError.server(status: 409, detail: "That model is not on this bot's list. Its owner can add it in Access.")
+                        }
+                        if ring != nil, !ringGood { throw APIError.server(status: 409, detail: "That call is over.") }
+                        return record
+                    })
+                    return (tried, made.1)
+                }
+                let plain = try await open(ring: nil, ringGood: true, list: other)
+                try expect(plain.tried == ["e_cli", "e_api"], "\(plain)")
+                let rung = try await open(ring: "r", ringGood: true, list: other)
+                try expect(rung.tried == ["e_cli+ring", "e_api+ring"] && rung.ringTaken, "the ring's first words were lost: \(rung)")
+                let late = try await open(ring: "r", ringGood: false, list: other)
+                try expect(late.tried == ["e_cli+ring", "e_api+ring", "e_api"] && !late.ringTaken, "\(late)")
+                let before = try await open(ring: "r", ringGood: false, list: nil)
+                try expect(before.tried == ["e_cli+ring", "e_cli"] && !before.ringTaken, "\(before)")
+                return "another model on the list; the ring kept"
+            }),
+            // What the desktop sends while a Chats call runs (agent_calls.py: _chat_line).
+            ("call.lines-in-the-chat", {
+                let backend = LiveBackend(connection: Connection.shared)
+                var got: [StoreEvent] = []
+                backend.onEvent = { got.append($0) }
+                for json in [
+                    #"{"type": "call_line", "sessionId": "check-lines", "callId": "c1", "message": {"role": "user", "content": "Is the shop open on Friday?", "index": 4, "ts": 1766480000.25, "call_id": "c1", "call_line": true}}"#,
+                    #"{"type": "call_line", "sessionId": "check-lines", "callId": "c1", "message": {"role": "assistant", "content": "It opens at nine.", "index": 5, "ts": 1766480002.5, "call_id": "c1", "call_line": true, "interrupted": true}}"#,
+                ] { backend.handle(packet: Data(json.utf8)) }
+                try expect(got.count == 2, "\(got.count) of 2 lines arrived")
+                let store = ChatStore.shared
+                let chat = store.modelChat("check-lines")
+                for event in got + got { store.apply(event) }
+                try expect(chat.entries.map(\.text) == ["Is the shop open on Friday?", "It opens at nine."], "\(chat.entries.map(\.text))")
+                try expect(chat.entries.map(\.isUser) == [true, false] && chat.entries.allSatisfy { $0.index == nil && $0.failure == nil }, "\(chat.entries)")
+                return "your words and the reply, once each, as they are said"
+            }),
             // Call B (the Chats call screen): what it shows in each state, and where a minimised Chats call goes.
             ("callB.states-and-places", {
                 func shows(_ phase: CallSession.Phase, muted: Bool = false, captions: Bool = true) -> CallBState {
