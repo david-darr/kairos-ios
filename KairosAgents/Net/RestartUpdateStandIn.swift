@@ -17,6 +17,8 @@ nonisolated final class UpdateStandIn: URLProtocol, @unchecked Sendable {
     }
 
     struct Desk: Sendable {
+        /// Each one answers at its own address, so a sign-out still on its way to an earlier one never reaches it.
+        let host = "desk-\(UInt32.random(in: 0...UInt32.max)).example.com"
         var password = "made-up-pass"
         var twoStep = false
         /// Each code works once.
@@ -77,7 +79,7 @@ nonisolated final class UpdateStandIn: URLProtocol, @unchecked Sendable {
                         proof: request.value(forHTTPHeaderField: "X-Kairos-Reauth"), body: [:])
         let sent = (try? JSONSerialization.jsonObject(with: UpdateStandIn.body(of: request))) as? [String: Any] ?? [:]
         call.body = sent.compactMapValues { $0 as? String }
-        guard let answer = UpdateStandIn.lock.withLock({ UpdateStandIn.answer(call, &UpdateStandIn.held) }),
+        guard let answer = UpdateStandIn.lock.withLock({ url.host == UpdateStandIn.held.host ? UpdateStandIn.answer(call, &UpdateStandIn.held) : UpdateStandIn.gone }),
               let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                              headerFields: answer.headers.merging(["Content-Type": "application/json"]) { mine, _ in mine }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
@@ -104,6 +106,9 @@ nonisolated final class UpdateStandIn: URLProtocol, @unchecked Sendable {
     }
 
     private typealias Answer = (status: Int, headers: [String: String], json: [String: Any])
+
+    /// An earlier desktop's answer.
+    private static var gone: Answer? { (200, [:], ["ok": true]) }
 
     private static func no(_ status: Int, _ detail: String) -> Answer { (status, [:], ["detail": detail]) }
 
@@ -135,8 +140,10 @@ nonisolated final class UpdateStandIn: URLProtocol, @unchecked Sendable {
         case "GET /api/auth/status":
             return (200, [:], ["auth_enabled": true, "is_admin": known && desk.isAdmin, "totp_enabled": known && desk.twoStep])
         case "POST /api/auth/logout":
-            desk.signedIn = false
-            desk.proof = nil
+            if known {
+                desk.signedIn = false
+                desk.proof = nil
+            }
             return (200, ["Set-Cookie": "jarvis_session=\"\"; expires=Thu, 01 Jan 1998 00:00:00 GMT; Max-Age=0; Path=/; SameSite=lax"], ["ok": true, "remaining": [String]()])
         default: break
         }
@@ -181,7 +188,7 @@ extension RestartUpdate.Host {
         RestartUpdate.Host(
             username: { "alex" },
             open: {
-                guard let made = PersonSession(base: URL(string: "https://desk.example.com:8422")!, proven: { true }, protocols: [UpdateStandIn.self]) else {
+                guard let made = PersonSession(base: URL(string: "https://\(UpdateStandIn.desk.host):8422")!, proven: { true }, protocols: [UpdateStandIn.self]) else {
                     throw UpdateProblem.publicAddress
                 }
                 return made
@@ -198,15 +205,31 @@ struct RestartUpdatePicture: View {
     let state: String
     @State private var update: RestartUpdate
     @State private var connection: Connection
+    @State private var started = false
 
     private static let busy = ["1 chat reply is being written", "2 tasks are running", "1 video is rendering", "1 call is on"]
 
     init(state: String) {
         self.state = state
+        let host: RestartUpdate.Host = switch state {
+        case "lost": .standIn(giveUp: 0.1)
+        case "stayed": .standIn(forgotten: 0)
+        case "restarting": .standIn(giveUp: 600)
+        default: .standIn(every: .seconds(1), giveUp: 60, forgotten: 50, awayFor: .seconds(22))
+        }
+        var desktop = PairedDesktop.sample
+        desktop.serverVersion = state == "back" ? "2.5.0" : "2.4.0"
+        _connection = State(initialValue: Connection(preview: .connected, desktop: desktop, offersRemoteUpdate: state != "off"))
+        _update = State(initialValue: RestartUpdate(host: host))
+    }
+
+    /// The made-up desktop this state starts from. Set once, as the page opens: SwiftUI makes this view again whenever it
+    /// likes, and a desktop set up there would forget its sign-ins halfway.
+    private static func desk(_ state: String) -> UpdateStandIn.Desk {
         var desk = UpdateStandIn.Desk()
         switch state {
-        case "again", "live-code": desk.twoStep = true
-        case "code": desk.twoStep = true
+        case "again", "code": desk.twoStep = true
+        case "live-code": desk.twoStep = true; desk.silentPolls = 6
         case "locked": desk.wrongTries = 5
         case "busy": desk.busy = Self.busy
         case "live-busy": desk.busy = ["1 task is running"]
@@ -218,15 +241,7 @@ struct RestartUpdatePicture: View {
         case "live": desk.silentPolls = 3
         default: break
         }
-        UpdateStandIn.desk = desk
-        let host: RestartUpdate.Host = switch state {
-        case "lost": .standIn(giveUp: 0.1)
-        case "stayed": .standIn(forgotten: 0)
-        case "restarting": .standIn(giveUp: 600)
-        default: .standIn(every: .seconds(1), giveUp: 60, forgotten: 50, awayFor: .seconds(22))
-        }
-        _connection = State(initialValue: Connection(preview: .connected, offersRemoteUpdate: state != "off"))
-        _update = State(initialValue: RestartUpdate(host: host))
+        return desk
     }
 
     var body: some View {
@@ -235,6 +250,9 @@ struct RestartUpdatePicture: View {
     }
 
     private func play() async {
+        guard !started else { return }
+        started = true
+        UpdateStandIn.desk = Self.desk(state)
         guard !state.hasPrefix("live"), state != "idle", state != "off" else { return }
         update.ask()
         try? await Task.sleep(for: .milliseconds(900))
