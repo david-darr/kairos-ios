@@ -119,6 +119,45 @@ nonisolated struct FlexibleDate: Decodable, Hashable, Sendable {
     }
 }
 
+/// A field that may never stop the rest from being read: of a type this app does not know, it is nil. For what a newer
+/// desktop adds to an answer the app cannot do without, such as an open chat.
+@propertyWrapper
+nonisolated struct Lenient<Value: Decodable & Hashable & Sendable>: Decodable, Hashable, Sendable {
+    var wrappedValue: Value?
+
+    init(wrappedValue: Value?) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws { wrappedValue = try? Value(from: decoder) }
+}
+
+/// Yes or no, however it is said: a flag, a number, or text ("working"). nil when it is missing, null or something else.
+@propertyWrapper
+nonisolated struct LenientFlag: Decodable, Hashable, Sendable {
+    var wrappedValue: Bool?
+
+    init(wrappedValue: Bool?) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws {
+        guard let box = try? decoder.singleValueContainer(), !box.decodeNil() else { return }
+        if let flag = try? box.decode(Bool.self) {
+            wrappedValue = flag
+        } else if let number = try? box.decode(Double.self) {
+            wrappedValue = number != 0
+        } else if let text = try? box.decode(String.self) {
+            wrappedValue = !["", "0", "false", "no"].contains(text.lowercased())
+        }
+    }
+}
+
+/// The two above are also nil when the desktop leaves the field out.
+nonisolated extension KeyedDecodingContainer {
+    func decode<Value>(_ type: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
+        (try? decodeIfPresent(type, forKey: key)) ?? Lenient(wrappedValue: nil)
+    }
+
+    func decode(_ type: LenientFlag.Type, forKey key: Key) throws -> LenientFlag {
+        (try? decodeIfPresent(type, forKey: key)) ?? LenientFlag(wrappedValue: nil)
+    }
+}
+
 /// One decoder for everything the desktop sends. Keys arrive in snake_case (the routes) or camelCase
 /// (the live stream) and both land in camelCase properties.
 nonisolated enum KJSON {

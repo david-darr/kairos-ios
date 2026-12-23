@@ -104,7 +104,7 @@ nonisolated struct BotModelChoiceDTO: Decodable, Hashable, Sendable {
     /// The key of the model the person set here, or nil while the bot picks for each job.
     var pinned: String?
 
-    private enum CodingKeys: String, CodingKey { case on, count, usable, models, pinned }
+    private enum CodingKeys: String, CodingKey { case on, count, usable, models, pinned, pinnedKey }
 
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -112,7 +112,8 @@ nonisolated struct BotModelChoiceDTO: Decodable, Hashable, Sendable {
         count = try? box.decodeIfPresent(Int.self, forKey: .count)
         usable = try? box.decodeIfPresent(Int.self, forKey: .usable)
         models = (try? box.decodeIfPresent([BotRoutineLossy<BotListModelDTO>].self, forKey: .models))?.compactMap(\.value)
-        pinned = try? box.decodeIfPresent(String.self, forKey: .pinned)
+        // The key has its own field where `pinned` is only yes or no, for builds 45 to 47 (F93).
+        pinned = (try? box.decodeIfPresent(String.self, forKey: .pinnedKey)) ?? (try? box.decodeIfPresent(String.self, forKey: .pinned))
     }
 
     var pinnedModel: BotListModelDTO? { pinned.flatMap { key in models?.first { $0.key == key } } }

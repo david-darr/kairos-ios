@@ -42,6 +42,23 @@ nonisolated enum AdditionsDecodeChecks {
             try same([here.archivedAt, gone.archivedAt], [nil, 1764633600.5])
             return "here, waiting, archived"
         },
+        DecodeCheck("archive.any-form-opens") {
+            // F93: whatever the desktop sends for these, the chat itself is read.
+            func chat(_ state: String) throws -> ChatSessionDTO {
+                try read(ChatSessionDTO.self, "{\"id\":\"a\",\"title\":\"Trip\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}]\(state)}")
+            }
+            let forms = ["true", "\"working\"", "1", "false", "\"\"", "0", "null", "[1]", "{\"why\":\"working\"}"]
+            try same(try forms.map { try chat(",\"archive_waiting\":\($0)").archiveWaiting }, [true, true, true, false, false, false, nil, nil, nil])
+            try same(try chat("").archiveWaiting, nil)
+            let odd = try chat(",\"archived_at\":\"today\",\"attached_agent_id\":7,\"answerer\":\"kairos\",\"answer_faces\":[]")
+            try same([odd.archivedAt == nil, odd.attachedAgentId == nil, odd.answerer == nil, odd.answerFaces == nil], [true, true, true, true])
+            try same([odd.title, odd.messages?.first?.content == nil ? nil : "read"], ["Trip", "read"])
+            let message = try read(ChatMessageDTO.self, #"{"role":"assistant","content":"Hi","answered_by":"Pia","answerer":true,"chat_archive":[]}"#)
+            try same([message.answeredBy == nil, message.answerer == nil, message.chatArchive == nil], [true, true, true])
+            let whole = try read(ChatMessageDTO.self, #"{"role":"assistant","content":"Hi","answered_by":{"id":"p","name":"Pia"}}"#)
+            try same(whole.answeredBy?.name, "Pia")
+            return "yes or no, words, a number, nothing and nonsense"
+        },
         DecodeCheck("archive.desktop-answers") {
             // services/chat_archive_batches.py: apply's own words, and core/chat_archive.py: what was skipped.
             let card = ArchiveWords.card(try read(ArchiveBatchDTO.self, """
@@ -259,6 +276,8 @@ nonisolated enum AdditionsDecodeChecks {
         DecodeCheck("models.pinned-in-bot-chat") {
             func pinned(_ value: String) throws -> String? { try read(BotModelChoiceDTO.self, "{\"on\":true,\"models\":[],\"pinned\":\(value)}").pinned }
             try same([try pinned("\"e|s|\""), try pinned("null"), try pinned("false")], ["e|s|", nil, nil])
+            // The form builds 45 to 47 can read too (F93).
+            try same([try pinned("true,\"pinned_key\":\"e|s|\""), try pinned("null,\"pinned_key\":null")], ["e|s|", nil])
             return "a key, or none"
         },
         DecodeCheck("models.routine-and-inbox") {

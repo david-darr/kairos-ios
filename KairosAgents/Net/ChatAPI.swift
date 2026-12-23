@@ -64,15 +64,15 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var work: ChatWorkDTO?
     /// "chat_archive": the card with a proposed list of chats to archive.
     var type: String?
-    var chatArchive: ArchiveCardDTO?
+    @Lenient var chatArchive: ArchiveCardDTO?
     /// `type` "setting_change": the change its card reads (Chat/Additions/SettingChangeCard.swift).
     var settingChange: JSONValue?
     /// The bot that wrote this reply, in a chat a bot answers in.
-    var answeredBy: ChatAnsweredByDTO?
+    @Lenient var answeredBy: ChatAnsweredByDTO?
     /// The model that bot picked for this reply, while it picks its own.
     var modelPick: BotRoutineLossy<BotModelPickDTO>?
     /// `kind` "answerer": who answers from here.
-    var answerer: ChatAnswererLineDTO?
+    @Lenient var answerer: ChatAnswererLineDTO?
 }
 
 /// What the archive card's message carries (host feature chat_archive_from_chat).
@@ -143,12 +143,13 @@ nonisolated struct ChatSessionDTO: Decodable, Hashable, Sendable {
     /// Which connectors this chat may use: nil means every ordinary one (routes/session_routes.py set_session_integrations).
     var enabledIntegrationIds: [String]?
     /// When the chat was archived, and whether it goes once its reply ends (host feature chat_archive).
-    var archivedAt: Double?
-    var archiveWaiting: Bool?
+    @Lenient var archivedAt: Double?
+    /// Yes or no, or why it waits in words. Builds 45 to 47 read only words and opened no chat (F93).
+    @LenientFlag var archiveWaiting: Bool?
     /// Who answers here, and the present face of every bot named in the chat (host feature chat_bot).
-    var attachedAgentId: String?
-    var answerer: ChatAnswererDTO?
-    var answerFaces: [String: ChatBotFace]?
+    @Lenient var attachedAgentId: String?
+    @Lenient var answerer: ChatAnswererDTO?
+    @Lenient var answerFaces: [String: ChatBotFace]?
 }
 
 /// POST /api/sessions/{id}/fork (routes/session_routes.py: fork_session).
