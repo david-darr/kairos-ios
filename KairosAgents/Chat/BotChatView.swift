@@ -267,8 +267,10 @@ private struct BotChatScreen: View {
                 .disabled(chat.loadingOlder)
             }
             // No entrance animation on rows: a chat opens with its messages already in place (Tools/check_chat_open.py).
+            let busy = chat.isBusy, newest = transcript.last?.id
             ForEach(follow.shown(transcript, id: \.id)) { entry in
-                row(entry)
+                let state = ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.kind == .theirs ? chat.designCards(for: entry) : [])
+                ChatRow(entry: entry, state: state) { row(entry, state) }.equatable()
                     .id(entry.id)
             }
             if let line = workLine { BotStatusLine(text: line, waiting: chat.run?.request != nil) }
@@ -302,7 +304,7 @@ private struct BotChatScreen: View {
     }
 
     @ViewBuilder
-    private func row(_ entry: BotEntry) -> some View {
+    private func row(_ entry: BotEntry, _ state: ChatRowState) -> some View {
         switch entry.kind {
         case .mine:
             VStack(alignment: .trailing, spacing: 6) {
@@ -313,7 +315,7 @@ private struct BotChatScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .theirs:
-            reply(entry)
+            reply(entry, state)
         case .receipt:
             MessageBubble(message: ChatMessage(kind: .receipt(entry.text)))
         case .status:
@@ -326,7 +328,7 @@ private struct BotChatScreen: View {
                 .frame(maxWidth: .infinity)
         case .card(let title):
             if let brief = entry.brief {
-                KipBriefCard(brief: brief, working: chat.isBusy)
+                KipBriefCard(brief: brief, working: state.busy)
             } else if let idea = entry.idea {
                 KipIdeaCard(idea: idea, sample: chat.isSample)
             } else if let note = entry.kipNote {
@@ -351,7 +353,7 @@ private struct BotChatScreen: View {
         }
     }
 
-    private func reply(_ entry: BotEntry) -> some View {
+    private func reply(_ entry: BotEntry, _ state: ChatRowState) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if !entry.steps.isEmpty {
                 if !entry.running {
@@ -366,8 +368,7 @@ private struct BotChatScreen: View {
             if !entry.files.isEmpty {
                 SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
             }
-            let designs = chat.designCards(for: entry)
-            if let key = chat.threadID, !designs.isEmpty { ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
+            if let key = chat.threadID, !state.designs.isEmpty { ChatThumbCards(designs: state.designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
             if let pick = entry.pick, !entry.running, !entry.text.isEmpty {
                 ModelLine(pick: pick) {
                     why = ModelWhy(pick: pick, runID: entry.runID, canRunAgain: !chat.isBusy && chat.transcript.last { $0.kind == .theirs }?.id == entry.id)

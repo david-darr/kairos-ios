@@ -776,8 +776,10 @@ private struct ModelChatScreen: View {
             } else {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
+                let busy = chat.isBusy, newest = transcript.last?.id
                 ForEach(follow.shown(transcript, id: \.id)) { entry in
-                    line(entry).id(entry.id)
+                    let state = ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
+                    ChatRow(entry: entry, state: state) { line(entry, state) }.equatable().id(entry.id)
                 }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in
@@ -864,7 +866,7 @@ private struct ModelChatScreen: View {
     }
 
     @ViewBuilder
-    private func line(_ entry: TranscriptEntry) -> some View {
+    private func line(_ entry: TranscriptEntry, _ state: ChatRowState) -> some View {
         switch entry.role {
         case .user:
             VStack(alignment: .trailing, spacing: 6) {
@@ -874,12 +876,12 @@ private struct ModelChatScreen: View {
                 // A message of files alone has no words to show.
                 if let words = entry.userWords {
                     UserLine(text: words)
-                        .contextMenu { messageMenu(entry, mine: true) }
+                        .contextMenu { messageMenu(entry, mine: true, state) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant:
-            reply(entry)
+            reply(entry, state)
         case .note where entry.archiveBatch != nil:
             ArchiveCard(batchID: entry.archiveBatch ?? "", closing: { $0 ? follow.lift(entry.id) : follow.settle(entry.id) }) { router.push(.archive(nil), on: hostTab ?? router.tab) }
         case .note where entry.settingChange != nil:
@@ -903,15 +905,15 @@ private struct ModelChatScreen: View {
     }
 
     @ViewBuilder
-    private func reply(_ entry: TranscriptEntry) -> some View {
+    private func reply(_ entry: TranscriptEntry, _ state: ChatRowState) -> some View {
         if let control = entry.control {
             ApprovalTextLine(entry: entry, control: control, chat: chat)
         } else {
-            answer(entry)
+            answer(entry, state)
         }
     }
 
-    private func answer(_ entry: TranscriptEntry) -> some View {
+    private func answer(_ entry: TranscriptEntry, _ state: ChatRowState) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let by = entry.answeredBy { AnsweredHead(by: by, face: chat.answerer.face(by.id)) }
             if let caption = entry.caption {
@@ -932,9 +934,8 @@ private struct ModelChatScreen: View {
             if !entry.files.isEmpty {
                 FileStack(files: chat.pictures.placed(entry.files), load: chat.fileData, thumbChat: chat.thumbKey) { open($0) }
             }
-            let designs = chat.designCards(for: entry)
-            if let key = chat.thumbKey, !designs.isEmpty {
-                ChatThumbCards(designs: designs, chat: key) { openDesign = ChatThumbOpen(id: $0) }
+            if let key = chat.thumbKey, !state.designs.isEmpty {
+                ChatThumbCards(designs: state.designs, chat: key) { openDesign = ChatThumbOpen(id: $0) }
             }
             ForEach(entry.sources) { source in
                 SourceCard(site: source.site, title: source.title)
@@ -943,26 +944,26 @@ private struct ModelChatScreen: View {
                 ModelLine(pick: pick) { showWhy(entry) }.padding(.top, -6)
             }
             if let failure = entry.failure {
-                FailedCard(reason: failure, canRetry: !chat.isBusy && entry.id == chat.transcript.last?.id,
+                FailedCard(reason: failure, canRetry: !state.busy && state.newest,
                            retry: { chat.retryLast() }, otherModel: openModel)
             } else if !entry.streaming && !entry.text.isEmpty {
                 ReplyFooter(text: entry.text)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu { messageMenu(entry, mine: false) }
+        .contextMenu { messageMenu(entry, mine: false, state) }
     }
 
     /// Holding a message (C-Msg-menu): Copy, Read aloud, Select text, then Retry and Branch from here. Holding your own
     /// message adds Edit: its words go into the box, and sending redoes the chat from there (ModelChatState.edit).
     @ViewBuilder
-    private func messageMenu(_ entry: TranscriptEntry, mine: Bool) -> some View {
+    private func messageMenu(_ entry: TranscriptEntry, mine: Bool, _ state: ChatRowState) -> some View {
         Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
         if !mine {
             Button("Read aloud", systemImage: "speaker.wave.2") { ReadAloud.shared.toggle(entry.text) }
         }
         if mine {
-            if entry.index != nil, chat.id != nil, !chat.isBusy {
+            if entry.index != nil, chat.id != nil, !state.busy {
                 Button("Edit", systemImage: "pencil") {
                     editing = entry
                     chat.beginEdit(entry.text)
@@ -971,7 +972,7 @@ private struct ModelChatScreen: View {
             }
         }
         Divider()
-        if !mine, !chat.isBusy, entry.id == chat.transcript.last?.id {
+        if !mine, !state.busy, state.newest {
             Button("Retry", systemImage: "arrow.clockwise") { chat.retryLast() }
         }
         if chat.id != nil, !chat.isSample {

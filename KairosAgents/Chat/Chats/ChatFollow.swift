@@ -304,6 +304,36 @@ struct ChatColumn<Content: View>: View {
     var body: some View { VStack(alignment: .leading, spacing: spacing) { content() } }
 }
 
+/// One entry of a conversation, drawn again only when it, or what its drawing depends on (`State`), changed: not for each
+/// word of the reply under it. Whatever `content` reads that changes with every word has to come through `state`.
+struct ChatRow<Entry: Equatable & Sendable, State: Equatable & Sendable, Content: View>: View, Equatable {
+    let entry: Entry
+    let state: State
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if DEBUG
+        let _ = ChatRowCount.drawn += 1
+        #endif
+        content()
+    }
+
+    nonisolated static func == (one: ChatRow, other: ChatRow) -> Bool { one.entry == other.entry && one.state == other.state }
+}
+
+/// What a row shows that is not in its entry.
+nonisolated struct ChatRowState: Equatable, Sendable {
+    /// A reply is being written, so nothing can be edited or tried again.
+    var busy: Bool
+    var newest: Bool
+    var designs: [ChatThumbDesign] = []
+}
+
+#if DEBUG
+/// How many times a row was drawn, for the checks.
+enum ChatRowCount { static var drawn = 0 }
+#endif
+
 extension View {
     /// A conversation opens at its end, and a short one sits there.
     ///
