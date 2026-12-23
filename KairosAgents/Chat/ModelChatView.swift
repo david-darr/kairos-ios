@@ -128,7 +128,7 @@ private struct ModelChatScreen: View {
                 // Lazy, so a long chat (the desktop bench is 400 messages) builds only the rows near the screen.
                 LazyVStack(alignment: .leading, spacing: 14) {
                     content(transcript)
-                    ChatFollowEnd()
+                    ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
@@ -809,7 +809,7 @@ private struct ModelChatScreen: View {
         case .assistant:
             reply(entry)
         case .note where entry.archiveBatch != nil:
-            ArchiveCard(batchID: entry.archiveBatch ?? "") { router.push(.archive(nil), on: hostTab ?? router.tab) }
+            ArchiveCard(batchID: entry.archiveBatch ?? "", shrank: { follow.shrank(entry.id) }) { router.push(.archive(nil), on: hostTab ?? router.tab) }
         case .note where entry.answererLine != nil:
             if let line = entry.answererLine {
                 let newest = chat.entries.last { $0.answererLine != nil }?.id == entry.id

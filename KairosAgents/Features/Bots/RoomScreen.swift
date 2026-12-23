@@ -88,7 +88,7 @@ struct RoomScreen: View {
                         .padding(10)
                         .kCard(radius: Radius.field)
                     }
-                    ChatFollowEnd()
+                    ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -726,7 +726,7 @@ struct BotRoomLiveScreen: View {
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { position, item in
                         queueRow(position, item)
                     }
-                    ChatFollowEnd()
+                    ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)

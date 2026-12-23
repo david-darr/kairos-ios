@@ -3,6 +3,8 @@ import SwiftUI
 /// The list a conversation proposes to archive (P-Archive-card and its states). Nothing moves until Apply.
 struct ArchiveCard: View {
     let batchID: String
+    /// The whole list was open and has closed up: the chat brings the card back into view.
+    var shrank: () -> Void = {}
     let openArchived: () -> Void
 
     @State private var view: ArchiveBatchDTO?
@@ -44,11 +46,14 @@ struct ArchiveCard: View {
         .animation(Motion.snappy, value: expanded)
         .animation(Motion.snappy, value: card)
         .animation(Motion.snappy, value: going)
+        .onChange(of: listed) { _, now in if !now { shrank() } }
         .task(id: ChatArchive.shared.changes) { if going == nil { await load() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("archive-card")
     }
 
+    /// Every chat is on the card now.
+    private var listed: Bool { expanded && card.state == "preview" && read && failed == nil && !unreadable }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
     private var tone: Color { card.state == "applied" ? Palette.success : card.state == "gone" || card.state == "cancelled" ? Palette.inkDim : Palette.goldText }
 

@@ -29,6 +29,11 @@ final class ChatFollow {
     /// A jump is under way: the places it passes say nothing about what the person wants.
     @ObservationIgnored private var jumping = false
     @ObservationIgnored private var jumpNumber = 0
+    /// The end of the conversation is drawn. Rows go blank when a lazy list is left past its last one: only this tells.
+    @ObservationIgnored fileprivate var endDrawn = false
+    /// The newest entry.
+    @ObservationIgnored fileprivate var last: String?
+    @ObservationIgnored fileprivate var proxy: ScrollViewProxy?
 
     static let end = "end"
 
@@ -62,10 +67,12 @@ final class ChatFollow {
         Task {
             try? await Task.sleep(for: .milliseconds(animated ? 450 : 30))
             var before = CGFloat.infinity
-            for _ in 0..<15 {
+            for turn in 0..<15 {
                 guard number == jumpNumber else { return }
-                if id == Self.end ? distance <= 20 : abs(distance - before) < 1 { break }
+                if id == Self.end ? endDrawn && (abs(distance) <= 20 || turn > 3 && distance <= 20) : abs(distance - before) < 1 { break }
                 before = distance
+                // Left past the end, asking for the end again changes nothing: go by the newest entry.
+                if id == Self.end, !endDrawn, turn % 2 == 1, let last { proxy.scrollTo(last, anchor: .bottom) }
                 proxy.scrollTo(id, anchor: anchor)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -73,6 +80,12 @@ final class ChatFollow {
             jumping = false
             if near { following = true }
         }
+    }
+
+    /// A row got much shorter (a list on a card closed up): the place it was read from may be past the end now.
+    func shrank(_ id: String) {
+        guard let proxy else { return }
+        go(to: id, anchor: .bottom, proxy, animated: false)
     }
 
     // MARK: What happened
@@ -131,7 +144,7 @@ final class ChatFollow {
 }
 
 extension View {
-    /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd()`.
+    /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd(follow:)`.
     /// - replies: how many replies there are from an entry on, and the first one's id.
     func followsEnd(_ follow: ChatFollow, _ proxy: ScrollViewProxy, stamp: ChatFollowStamp, busy: Bool = false,
                     arrived: Bool = false, steps: [StepLine] = [], replies: @escaping (Int) -> [String]) -> some View {
@@ -142,7 +155,13 @@ extension View {
 
 /// The end of the conversation, after its last row.
 struct ChatFollowEnd: View {
-    var body: some View { Color.clear.frame(height: 1).id(ChatFollow.end) }
+    let follow: ChatFollow
+
+    var body: some View {
+        Color.clear.frame(height: 1).id(ChatFollow.end)
+            .onAppear { follow.endDrawn = true }
+            .onDisappear { follow.endDrawn = false }
+    }
 }
 
 private struct ChatFollowModifier: ViewModifier {
@@ -164,6 +183,10 @@ private struct ChatFollowModifier: ViewModifier {
                 follow.moved(from: old, to: new, proxy)
             }
             .onChange(of: stamp) { old, new in follow.changed(old, new, proxy) }
+            .onChange(of: stamp.last, initial: true) { _, new in
+                follow.last = new
+                follow.proxy = proxy
+            }
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .bottom) {
                     if follow.showsButton && stamp.count > 0 {

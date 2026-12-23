@@ -88,7 +88,7 @@ private struct BotChatScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     content(transcript)
-                    ChatFollowEnd()
+                    ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
