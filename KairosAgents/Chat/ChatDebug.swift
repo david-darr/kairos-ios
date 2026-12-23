@@ -123,7 +123,10 @@ struct StepsDebugChat: View {
                 ("mcp__studio__design_create", "{\"brief\": \"Updated shop website: marketing site for the bike shop, warm paper, ink, gold\"}", !running, false),
             ]
             for (index, item) in steps.enumerated() {
-                run.steps.append(StepLine(id: "s\(index)", text: ChatFormat.oneLine(item.1), done: item.2, failed: item.3, name: item.0))
+                var line = StepLine(id: "s\(index)", text: ChatFormat.oneLine(item.1), done: item.2, failed: item.3, name: item.0)
+                line.started = Date(timeIntervalSinceNow: Double((index - steps.count) * 9))
+                line.ended = item.2 ? line.started?.addingTimeInterval(Double(index % 4) * 21 + 2) : nil
+                run.steps.append(line)
             }
             ChatStore.shared.debugSetRun(chatID, run)
             chat.screenChanged(open: true, visible: true)

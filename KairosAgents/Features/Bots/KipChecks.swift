@@ -107,6 +107,14 @@ enum KipChecks {
                 try expect(String(line.characters) == "return 5  # five" && line.runs.count > 3, "\(line.runs.count) colours")
                 return "keywords, numbers and comments each in their own colour"
             }),
+            ("steps.times", {
+                func steps(_ json: String) throws -> [StepLine] { TranscriptParsing.savedSteps(try KJSON.decode(ChatWorkDTO.self, from: json)) }
+                let older = try steps(#"{"steps":[{"name":"Read","ok":true,"seconds":12.4,"at":1000},{"name":"Bash","ok":null,"seconds":null,"at":1020}]}"#)
+                try expect(older.map { $0.duration().map { Int($0.rounded()) } } == [12, 0] && older[1].ended == nil, "\(older)")
+                let newer = try steps(#"{"steps":[{"name":"Read","ok":true,"seconds":1,"at":1000,"started_at":1000,"ended_at":1062}]}"#)
+                try expect(newer[0].duration().map(ChatWorkCard.clock) == "1:02", "\(newer)")
+                return "each step says how long it took; one that never finished says nothing"
+            }),
             ("logo.names", {
                 for (name, asset) in [("Gmail", "brand-gmail"), ("Google Calendar", "brand-googlecalendar"), ("google_drive", "brand-googledrive"), ("n8n official", "brand-n8n")] {
                     try expect(BrandLogo.of(name)?.asset == asset, "\(name): \(BrandLogo.of(name)?.asset ?? "none")")

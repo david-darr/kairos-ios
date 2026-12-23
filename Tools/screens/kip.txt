@@ -17,3 +17,5 @@ access -kDebugView bots.set-access -kAppearance night
 access-parchment -kDebugView bots.set-access -kAppearance light
 checks -kDebugView chat.kip-checks
 decoders -kDebugView chat.decoders
+steps-open -kDebugView chat.steps -kWorkOpen YES
+steps-working-open -kDebugView chat.steps-working -kWorkOpen YES -kAppearance light

@@ -294,8 +294,10 @@ nonisolated enum TranscriptParsing {
             let target = step.target?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             var line = StepLine(id: "w\(index)", text: stepText(name: step.name, summary: target.isEmpty ? nil : target),
                                 done: true, failed: step.ok == false, name: step.name ?? "")
-            line.started = step.startedAt.map { Date(timeIntervalSince1970: $0) }
-            line.ended = step.endedAt.map { Date(timeIntervalSince1970: $0) }
+            // A desktop without step times still says when each saved step began and how many seconds it took.
+            let began = step.startedAt ?? step.at
+            line.started = began.map { Date(timeIntervalSince1970: $0) }
+            line.ended = (step.endedAt ?? began.flatMap { from in step.seconds.map { from + $0 } }).map { Date(timeIntervalSince1970: $0) }
             return line
         }
     }

@@ -261,12 +261,14 @@ struct WorkStrip: View {
                                     .font(KFont.ui(13.5, relativeTo: .footnote))
                                     .foregroundStyle(Palette.inkFaint)
                                     .lineLimit(1)
+                                StepTime(step: step)
                             } else {
                                 WorkMark(step: step, size: 13).frame(width: 18)
                                 Text(step.plainLabel(running: !step.done))
                                     .font(KFont.ui(14, relativeTo: .footnote))
                                     .foregroundStyle(step.done ? Palette.inkDim : Palette.ink)
                                     .lineLimit(1)
+                                StepTime(step: step)
                             }
                         }
                     }
@@ -275,6 +277,29 @@ struct WorkStrip: View {
                 .padding(.bottom, 6)
                 .transition(.opacity)
             }
+        }
+    }
+}
+
+/// How long a step took, or a running one's time so far, at the end of its line. Nothing where the desktop does not say.
+struct StepTime: View {
+    let step: StepLine
+
+    var body: some View {
+        if let begun = step.started, !step.done || step.ended != nil {
+            Spacer(minLength: 6)
+            Group {
+                if step.done, let length = step.duration() {
+                    Text(ChatWorkCard.clock(length))
+                } else {
+                    Text(begun, style: .timer)
+                }
+            }
+            .font(KFont.ui(12.5, .medium, relativeTo: .caption))
+            .foregroundStyle(Palette.goldText)
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 }
