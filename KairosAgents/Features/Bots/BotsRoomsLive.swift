@@ -63,6 +63,8 @@ nonisolated struct BotRmOutgoing: Identifiable, Equatable, Sendable {
     let text: String
     /// The files that go with it, already on the desktop. A retry sends the same ones.
     var files: [StagedAttachment] = []
+    /// The desktop said it lost one of them, and could not be asked which: Send again asks, and does not send.
+    var lostFile = false
     var state: BotRmSendState
     var id: String { sendID }
 }
@@ -181,6 +183,8 @@ final class BotRoomLiveStore {
     var threads: [String: [BotRmThreadDTO]] = [:]
     var threadsLoad: [String: BotsLiveLoad] = [:]
     var outgoing: [BotRmOutgoing] = []
+    /// Which files the desktop lost from a message that went back in the composer: under the bar until the next send.
+    private(set) var lost: [String: String] = [:]
     /// What is typed in each room's composer, kept while the room, or the app, is closed (`UnsentText`).
     var drafts: [String: String] {
         get { UnsentText.shared.rooms }
@@ -262,6 +266,7 @@ final class BotRoomLiveStore {
         threads = [:]
         threadsLoad = [:]
         outgoing = []
+        lost = [:]
         takesFiles = false
         for tray in trays.values { tray.items.forEach(tray.remove) }
         trays = [:]
@@ -698,7 +703,26 @@ final class BotRoomLiveStore {
     /// A message in one line: its words, or its files' names when it has none.
     func line(_ message: BotRmMessageDTO) -> String {
         let text = message.text ?? ""
-        return text.isEmpty ? files(of: message).map(\.name).joined(separator: ", ") : text
+        return text.isEmpty ? held(message) ?? files(of: message).map(\.name).joined(separator: ", ") : text
+    }
+
+    /// What a message with files and no words says when its files are not shown: "1 photo", "2 files". nil when it has
+    /// words, or shows its files.
+    func held(_ message: BotRmMessageDTO) -> String? {
+        guard message.role == "person", (message.text ?? "").isEmpty, files(of: message).isEmpty else { return nil }
+        return Self.count(message.files)
+    }
+
+    /// A waiting message in one line. The desktop words one with only files as "Files only"; its own message says more.
+    func line(_ item: BotRmQueueItemDTO, in roomID: String) -> String {
+        if let message = shownMessages(roomID).first(where: { $0.id == item.messageId }), let held = held(message) { return held }
+        let text = item.text ?? ""
+        return text.isEmpty ? "Files only" : text
+    }
+
+    static func count(_ files: [ChatFile]) -> String {
+        let what = files.allSatisfy { $0.kind == .image } ? "photo" : "file"
+        return files.isEmpty ? "Files only" : files.count == 1 ? "1 \(what)" : "\(files.count) \(what)s"
     }
 
     func fileData(_ file: ChatFile) async throws -> Data {
@@ -738,6 +762,7 @@ final class BotRoomLiveStore {
         let item = BotRmOutgoing(sendID: BotRoomLiveMap.sendID(), roomID: roomID, threadID: threadOf[roomID], text: text, files: files, state: .sending)
         withAnimation(Motion.snappy) { outgoing.append(item) }
         drafts[roomID] = ""
+        lost[roomID] = nil
         deliver(item.sendID)
     }
 
@@ -746,6 +771,7 @@ final class BotRoomLiveStore {
     func sendAgain(_ sendID: String) {
         guard let item = outgoing.first(where: { $0.sendID == sendID }) else { return }
         switch item.state {
+        case .refused(let words) where item.lostFile: Task { await putBackWithoutLost(item, words: words) }
         case .notSent, .refused: deliver(sendID)
         case .unchecked: Task { await check(sendID) }
         case .sending, .checking: return
@@ -755,10 +781,39 @@ final class BotRoomLiveStore {
     /// A refused message goes back into the composer to change.
     func edit(_ sendID: String) {
         guard let item = outgoing.first(where: { $0.sendID == sendID }), case .refused = item.state else { return }
+        putBack(item, files: item.files)
+    }
+
+    private func putBack(_ item: BotRmOutgoing, files: [StagedAttachment]) {
         let typed = (drafts[item.roomID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         drafts[item.roomID] = typed.isEmpty || item.text.isEmpty ? item.text + typed : item.text + "\n" + typed
-        if !item.files.isEmpty { tray(item.roomID).restore(item.files) }
-        withAnimation(Motion.snappy) { outgoing.removeAll { $0.sendID == sendID } }
+        if !files.isEmpty { tray(item.roomID).restore(files) }
+        withAnimation(Motion.snappy) { outgoing.removeAll { $0.sendID == item.sendID } }
+    }
+
+    /// The desktop no longer has one of a message's files, and does not say which: with several, each is asked about.
+    /// The words and the files it still has go back in the composer, so the lost one is never sent again. When it cannot
+    /// be asked, the message stays with its `words`.
+    private func putBackWithoutLost(_ item: BotRmOutgoing, words: String) async {
+        let account = self.account
+        var missing = item.files
+        setState(item.sendID, .sending)
+        if item.files.count > 1 {
+            do {
+                for file in item.files {
+                    let here = try await client().botRoomHasFile(item.roomID, file.remoteID ?? "", threadID: item.threadID)
+                    if here { missing.removeAll { $0.id == file.id } }
+                }
+            } catch { missing = [] }
+        }
+        guard stillLive(account) else { return }
+        guard !missing.isEmpty else {
+            if let index = outgoing.firstIndex(where: { $0.sendID == item.sendID }) { outgoing[index].lostFile = true }
+            return setState(item.sendID, .refused(words))
+        }
+        putBack(item, files: item.files.filter { !missing.contains($0) })
+        let names = missing.map(\.file.name).formatted(.list(type: .and))
+        lost[item.roomID] = missing.count == 1 ? "\(names) is gone from your desktop. Attach it again." : "\(names) are gone from your desktop. Attach them again."
     }
 
     private func setState(_ sendID: String, _ state: BotRmSendState) {
@@ -800,6 +855,8 @@ final class BotRoomLiveStore {
                 }
                 if status(error) == 404 {
                     setState(item.sendID, .refused("This room or conversation is no longer on your desktop."))
+                } else if !item.files.isEmpty, BotRoomFeaturesDTO.lostFile(error) {
+                    await putBackWithoutLost(item, words: error.plainWords)
                 } else {
                     setState(item.sendID, .refused(error.plainWords))
                 }

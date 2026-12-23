@@ -820,7 +820,7 @@ struct BotRoomLiveScreen: View {
 
     private func queueRow(_ position: Int, _ item: BotRmQueueItemDTO) -> some View {
         HStack {
-            Text("\(position + 1). \(queueWords(item)) (waiting)").font(KFont.ui(14)).foregroundStyle(Palette.inkDim).lineLimit(1)
+            Text("\(position + 1). \(live.line(item, in: roomID)) (waiting)").font(KFont.ui(14)).foregroundStyle(Palette.inkDim).lineLimit(1)
             Spacer()
             if item.state == "pending" {
                 PillButton(title: "Cancel") { live.cancelQueued(roomID, item) }
@@ -833,12 +833,6 @@ struct BotRoomLiveScreen: View {
         .kCard(radius: Radius.field)
     }
 
-    /// A message with files and no words waits as "Files only", as the desktop words it.
-    private func queueWords(_ item: BotRmQueueItemDTO) -> String {
-        let text = item.text ?? ""
-        return text.isEmpty && live.takesFiles ? "Files only" : text
-    }
-
     @ViewBuilder
     private func menu(_ message: BotRmMessageDTO, room: BotRoomDTO) -> some View {
         if message.role != "system" {
@@ -847,7 +841,7 @@ struct BotRoomLiveScreen: View {
             }
             .disabled(live.busy.contains("pin|\(roomID)"))
         }
-        if message.text?.isEmpty == false || live.files(of: message).isEmpty {
+        if message.text?.isEmpty == false || (live.files(of: message).isEmpty && live.held(message) == nil) {
             Button {
                 UIPasteboard.general.string = message.text ?? ""
                 store.say("Copied")
@@ -1024,8 +1018,10 @@ struct BotRoomLiveScreen: View {
                               }
                           },
                           onStop: { live.stop(roomID, botID: nil) })
-            Text(running ? "Messages wait their turn." : live.whoAnswers(roomID))
-                .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)
+            let lost = live.lost[roomID]
+            Text(lost ?? (running ? "Messages wait their turn." : live.whoAnswers(roomID)))
+                .font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(lost == nil ? Palette.inkFaint : Palette.goldText)
+                .multilineTextAlignment(.center)
         }
         .padding(.bottom, 8)
         .animation(Motion.snappy, value: suggestions)
@@ -1110,7 +1106,7 @@ struct BotRoomLiveBubble: View {
         return VStack(alignment: .trailing, spacing: 6) {
             if !files.isEmpty { SentMedia(files: files, load: live.fileData, thumbChat: roomID, open: open) }
             if message.text?.isEmpty == false || files.isEmpty {
-                UserLine(text: message.text ?? "")
+                UserLine(text: live.held(message) ?? message.text ?? "")
                     .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
             }
         }
@@ -1141,8 +1137,9 @@ struct BotRoomLiveOutgoingBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if !item.files.isEmpty { SentMedia(files: item.files.map(\.file), load: live.fileData, open: open).opacity(0.7) }
-            if !item.text.isEmpty { UserLine(text: item.text).opacity(0.7) }
+            let files = item.files.map(\.file)
+            if !files.isEmpty, live.takesFiles { SentMedia(files: files, load: live.fileData, open: open).opacity(0.7) }
+            if !item.text.isEmpty || !live.takesFiles { UserLine(text: item.text.isEmpty ? BotRoomLiveStore.count(files) : item.text).opacity(0.7) }
             Text(words)
                 .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(problem ? Palette.goldText : Palette.inkFaint)
                 .multilineTextAlignment(.trailing)

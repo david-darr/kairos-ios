@@ -52,8 +52,10 @@ enum BotsDebug {
         case "all-bots-reorder": return page(AllBotsScreen(startEditing: true))
         case "room": return page(RoomScreen(roomID: "launch"))
         #if DEBUG
-        case "room-files": return page(BotRoomFilesDebug(refused: false))
-        case "room-files-refused": return page(BotRoomFilesDebug(refused: true))
+        case "room-files": return page(BotRoomFilesDebug(.picked))
+        case "room-files-refused": return page(BotRoomFilesDebug(.refused))
+        case "room-files-lost": return page(BotRoomFilesDebug(.lost))
+        case "room-files-only": return page(BotRoomFilesDebug(.only))
         case "room-files-checks": return AnyView(ChecksPage(title: "Files in a room", run: BotRoomFilesChecks.run))
         case "room-long":
             // A made-up long room, and one more message later (real-tap checks).

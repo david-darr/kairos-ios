@@ -19,6 +19,9 @@ nonisolated struct MadeUpRoom {
     var refusals: [(status: Int, words: String)] = []
     var working = false
     var queue: [[String: Any]] = []
+    var pinned: String?
+    /// Whether it fails when asked about one file.
+    var deafToAsking = false
 
     private var files: [String: (name: String, data: Data)] = [
         "f0000001": ("Sale poster.png", MadeUpDesk.picture()),
@@ -46,11 +49,18 @@ nonisolated struct MadeUpRoom {
         case ("POST", "messages"):
             let body = (try? JSONSerialization.jsonObject(with: sent) as? [String: Any]) ?? [:]
             sends.append(body)
+            // As services/bot_room_turns.py submit: the files first, then the send id.
+            let ids = body["attachment_ids"] as? [String] ?? []
+            if deafToAsking, body["send_id"] as? String == "ask" { return json([:], status: 503) }
+            if refusals.isEmpty, ids.contains(where: { files[$0] == nil }) {
+                return json(["detail": "An attachment is no longer available; attach it again."], status: 422)
+            }
+            if (body["send_id"] as? String ?? "").count < 8 { return json(["detail": "A send id is needed"], status: 422) }
             if !refusals.isEmpty {
                 let refusal = refusals.removeFirst()
                 return json(["detail": refusal.words], status: refusal.status)
             }
-            let message = add(id, "person", body["text"] as? String ?? "", files: body["attachment_ids"] as? [String] ?? [], sendID: body["send_id"] as? String)
+            let message = add(id, "person", body["text"] as? String ?? "", files: ids, sendID: body["send_id"] as? String)
             return json(["message": message, "queued": false], status: 202)
         default: return nil
         }
@@ -62,13 +72,26 @@ nonisolated struct MadeUpRoom {
 
     private func room(_ id: String) -> [String: Any] {
         ["id": id, "name": "Spring sale", "default_responder": ["kind": "member", "bot_id": "agent_quill"], "setup_state": "done", "revision": 1,
-         "working": working, "unread": 0, "last_seq": messages.count,
+         "working": working, "unread": 0, "pinned_message_id": (pinned as Any?) ?? NSNull(), "last_seq": messages.count,
          "members": [["bot_id": "agent_quill", "name": "Quill", "working": working], ["bot_id": "agent_scout", "name": "Scout"]]]
     }
 
     private mutating func seed(_ id: String) {
         _ = add(id, "person", "Here is the poster and the prices. Does it say enough?", files: ["f0000001", "f0000002"])
         _ = add(id, "bot", "The poster reads well. Put the date under the button, and add the puncture price: people ask for it most.")
+    }
+
+    /// A file sent up is gone from the desktop.
+    mutating func lose(_ file: String) { files[file] = nil }
+
+    /// A message with only `count` of the room's files, pinned and waiting its turn. Answers its id.
+    mutating func addFilesOnly(_ id: String, count: Int) -> String {
+        if let pinned { return pinned }
+        if messages.isEmpty { seed(id) }
+        let message = add(id, "person", "", files: Array(["f0000001", "f0000002"].prefix(count)))["id"] as? String ?? ""
+        pinned = message
+        queue = [["id": "q1", "state": "pending", "thread_id": "t1", "text": "Files only", "message_id": message]]
+        return message
     }
 
     @discardableResult

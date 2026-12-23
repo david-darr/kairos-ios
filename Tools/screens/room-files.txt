@@ -7,3 +7,6 @@ large -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles YES -kAppearance 
 refused -kDebugView bots.room-files-refused -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
 off -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles NO -kAppearance night -kWait 9
 off-light -kDebugView bots.room-files -kMadeUpDesk YES -kRoomFiles NO -kAppearance light -kWait 9
+lost -kDebugView bots.room-files-lost -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
+only-off -kDebugView bots.room-files-only -kMadeUpDesk YES -kRoomFiles NO -kAppearance night -kWait 9
+only-on -kDebugView bots.room-files-only -kMadeUpDesk YES -kRoomFiles YES -kAppearance night -kWait 9
