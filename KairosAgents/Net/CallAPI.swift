@@ -284,7 +284,7 @@ extension APIClient {
         return CallStreams.lines(request, limit: limit)
     }
 
-    private func callRequest(_ method: String, _ path: String, json: [String: Any]? = nil, timeout: Double) throws -> URLRequest {
+    func callRequest(_ method: String, _ path: String, json: [String: Any]? = nil, timeout: Double) throws -> URLRequest {
         var request = try urlRequest(method, path)
         request.timeoutInterval = timeout
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -296,7 +296,7 @@ extension APIClient {
         return request
     }
 
-    private func callJSON<T: Decodable>(_ request: URLRequest) async throws -> T {
+    func callJSON<T: Decodable>(_ request: URLRequest) async throws -> T {
         let data = try await send(request)
         do {
             return try KJSON.decode(T.self, from: data)
