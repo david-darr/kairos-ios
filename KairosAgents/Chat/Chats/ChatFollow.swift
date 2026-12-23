@@ -27,6 +27,10 @@ final class ChatFollow {
 
     /// How far the end is, in points.
     @ObservationIgnored private var distance: CGFloat = 0
+    @ObservationIgnored private var offset: CGFloat = 0
+    /// Left far below its own last row, on an empty page: a jump measured against guessed heights that came out shorter.
+    /// A short conversation is not that: it never scrolled.
+    private var past: Bool { distance < -140 && offset > 1 }
     /// A finger is on the conversation, or it still glides from one.
     @ObservationIgnored private var byHand = false
     /// A jump is under way: the places it passes say nothing about what the person wants.
@@ -89,10 +93,10 @@ final class ChatFollow {
             var before = CGFloat.infinity
             for turn in 0..<15 {
                 guard number == jumpNumber else { return }
-                if id == Self.end ? endDrawn && (abs(distance) <= 20 || turn > 3 && distance <= 20) : abs(distance - before) < 1 { break }
+                if id == Self.end ? endDrawn && (abs(distance) <= 20 || turn > 3 && distance <= 20 && !past) : abs(distance - before) < 1 { break }
                 before = distance
                 // Left past the end, asking for the end again changes nothing: go by the newest entry.
-                if id == Self.end, !endDrawn, turn % 2 == 1, let last { proxy.scrollTo(last, anchor: .bottom) }
+                if id == Self.end, !endDrawn || past, turn % 2 == 1, let last { proxy.scrollTo(last, anchor: .bottom) }
                 proxy.scrollTo(id, anchor: anchor)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -151,6 +155,12 @@ final class ChatFollow {
 
     func moved(from old: Place, to new: Place, _ proxy: ScrollViewProxy) {
         distance = new.distance
+        offset = new.offset
+        if past, following, !jumping, !byHand {
+            note("past the end")
+            toEnd(proxy, animated: false)
+            return
+        }
         if abs(new.offset - old.offset) > 60 { note("moved \(Int(old.offset)) to \(Int(new.offset)), the end was \(Int(old.distance)) away") }
         let isNear = new.distance < JumpToLatest.showsAfter
         if isNear {
