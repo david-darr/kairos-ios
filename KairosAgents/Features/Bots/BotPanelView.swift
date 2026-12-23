@@ -84,7 +84,8 @@ struct BotPanelRoot: View {
             VStack(spacing: 18) {
                 hero(bot)
                 GlassSwitch(items: tabs(bot), selection: $tab, minHeight: 44) { $0.rawValue }
-                    .fixedSize()
+                    // As wide as its words, up to the page: at a large text size it scrolls inside its own bar.
+                    .fixedSize(horizontal: false, vertical: true)
                 Group {
                     switch shown {
                     case .today: section(.today) { KipTodaySection(botID: botID, model: kipToday) }
@@ -210,8 +211,11 @@ struct BotPanelRoot: View {
                 .font(KFont.ui(15, relativeTo: .subheadline))
                 .foregroundStyle(Palette.inkDim)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 8) { pills(bot) }
-                .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { pills(bot) }
+                VStack(spacing: 8) { pills(bot) }
+            }
+            .lineLimit(1)
             if store.liveMode {
                 BotsLoadNote(state: store.detailLoad[botID] ?? .idle, waiting: "Reading this bot from your desktop.") {
                     Task { await store.loadDetail(botID) }

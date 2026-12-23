@@ -208,18 +208,11 @@ struct CallScreen: View {
     // Back · the bot's name in the serif with the call's time · Speaker · Call settings.
     private var top: some View {
         ZStack {
-            HStack(spacing: 10) {
-                Text(bot.name).font(KFont.display(19)).foregroundStyle(Palette.ink).lineLimit(1)
-                if let opened = state.openedAt {
-                    TimelineView(.periodic(from: opened, by: 1)) { context in
-                        Text(CallScreen.timer(context.date, since: opened)).font(KFont.display(15).monospacedDigit()).foregroundStyle(Palette.inkFaint)
-                    }
-                }
+            // In the middle; a long name takes the free room beside Back instead of being cut.
+            ViewThatFits(in: .horizontal) {
+                name.padding(.horizontal, 106)
+                name.minimumScaleFactor(0.8).padding(.leading, failed ? 0 : 54).padding(.trailing, failed ? 0 : 106).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 17)
-            .frame(height: 44)
-            .kGlass(Capsule())
-            .padding(.horizontal, 106)
             HStack(spacing: 8) {
                 if !failed { GlassIconButton(symbol: "chevron.left", label: "Minimize the call. It keeps going.", action: minimize) }
                 Spacer()
@@ -236,6 +229,21 @@ struct CallScreen: View {
         .kClearOfWindowControls()
         .padding(.horizontal, 16)
         .padding(.top, 4)
+    }
+
+    private var name: some View {
+        HStack(spacing: 10) {
+            Text(bot.name).font(KFont.display(19)).foregroundStyle(Palette.ink).lineLimit(1)
+            if let opened = state.openedAt {
+                TimelineView(.periodic(from: opened, by: 1)) { context in
+                    Text(CallScreen.timer(context.date, since: opened)).font(KFont.display(15).monospacedDigit()).foregroundStyle(Palette.inkFaint)
+                }
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 17)
+        .frame(height: 44)
+        .kGlass(Capsule())
     }
 
     /// "SPEAKING", or where the call stands before its voice is there.
