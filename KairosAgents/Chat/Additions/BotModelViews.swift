@@ -25,7 +25,8 @@ struct ModelMark: View {
 
 // MARK: - The Access page
 
-/// MODEL, and with the switch on, CAN USE · GOOD FOR. Drawn only where the desktop offers it.
+/// MODEL, and with the switch on, CAN USE · GOOD FOR. Drawn only where the desktop offers it: the page around it reads
+/// the list, as nothing here is on screen (and so runs nothing) until there is one.
 struct BotModelSection: View {
     let botID: String
     @State private var adding = false
@@ -59,14 +60,13 @@ struct BotModelSection: View {
                 }
             }
         }
-        .task(id: botID) {
-            await store.load()
-            #if DEBUG
+        #if DEBUG
+        .onAppear {
             if ChatsStandIn.opens("model-add") { later { adding = true } }
             if ChatsStandIn.opens("model-good") { later { editing = store.models.dropFirst(2).first } }
             if ChatsStandIn.opens("model-default") { later { editing = store.models.first } }
-            #endif
         }
+        #endif
         .sheet(isPresented: $adding) { AddModelSheet(store: store, connect: { adding = false; later { connecting = true } }) }
         .sheet(item: $editing) { GoodForSheet(store: store, key: $0.key) }
         .sheet(isPresented: $connecting, onDismiss: { Task { await store.load(fresh: true) } }) { ConnectModel() }

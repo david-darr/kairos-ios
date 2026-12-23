@@ -275,6 +275,7 @@ struct BotPanelRoot: View {
             .buttonStyle(PressStyle(scale: 0.98))
             .kCard(radius: Radius.card)
         }
+        .task(id: botID) { await BotModels.of(botID).load() }
     }
 
     // MARK: Header

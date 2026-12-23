@@ -416,7 +416,8 @@ extension ChatTapChecks {
     /// Drag a row left by this many points.
     @MainActor
     private func swipe(_ row: XCUIElement, by points: CGFloat) {
-        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        let app = XCUIApplication()
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width - 28, dy: row.frame.midY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -points, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
     }
     @MainActor

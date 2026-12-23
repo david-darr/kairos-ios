@@ -78,7 +78,8 @@ struct ArchiveSwipeRow<Content: View>: View {
         }
         .buttonStyle(PressStyle(scale: 0.985))
         .offset(x: shift)
-        .background(alignment: .trailing) { if shift < 0 { buttons } }
+        // Over the row, not behind it: behind, the row takes their taps.
+        .overlay(alignment: .trailing) { if shift < 0 { buttons } }
         // The words slide out at the row's own edge, as drawn.
         .mask { Rectangle().padding(.vertical, -4).padding(.horizontal, shift < 0 ? 0 : -16) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
