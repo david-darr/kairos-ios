@@ -672,7 +672,7 @@ extension ChatTapChecks {
         sleep(1)
         XCTAssertNotNil(onScreen("Bike shop booking page"), "All does not bring the design back")
         onScreen("Bike shop booking page")?.tap()
-        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
+        let more = app.buttons["More"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "The design did not open")
         XCTAssertTrue(app.buttons["Share and export"].firstMatch.exists && app.buttons["Comments, 1 open"].firstMatch.exists, "No comments or share")
         sleep(2)
