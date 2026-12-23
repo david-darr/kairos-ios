@@ -44,4 +44,4 @@ profile() { # app, name: what the main thread does while a chat opens, and while
 }
 profile "$B" warm; profile "$B" after
 one "$A" warm-up >/dev/null
-for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; one "$B" "page20-$turn" -kChatPage 20; done
+for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; done
