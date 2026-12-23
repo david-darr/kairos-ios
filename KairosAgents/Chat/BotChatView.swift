@@ -94,7 +94,7 @@ private struct BotChatScreen: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .defaultScrollAnchor(.bottom)
+            .opensAtEnd(writing: chat.isBusy)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: findAt) { scrollToMatch(proxy) }
             .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }

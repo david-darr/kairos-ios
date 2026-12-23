@@ -1,0 +1,3 @@
+# How long opening, switching, scrolling, typing and streaming take with 400-message chats (Shell/SpeedBench.swift).
+# The figures are on the picture and in speed.log; speed-trail.log says where a run that never ended stopped.
+bench -kScreen speed -kWait 115 -kAppearance night

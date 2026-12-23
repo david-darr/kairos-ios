@@ -50,6 +50,9 @@ struct ShellView: View {
         .environment(router)
         .environment(chrome)
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
+        #if DEBUG
+        .overlay(alignment: .top) { if SpeedBench.on { SpeedBenchCard() } }
+        #endif
     }
 
     /// Compact width (every iPhone, a narrow iPad window): the floating bar, exactly as it has always been.
@@ -191,6 +194,9 @@ enum DebugScreens {
         #endif
         guard let name else { return }
         router.debugScreen = name
+        #if DEBUG
+        if name == "speed" { return SpeedBench.shared.run(router) }
+        #endif
         switch name {
         case "collapsed":
             chrome.held = true
