@@ -614,6 +614,7 @@ struct BotPickRow: View {
                 if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.goldText) }
             }
             .padding(.horizontal, 15)
+            .padding(.vertical, 8)
             .frame(minHeight: 60)
             .contentShape(Rectangle())
         }

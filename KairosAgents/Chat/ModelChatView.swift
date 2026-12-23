@@ -331,7 +331,12 @@ private struct ModelChatScreen: View {
         }
         .onChange(of: chat.notice) {
             guard let notice = chat.notice else { return }
-            chrome.say(notice)
+            // The short toast is drawn under the keyboard; a refused message is read with the keyboard up.
+            if chat.answerer.hold != nil || chat.answerer.choice != nil {
+                ActionNotices.shared.show(notice, failed: true)
+            } else {
+                chrome.say(notice)
+            }
             chat.notice = nil
         }
         .onChange(of: chat.restoredDraft) {
