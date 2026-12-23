@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import os
+#endif
 
 // Where a conversation is, for every kind of chat (Chats, bots and Kip, rooms): it keeps the newest words in view only
 // while the person is at the end, never moves the place of someone reading higher up, and shows the scroll-down button.
@@ -36,6 +39,21 @@ final class ChatFollow {
     @ObservationIgnored fileprivate var proxy: ScrollViewProxy?
 
     static let end = "end"
+    /// The longest way a jump glides. Further than this it goes straight there: gliding past rows that were never drawn,
+    /// while a reply grows under them, hung the app (F8).
+    static let glide: CGFloat = 1200
+
+    #if DEBUG
+    /// What moved the conversation, for the tap checks (Tools/screenshots.sh keeps it next to each recording).
+    private static let trace = Logger(subsystem: "app.kairos-agents.follow", category: "chat")
+    #endif
+
+    private func note(_ what: String) {
+        #if DEBUG
+        let line = "\(what) distance \(Int(distance)) following \(following) byHand \(byHand) jumping \(jumping)"
+        Self.trace.notice("\(line, privacy: .public)")
+        #endif
+    }
 
     var showsButton: Bool { !near && !following }
 
@@ -56,9 +74,11 @@ final class ChatFollow {
     /// Rows far away have only a guessed height until they are drawn, so one jump can stop short. It is asked again until
     /// it is really there.
     private func go(to id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy, animated: Bool) {
+        let animated = animated && abs(distance) < Self.glide
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
+        note("jump to \(id), glides \(animated)")
         if animated {
             withAnimation(Motion.snappy) { proxy.scrollTo(id, anchor: anchor) }
         } else {
@@ -131,9 +151,11 @@ final class ChatFollow {
 
     func moved(from old: Place, to new: Place, _ proxy: ScrollViewProxy) {
         distance = new.distance
+        if abs(new.offset - old.offset) > 60 { note("moved \(Int(old.offset)) to \(Int(new.offset)), the end was \(Int(old.distance)) away") }
         let isNear = new.distance < JumpToLatest.showsAfter
         if isNear {
-            if !jumping, !following { following = true }
+            // Back at the end only by going down to it: a conversation that got shorter for a moment is not a wish to follow.
+            if !jumping, !following, new.offset > old.offset { following = true; note("following again") }
             if unseenFrom != nil { unseenFrom = nil }
             // It was at the end, and something under the newest words grew by a little, or the keyboard came up.
             if following, !jumping, !byHand, old.distance <= 20, new.distance > 20, new.offset >= old.offset - 1 {
@@ -144,6 +166,7 @@ final class ChatFollow {
             // or the keyboard came up, and the end is still wanted.
             if byHand || new.offset < old.offset - 1 {
                 following = false
+                note("stopped following")
             } else {
                 toEnd(proxy, animated: false)
             }
