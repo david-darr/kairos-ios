@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 
 // Checks for archiving, a bot in a chat and a bot's model for each job. All made up.
@@ -132,6 +131,7 @@ nonisolated enum AdditionsDecodeChecks {
     ]
 }
 
+#if DEBUG
 /// The whole path against the made-up desktop: store, requests and what the screens would show.
 enum AdditionsChecks {
     private static var desk: ChatsStandIn { .shared }
