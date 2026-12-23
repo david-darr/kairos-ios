@@ -973,17 +973,43 @@ extension ChatTapChecks {
         XCTAssertTrue(app.staticTexts[name].exists, "The call is not named after the room")
         sleep(1)
         app.buttons["Minimize the call. It keeps going."].tap()
-        let back = app.buttons["Back to the call with \(name)"]
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        // The shell under the room has the same pill, out of sight.
+        let pills = app.buttons.matching(identifier: "Back to the call with \(name)")
+        XCTAssertTrue(pills.firstMatch.waitForExistence(timeout: 5), "Minimised, the call has no pill")
         sleep(1)
+        guard let back = pills.allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("The pill cannot be tapped") }
+        // It has a row of its own: the room's header stays free under it.
+        let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back' AND NOT label CONTAINS 'call'"))
+            .allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(header, "The room's Back cannot be tapped")
+        if let header { XCTAssertGreaterThanOrEqual(header.frame.minY, back.frame.maxY - 6, "The pill lies over the room's header") }
         back.tap()
         XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 5), "The pill did not open the call")
         sleep(1)
         app.buttons["End call"].tap()
         XCTAssertTrue(gone(app.buttons["End call"], within: 5), "The call screen stayed")
-        XCTAssertTrue(gone(back, within: 5), "The pill stayed after the end")
+        XCTAssertTrue(gone(pills.firstMatch, within: 5), "The pill stayed after the end")
         XCTAssertTrue(call.waitForExistence(timeout: 5), "It did not come back to the room")
         sleep(1)
+    }
+
+    /// A call made smaller in a bot's chat: its pill has a row of its own, and the chat's header stays free under it.
+    @MainActor
+    func testCallPillRow() {
+        open("-kScreen", "bot")
+        let call = app.buttons["Call Kip"].firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "The chat has no Call")
+        sleep(1)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        sleep(1)
+        app.buttons["Minimize the call. It keeps going."].tap()
+        let back = app.buttons["Back to the call with Kip"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        sleep(1)
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.exists, "The chat's header is gone")
+        XCTAssertGreaterThanOrEqual(more.frame.minY, back.frame.maxY - 6, "The pill lies over the chat's header")
     }
 
     private var pill: XCUIElement { button("live-work") }

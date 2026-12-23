@@ -146,7 +146,10 @@ private struct ChatPopupPanel<Content: View>: View {
         let inset: CGFloat = 16
         let open = isOpen && ready
         let width = min(contentWidth, max(1, bounds.width - 2 * inset))
-        let height = min(contentHeight, max(1, bounds.height - 8))
+        // Taller than the room there is (the model card over the keyboard on an iPhone SE): it scrolls, and leaves a strip
+        // of the dim above it to tap.
+        let tall = dragsInside && contentHeight > bounds.height - 8
+        let height = min(contentHeight, max(1, bounds.height - (tall ? 48 : 8)))
         let glass = open ? CGSize(width: width, height: height) : source.size
         // The button's own corner stays put; the panel never leaves the screen.
         let fullX = anchor.x == 1 ? source.maxX - width : source.minX
@@ -161,13 +164,15 @@ private struct ChatPopupPanel<Content: View>: View {
                 .frame(width: glass.width, height: glass.height)
                 .kGlass(shape, tint: Palette.glassTintStrong)
 
-            swiping(content)
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                    contentHeight = height
-                    if !ready { DispatchQueue.main.async { ready = true } }
-                }
+            scrolling(tall: tall, height: height) {
+                swiping(content, tall: tall)
+                    .frame(width: width)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+                        contentHeight = height
+                        if !ready { DispatchQueue.main.async { ready = true } }
+                    }
+            }
                 .opacity(open ? 1 : 0)
                 .scaleEffect(open || reduceMotion ? 1 : Motion.chromePanelScale, anchor: anchor)
                 // As on Home: the rows fade in a little after the glass starts, and out at once.
@@ -191,11 +196,24 @@ private struct ChatPopupPanel<Content: View>: View {
         .allowsHitTesting(open)
     }
 
+    @ViewBuilder
+    private func scrolling(tall: Bool, height: CGFloat, @ViewBuilder _ rows: () -> some View) -> some View {
+        if dragsInside {
+            ScrollView { rows() }
+                .scrollDisabled(!tall)
+                .scrollIndicators(.hidden)
+                .frame(height: max(1, height))
+        } else {
+            rows()
+        }
+    }
+
     /// A swipe closes it. Over the menus the swipe wins over the row it started on, so no choice is made by it.
     @ViewBuilder
-    private func swiping(_ content: Content) -> some View {
+    private func swiping(_ content: Content, tall: Bool) -> some View {
         if dragsInside {
-            content.simultaneousGesture(PanelDismissSwipe(close: close))
+            // While it scrolls, a swipe down only scrolls.
+            content.simultaneousGesture(PanelDismissSwipe(close: close), including: tall ? .subviews : .all)
         } else {
             content.contentShape(Rectangle()).highPriorityGesture(PanelDismissSwipe(close: close))
         }
