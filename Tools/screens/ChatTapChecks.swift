@@ -51,7 +51,9 @@ final class ChatTapChecks: XCTestCase {
     @MainActor
     private func gone(_ element: XCUIElement, within seconds: TimeInterval) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
+        if XCTWaiter.wait(for: [gone], timeout: seconds) == .completed { return true }
+        // On a crowded Mac one look can take the whole wait, and its answer is then thrown away: look once more.
+        return !element.exists
     }
 
     /// A paragraph with a formula: VoiceOver has it in words, the links beside and around one open, and the source is not on screen.
