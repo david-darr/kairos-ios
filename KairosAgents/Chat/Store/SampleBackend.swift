@@ -163,7 +163,20 @@ final class SampleBackend: ChatBackend {
                                "Two routes, both under four hours.\n\n1. **The lake loop**: 3 h 10 min, a short hike and a swim.\n2. **The old rail trail**: 3 h 40 min, flat, good for bikes.")
         chats["c-garden"] = pair("Raised bed layout", "Lay out a 4 by 8 raised bed for tomatoes and herbs.",
                                  "A 4 by 8 plan with spacing for tomatoes.\n\n- Tomatoes along the north edge, 24 inches apart\n- Basil between them\n- Thyme and chives at the south corners")
+        chats["c-inbox"]?.settings = Self.using("ep-codex", "gpt-6.1-sol-mini")
+        chats["c-trip"]?.settings = Self.using("ep-qwen")
+        chats["c-garden"]?.settings = Self.using("ep-claude", "claude-sonnet-5-5")
         #if DEBUG
+        // Rows that are hard to fit, for the pictures (`-kRowModels hard`): long names, no model, one whose connection is gone.
+        if UserDefaults.standard.string(forKey: "kRowModels") == "hard" {
+            chats["c-zip"]?.settings.versionName = "A connection with a very long name"
+            chats["c-trip"]?.settings = ChatSettings()
+            for index in conversations.indices {
+                if conversations[index].id == "c-bike" { conversations[index].title = "Everything we still have to do before the shop opens in March" }
+                if conversations[index].id == "c-inbox" { conversations[index].unread = true; conversations[index].starred = true }
+            }
+            chats["c-inbox"]?.starred = true
+        }
         // Quill has already answered in it, for the pictures (`-kAdditionsOpen bot-answers`).
         if ChatsStandIn.opening == "bot-answers" {
             let quill = ChatsStandIn.face("quill")
@@ -265,6 +278,7 @@ final class SampleBackend: ChatBackend {
         for index in list.indices where list[index].kind == .model {
             list[index].starred = chats[list[index].id]?.starred ?? false
             list[index].answererID = ChatsStandIn.shared.attached(list[index].id)?.id
+            list[index].model = rowModel(chat: list[index].id)
         }
         list.removeAll { ChatsStandIn.shared.isArchived($0.id) }
         // Starred chats first, then the list's own newest-first order.
@@ -575,6 +589,33 @@ final class SampleBackend: ChatBackend {
 
     func modelVersions(modelID: String) async throws -> [ModelVersion] {
         SampleBackend.catalogs[modelID] ?? []
+    }
+
+    func rowModel(chat id: String) -> ChatRowModel? { chats[id].flatMap { ChatRowModel($0.settings) } }
+
+    func rowModel(endpointID: String?) -> ChatRowModel? {
+        guard let option = SampleBackend.options.first(where: { $0.id == endpointID }) else { return nil }
+        var settings = ChatSettings()
+        settings.modelID = option.id
+        settings.modelName = option.name
+        settings.source = option.source
+        settings.mark = option.mark
+        return ChatRowModel(settings)
+    }
+
+    private static func using(_ optionID: String, _ versionID: String? = nil) -> ChatSettings {
+        var settings = SampleBackend.settings
+        guard let option = options.first(where: { $0.id == optionID }) else { return settings }
+        let version = catalogs[optionID]?.first { $0.id == versionID }
+        settings.modelID = option.id
+        settings.modelName = option.name
+        settings.source = option.source
+        settings.mark = option.mark
+        settings.versionID = version?.id
+        settings.versionName = version?.name
+        settings.efforts = version?.efforts ?? []
+        settings.effort = nil
+        return settings
     }
 
     func saveSettings(chatID: String, settings: ChatSettings) async throws -> ChatSettings {

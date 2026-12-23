@@ -235,6 +235,8 @@ struct ArchivedRow: View {
     let item: ArchivedChatDTO
     let open: () -> Void
     let restore: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var model: ChatRowModel? { item.modelEndpointId.flatMap { ChatStore.shared.rowModel(endpointID: $0) } }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -242,10 +244,17 @@ struct ArchivedRow: View {
                 HStack(spacing: 12) {
                     mark
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.name).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(item.name).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if let model, item.bot == nil, !textSize.isAccessibilitySize { ChatRowModelName(model: model).font(KFont.ui(13, relativeTo: .footnote)) }
+                        }
                         HStack(spacing: 7) {
                             if let project = item.project, !project.isEmpty { ProjectTag(name: project) }
                             Text(ArchiveWords.rowLine(item)).font(KFont.ui(14.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim).lineLimit(1)
+                        }
+                        if let model, item.bot == nil, textSize.isAccessibilitySize {
+                            ChatRowModelName(model: model, widest: .infinity).font(KFont.ui(13, relativeTo: .footnote))
                         }
                     }
                     Spacer(minLength: 0)
@@ -273,12 +282,7 @@ struct ArchivedRow: View {
         if let bot = item.bot {
             BotFace(bot: bot.bot, size: 46)
         } else {
-            Image(systemName: "sparkle")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Palette.inkDim)
-                .frame(width: 46, height: 46)
-                .background(Palette.surfaceRaised, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1))
+            ChatRowMark(model: model)
         }
     }
 }

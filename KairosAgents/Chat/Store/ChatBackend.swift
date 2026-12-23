@@ -48,6 +48,10 @@ protocol ChatBackend: AnyObject {
     // Model, effort, approval
     func modelOptions() async throws -> [ModelOption]
     func modelVersions(modelID: String) async throws -> [ModelVersion]
+    /// The model of a chat in the list, as its row names it.
+    func rowModel(chat id: String) -> ChatRowModel?
+    /// The model of a chat that is not in the list (an archived one), from its connection.
+    func rowModel(endpointID: String?) -> ChatRowModel?
     /// Saves the choice and answers the settings as the desktop now holds them.
     func saveSettings(chatID: String, settings: ChatSettings) async throws -> ChatSettings
     /// The model of one bot conversation, as the desktop holds it.

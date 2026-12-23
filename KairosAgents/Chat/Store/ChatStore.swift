@@ -226,9 +226,29 @@ final class ChatStore {
         if let botID = threadOwners[first.key] {
             return LiveWork(botID: botID, text: "\(bot(botID).name) is working", others: active.count - 1)
         }
-        let title = first.value.title.isEmpty ? "A chat" : first.value.title
+        let title = currentTitle(first.key, first.value)
         return LiveWork(botID: bots.first(where: \.isKip)?.id ?? "kip", text: "Working on \(title)", others: active.count - 1)
     }
+
+    /// A chat's title now. A turn keeps the title it started under, and a new chat is named after that.
+    func currentTitle(_ id: String, _ run: RunState) -> String {
+        if threadOwners[id] == nil {
+            if let row = conversations.first(where: { $0.id == id }), row.kind == .model, !row.title.isEmpty { return row.title }
+            if let open = modelChats[id], open.title != "New chat" { return open.title }
+        }
+        return run.title.isEmpty ? "A chat" : run.title
+    }
+
+    /// The rows name the models again: a chat's model, this phone's default or the names themselves changed.
+    func modelsChanged() {
+        for index in conversations.indices where conversations[index].kind == .model {
+            let model = backend.rowModel(chat: conversations[index].id)
+            if conversations[index].model != model { conversations[index].model = model }
+        }
+    }
+
+    /// The model of a chat that is not in Home's list.
+    func rowModel(endpointID: String?) -> ChatRowModel? { backend.rowModel(endpointID: endpointID) }
 
     func refreshHome() async {
         guard !loadingHome else { return }
@@ -517,6 +537,8 @@ final class ChatStore {
                 }
             }
             refreshHomeSoon()
+        case .modelNames:
+            modelsChanged()
         case .modelHold(let threadID, let hold):
             if let threadID { botChat(forThread: threadID)?.holdChanged(hold) }
         }
@@ -555,7 +577,7 @@ final class ChatStore {
     private func info(_ id: String, _ run: RunState) -> ConnectionSeam.RunInfo {
         let botID = threadOwners[id]
         return ConnectionSeam.RunInfo(
-            chatID: id, turnID: run.turnID, title: run.title, botID: botID, botName: botID.map { bot($0).name },
+            chatID: id, turnID: run.turnID, title: botID == nil ? currentTitle(id, run) : run.title, botID: botID, botName: botID.map { bot($0).name },
             step: (run.steps.last(where: { !$0.done }) ?? run.steps.last)?.plainLabel(running: true) ?? "",
             status: run.status.rawValue, waitingOnPerson: run.request != nil, error: run.error)
     }
@@ -678,6 +700,8 @@ final class ModelChatState {
     private(set) var offerAccepted = false
 
     @ObservationIgnored private var keptSteps: [StepLine] = []
+    /// The desktop holds no model for this chat; `settings` has this phone's default, saved with the next message.
+    @ObservationIgnored private var fromDefault = false
     @ObservationIgnored private var loadedOnce = false
     /// Which card the person can see, and since when.
     @ObservationIgnored private var cardClock = ApprovalTextCardClock()
@@ -827,6 +851,13 @@ final class ModelChatState {
         }
         entries = fresh
         settings = snapshot.settings
+        fromDefault = false
+        if settings.modelID == nil, !isSample, snapshot.answerer?.bot == nil {
+            // It has no model yet: it starts with this phone's default, as a new chat does, and as its row says.
+            ChatDefaultModel.fill(&settings)
+            fromDefault = settings.modelID != nil
+        }
+        store.modelsChanged()
         starred = snapshot.starred
         if archivedAt != snapshot.archivedAt { withAnimation(Motion.snappy) { archivedAt = snapshot.archivedAt } }
         answerer.take(snapshot.answerer, faces: snapshot.answerFaces)
@@ -984,6 +1015,10 @@ final class ModelChatState {
                     }
                 }
                 guard let chatID else { return }
+                if fromDefault {
+                    settings = try await store.source.saveSettings(chatID: chatID, settings: settings)
+                    fromDefault = false
+                }
                 _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID,
                                                      approvalID: nil, origin: origin, answerBy: answerBy)
                 answerer.sent()
@@ -1128,6 +1163,8 @@ final class ModelChatState {
         Task {
             do {
                 settings = try await store.source.saveSettings(chatID: id, settings: next)
+                fromDefault = false
+                store.modelsChanged()
             } catch {
                 settings = before
                 notice = error.plainWords

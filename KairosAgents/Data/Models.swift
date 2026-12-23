@@ -37,6 +37,8 @@ nonisolated struct Conversation: Identifiable, Hashable, Sendable {
     var projectID: String? = nil
     /// The bot that answers in this model chat, or nil (Kairos).
     var answererID: String? = nil
+    /// The model this model chat uses, or nil when it is not known.
+    var model: ChatRowModel? = nil
 }
 
 nonisolated struct ChatMessage: Identifiable, Hashable, Sendable {

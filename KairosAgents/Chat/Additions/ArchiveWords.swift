@@ -18,6 +18,7 @@ nonisolated struct ArchivedChatDTO: Decodable, Identifiable, Hashable, Sendable 
     /// The project's name.
     var project: String?
     var attachedAgentId: String?
+    var modelEndpointId: String?
     /// How many chats went with it (its branches).
     var with: Int?
     /// "weekdays at 8:00" when a schedule still runs in it.

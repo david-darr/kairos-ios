@@ -739,13 +739,7 @@ private struct ModelMarkGlyph: View {
         }
     }
 
-    private var tint: Color {
-        switch item.modelMark ?? "" {
-        case "model-claude": Color(hex: 0xD97757)
-        case "model-gemini": Color(hex: 0x7FA7E8)
-        default: Palette.ink
-        }
-    }
+    private var tint: Color { ModelLogo.tint(item.modelMark.map { String($0.dropFirst("model-".count)) }) }
 }
 
 private extension View {
@@ -807,6 +801,11 @@ struct ConversationRow: View {
     var bot: Bot? = nil
     /// A small label before the preview: the chat's project.
     var tag: String? = nil
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// The model answering in this chat. Where a bot answers, its face says so and its own model does the work.
+    private var model: ChatRowModel? { bot == nil && ChatRowBot.of(conversation) == nil ? conversation.model : nil }
+    private var waiting: Bool { ChatArchive.shared.waiting(conversation.id) != nil }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -824,6 +823,9 @@ struct ConversationRow: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Spacer(minLength: 8)
+                    if let model, !waiting, !textSize.isAccessibilitySize {
+                        ChatRowModelName(model: model).font(KFont.ui(13, relativeTo: .footnote))
+                    }
                     ChatRowTime(conversation: conversation)
                         .font(KFont.ui(13, relativeTo: .footnote))
                         .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
@@ -845,6 +847,10 @@ struct ConversationRow: View {
                         .foregroundStyle(conversation.unread ? Palette.ink.opacity(0.9) : Palette.inkFaint)
                         .lineLimit(1)
                 }
+                // At the largest text sizes the name takes a line of its own, so the title keeps its width.
+                if let model, !waiting, textSize.isAccessibilitySize {
+                    ChatRowModelName(model: model, widest: .infinity).font(KFont.ui(13, relativeTo: .footnote))
+                }
             }
             if conversation.unread {
                 Circle().fill(Palette.gold).frame(width: 10, height: 10)
@@ -862,12 +868,7 @@ struct ConversationRow: View {
         if let bot = bot ?? ChatRowBot.of(conversation) {
             BotFace(bot: bot, size: 58)
         } else {
-            Image(systemName: "sparkle")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Palette.inkDim)
-                .frame(width: 46, height: 46)
-                .background(Palette.surfaceRaised, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1))
+            ChatRowMark(model: conversation.model)
                 .frame(width: 58, height: 58)
         }
     }

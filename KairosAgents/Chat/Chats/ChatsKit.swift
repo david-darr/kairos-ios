@@ -287,6 +287,7 @@ enum ChatDefaultModel {
         if let effort = settings.effort { stored["effort"] = effort }
         if !settings.efforts.isEmpty { stored["efforts"] = settings.efforts.joined(separator: ",") }
         UserDefaults.standard.set(stored, forKey: key)
+        ChatStore.shared.modelsChanged()
     }
 
     static func isDefault(_ settings: ChatSettings) -> Bool {

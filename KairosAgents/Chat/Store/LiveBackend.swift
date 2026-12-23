@@ -19,6 +19,12 @@ final class LiveBackend: ChatBackend {
     private var previews: [String: (updated: Double, text: String)] = [:]
     /// The settings each chat had when it was last read, so saving sends only what changed.
     private var savedSettings: [String: ChatSettings] = [:]
+    /// The connection and exact model each chat had when it was last read on its own, for a desktop whose list leaves the
+    /// exact model out.
+    private var readModels: [String: (endpoint: String?, version: String?)] = [:]
+    private var readingNames = false
+    /// Connections a list named that the desktop does not have, so they are not asked for again and again.
+    private var unknownEndpoints: Set<String> = []
     /// Chats the person has looked at on this phone, with the update time they saw.
     private var seen: [String: Double]
     /// Which bot each bot conversation belongs to.
@@ -65,8 +71,59 @@ final class LiveBackend: ChatBackend {
             self.projects = await projectRows ?? self.projects
             self.sessionsDirty = false
             await self.fillPreviews(client)
+            self.unknownEndpoints = []
+            self.readNames(client, again: true)
             return self.composeHome()
         }
+    }
+
+    // MARK: The model in a chat's row
+
+    /// Reads the names the rows need, apart from the list itself so it never waits for them: the connections (`again`
+    /// reads them even when known), then the models of each connection a chat has chosen one from.
+    private func readNames(_ client: APIClient, again: Bool = false) {
+        guard !readingNames else { return }
+        let named = Set(sessions.compactMap(\.modelEndpointId)).subtracting(choices.map(\.id)).subtracting(unknownEndpoints)
+        let lists = Set(sessions.filter { !(version(of: $0) ?? "").isEmpty }.compactMap(\.modelEndpointId)).filter { catalogs[$0] == nil }
+        guard again || choices.isEmpty || !named.isEmpty || !lists.isEmpty else { return }
+        readingNames = true
+        Task {
+            defer { readingNames = false }
+            if again || choices.isEmpty || !named.isEmpty, let fresh = try? await client.modelChoices() {
+                choices = fresh
+                unknownEndpoints.formUnion(named.subtracting(fresh.map(\.id)))
+                onEvent?(.modelNames)
+            }
+            for id in lists where choices.contains(where: { $0.id == id }) { await loadCatalog(id, client: client) }
+            onEvent?(.modelNames)
+        }
+    }
+
+    /// The exact model chosen in a chat: what the list says, else what the chat itself said while on the same connection.
+    private func version(of row: ChatSessionRowDTO) -> String? {
+        if case .sent(let version) = row.modelOverride { return version }
+        guard let read = readModels[row.id], read.endpoint == row.modelEndpointId else { return nil }
+        return read.version
+    }
+
+    private func rowModel(_ row: ChatSessionRowDTO) -> ChatRowModel? { rowModel(endpointID: row.modelEndpointId, version: version(of: row)) }
+
+    private func rowModel(endpointID: String?, version: String?) -> ChatRowModel? {
+        var fallback = ChatSettings()
+        ChatDefaultModel.fill(&fallback)
+        return ChatRowModel.of(endpointID: endpointID, version: version, choices: choices, catalogs: catalogs, fallback: fallback)
+    }
+
+    func rowModel(chat id: String) -> ChatRowModel? { sessions.first { $0.id == id }.flatMap(rowModel) }
+
+    func rowModel(endpointID: String?) -> ChatRowModel? { rowModel(endpointID: endpointID, version: nil) }
+
+    /// A chat was read, or its model saved: its row follows at once.
+    private func keepModel(_ id: String, endpoint: String?, version: String?) {
+        readModels[id] = (endpoint, version)
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[index].modelEndpointId = endpoint
+        if case .sent = sessions[index].modelOverride { sessions[index].modelOverride = .sent(version) }
     }
 
     func pollHome() async throws -> HomeData? {
@@ -97,6 +154,7 @@ final class LiveBackend: ChatBackend {
                 }
                 self.sessionsDirty = false
                 await self.fillPreviews(client)
+                self.readNames(client)
             }
             return changed ? self.composeHome() : nil
         }
@@ -143,6 +201,7 @@ final class LiveBackend: ChatBackend {
             let last = (chat.messages ?? []).last { !($0.content ?? "").isEmpty }
             let text = last.map { TranscriptParsing.body($0.content ?? "").text } ?? ""
             previews[row.id] = (row.updatedAt ?? 0, ChatFormat.oneLine(text))
+            keepModel(row.id, endpoint: chat.modelEndpointId, version: chat.modelOverride)
         }
     }
 
@@ -191,7 +250,8 @@ final class LiveBackend: ChatBackend {
                 preview: working ? "Working on it" : (previews[row.id]?.text ?? ""),
                 time: working ? "now" : ChatFormat.listTime(Date(timeIntervalSince1970: updated)),
                 unread: !working && updated > (seen[row.id] ?? updated) + 0.5, working: working,
-                starred: row.starred == true, projectID: row.projectId, answererID: row.attachedAgentId)))
+                starred: row.starred == true, projectID: row.projectId, answererID: row.attachedAgentId,
+                model: rowModel(row))))
         }
         if learned { UserDefaults.standard.set(seen, forKey: LiveBackend.seenKey) }
         // Starred first, then newest: the desktop's own order (session_manager.list_sessions).
@@ -347,6 +407,7 @@ final class LiveBackend: ChatBackend {
             await self.loadCatalog(chat.modelEndpointId, client: client)
             let settings = self.settings(for: chat)
             self.savedSettings[id] = settings
+            self.keepModel(id, endpoint: chat.modelEndpointId, version: chat.modelOverride)
             self.markSeen(id, updated: chat.updatedAt)
             return ModelChatSnapshot(
                 title: (chat.title ?? "").isEmpty ? "New chat" : (chat.title ?? ""),
@@ -639,6 +700,7 @@ final class LiveBackend: ChatBackend {
             var after = settings
             if before.modelID != settings.modelID || before.versionID != settings.versionID || before.effort != settings.effort {
                 _ = try await client.chatSetModel(chatID, endpointId: settings.modelID, override: settings.versionID, effort: settings.effort)
+                self.keepModel(chatID, endpoint: settings.modelID, version: settings.versionID)
             }
             if before.approval != settings.approval {
                 let mode = settings.approval == "Full access" ? "auto" : "base"

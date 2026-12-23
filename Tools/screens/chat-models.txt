@@ -1,0 +1,15 @@
+# The model in each chat's row on Home and the lists like it. All made up.
+home -kScreen home -kAppearance night
+home-night -kScreen home -kAppearance black
+home-parchment -kScreen home -kAppearance light
+home-hard -kScreen home -kAppearance night -kRowModels hard
+home-large -kScreen home -kAppearance night -kRowModels hard -UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
+home-largest -kScreen home -kAppearance night -kRowModels hard -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+home-notice -kScreen home -kAppearance night -kAdditionsOpen home-notice
+home-waits -kScreen home -kAppearance night -kAdditions waits
+project -kScreen project -kAppearance night
+archived -kScreen archived -kAppearance night
+archived-night -kScreen archived -kAppearance black
+archived-parchment -kScreen archived -kAppearance light
+checks -kDebugView chat.row-model-checks
+decoders -kDebugView chat.decoders

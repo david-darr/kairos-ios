@@ -676,6 +676,8 @@ nonisolated enum StoreEvent: Sendable {
     case answererChanged(chatID: String)
     /// A job waits for one of the bot's models, or no longer does.
     case modelHold(threadID: String?, hold: BotModelHoldDTO?)
+    /// The names of the models were read.
+    case modelNames
     case botQueue(threadID: String, items: [QueuedMessage], revision: Int, paused: Bool)
     case botRequest(threadID: String, request: PendingRequest, open: Bool)
     /// Something in a bot conversation changed that is not a run: reload its newest messages.

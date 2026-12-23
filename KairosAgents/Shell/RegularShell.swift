@@ -538,6 +538,9 @@ struct RegularChatRow: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 6)
+                if let model = conversation.model, ChatRowBot.of(conversation) == nil, ChatArchive.shared.waiting(conversation.id) == nil {
+                    ChatRowModelName(model: model, logo: true, widest: 104).font(KFont.ui(12.5, relativeTo: .caption))
+                }
                 ChatRowTime(conversation: conversation)
                     .font(KFont.ui(12.5, relativeTo: .caption))
                     .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)

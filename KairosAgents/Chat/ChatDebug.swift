@@ -53,6 +53,7 @@ enum ChatDebug {
         case "additions-checks-2": return AnyView(ChecksPage(title: "Archive, bots, models", page: 2, run: AdditionsChecks.run))
         case "additions-checks-3": return AnyView(ChecksPage(title: "Archive, bots, models", page: 3, run: AdditionsChecks.run))
         case "unsent-checks": return AnyView(ChecksPage(title: "Unsent text", run: UnsentTextChecks.run))
+        case "row-model-checks": return AnyView(ChecksPage(title: "Models in the list", run: ChatRowModelChecks.run))
         case "project-checks": return AnyView(NewChatProjectChecksPage())
 
         // The workspace file reader in each state.

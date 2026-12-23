@@ -45,6 +45,15 @@ nonisolated enum ModelLogo {
         }
         return nil
     }
+
+    /// The logo's own colour, as Home's usage pill draws it.
+    static func tint(_ key: String?) -> Color {
+        switch key {
+        case "claude": Color(hex: 0xD97757)
+        case "gemini": Color(hex: 0x7FA7E8)
+        default: Palette.ink
+        }
+    }
 }
 
 extension ModelChoiceDTO {
