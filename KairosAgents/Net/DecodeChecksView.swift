@@ -90,7 +90,7 @@ struct DecodeChecksView: View {
             + DeskModelsSamples.checks + YouBotsSamples.checks + MakeStudioSamples.checks
             + DeskComputerSamples.checks + DeskFilesSamples.checks + MakeLibrarySamples.checks
             + MakeThumbSamples.checks + MakeTrashSamples.checks + ChatThumbSamples.checks + YouSettingsChecks.all + ApprovalTextChecks.all + AddressChecks.all
-            + ChatUsageChecks.all + BotMakeChecks.all {
+            + ChatUsageChecks.all + BotMakeChecks.all + AdditionsDecodeChecks.all {
             do {
                 result.append(Outcome(id: check.id, passed: true, detail: try check.run()))
             } catch {

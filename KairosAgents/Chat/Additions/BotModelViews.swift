@@ -59,7 +59,14 @@ struct BotModelSection: View {
                 }
             }
         }
-        .task(id: botID) { await store.load() }
+        .task(id: botID) {
+            await store.load()
+            #if DEBUG
+            if ChatsStandIn.opens("model-add") { later { adding = true } }
+            if ChatsStandIn.opens("model-good") { later { editing = store.models.dropFirst(2).first } }
+            if ChatsStandIn.opens("model-default") { later { editing = store.models.first } }
+            #endif
+        }
         .sheet(isPresented: $adding) { AddModelSheet(store: store, connect: { adding = false; later { connecting = true } }) }
         .sheet(item: $editing) { GoodForSheet(store: store, key: $0.key) }
         .sheet(isPresented: $connecting, onDismiss: { Task { await store.load(fresh: true) } }) { ConnectModel() }
@@ -450,7 +457,6 @@ struct ModelHoldCard: View {
     @State private var others: [BotListModelDTO]?
     @State private var showing = false
     @State private var more = false
-    @State private var reading = false
     @State private var fixing = false
     @State private var connecting = false
 
@@ -477,7 +483,7 @@ struct ModelHoldCard: View {
                 head(BotModelWords.holdSymbol(hold), hold.title ?? "This job is waiting", hold.body ?? "", spinning: hold.state == "going")
                 ForEach(BotModelWords.holdButtons(hold), id: \.self) { button in
                     if button.quiet { link(button.title) { press(button.act) } } else {
-                        wide(button.title, gold: button.gold, busy: button.act == .fix && fixing || button.act == .another && reading) { press(button.act) }
+                        wide(button.title, gold: button.gold, busy: button.act == .fix && fixing ) { press(button.act) }
                     }
                 }
             }
@@ -491,6 +497,9 @@ struct ModelHoldCard: View {
         .animation(Motion.snappy, value: showing)
         .animation(Motion.snappy, value: hold)
         .sheet(isPresented: $connecting, onDismiss: { act("retry", [:]) }) { ConnectModel() }
+        #if DEBUG
+        .task { if ChatsStandIn.opens("hold-other") { press(.another) } }
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("model-hold")
     }

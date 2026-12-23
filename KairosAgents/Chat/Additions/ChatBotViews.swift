@@ -156,8 +156,8 @@ struct AnsweredHead: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AnswerFace(face: face ?? ChatBotFace(id: by.id ?? "", name: by.name, job: by.job), size: 26)
-            Text(face?.shownName ?? by.name ?? "Bot").font(KFont.ui(15.5, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+            AnswerFace(face: by.id.map { face ?? ChatBotFace(id: $0, name: by.name, job: by.job) }, size: 26)
+            Text(face?.shownName ?? by.name ?? (by.id == nil ? "Kairos" : "Bot")).font(KFont.ui(15.5, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -310,6 +310,9 @@ struct WhoAnswersSheet: View {
         do {
             let read: ChatBotsDTO = try await ChatsWire.ask("GET", "/api/chat-bot/bots")
             withAnimation(bots == nil ? nil : Motion.snappy) { bots = read.bots ?? [] }
+            #if DEBUG
+            if ChatsStandIn.opens("bot-add"), let one = bots?.dropFirst().first { page = .add(one) }
+            #endif
         } catch { if bots == nil, !Task.isCancelled { failed = true } }
     }
 }

@@ -401,3 +401,235 @@ extension ChatTapChecks {
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 4), "Find did not open")
     }
 }
+
+/// Archiving, a bot in a chat, and a bot's models, by finger against the made-up desktop.
+extension ChatTapChecks {
+    @MainActor
+    private func text(_ words: String) -> XCUIElement { XCUIApplication().staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+    @MainActor
+    private func button(_ id: String) -> XCUIElement { XCUIApplication().buttons[id].firstMatch }
+    @MainActor
+    private func left(_ element: XCUIElement, within seconds: TimeInterval = 5) -> Bool {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
+    }
+    /// Drag a row left by this many points.
+    @MainActor
+    private func swipe(_ row: XCUIElement, by points: CGFloat) {
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -points, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+    @MainActor
+    private func scrollTo(_ element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable { XCUIApplication().swipeUp(velocity: .slow) }
+    }
+
+    @MainActor
+    func testArchiveSwipe() {
+        open("-kScreen", "home")
+        let row = text("Weekend trip plan")
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+        scrollTo(row)
+        swipe(row, by: 130)
+        XCTAssertTrue(button("swipe-archive").waitForExistence(timeout: 3), "A short swipe shows no Archive")
+        XCTAssertTrue(button("swipe-delete").exists, "No Delete beside it")
+        XCTAssertTrue(row.exists, "A short swipe archived")
+        sleep(1)
+        button("swipe-archive").tap()
+        XCTAssertTrue(left(row), "The chat stayed")
+        XCTAssertTrue(button("notice-action").waitForExistence(timeout: 3), "No Undo")
+        sleep(1)
+        button("notice-action").tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Undo did not bring it back")
+    }
+
+    @MainActor
+    func testArchiveFullSwipe() {
+        open("-kScreen", "home")
+        let row = text("Weekend trip plan")
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+        scrollTo(row)
+        swipe(row, by: 330)
+        XCTAssertTrue(left(row), "A full swipe did nothing")
+        XCTAssertTrue(text("Archived “Weekend trip plan”").waitForExistence(timeout: 3), "It does not say it was archived")
+        XCTAssertFalse(XCUIApplication().buttons["Delete"].exists, "A full swipe asks to delete")
+        button("notice-action").tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Undo did not bring it back")
+        row.tap()
+        XCTAssertTrue(XCUIApplication().buttons["Add a photo, file or connector"].waitForExistence(timeout: 8), "A tap no longer opens the chat")
+    }
+
+    @MainActor
+    func testArchiveHoldAndSelect() {
+        open("-kScreen", "home")
+        let app = XCUIApplication()
+        let row = text("Weekend trip plan")
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+        scrollTo(row)
+        row.press(forDuration: 1.1)
+        XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 4), "Holding shows no Archive")
+        sleep(1)
+        app.buttons["Select"].tap()
+        XCTAssertTrue(button("pick-archive").waitForExistence(timeout: 4), "Select shows no Archive button")
+        sleep(1)
+        text("Summarise my inbox").tap()
+        sleep(1)
+        button("pick-archive").tap()
+        XCTAssertTrue(left(row), "The first stayed")
+        XCTAssertTrue(left(text("Summarise my inbox")), "The second stayed")
+        XCTAssertTrue(text("Archived 2 chats").waitForExistence(timeout: 4), "It does not say 2")
+        button("notice-action").tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Undo did not bring them back")
+    }
+
+    @MainActor
+    func testArchivedListRestore() {
+        open("-kScreen", "archived")
+        let app = XCUIApplication()
+        XCTAssertTrue(text("Old homepage copy").waitForExistence(timeout: 25))
+        let search = app.textFields["archived-search"].firstMatch
+        XCTAssertTrue(search.exists, "No search")
+        search.tap()
+        search.typeText("tyre")
+        XCTAssertTrue(left(text("Old homepage copy")), "Search shows everything")
+        XCTAssertTrue(text("Winter tyre sizes").exists, "Search lost the match")
+        sleep(1)
+        text("Winter tyre sizes").tap()
+        let restore = app.buttons["Restore"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 8), "An archived chat has no Restore")
+        sleep(1)
+        restore.tap()
+        XCTAssertTrue(left(restore), "Restore stayed")
+    }
+
+    @MainActor
+    func testArchiveCard() {
+        open("-kScreen", "cleanup")
+        let app = XCUIApplication()
+        XCTAssertTrue(text("Archive 24 chats?").waitForExistence(timeout: 25), "No card")
+        sleep(1)
+        app.buttons["Archive 24"].firstMatch.tap()
+        XCTAssertTrue(text("Archived 24 chats").waitForExistence(timeout: 5), "It was not applied")
+        sleep(1)
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(text("All 24 are back").waitForExistence(timeout: 5), "Undo did not work")
+    }
+
+    @MainActor
+    func testChatBotAddRemoveUndo() {
+        open("-kScreen", "chatlive")
+        let app = XCUIApplication()
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More'")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 25))
+        sleep(1)
+        more.tap()
+        let bot = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bot'")).firstMatch
+        XCTAssertTrue(bot.waitForExistence(timeout: 4), "No Bot row")
+        XCTAssertTrue(app.buttons["Archive"].exists, "No Archive row")
+        sleep(1)
+        bot.tap()
+        XCTAssertTrue(button("answerer-scout").waitForExistence(timeout: 6), "No bots to choose from")
+        sleep(1)
+        button("answerer-scout").tap()
+        XCTAssertTrue(button("answerer-add").waitForExistence(timeout: 4), "It is added without saying what it can reach")
+        sleep(1)
+        button("answerer-add").tap()
+        XCTAssertTrue(text("Scout answers from here").waitForExistence(timeout: 6), "No line in the chat")
+        sleep(1)
+        more.tap()
+        XCTAssertTrue(bot.waitForExistence(timeout: 4))
+        sleep(1)
+        bot.tap()
+        XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 4), "No Remove")
+        sleep(1)
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(text("Kairos answers from here").waitForExistence(timeout: 6), "Removing says nothing")
+        button("answerer-undo").tap()
+        XCTAssertTrue(left(text("Kairos answers from here")), "Undo did nothing")
+    }
+
+    @MainActor
+    func testChatBotOff() {
+        open("-kScreen", "botinchat", "-kAdditions", "bot-off")
+        let app = XCUIApplication()
+        XCTAssertTrue(app.buttons["Turn on"].waitForExistence(timeout: 25), "No bar")
+        sleep(1)
+        app.buttons["Ask Kairos"].firstMatch.tap()
+        XCTAssertTrue(text("Kairos answers your next message").waitForExistence(timeout: 4))
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Turn on"].waitForExistence(timeout: 4))
+        app.buttons["Turn on"].tap()
+        XCTAssertTrue(left(app.buttons["Turn on"]), "It is still off")
+    }
+
+    @MainActor
+    func testModelsList() {
+        open("-kScreen", "quill-model")
+        let app = XCUIApplication()
+        let add = button("model-add")
+        XCTAssertTrue(add.waitForExistence(timeout: 25), "No list")
+        sleep(1)
+        add.tap()
+        let haiku = app.buttons["Add Haiku 5.5"]
+        XCTAssertTrue(haiku.waitForExistence(timeout: 5), "Haiku cannot be added")
+        sleep(1)
+        haiku.tap()
+        XCTAssertTrue(app.buttons["Haiku 5.5, on the list"].waitForExistence(timeout: 5), "It was not added")
+        app.buttons["Close"].firstMatch.tap()
+        let chip = app.buttons["Haiku 5.5 is good for Quick jobs"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "It is not in the list")
+        sleep(1)
+        if !chip.isHittable { app.swipeUp(velocity: .slow) }
+        chip.tap()
+        let hard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hard jobs'")).firstMatch
+        XCTAssertTrue(hard.waitForExistence(timeout: 5))
+        sleep(1)
+        hard.tap()
+        sleep(1)
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(left(app.buttons["Haiku 5.5 is good for Hard jobs"]), "It was not removed")
+        XCTAssertTrue(button("notice-action").waitForExistence(timeout: 4), "No Undo")
+        sleep(1)
+        button("notice-action").tap()
+        XCTAssertTrue(app.buttons["Haiku 5.5 is good for Hard jobs"].waitForExistence(timeout: 5), "Undo did not bring it back as it was")
+        let pick = app.switches["model-pick-switch"].firstMatch
+        for _ in 0..<4 where !pick.isHittable { app.swipeDown(velocity: .slow) }
+        pick.switches.firstMatch.exists ? pick.switches.firstMatch.tap() : pick.tap()
+        XCTAssertTrue(left(add), "Off, and the list still shows")
+    }
+
+    @MainActor
+    func testModelHold() {
+        open("-kScreen", "quill", "-kAdditions", "hold-lost")
+        let app = XCUIApplication()
+        let another = app.buttons["Use another model"]
+        XCTAssertTrue(another.waitForExistence(timeout: 25), "No waiting card")
+        sleep(1)
+        another.tap()
+        let haiku = app.buttons["Haiku 5.5"]
+        XCTAssertTrue(haiku.waitForExistence(timeout: 5), "No other model")
+        XCTAssertFalse(app.buttons["Opus 5.6"].exists, "A model of the list is offered as another")
+        sleep(1)
+        haiku.tap()
+        XCTAssertTrue(left(another), "It still waits")
+        XCTAssertTrue(text("Starting with Haiku 5.5").waitForExistence(timeout: 4), "It does not say what it starts with")
+    }
+
+    @MainActor
+    func testModelWhy() {
+        open("-kScreen", "quill")
+        let app = XCUIApplication()
+        let line = button("model-line")
+        XCTAssertTrue(line.waitForExistence(timeout: 25), "No model line")
+        sleep(1)
+        line.tap()
+        XCTAssertTrue(text("Not used").waitForExistence(timeout: 5), "No reason sheet")
+        sleep(1)
+        app.buttons["Run again with…"].tap()
+        let opus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sonnet 5.6'")).firstMatch
+        XCTAssertTrue(opus.waitForExistence(timeout: 5))
+        sleep(1)
+        opus.tap()
+        XCTAssertTrue(text("you chose it").waitForExistence(timeout: 30) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'you chose it'")).firstMatch.waitForExistence(timeout: 5), "It did not run again")
+    }
+}

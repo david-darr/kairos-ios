@@ -84,6 +84,7 @@ struct ArchiveSwipeRow<Content: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .gesture(RowSwipe(enabled: enabled, isOpen: { open == id }, moved: moved, ended: ended))
         .onChange(of: open) { if open != id, shift != 0 { withAnimation(Motion.snappy) { shift = 0 } } }
+        .onChange(of: open == id, initial: true) { if open == id, shift == 0 { shift = -reveal } }
         .onChange(of: enabled) { if !enabled { close() } }
         .accessibilityActions {
             if enabled {

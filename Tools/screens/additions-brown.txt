@@ -1,0 +1,53 @@
+# Archiving, a bot in a chat, and a bot's model for each job, in the brown look. All made up.
+home-swiped -kScreen home -kAppearance night -kAdditionsOpen home-swiped
+home-notice -kScreen home -kAppearance night -kAdditionsOpen home-notice
+home-select -kScreen home -kAppearance night -kAdditionsOpen home-select
+home-waits -kScreen home -kAppearance night -kAdditions waits
+archived -kScreen archived -kAppearance night
+archived-empty -kScreen archived -kAppearance night -kAdditions archive-empty
+archived-error -kScreen archived -kAppearance night -kAdditions archive-error
+archived-slow -kScreen archived -kAppearance night -kAdditions archive-slow
+archivedchat -kScreen archivedchat -kAppearance night
+card -kScreen cleanup -kAppearance night
+card-done -kScreen cleanup -kAppearance night -kAdditions card-done
+card-half -kScreen cleanup -kAppearance night -kAdditions card-half
+card-undone -kScreen cleanup -kAppearance night -kAdditions card-undone
+card-gone -kScreen cleanup -kAppearance night -kAdditions card-gone
+card-cancelled -kScreen cleanup -kAppearance night -kAdditions card-cancelled
+card-full -kScreen cleanup -kAppearance night -kAdditions card-full
+bot-chat -kScreen botinchat -kAppearance night
+bot-more -kScreen botinchat-more -kAppearance night
+bot-here -kScreen botinchat-who -kAppearance night
+bot-who -kScreen botinchat-add -kAppearance night
+bot-add -kScreen botinchat-add -kAppearance night -kAdditionsOpen bot-add
+bot-none -kScreen botinchat-add -kAppearance night -kAdditions bots-none
+bot-error -kScreen botinchat-add -kAppearance night -kAdditions bots-error
+bot-busy -kScreen botinchat -kAppearance night -kAdditions bot-busy
+bot-off -kScreen botinchat -kAppearance night -kAdditions bot-off
+bot-archived -kScreen botinchat -kAppearance night -kAdditions bot-archived
+bot-nomodel -kScreen botinchat -kAppearance night -kAdditions bot-no-model
+bot-deleted -kScreen botinchat -kAppearance night -kAdditions bot-deleted
+bot-moved -kScreen botinchat -kAppearance night -kAdditions bot-moved
+bot-later -kScreen botinchat -kAppearance night -kAdditions bot-later
+bot-chats -kScreen quill-list -kAppearance night
+model-list -kScreen quill-model -kAppearance night
+model-off -kScreen quill-model -kAppearance night -kAdditions models-off
+model-lost -kScreen quill-model -kAppearance night -kAdditions models-lost
+model-some -kScreen quill-model -kAppearance night -kAdditions models-some
+model-none -kScreen quill-model -kAppearance night -kAdditions models-none
+model-add -kScreen quill-model -kAppearance night -kAdditionsOpen model-add
+model-good -kScreen quill-model -kAppearance night -kAdditionsOpen model-good
+model-default -kScreen quill-model -kAppearance night -kAdditionsOpen model-default
+model-line -kScreen quill -kAppearance night
+model-why -kScreen quill-why -kAppearance night
+hold-lost -kScreen quill -kAppearance night -kAdditions hold-lost
+hold-other -kScreen quill -kAppearance night -kAdditionsOpen hold-other -kAdditions hold-lost
+hold-limit -kScreen quill -kAppearance night -kAdditions hold-limit
+hold-none -kScreen quill -kAppearance night -kAdditions hold-none
+hold-failed -kScreen quill -kAppearance night -kAdditions hold-failed
+checks -kDebugView chat.additions-checks -kSlow YES
+checks-2 -kDebugView chat.additions-checks-2 -kSlow YES
+decoders -kDebugView chat.decoders
+off-home -kScreen home -kDeskFeatures off -kAppearance night
+off-more -kScreen botinchat-more -kDeskFeatures off -kAppearance night
+off-access -kScreen quill-model -kDeskFeatures off -kAppearance night

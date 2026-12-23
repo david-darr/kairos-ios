@@ -416,7 +416,7 @@ struct ArchivedFound: View {
                                 .frame(width: 50, height: 50)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(chat.name).font(KFont.ui(16.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                                Text([chat.project, chat.archivedAt.map(ArchiveWords.longDate)].compactMap { $0 }.joined(separator: " · "))
+                                Text([chat.project, chat.archivedAt.map { ArchiveWords.longDate($0) }].compactMap { $0 }.joined(separator: " · "))
                                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).lineLimit(1)
                             }
                             Spacer(minLength: 0)
@@ -435,7 +435,7 @@ struct ArchivedFound: View {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
             let read: ArchiveListDTO? = try? await ChatsWire.ask("GET", "/api/chat-archive", query: ["q": words])
-            if !Task.isCancelled { set(Array((read?.chats ?? []).prefix(8))) }
+            if !Task.isCancelled { set(Array((read?.items ?? []).prefix(8))) }
         }
     }
 

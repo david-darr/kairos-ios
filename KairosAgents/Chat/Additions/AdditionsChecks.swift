@@ -1,0 +1,307 @@
+#if DEBUG
+import Foundation
+
+// Checks for archiving, a bot in a chat and a bot's model for each job. All made up.
+
+/// The desktop's answers through the real decoders, and the words the phone says about them.
+nonisolated enum AdditionsDecodeChecks {
+    private static func read<T: Decodable>(_ type: T.Type, _ json: String) throws -> T { try KJSON.decode(T.self, from: Data(json.utf8)) }
+    private static func same<V: Equatable>(_ got: V, _ want: V) throws { if got != want { throw SampleMismatch("got \(got), want \(want)") } }
+
+    static let all: [DecodeCheck] = [
+        DecodeCheck("archive.list") {
+            let list = try read(ArchiveListDTO.self, """
+            {"total": 3, "projects": [{"id": "p1", "name": "Bike shop", "count": 2}], "items": [
+              {"id": "a", "title": "Stock check", "archived_at": 1764633600.5, "group": "g1", "project": "Bike shop", "with": 0, "schedule": "weekdays at 8:00", "bot": null, "surprise": [1]},
+              {"id": "b", "title": "Tyre sizes", "archived_at": 1764633600, "group": "g1", "project": null, "with": 1, "schedule": null, "bot": null},
+              {"id": "c", "title": "", "archived_at": 1761998400, "group": "g2", "with": 0, "bot": {"id": "quill", "name": "Quill", "color": "#aabbcc"}}]}
+            """)
+            let items = list.items ?? []
+            try same(items.map { ArchiveWords.rowLine($0) }, ["Runs weekdays 8:00", "With 1 chat", "Quill"])
+            try same(items.last?.name, "Chat")
+            try same(ArchiveWords.months(items).map(\.items.count), [2, 1])
+            return "\(items.count) chats, 2 months"
+        },
+        DecodeCheck("archive.answer-words") {
+            func words(_ json: String) throws -> String { ArchiveWords.archived(try read(ArchiveAnswerDTO.self, json)) }
+            try same(try words(#"{"group":"g","archived":[{"id":"a","title":"Trip","with":0,"schedule":null}],"waiting":[],"skipped":[]}"#), "Archived “Trip”")
+            try same(try words(#"{"group":"g","archived":[{"id":"a","title":"Trip","with":0,"schedule":"weekdays at 8:00"}],"waiting":[],"skipped":[]}"#), "Archived “Trip”. It still runs weekdays at 8:00.")
+            try same(try words(#"{"group":null,"archived":[],"waiting":[{"id":"a","title":"Trip","why":"working"}],"skipped":[]}"#), "“Trip” archives when its reply ends.")
+            try same(try words(#"{"group":null,"archived":[],"waiting":[{"id":"a","title":"Trip","why":"needs_you"}],"skipped":[]}"#), "“Trip” needs you first, then it archives.")
+            try same(try words(#"{"group":"g","archived":[{"id":"a","with":2},{"id":"b","with":0}],"waiting":[{"id":"c","why":"working"}],"skipped":[]}"#), "Archived 4 chats. 1 goes when its reply ends.")
+            return "5 sentences"
+        },
+        DecodeCheck("archive.card") {
+            func card(_ json: String, _ left: Set<String> = []) throws -> ArchiveWords.Card { ArchiveWords.card(try read(ArchiveBatchDTO.self, json), left: left) }
+            let preview = #"{"id":"b","state":"preview","reason":"Old","left":0,"items":[{"id":"1","title":"A","working":true,"with":0},{"id":"2","title":"B","schedule":"Mondays at 9:00","project_id":"p","project":"Bike"},{"id":"3","title":"C"}]}"#
+            let whole = try card(preview)
+            try same(whole.title, "Archive 3 chats?")
+            try same(whole.notes.map(\.text), ["1 goes when its reply ends.", "1 schedule keeps running."])
+            let fewer = try card(preview, ["1"])
+            try same(fewer.title, "Archive 2 chats?")
+            try same(fewer.sub, "1 of 3 left out")
+            try same(try card(#"{"state":"applied","asked":24,"done":24,"waiting":0,"problems":[]}"#).title, "Archived 24 chats")
+            let partly = try card(#"{"state":"applied","asked":24,"done":22,"waiting":0,"problems":[{"title":"A","why":"you wrote in it"},{"title":"B","why":"deleted"}]}"#)
+            try same(partly.title, "Archived 22 of 24")
+            try same(try card(#"{"state":"undone","back":24,"missing":[]}"#).title, "All 24 are back")
+            try same(try card(#"{"state":"undone","back":23,"missing":[{"title":"A"}]}"#).sub, "A was deleted since")
+            try same(try card(#"{"state":"cancelled"}"#).title, "Not archived")
+            try same(ArchiveWords.card(nil).state, "gone")
+            return "8 states"
+        },
+        DecodeCheck("chatbot.bars") {
+            func bar(_ json: String) throws -> ChatBotWords.Bar? { ChatBotWords.bar(try read(ChatAnswererDTO.self, json)) }
+            let bot = #""can_change":true,"bot":{"id":"p","name":"Pia","job":"Designer","avatar":{"shape":"cloud"}}"#
+            try same(try bar("{\(bot),\"status\":\"ready\"}"), nil)
+            try same(try bar("{\(bot),\"status\":\"off\"}")?.buttons.map(\.title), ["Ask Kairos", "Turn on"])
+            try same(try bar("{\(bot),\"status\":\"archived\"}")?.text, "Pia is archived.")
+            try same(try bar("{\(bot),\"status\":\"no_model\"}")?.blocks, true)
+            try same(try bar("{\(bot),\"status\":\"ready\",\"waiting\":{\"index\":1,\"busy\":2}}")?.text, "Pia is busy. You are next.")
+            try same(try bar("{\(bot),\"status\":\"ready\",\"pending\":{\"bot\":null}}")?.text, "Kairos answers after this reply.")
+            try same(try bar("{\(bot),\"status\":\"ready\",\"moved\":{\"to\":{\"id\":\"1\",\"name\":\"Home\"},\"from\":{\"id\":\"2\",\"name\":\"Shop\"}}}")?.text, "Now in Home. Pia can use its files, not Shop’s.")
+            try same(try bar(#"{"can_change":true,"bot":null,"status":"kairos","deleted":{"name":"Pia"}}"#)?.text, "Pia was deleted. Kairos answers now.")
+            let guest = try bar(#"{"can_change":false,"bot":{"id":"p","name":"Pia"},"status":"off"}"#)
+            try same(guest?.buttons.map(\.title), ["Ask Kairos"])
+            return "9 states"
+        },
+        DecodeCheck("chatbot.line-and-access") {
+            let first = try read(ChatAnswererLineDTO.self, #"{"id":"l","bot":{"id":"p","name":"Pia"},"before":null,"undo":true}"#)
+            try same(ChatBotWords.line(first), "Pia answers from here")
+            try same(ChatBotWords.canUndo(first, newest: true), false)
+            let swapped = try read(ChatAnswererLineDTO.self, #"{"id":"l","bot":null,"before":{"id":"p","name":"Pia"},"undo":true}"#)
+            try same(ChatBotWords.line(swapped), "Kairos answers from here")
+            try same([ChatBotWords.canUndo(swapped, newest: true), ChatBotWords.canUndo(swapped, newest: false)], [true, false])
+            let access = try read(ChatBotAccessDTO.self, #"{"bot":{"id":"p","name":"Pia"},"status":"ready","model":{"name":"Sonnet 5.6"},"brings":{"approvals":"Asks first","approval_mode":"ask","connections":[],"memory":"Its own notes"},"gives":{"project":null,"folder":null,"messages":"Everything said here"},"not_shared":["GitHub","Drive"]}"#)
+            try same(ChatBotWords.brings(access).map(\.value), ["Asks first", "None", "Its own notes"])
+            try same(ChatBotWords.gives(access).map(\.name), ["Project", "Messages"])
+            try same(ChatBotWords.notShared(access), "Not shared: GitHub, Drive, connected for Kairos only.")
+            return "Undo only where someone was replaced"
+        },
+        DecodeCheck("chatbot.reply-by") {
+            let bot = try read(ChatAnsweredByDTO.self, #"{"id":"p","name":"Pia","job":"Designer"}"#), own = try read(ChatAnsweredByDTO.self, #"{"id":null,"name":"Kairos"}"#)
+            try same(bot.name, "Pia")
+            try same(own.id, nil)
+            return "Pia, and Kairos without an id"
+        },
+        DecodeCheck("models.list") {
+            let list = try read(BotModelListDTO.self, """
+            {"bot_id": "p", "offered": true, "on": true, "usable": 0, "connected": true, "max": 12, "default": {"key": "a", "name": "Sonnet 5.6"}, "models": [
+              {"key": "a", "endpoint_id": "e", "model": "s", "good_for": "everyday", "name": "Sonnet 5.6", "account": "Claude · Work", "kind": "claude_cli", "mark": "claude", "default": true, "ok": false, "why": "signed_out", "why_text": "Signed out"},
+              {"key": "b", "good_for": "quick", "name": "Qwen 3", "account": "On your computer", "kind": "local", "mark": null, "ok": false, "why": "not_running", "why_text": "Not running"}]}
+            """)
+            try same(BotModelWords.switchLine(list), "None is connected. Jobs wait.")
+            try same((list.models ?? []).map(BotModelWords.rowLine), ["Signed out", "Not running"])
+            try same((list.models ?? []).map(BotModelWords.canFix), [true, true])
+            let limit = try read(BotListModelDTO.self, #"{"key":"c","name":"Opus","ok":false,"why":"limit","why_text":"At its limit","until":1764633600}"#)
+            try same([BotModelWords.isLost(limit), BotModelWords.canFix(limit)], [false, false])
+            return "lost, not running and at its limit"
+        },
+        DecodeCheck("models.pick") {
+            let pick = try read(BotModelPickDTO.self, #"{"key":"a","name":"Opus 5.6","mark":"claude","by":"bot","reason":"long write-up","detail":"A long write-up from nine pages.","not_used":[{"name":"Sonnet 5.6"},{"name":"Qwen 3","why":"not_running"}]}"#)
+            try same(BotModelWords.pickLine(pick)?.why, "long write-up")
+            try same(BotModelWords.pickDetail(pick), "A long write-up from nine pages.")
+            try same(BotModelWords.notUsed(pick), "Sonnet 5.6, Qwen 3 (not running)")
+            try same([BotModelWords.spell(250), BotModelWords.spell(3720), BotModelWords.spell(0.2)], ["4 min 10 s", "1 h 2 min", "1 s"])
+            try same([BotModelWords.cost(0.38), BotModelWords.cost(0.004)], ["$0.38", "Under $0.01"])
+            return "Opus 5.6 · long write-up"
+        },
+        DecodeCheck("models.hold-buttons") {
+            func titles(_ reason: String, _ state: String = "waiting", _ fix: String = "[]") throws -> [String] {
+                BotModelWords.holdButtons(try read(BotModelHoldDTO.self, "{\"id\":\"h\",\"state\":\"\(state)\",\"reason\":\"\(reason)\",\"fix\":\(fix)}")).map(\.title)
+            }
+            try same(try titles("none"), ["Connect a model"])
+            try same(try titles("limit"), ["Use another model", "Cancel the job"])
+            try same(try titles("lost", "waiting", #"[{"kind":"claude_cli","provider":"Claude","why":"signed_out"}]"#), ["Sign in to Claude", "Use another model"])
+            try same(try titles("lost", "waiting", #"[{"kind":"local","name":"Qwen 3","why":"not_running"}]"#), ["Start Qwen 3", "Use another model"])
+            try same(try titles("lost", "failed"), ["Try again", "Use another model"])
+            try same(try titles("lost", "going"), [])
+            return "6 cards"
+        },
+        DecodeCheck("models.routine-and-inbox") {
+            let routine = try read(BotRoutineDTO.self, #"{"id":"r","bot_id":"p","model":null,"models":[{"key":"a","name":"Sonnet 5.6"},"odd"],"model_hold":{"id":"h","state":"waiting","reason":"limit","title":"Used up"},"recent_runs":[{"id":"x","status":"completed","model_pick":{"name":"Opus 5.6","reason":"hard job"}}]}"#)
+            try same(routine.models?.compactMap(\.value).count, 1)
+            try same(routine.modelHold?.value?.title, "Used up")
+            try same(routine.recentRuns?.first?.value?.modelPick?.value?.name, "Opus 5.6")
+            let old = try read(BotRoutineDTO.self, #"{"id":"r","bot_id":"p"}"#)
+            try same(old.models == nil && old.modelHold == nil, true)
+            let row = try read(BotInboxRowDTO.self, #"{"id":"item:1","kind":"model-hold","actions":[],"bucket":"needs-you","model_hold":{"id":"h","bot_id":"p","state":"waiting","reason":"none"}}"#)
+            try same(row.modelHold?.reason, "none")
+            try same(BotsInboxWire.noticeLook(row.kind).needsYou, true)
+            return "a routine's model, and the Inbox row"
+        },
+    ]
+}
+
+/// The whole path against the made-up desktop: store, requests and what the screens would show.
+enum AdditionsChecks {
+    private static var desk: ChatsStandIn { .shared }
+    private static var store: ChatStore { .shared }
+
+    private static func fresh(_ arrange: String = "") async {
+        desk.reset()
+        desk.on = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"]
+        desk.delay = 0
+        desk.arrange(arrange)
+        ActionNotices.shared.clear()
+        await DeskFeatures.shared.refresh(force: true)
+        store.letBack()
+        await store.refreshHome()
+        await ChatArchive.shared.refresh()
+    }
+    private static func atHome(_ id: String) -> Bool { store.conversations.contains { $0.id == id } }
+
+    static func run() async -> [CheckOutcome] {
+        let before = (desk.on, desk.delay)
+        let outcomes = await runChecks([
+            ("archive.one-and-undo", {
+                await fresh()
+                try expect(atHome("c-trip"), "the chat is not on Home to begin with")
+                let was = ChatArchive.shared.total
+                await ChatArchive.shared.archive(["c-trip"], title: "Weekend trip plan")
+                try expect(!atHome("c-trip"), "still on Home")
+                try expect(ChatArchive.shared.total == was + 1, "count \(ChatArchive.shared.total), was \(was)")
+                try expect(ActionNotices.shared.now?.action == "Undo", "no Undo")
+                ActionNotices.shared.press()
+                try expect(await waitUntil { atHome("c-trip") }, "Undo did not bring it back")
+                try expect(await waitUntil { ChatArchive.shared.total == was }, "count \(ChatArchive.shared.total) after Undo")
+                return "gone, then back"
+            }),
+            ("archive.while-working", {
+                await fresh()
+                await ChatArchive.shared.archive(["c-zip"])
+                try expect(atHome("c-zip"), "a chat still working left at once")
+                try expect(ChatArchive.shared.waiting("c-zip") != nil, "it does not say it waits")
+                await ChatArchive.shared.keep("c-zip")
+                try expect(ChatArchive.shared.waiting("c-zip") == nil && atHome("c-zip"), "Undo did not keep it")
+                return "waits for its reply; Undo keeps it"
+            }),
+            ("archive.refused", {
+                await fresh("archive-refused")
+                await ChatArchive.shared.archive(["c-trip"], title: "Weekend trip plan")
+                try expect(atHome("c-trip"), "the row left though nothing was archived")
+                try expect(ActionNotices.shared.now?.text == "Could not archive “Weekend trip plan”.", ActionNotices.shared.now?.text ?? "no notice")
+                desk.failing = [:]
+                ActionNotices.shared.press()
+                try expect(await waitUntil { !atHome("c-trip") }, "Try again did nothing")
+                return "says so, and Try again works"
+            }),
+            ("archive.several-and-never-deletes", {
+                await fresh()
+                await ChatArchive.shared.archive(["c-trip", "c-bike", "c-inbox"])
+                try expect(!atHome("c-trip") && !atHome("c-bike") && !atHome("c-inbox"), "not all left")
+                try expect(!desk.calls.contains { $0.hasPrefix("DELETE") }, "something was deleted")
+                try expect(["c-trip", "c-bike", "c-inbox"].allSatisfy(desk.isArchived), "not all are in the archive")
+                return ActionNotices.shared.now?.text ?? "no words"
+            }),
+            ("archive.restore-by-writing", {
+                await fresh()
+                let chat = store.modelChat("k-1")
+                await chat.load()
+                try expect(chat.archivedAt != nil, "an archived chat does not know it is")
+                chat.send("One more thing")
+                try expect(await waitUntil(5) { !desk.isArchived("k-1") && chat.archivedAt == nil }, "writing did not bring it back")
+                return "back on Home"
+            }),
+            ("archive.old-desktop", {
+                await fresh()
+                desk.on = []
+                await DeskFeatures.shared.refresh(force: true)
+                try expect(!ChatArchive.shared.on && ChatArchive.shared.total == 0, "archive shows")
+                try expect(!store.modelChat("c-garden").answerer.canChange, "the Bot row shows")
+                try expect(!BotModels.of("quill").offered, "the model switch shows")
+                return "nothing of the three shows"
+            }),
+            ("bot.add-switch-undo", {
+                await fresh()
+                let chat = store.modelChat("c-trip")
+                await chat.load()
+                try expect(chat.answerer.bot == nil && chat.answerer.canChange, "does not start with Kairos")
+                await chat.answerer.choose(ChatsStandIn.face("scout"))
+                try expect(chat.answerer.bot?.id == "scout", "Scout was not added")
+                try expect(desk.lastBody["bot_id"] as? String == "scout", "sent \(desk.lastBody)")
+                try expect(await waitUntil { chat.entries.contains { $0.answererLine?.bot?.id == "scout" } }, "no line in the chat")
+                await chat.answerer.choose(nil)
+                try expect(desk.lastBody["bot_id"] is NSNull, "Kairos was not sent as null")
+                let line = chat.entries.last { $0.answererLine != nil }?.answererLine
+                try expect(line.map { ChatBotWords.canUndo($0, newest: true) } == true, "the newest line has no Undo")
+                await chat.answerer.undo(line: line?.id)
+                try expect(chat.answerer.bot?.id == "scout", "Undo did not bring Scout back")
+                return "Scout, Kairos, Undo"
+            }),
+            ("bot.reply-is-its-own", {
+                await fresh()
+                let chat = store.modelChat("c-garden")
+                await chat.load()
+                chat.send("Which bed gets the sun?")
+                try expect(await waitUntil(25) { !chat.isBusy && chat.entries.last { $0.answeredBy != nil }?.answeredBy?.id == "quill" }, "the reply does not say Quill wrote it")
+                return "headed Quill"
+            }),
+            ("bot.off-blocks-and-turns-on", {
+                await fresh("bot-off")
+                let answerer = store.modelChat("c-garden").answerer
+                answerer.chatID = "c-garden"
+                await answerer.refresh()
+                try expect(answerer.blocks && answerer.bar?.key == "off", "bar \(answerer.bar?.key ?? "none")")
+                await answerer.press(.askKairos)
+                try expect(!answerer.blocks && answerer.forKairos, "Ask Kairos did not open the prompt")
+                await answerer.press(.undoKairos)
+                await answerer.press(.turnOn)
+                try expect(answerer.bar == nil, "still \(answerer.bar?.text ?? "")")
+                return "off, Ask Kairos, Turn on"
+            }),
+            ("bot.refused", {
+                await fresh("bot-refused")
+                let answerer = store.modelChat("c-trip").answerer
+                answerer.chatID = "c-trip"
+                await answerer.choose(ChatsStandIn.face("scout"))
+                try expect(answerer.bar?.failed == true, "no failed bar")
+                desk.failing = [:]
+                await answerer.press(.retry)
+                try expect(answerer.bot?.id == "scout", "Try again did not add it")
+                return "says so, and Try again adds it"
+            }),
+            ("models.list-changes", {
+                await fresh()
+                let models = BotModels.of("quill")
+                await models.load(fresh: true)
+                let start = models.models.map(\.key)
+                try expect(start.count == 4, "\(start.count) models")
+                let last = models.models[3]
+                try expect(await models.remove(last), models.problem ?? "not removed")
+                ActionNotices.shared.press()
+                try expect(await waitUntil { models.models.map(\.key) == start }, "Undo put it back as \(models.models.map(\.key))")
+                try expect(!(await models.remove(models.models[0])), "the default was removed")
+                try expect(models.problem != nil, "nothing said why")
+                await models.makeDefault(models.models[1])
+                try expect(models.models.first?.key == start[1], "the default did not change")
+                await models.setGoodFor(models.models[1], "hard")
+                try expect(models.models[1].goodFor == "hard", "good for \(models.models[1].goodFor ?? "nothing")")
+                return "remove, Undo, default, good for"
+            }),
+            ("models.hold", {
+                await fresh("hold-lost")
+                let chat = store.botChat("quill")
+                await chat.load()
+                try expect(chat.hold?.state == "waiting", "no waiting card")
+                await chat.actOnHold("use", ["endpoint_id": "ep-codex", "model": "gpt-6.1-sol"])
+                try expect(desk.calls.contains { $0.hasSuffix("/bot-model-holds/hold-1/use") }, "nothing was sent")
+                try expect(chat.hold?.state != "waiting", "it still waits")
+                return "another model starts the job"
+            }),
+            ("models.hold-cancel", {
+                await fresh("hold-limit")
+                let chat = store.botChat("quill")
+                await chat.load()
+                try expect(chat.hold?.reason == "limit", "no card")
+                await chat.actOnHold("cancel")
+                try expect(chat.hold == nil, "the card stayed")
+                return "gone"
+            }),
+        ])
+        desk.reset()
+        (desk.on, desk.delay) = before
+        await DeskFeatures.shared.refresh(force: true)
+        return outcomes
+    }
+}
+#endif

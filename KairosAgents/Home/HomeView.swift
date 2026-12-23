@@ -147,6 +147,14 @@ struct HomeView: View {
         }
         .kScreen()
         .onChange(of: picking, initial: true) { router.choosing = picking }
+        #if DEBUG
+        .task(id: store.homeLoaded) {
+            guard store.homeLoaded else { return }
+            if ChatsStandIn.opens("home-select") { picked = Set(store.chats.dropFirst().prefix(3).map(\.id)) }
+            if ChatsStandIn.opens("home-swiped") { swiped = store.chats.dropFirst().first?.id }
+            if ChatsStandIn.opens("home-notice"), let one = store.chats.dropFirst().first { await archive.archive([one.id], title: one.title) }
+        }
+        #endif
         .onDisappear { router.choosing = false }
         .onChange(of: router.tab) { stopPicking() }
         .confirmationDialog("Delete \(ArchiveWords.chats(picked?.count ?? 0))?", isPresented: $deletingPicked, titleVisibility: .visible) {

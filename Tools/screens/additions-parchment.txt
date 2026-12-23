@@ -1,0 +1,47 @@
+# Archiving, a bot in a chat, and a bot's model for each job, in the parchment look. All made up.
+home-swiped -kScreen home -kAppearance light -kAdditionsOpen home-swiped
+home-notice -kScreen home -kAppearance light -kAdditionsOpen home-notice
+home-select -kScreen home -kAppearance light -kAdditionsOpen home-select
+home-waits -kScreen home -kAppearance light -kAdditions waits
+archived -kScreen archived -kAppearance light
+archived-empty -kScreen archived -kAppearance light -kAdditions archive-empty
+archived-error -kScreen archived -kAppearance light -kAdditions archive-error
+archived-slow -kScreen archived -kAppearance light -kAdditions archive-slow
+archivedchat -kScreen archivedchat -kAppearance light
+card -kScreen cleanup -kAppearance light
+card-done -kScreen cleanup -kAppearance light -kAdditions card-done
+card-half -kScreen cleanup -kAppearance light -kAdditions card-half
+card-undone -kScreen cleanup -kAppearance light -kAdditions card-undone
+card-gone -kScreen cleanup -kAppearance light -kAdditions card-gone
+card-cancelled -kScreen cleanup -kAppearance light -kAdditions card-cancelled
+card-full -kScreen cleanup -kAppearance light -kAdditions card-full
+bot-chat -kScreen botinchat -kAppearance light
+bot-more -kScreen botinchat-more -kAppearance light
+bot-here -kScreen botinchat-who -kAppearance light
+bot-who -kScreen botinchat-add -kAppearance light
+bot-add -kScreen botinchat-add -kAppearance light -kAdditionsOpen bot-add
+bot-none -kScreen botinchat-add -kAppearance light -kAdditions bots-none
+bot-error -kScreen botinchat-add -kAppearance light -kAdditions bots-error
+bot-busy -kScreen botinchat -kAppearance light -kAdditions bot-busy
+bot-off -kScreen botinchat -kAppearance light -kAdditions bot-off
+bot-archived -kScreen botinchat -kAppearance light -kAdditions bot-archived
+bot-nomodel -kScreen botinchat -kAppearance light -kAdditions bot-no-model
+bot-deleted -kScreen botinchat -kAppearance light -kAdditions bot-deleted
+bot-moved -kScreen botinchat -kAppearance light -kAdditions bot-moved
+bot-later -kScreen botinchat -kAppearance light -kAdditions bot-later
+bot-chats -kScreen quill-list -kAppearance light
+model-list -kScreen quill-model -kAppearance light
+model-off -kScreen quill-model -kAppearance light -kAdditions models-off
+model-lost -kScreen quill-model -kAppearance light -kAdditions models-lost
+model-some -kScreen quill-model -kAppearance light -kAdditions models-some
+model-none -kScreen quill-model -kAppearance light -kAdditions models-none
+model-add -kScreen quill-model -kAppearance light -kAdditionsOpen model-add
+model-good -kScreen quill-model -kAppearance light -kAdditionsOpen model-good
+model-default -kScreen quill-model -kAppearance light -kAdditionsOpen model-default
+model-line -kScreen quill -kAppearance light
+model-why -kScreen quill-why -kAppearance light
+hold-lost -kScreen quill -kAppearance light -kAdditions hold-lost
+hold-other -kScreen quill -kAppearance light -kAdditionsOpen hold-other -kAdditions hold-lost
+hold-limit -kScreen quill -kAppearance light -kAdditions hold-limit
+hold-none -kScreen quill -kAppearance light -kAdditions hold-none
+hold-failed -kScreen quill -kAppearance light -kAdditions hold-failed

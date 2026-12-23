@@ -105,6 +105,14 @@ final class ChatsStandIn {
     }
 
     #if DEBUG
+    /// A sheet or a page a picture asks for (`-kAdditionsOpen <name>`), once.
+    static var opening: String? = UserDefaults.standard.string(forKey: "kAdditionsOpen")
+    static func opens(_ name: String) -> Bool {
+        guard opening == name else { return false }
+        opening = nil
+        return true
+    }
+
     /// Put the made-up desktop in a state a picture or a tap check asks for.
     func arrange(_ names: String) {
         for name in names.split(separator: ",").map(String.init) {
