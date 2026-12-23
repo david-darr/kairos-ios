@@ -269,6 +269,41 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertTrue(model.isHittable, "The model pill did not come back")
     }
 
+    /// The box follows every letter by itself, with a reply being written behind it: the keyboard stays, the round button
+    /// goes from Stop to the queue on the first letter and back when the words are gone, and what is sent leaves the box.
+    @MainActor
+    private func typesInto(_ arguments: String...) {
+        continueAfterFailure = false
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night"] + arguments
+        app.launch()
+        let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 25), "No box to type in")
+        let stop = app.buttons["Stop the reply"].firstMatch, queue = app.buttons["Add to the queue"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "No reply is being written")
+        box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No keyboard")
+        let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: '")).firstMatch
+        XCTAssertTrue(model.waitForExistence(timeout: 3), "The box did not open into its card")
+        XCTAssertFalse(queue.exists, "Nothing is typed, and it can be sent")
+        box.typeText("H")
+        XCTAssertTrue(queue.waitForExistence(timeout: 3), "A letter is typed, and it cannot be sent")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard closed on the first letter")
+        box.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(gone(queue, within: 3) && stop.exists, "The letter is gone, and it is not Stop again")
+        box.typeText("Hello from the box")
+        XCTAssertEqual(box.value as? String, "Hello from the box", "The box lost letters")
+        queue.tap()
+        XCTAssertTrue(gone(queue, within: 3), "Sent, and the words are still in the box")
+        XCTAssertNotEqual(box.value as? String, "Hello from the box", "Sent, and the words are still in the box")
+        XCTAssertTrue(labelled("Hello from the box").waitForExistence(timeout: 5), "What was sent is nowhere")
+    }
+
+    @MainActor
+    func testTypingChat() { typesInto("-kScreen", "openlong", "-kStream", "3") }
+
+    @MainActor
+    func testTypingBot() { typesInto("-kScreen", "bot", "-kStream", "3") }
+
     /// The bot chat's +.
     @MainActor
     func testPopupBotPlus() {
