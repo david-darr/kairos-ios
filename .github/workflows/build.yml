@@ -1,4 +1,5 @@
 name: Build
+run-name: ${{ inputs.experiment && 'Experiment' || 'Build' }}
 
 # Builds the app for the simulator and saves a picture of every screen.
 # No signing and no secrets here. Signed builds get their own workflow later,
@@ -26,6 +27,10 @@ on:
         type: choice
         options: [both, iphone, ipad]
         default: both
+      experiment:
+        description: "Area chat-taps only: a trial that is meant to fail or to provoke a fault. It ends green once every test ran; the summary says what failed. Never for a build that is to be merged."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -109,6 +114,7 @@ jobs:
           DEVICE: iphone
           IPHONE: ${{ inputs.iphone }}
           TESTS: ${{ inputs.tests }}
+          EXPERIMENT: ${{ inputs.experiment && github.ref != 'refs/heads/main' }}
         run: bash Tools/screenshots.sh
 
       - name: iPad screenshots

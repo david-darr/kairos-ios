@@ -170,7 +170,11 @@ if [ "${AREA:-}" = "chat-taps" ]; then
   xcodebuild build-for-testing -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
     -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tap-build.log 2>&1 \
     || { grep -E "error:" tap-build.log | sort -u | head -40; exit 1; }
-  BAD=0
+  BAD=0 LOST=0
+  # The result of every test, on the run's own page.
+  SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+  if [ "${EXPERIMENT:-}" = "true" ]; then echo "**An experiment: green means it ran to its end, not that the tests passed.**" >> "$SUMMARY"; fi
+  printf '\n| Test | Result | |\n|---|---|---|\n' >> "$SUMMARY"
   for name in ${TESTS:-$(grep -oE 'func test[A-Za-z0-9]+' Tools/screens/ChatTapChecks.swift | cut -d' ' -f2)}; do
     case "$name" in *ReduceMotion) STILL=true ;; *) STILL=false ;; esac
     xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$STILL"
@@ -183,9 +187,11 @@ if [ "${AREA:-}" = "chat-taps" ]; then
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
       -only-testing:"KairosIPadScreenshots/ChatTapChecks/$name" -destination "platform=iOS Simulator,id=$UDID" \
       -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$OUT/$FILE.log" 2>&1; then
-      echo "PASS $name"
+      echo "PASS $name"; echo "| $FILE | passed | |" >> "$SUMMARY"
     else
-      echo "FAIL $name"; grep -E "error:|failed" "$OUT/$FILE.log" | sort -u | head -8 || true; BAD=1
+      echo "FAIL $name"; grep -E "error:|failed" "$OUT/$FILE.log" | sort -u | head -8 || true; BAD=$((BAD + 1))
+      grep -q "Executed 1 test" "$OUT/$FILE.log" || LOST=$((LOST + 1))
+      echo "| $FILE | **failed** | $(grep -m1 'error: -\[' "$OUT/$FILE.log" | sed 's/.*\] : //' | tr '|' '/' | cut -c1-200 || true) |" >> "$SUMMARY"
     fi
     kill "$WATCH" 2>/dev/null || true
     # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
@@ -194,7 +200,11 @@ if [ "${AREA:-}" = "chat-taps" ]; then
     kill -INT "$RECORDER" || true
     wait "$RECORDER" || true
   done
-  exit "$BAD"
+  printf '\n%s failed.\n' "$BAD" >> "$SUMMARY"
+  # An experiment is only red when a test never ran: then it says nothing.
+  if [ "${EXPERIMENT:-}" = "true" ]; then echo "EXPERIMENT: $BAD failed, $LOST never ran"; BAD=$LOST; fi
+  [ "$BAD" = 0 ] || exit 1
+  exit 0
 fi
 
 xcrun simctl boot "$UDID" || true
