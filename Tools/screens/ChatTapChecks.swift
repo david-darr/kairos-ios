@@ -888,7 +888,9 @@ extension ChatTapChecks {
         sonnet.tap()
         sleep(1)
         // Above the card, which reaches almost to the status bar on a small iPhone.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.045)).tap()
+        // Between the status bar, where a tap never reaches the app, and the card.
+        let dim = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: app.frame.height > 700 ? 74 : 34))
+        dim.tap()
         XCTAssertTrue(gone(sonnet, within: 5), "The model card did not close")
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.tap()
