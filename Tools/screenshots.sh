@@ -209,7 +209,7 @@ shot() {
   echo "saved $name"
 }
 
-# AREA=<name> shoots only Tools/screens/<name>.txt (quick, for one area's work).
+# AREA=<name> shoots only Tools/screens/<name>.txt (quick, for one area's work); AREA=<name>,<name> shoots several.
 # Without it: the base set below, then every area's list.
 if [ -z "${AREA:-}" ] || [ "${AREA:-}" = "base" ] || [ "${AREA:-}" = "all" ]; then
   WAIT=14 shot 01-onboarding -onboarded NO
@@ -250,7 +250,7 @@ for list in Tools/screens/*.txt; do
   area=$(basename "$list" .txt)
   if [ "$area" = "ipad" ]; then continue; fi
   if [ "${AREA:-}" = "base" ]; then continue; fi
-  if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [ "$AREA" != "$area" ]; then continue; fi
+  if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [[ ",$AREA," != *",$area,"* ]]; then continue; fi
   while read -r name args; do
     case "$name" in ""|\#*) continue ;; esac
     # "-kSlow YES" in a line gives that screen 30 seconds before its picture (a screen that builds a lot first).
