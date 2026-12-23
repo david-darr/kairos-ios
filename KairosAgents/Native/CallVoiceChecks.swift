@@ -21,7 +21,7 @@ nonisolated final class MadeUpEar: CallListening, @unchecked Sendable {
 }
 
 /// A desktop that answers as core/voice_approval.py does, for requests that are made up.
-final class MadeUpDesk {
+final class MadeUpVoiceDesk {
     static let phrases = ["confirm amber 47", "confirm cedar 52", "confirm quartz 18", "confirm olive 63"]
     private(set) var offered: [String] = []
     private(set) var sent: [CallHeard] = []
@@ -71,7 +71,7 @@ final class MadeUpDesk {
 /// An approver with everything around it made up, and a clock the check moves by hand.
 private final class ApproverRig {
     let approver = CallApprover()
-    let desk = MadeUpDesk()
+    let desk = MadeUpVoiceDesk()
     let ear = MadeUpEar()
     var now = Date()
     var hears = true
@@ -480,7 +480,7 @@ struct CallApprovePage: View {
     let look: Look
 
     private let chatID = "debug-call-approve"
-    @State private var desk = MadeUpDesk()
+    @State private var desk = MadeUpVoiceDesk()
     @State private var ear = MadeUpEar()
     @State private var waiting: [PendingRequest] = []
     @State private var toBot = 0
