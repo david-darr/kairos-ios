@@ -1139,27 +1139,47 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Whether a photo in Apple's picker is drawn. Until it is, its place is one flat grey, which makes a tiny picture.
+    @MainActor
+    private func drawn(_ picture: XCUIElement, within seconds: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            let size = picture.screenshot().pngRepresentation.count
+            print("The first photo's place is \(size) bytes")
+            if size > 40_000 { return true }
+            sleep(2)
+        } while Date() < end
+        return false
+    }
+
     /// Files in a room, on a made-up desktop: a real photo from the picker goes up, goes with the message, shows on it and opens.
     @MainActor
     func testRoomFiles() {
-        open("-kScreen", "room", "-kMadeUpDesk", "YES", "-kRoomFiles", "YES")
-        let plus = app.buttons["Add a photo or file"].firstMatch
-        XCTAssertTrue(plus.waitForExistence(timeout: 25), "The room has no +")
-        sleep(1)
-        plus.tap()
-        let photos = app.buttons["Photos"].firstMatch
-        XCTAssertTrue(photos.waitForExistence(timeout: 5), "+ did not open")
-        XCTAssertTrue(app.buttons["Camera"].exists && app.buttons["Files"].exists, "A way in is missing")
-        XCTAssertFalse(app.buttons["Connectors"].exists, "A room has no connectors")
-        sleep(1)
-        photos.tap()
         let picture = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
-        XCTAssertTrue(picture.waitForExistence(timeout: 90), "No photos to pick") // Slow to load on a new simulator.
+        // A new simulator's photo library is not always ready: its photos stay grey, and ticking one hangs Apple's picker for good.
+        // So pick only a photo that is drawn, and start again when none is.
+        for _ in 1...5 {
+            open("-kScreen", "room", "-kMadeUpDesk", "YES", "-kRoomFiles", "YES")
+            let plus = app.buttons["Add a photo or file"].firstMatch
+            XCTAssertTrue(plus.waitForExistence(timeout: 25), "The room has no +")
+            sleep(1)
+            plus.tap()
+            let photos = app.buttons["Photos"].firstMatch
+            XCTAssertTrue(photos.waitForExistence(timeout: 5), "+ did not open")
+            XCTAssertTrue(app.buttons["Camera"].exists && app.buttons["Files"].exists, "A way in is missing")
+            XCTAssertFalse(app.buttons["Connectors"].exists, "A room has no connectors")
+            sleep(1)
+            photos.tap()
+            XCTAssertTrue(picture.waitForExistence(timeout: 90), "No photos to pick") // Slow to load on a new simulator.
+            if drawn(picture, within: 30) { break }
+        }
+        XCTAssertTrue(drawn(picture, within: 1), "Apple's photo picker did not draw its photos")
         sleep(2)
         // The picker is another process: its photos are there, but only a tap on the place reaches them.
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
-        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch
+        // Not the bar's own +, which is behind the picker and also called "Add" (its sign's name, identifier "plus").
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'} AND identifier != 'plus'")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5), "The picker has no Add")
         // Apple's picker can be too busy to hear the first tap on a slow Mac: again while it is still open.
         for _ in 1...6 where add.exists {
