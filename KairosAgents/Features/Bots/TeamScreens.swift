@@ -1134,7 +1134,7 @@ struct TeamMapScreen: View {
 
     var body: some View {
         let unteamed = store.bots.filter { store.team(of: $0.id) == nil }
-        BotsPage("Team map", live: isLive, trailing: {
+        BotsPage("Team map", live: isLive, wide: true, trailing: {
             if !isLive {
                 HStack(spacing: 8) {
                     GlassIconButton(symbol: "number", label: "New room") { newRoom = true }

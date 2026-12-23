@@ -15,6 +15,8 @@ struct BotsPage<Content: View, Trailing: View>: View {
     var unsaved = false
     /// The title large in the serif at the start of the page, under Back (B-All), instead of small between the buttons.
     var serifTitle = false
+    /// A calendar or a map uses an iPad's whole width; every other page keeps a column to read.
+    var wide = false
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
@@ -22,9 +24,10 @@ struct BotsPage<Content: View, Trailing: View>: View {
     @State private var discarding = false
     @State private var leaving = false
 
-    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, serifTitle: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, serifTitle: Bool = false, wide: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         self.title = title
         self.serifTitle = serifTitle
+        self.wide = wide
         self.subtitle = subtitle
         self.live = live
         self.unsaved = unsaved
@@ -77,6 +80,7 @@ struct BotsPage<Content: View, Trailing: View>: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .padding(.bottom, 40)
+                .kPageColumn(!serifTitle && !wide)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -145,8 +149,8 @@ extension EnvironmentValues {
 }
 
 extension BotsPage where Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title, subtitle: subtitle, live: live, unsaved: unsaved, trailing: { EmptyView() }, content: content)
+    init(_ title: String, subtitle: String? = nil, live: Bool = false, unsaved: Bool = false, wide: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title, subtitle: subtitle, live: live, unsaved: unsaved, wide: wide, trailing: { EmptyView() }, content: content)
     }
 }
 

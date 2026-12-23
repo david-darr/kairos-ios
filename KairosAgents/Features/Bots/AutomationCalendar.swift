@@ -432,7 +432,7 @@ struct AutomationCalendarScreen: View {
     @State private var goto: BotsRoute?
 
     var body: some View {
-        BotsPage("Automation calendar", subtitle: botID.map { BotsStore.shared.bot($0).name } ?? "All bots", live: !Connection.shared.usesSampleData) {
+        BotsPage("Automation calendar", subtitle: botID.map { BotsStore.shared.bot($0).name } ?? "All bots", live: !Connection.shared.usesSampleData, wide: true) {
             CalendarDayView(botID: botID) { routine in
                 goto = .routineEditor(routine.botID, routine.id)
             }

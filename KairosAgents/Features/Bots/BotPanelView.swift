@@ -99,6 +99,7 @@ struct BotPanelRoot: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 40)
+            .kPageColumn()
         }
         .scrollIndicators(.hidden)
         // Pulled down past its top, the page folds toward the chat's header and follows the finger.

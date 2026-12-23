@@ -114,6 +114,13 @@ struct ColumnDivider: View {
 }
 
 extension View {
+    /// What a page scrolls, as a readable column in the middle of a wide page. Its header keeps the page's corners. A phone
+    /// is narrower than the column, so nothing changes there.
+    @ViewBuilder
+    func kPageColumn(_ on: Bool = true) -> some View {
+        if on { frame(maxWidth: RegularMetrics.readable).frame(maxWidth: .infinity) } else { self }
+    }
+
     /// In the wide layout, a page of reading (a chat, a note, a settings page) keeps a readable column in the
     /// middle of its detail column instead of stretching. The same ground runs behind the margins.
     @ViewBuilder

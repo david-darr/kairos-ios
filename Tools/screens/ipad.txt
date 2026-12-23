@@ -17,6 +17,10 @@ landscape all-bots -kScreen allbots
 landscape sidebar-collapsed -kScreen ipad-sidebar-collapsed
 landscape usage -kScreen home-usage
 portrait calendar -kScreen ipad-calendar
+landscape kip-page -kScreen botpanel
+portrait kip-page -kScreen botpanel
+landscape kip-notices -kScreen bot -kKipNotice YES
+landscape kip-inbox -kDebugView bots.kip-inbox
 # Run the windowed rows after the full-size captures.
 narrow draft -kScreen bot
 narrow home -kScreen home
