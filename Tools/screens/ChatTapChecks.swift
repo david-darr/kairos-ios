@@ -755,6 +755,37 @@ extension ChatTapChecks {
         XCTAssertTrue(ride.exists, "The filter took the row it should keep")
     }
 
+    /// Call in an ordinary chat is there only when the desktop takes it: on, off (beta 2), and too old to say (2.3).
+    @MainActor
+    func testChatCallOffered() {
+        let app = XCUIApplication()
+        let call = app.buttons["Call Kairos in this chat"]
+        for (says, there) in [("on", true), ("off", false), ("old", false)] {
+            open("-kScreen", "openlong", "-kChatCalls", says)
+            XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+            sleep(3)
+            XCTAssertEqual(call.exists, there, "Desktop \(says): Call is \(there ? "missing" : "offered")")
+            (app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch).tap()
+            sleep(1)
+            XCTAssertEqual(call.exists, there, "Desktop \(says), typing: Call is \(there ? "missing" : "offered")")
+            app.terminate()
+        }
+    }
+
+    /// Bots and Kip are called as before, whatever the desktop says about calls in a chat.
+    @MainActor
+    func testBotCallStays() {
+        open("-kScreen", "bot", "-kChatCalls", "old")
+        let app = XCUIApplication()
+        let call = app.buttons["Call Kip"].firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "Kip cannot be called")
+        sleep(2)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].firstMatch.waitForExistence(timeout: 8), "The call did not open")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(app.buttons["End call"].firstMatch, within: 5), "The call did not end")
+    }
+
     /// The model VoiceOver reads in a chat's row on Home (its logo shows), and the row after the model is changed in the chat.
     @MainActor
     func testRowModel() {
@@ -785,9 +816,11 @@ extension ChatTapChecks {
         sleep(1)
         sonnet.tap()
         sleep(1)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        // Above the card, which is tall with a model's thinking on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(gone(sonnet, within: 5), "The model card did not close")
         sleep(1)
-        app.buttons["Back"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.tap()
         XCTAssertTrue(row("Model: Claude").waitForExistence(timeout: 10), "The row kept the old model")
         sleep(1)
     }

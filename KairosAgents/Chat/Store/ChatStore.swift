@@ -331,6 +331,7 @@ final class ChatStore {
         await refreshGlance()
         // The desktop's optional parts, and how many chats are archived.
         await DeskFeatures.shared.refresh()
+        await ChatCalls.shared.refresh()
         await ChatArchive.shared.refresh()
         if homeWanted {
             homeWanted = false

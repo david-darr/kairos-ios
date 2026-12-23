@@ -179,6 +179,7 @@ private struct ModelChatScreen: View {
         .overlay { popupLayer }
         .environment(popups)
         .task { await loadLimit() }
+        .task { await ChatCalls.shared.refresh() }
         .task(id: UsageAsk(model: chat.settings.modelID, turn: usageTurn)) {
             await loadUsage()
             // The desktop keeps a reading for 45 seconds, so the first one after a reply can be from before it.
@@ -1035,7 +1036,7 @@ private struct ModelChatScreen: View {
                 modelName: chat.settings.versionName ?? chat.settings.modelName,
                 modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
                 modelLogo: chat.settings.logo,
-                canCall: chat.id != nil && !chat.isSample, inCall: inOwnCall, dimmed: limited != nil || chat.answerer.closes,
+                canCall: chat.id != nil && !chat.isSample && (ChatCalls.shared.offered || inOwnCall), inCall: inOwnCall, dimmed: limited != nil || chat.answerer.closes,
                 tray: {
                     if !chat.tray.isEmpty {
                         StagedStrip(items: chat.staged, preparing: chat.tray.preparing,

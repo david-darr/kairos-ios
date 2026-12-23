@@ -40,6 +40,63 @@ nonisolated struct DeskFeaturesDTO: Decodable, Sendable {
     var on: [String]?
 }
 
+/// GET /api/agent-calls/features. Kairos 2.3 has no such route.
+nonisolated struct CallFeaturesDTO: Decodable, Sendable {
+    var chatCalls: Bool?
+}
+
+/// Whether this desktop takes a call in a Chats session (its chat_calls feature). Without it the desktop refuses the call,
+/// so Call is not offered there. Calls to bots and Kip do not depend on it.
+///
+/// The last answer is kept for each desktop, so Call stands in its place as a chat opens and never drops in or out because
+/// one read failed.
+@Observable
+final class ChatCalls {
+    static let shared = ChatCalls()
+    static let kept = "chatCallsByDesktop"
+
+    private(set) var offered = false
+    @ObservationIgnored private var owner: String?
+    @ObservationIgnored private var asked = 0
+    @ObservationIgnored private var readAt = Date.distantPast
+
+    /// What this desktop said last time, before it has answered now.
+    func recall() {
+        let account = SearchLiveModel.accountKey
+        guard account != owner else { return }
+        owner = account
+        readAt = .distantPast
+        offered = (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] ?? false
+    }
+
+    func refresh(force: Bool = false) async {
+        recall()
+        guard force || Date().timeIntervalSince(readAt) > 45 else { return }
+        readAt = Date()
+        asked += 1
+        let mine = asked, account = owner
+        do {
+            let read: CallFeaturesDTO = try await ChatsWire.ask("GET", "/api/agent-calls/features")
+            guard mine == asked, account == SearchLiveModel.accountKey else { return }
+            keep(read.chatCalls == true)
+        } catch {
+            guard mine == asked, account == SearchLiveModel.accountKey else { return }
+            if ChatsWire.isMissing(error) { keep(false) } else { readAt = .distantPast }
+        }
+    }
+
+    /// The desktop refused a call in a chat as if there were none.
+    func refused() { keep(false) }
+
+    private func keep(_ answer: Bool) {
+        if offered != answer { offered = answer }
+        guard let owner else { return }
+        var all = UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool] ?? [:]
+        all[owner] = answer
+        UserDefaults.standard.set(all, forKey: Self.kept)
+    }
+}
+
 /// An answer whose body does not matter.
 nonisolated struct AnyAnswer: Decodable, Sendable {
     init(from decoder: Decoder) throws {}
