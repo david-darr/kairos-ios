@@ -125,6 +125,32 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertFalse(peek.exists, "The peek stayed")
     }
 
+    /// Up and down eight times while a reply is written: what a reader does, and what hung the app (F8).
+    @MainActor
+    private func upAndDown(_ way: String) {
+        open("-kScreen", "openlong", "-kStream", "3", "-kFollowTry", way)
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(12)
+        let list = app.scrollViews.firstMatch
+        for round in 1...8 {
+            for step in 1...6 {
+                let began = Date()
+                if step <= 3 { list.swipeDown(velocity: .fast) } else { list.swipeUp(velocity: .fast) }
+                let took = Date().timeIntervalSince(began)
+                XCTAssertLessThan(took, 40, "Froze in round \(round), swipe \(step): \(Int(took)) s")
+            }
+        }
+    }
+
+    @MainActor
+    func testUpDownNow() { upAndDown("now") }
+    @MainActor
+    func testUpDownHeld() { upAndDown("held") }
+    @MainActor
+    func testUpDownFree() { upAndDown("free") }
+    @MainActor
+    func testUpDownPlain() { upAndDown("plain") }
+
     /// Kip's chat has the same button, and a reply never pulls back someone reading higher up.
     @MainActor
     func testScrollButtonBot() {

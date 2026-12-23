@@ -173,7 +173,7 @@ if [ "${AREA:-}" = "chat-taps" ]; then
     fi
     kill "$WATCH" 2>/dev/null || true
     # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
-    xcrun simctl spawn "$UDID" log show --last 4m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \
+    xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \
       | tail -400 > "$OUT/$FILE-follow.txt" || true
     kill -INT "$RECORDER" || true
     wait "$RECORDER" || true

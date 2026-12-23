@@ -126,7 +126,7 @@ private struct ModelChatScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 // Lazy, so a long chat (the desktop bench is 400 messages) builds only the rows near the screen.
-                LazyVStack(alignment: .leading, spacing: 14) {
+                ChatColumn {
                     content(transcript)
                     ChatFollowEnd(follow: follow)
                 }
@@ -150,6 +150,7 @@ private struct ModelChatScreen: View {
                 follow.toEnd(proxy)
             }
         }
+        .holdsSize()
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))

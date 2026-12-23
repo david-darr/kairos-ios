@@ -190,7 +190,49 @@ final class ChatFollow {
     }
 }
 
+/// Ways out of the freeze (F8), one of which stays: `-kFollowTry held|free|plain` compares them in one build.
+nonisolated enum FollowTry {
+    static let name: String = {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "kFollowTry") ?? ""
+        #else
+        ""
+        #endif
+    }()
+    /// The screen's size does not ask how tall the conversation is.
+    static var held: Bool { name == "held" || name == "free" }
+    /// And nothing lines the conversation up with its end while a reply is written.
+    static var free: Bool { name == "free" }
+    /// Every row built, none guessed.
+    static var plain: Bool { name == "plain" }
+}
+
+/// The rows of a conversation.
+struct ChatColumn<Content: View>: View {
+    var spacing: CGFloat = 14
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if FollowTry.plain {
+            VStack(alignment: .leading, spacing: spacing) { content() }
+        } else {
+            LazyVStack(alignment: .leading, spacing: spacing) { content() }
+        }
+    }
+}
+
 extension View {
+    /// Between a conversation and the bars around it: it takes the room it is given. Without this the whole screen's size
+    /// was worked out from the height of every message, again after each guess that changed.
+    @ViewBuilder
+    func holdsSize() -> some View {
+        if FollowTry.held {
+            frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        } else {
+            self
+        }
+    }
+
     /// A conversation opens at its end, and a short one sits there.
     ///
     /// While a reply is being written the list is not also pinned to its end whenever its size changes: in a long lazy list
@@ -198,7 +240,7 @@ extension View {
     /// scrolled up (F8). `followsEnd` keeps the newest words in view then.
     func opensAtEnd(_ anchor: UnitPoint = .bottom, writing: Bool) -> some View {
         defaultScrollAnchor(anchor, for: .initialOffset)
-            .defaultScrollAnchor(anchor, for: .alignment)
+            .defaultScrollAnchor(writing && FollowTry.free ? nil : anchor, for: .alignment)
             .defaultScrollAnchor(writing ? nil : anchor, for: .sizeChanges)
     }
 
