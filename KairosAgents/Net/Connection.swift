@@ -486,6 +486,7 @@ final class Connection {
     private func forget() {
         stream.stop()
         TabsStore.shared.forget()
+        RestartUpdate.shared.forget()
         UnsentText.shared.erase()
         WaitingText.shared.erase()
         client = nil

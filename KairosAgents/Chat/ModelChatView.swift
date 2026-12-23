@@ -138,7 +138,8 @@ private struct ModelChatScreen: View {
             .opensAtEnd(chat.id == nil ? .top : .bottom, writing: chat.isBusy)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: findAt) { scrollToMatch(proxy) }
-            .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
+            // The newest match first: the oldest would build the whole of a long chat for one letter.
+            .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
@@ -771,7 +772,7 @@ private struct ModelChatScreen: View {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
                 ForEach(follow.shown(transcript, id: \.id)) { entry in
-                    line(entry)
+                    line(entry).id(entry.id)
                 }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in

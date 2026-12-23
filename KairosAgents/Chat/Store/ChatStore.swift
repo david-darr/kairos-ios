@@ -897,8 +897,8 @@ final class ModelChatState {
 
     /// What the screen draws: the saved messages, then the turn that is running or just ended.
     var transcript: [TranscriptEntry] {
-        let run = run, waits = answerer.hold != nil
-        guard let run else { return entries }
+        let waits = answerer.hold != nil
+        guard let run = self.run else { return entries }
         // Every row asks for this, several times for each word that arrives: made once, until something in it changes.
         // Unchanged messages and words are the same storage, so the comparison does not read them through.
         if let made, made.waits == waits, made.run == run, made.entries == entries { return made.result }
@@ -1609,6 +1609,8 @@ final class BotChatState {
     /// What the bot did for the replies that finished while the app was open, by the reply's id.
     private var finishedWork: [String: (steps: [StepLine], notes: String)] = [:] { didSet { made = nil } }
     @ObservationIgnored private var made: (entries: [BotEntry], run: RunState?, result: [BotEntry])?
+    /// For the checks.
+    @ObservationIgnored private(set) var timesMade = 0
 
     init(store: ChatStore, botID: String) {
         self.store = store
@@ -1634,11 +1636,12 @@ final class BotChatState {
     /// The saved messages, then the reply being written.
     /// Made once, until something in it changes, as in a model chat.
     var transcript: [BotEntry] {
-        let run = run, work = !finishedWork.isEmpty
+        let run = self.run, work = !finishedWork.isEmpty
         if run == nil, !work { return entries }
         if let made, made.run == run, made.entries == entries { return made.result }
         let result = transcript(with: run)
         made = (entries, run, result)
+        timesMade += 1
         return result
     }
 
