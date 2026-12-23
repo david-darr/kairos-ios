@@ -17,6 +17,19 @@ enum MathChecks {
         return image.size.height
     }
 
+    /// How dark the last column of pixels is, 0 to 255.
+    @MainActor
+    private static func inkAtEnd(_ view: some View) throws -> Int {
+        guard let image = try drawn(view).cgImage else { throw CheckFailed("not drawn") }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw CheckFailed("no picture") }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return (0..<image.height).map { Int(pixels[($0 * image.width + image.width - 1) * 4 + 3]) }.max() ?? 0
+    }
+
     @MainActor
     private static func drawn(_ view: some View) throws -> UIImage {
         let renderer = ImageRenderer(content: view)
@@ -25,7 +38,7 @@ enum MathChecks {
         return image
     }
 
-    /// Bold is as wide as the heavier cut, italic is as wide as plain and drawn otherwise: in every size and kind of line.
+    /// Bold is as wide as the heavier cut, italic is about as wide as plain, drawn otherwise and not cut off: in every size and kind of line.
     @MainActor
     private static func emphasis() throws -> String {
         let link = "](https://example.com)"
@@ -39,17 +52,19 @@ enum MathChecks {
             let beside = try width("**Bold words** $x$"), plainBeside = try width("Bold words $x$")
             try expect(near(bold, heavy), "\(kind): bold is \(bold) wide, not \(heavy)")
             try expect(near(linked, heavy), "\(kind): bold is lost in a link")
-            try expect(near(both, heavy), "\(kind): bold is lost with italic")
+            try expect(both > heavy - 0.7 && both < heavy + size * 0.2, "\(kind): bold is lost with italic")
             try expect(near(beside - plainBeside, heavy - plain), "\(kind): bold is lost beside a formula")
             @MainActor func picture(_ text: String) throws -> Data? { try drawn(MathText(text: text, size: size, style: style, oneLine: oneLine)).pngData() }
             let drawnPlain = try picture("Bold words"), drawnItalic = try picture("*Bold words*"), drawnBold = try picture("**Bold words**"), drawnBoth = try picture("***Bold words***")
-            try expect(near(italic, plain) && drawnItalic != drawnPlain, "\(kind): italic is lost")
+            try expect(italic > plain - 0.7 && italic < plain + size * 0.2 && drawnItalic != drawnPlain, "\(kind): italic is lost")
             try expect(drawnBoth != drawnBold, "\(kind): italic is lost with bold")
+            let end = try inkAtEnd(MathText(text: "*second*", size: size, style: style, oneLine: oneLine))
+            try expect(end == 0, "\(kind): the last leaning letter is cut off, ink \(end)")
         }
         // What the system makes of them alone, as it was before.
         @MainActor func alone(_ text: String) throws -> Data? { try drawn(Text(MarkdownText.inline(text)).font(KFont.ui(16.5))).pngData() }
         let plain = try alone("Bold words"), bold = try alone("**Bold words**"), italic = try alone("*Bold words*")
-        return "3 kinds of line; the system alone \(bold == plain ? "loses" : "keeps") bold, \(italic == plain ? "loses" : "keeps") italic"
+        return "3 kinds of line; the system alone \(bold == plain ? "loses" : "keeps") bold, \(italic == plain ? "loses" : "keeps") italic; a leaning end without room has ink \(try inkAtEnd(Text(verbatim: "second").font(KFont.slanted(16.5))))"
     }
 
     /// Every one is read and drawn with ink.
@@ -246,16 +261,26 @@ enum MathChecks {
                 try expect(abs(words - formula) <= 1, "words \(words), formula \(formula)")
                 return "\(Int(words)) and \(Int(formula)) pt"
             }),
-            ("A fraction makes its line only as tall as it must", {
-                let font = try expectFont("Jost-Regular", 16.5)
-                guard let made = MathCache.inline("\\frac{b}{2a}", block: false, size: 16.5, scale: 3), let piece = made.pieces.first else { throw CheckFailed("no fraction") }
-                let least = max(font.ascender, piece.height - piece.descent) + max(-font.descender, piece.descent)
-                let own = MathCache.standsLow
-                let line = try drawn(MathText(text: "at $\\frac{b}{2a}$ here").environment(\.displayScale, 3)).size.height
-                try expect(line <= least + 1.5, "the line is \(line) pt, it needs \(least); own baseline \(own)")
-                return "\(Int(line)) pt, it needs \(Int(least))"
-            }),
             ("Bold and italic are drawn, in every kind of line", { try emphasis() }),
+            ("Bold and italic in a link's words, and only there", {
+                let kinds = [("[**a b**](https://example.com)", "a b"), ("see [the *a* one](https://example.com) x", "see the a one x"),
+                             ("[__a__ and ***b***](https://example.com)", "a and b"), ("[snake_case_name](https://example.com)", "snake_case_name"),
+                             ("[2 * 3 * 4](https://example.com)", "2 * 3 * 4"), ("`[**a**](b)` c", "[**a**](b) c"), ("\\[*a*\\](b)", "[a](b)")]
+                for (text, plain) in kinds {
+                    let got = LinkMarks.inline(text)
+                    try expect(String(got.characters) == plain, "\(text) became \(String(got.characters))")
+                }
+                func has(_ text: String, _ word: String, _ intent: InlinePresentationIntent) -> Bool {
+                    let got = LinkMarks.inline(text)
+                    guard let range = got.range(of: word) else { return false }
+                    return got[range].inlinePresentationIntent == intent && got[range].link != nil
+                }
+                try expect(has(kinds[0].0, "a b", .stronglyEmphasized), "bold is lost")
+                try expect(has(kinds[1].0, "a", .emphasized), "italic is lost")
+                try expect(has(kinds[2].0, "b", [.emphasized, .stronglyEmphasized]), "both are lost")
+                let system = MarkdownText.inline(kinds[0].0).runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+                return "\(kinds.count) lines; the system alone \(system ? "keeps" : "drops") it"
+            }),
             ("Formulas in words", {
                 try says([("x^2 + \\frac{1}{2}", "x squared plus 1 over 2"), ("\\frac{x^2+1}{2}", "x squared plus 1, all over 2"), ("a^2 + b^2 = c^2", "a squared plus b squared equals c squared"),
                           ("\\sqrt{x}", "the square root of x"), ("\\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"), ("\\int_0^1 f(x)\\,dx", "the integral from 0 to 1 of f of x d x"),

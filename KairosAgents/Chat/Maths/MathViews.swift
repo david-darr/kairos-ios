@@ -57,17 +57,6 @@ enum MathCache {
         return out
     }
 
-    /// Whether a line of text puts a picture's own baseline on its baseline. If not, the picture is lowered instead, and the
-    /// line then keeps room for all of it above the baseline. Measured once: half of a tall picture hangs below a letter.
-    static let standsLow: Bool = {
-        let tall = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 100)).image { _ in }
-            .withRenderingMode(.alwaysTemplate).withBaselineOffset(fromBottom: 50)
-        guard tall.baselineOffsetFromBottom == 50, tall.renderingMode == .alwaysTemplate else { return false }
-        let line = Text("\(Text(Image(uiImage: tall)).font(.system(size: 1)))\(Text(verbatim: "x").font(.system(size: 50)))")
-        let height = ImageRenderer(content: line).uiImage?.size.height ?? 0
-        return height > 90 && height < 106
-    }()
-
     /// The outlines filled once into a picture that is tinted like text. Its baseline is on a whole pixel.
     private static func picture(of formula: MathPicture, scale: CGFloat) -> Inline.Piece {
         func whole(_ value: CGFloat) -> CGFloat { (value * scale).rounded(.up) / scale }
@@ -88,8 +77,7 @@ enum MathCache {
             context.addPath(formula.rules)
             context.fillPath()
         }
-        let tinted = image.withRenderingMode(.alwaysTemplate)
-        return Inline.Piece(image: standsLow ? tinted.withBaselineOffset(fromBottom: down) : tinted, width: size.width, descent: down, height: size.height)
+        return Inline.Piece(image: image.withRenderingMode(.alwaysTemplate), width: size.width, descent: down, height: size.height)
     }
 
     /// A formula on its own, or nil when it cannot be read.
@@ -105,6 +93,61 @@ enum MathCache {
         let out = Block(Path(formula.letters).applying(place), Path(formula.rules).applying(place),
                         CGSize(width: formula.width + 2 * edge, height: formula.ascent + formula.descent + 2 * edge), read.spoken)
         blocks.setObject(out, forKey: key)
+        return out
+    }
+}
+
+/// Bold and italic inside a link's words (`[**like this**](…)`), which the system's Markdown drops: their marks go through it
+/// as private characters and become bold and italic again after it.
+nonisolated enum LinkMarks {
+    private static let written = ["*", "**", "***", "_", "__", "___"]
+    private static let hidden: [Character] = ["\u{E001}", "\u{E002}", "\u{E003}", "\u{E004}", "\u{E005}", "\u{E006}"]
+
+    static func inline(_ text: String) -> AttributedString {
+        guard text.contains("](") else { return MarkdownText.inline(text) }
+        let marked = text.replacing(#/\[([^\[\]`\\]+)\]\(/#) { match in "[" + hide(String(match.1)) + "](" }
+        return marked == text ? MarkdownText.inline(text) : shown(MarkdownText.inline(marked))
+    }
+
+    private static func hide(_ label: String) -> String {
+        guard label.contains(where: { $0 == "*" || $0 == "_" }) else { return label }
+        return label.replacing(#/(\*{1,3})([^*\s](?:[^*]*[^*\s])?)\1/#) { match in
+            let mark = String(hidden[match.1.count - 1])
+            return mark + String(match.2) + mark
+        }
+        .replacing(#/(^|[^\w_])(_{1,3})([^_\s](?:[^_]*[^_\s])?)\2(?![\w_])/#) { match in
+            let mark = String(hidden[match.2.count + 2])
+            return String(match.1) + mark + String(match.3) + mark
+        }
+    }
+
+    private static func shown(_ words: AttributedString) -> AttributedString {
+        var out = AttributedString()
+        var on: InlinePresentationIntent = []
+        for run in words.runs {
+            let linked = run.link != nil
+            if !linked { on = [] }
+            var start = run.range.lowerBound
+            func add(to end: AttributedString.Index) {
+                guard start < end else { return }
+                var piece = AttributedString(words[start..<end])
+                if !on.isEmpty { piece.inlinePresentationIntent = (run.inlinePresentationIntent ?? []).union(on) }
+                out += piece
+            }
+            for index in words.characters[run.range].indices {
+                guard let mark = hidden.firstIndex(of: words.characters[index]) else { continue }
+                add(to: index)
+                start = words.characters.index(after: index)
+                if linked {
+                    let kinds: [InlinePresentationIntent] = [.emphasized, .stronglyEmphasized, [.emphasized, .stronglyEmphasized]]
+                    on.formSymmetricDifference(kinds[mark % 3])
+                } else {
+                    // Not a link after all, such as code: as it was written.
+                    out += AttributedString(written[mark], attributes: run.attributes)
+                }
+            }
+            add(to: run.range.upperBound)
+        }
         return out
     }
 }
@@ -172,14 +215,19 @@ struct MathText: View {
     /// The text with its Markdown. Each weight of the app's font is a family of its own, so the system finds no bold or
     /// italic to go with it and draws both plain: they are named here, for every kind of line a reply has.
     private func words(of text: String) -> AttributedString {
-        var out = MarkdownText.inline(text)
+        var out = LinkMarks.inline(text)
+        let points = MathSize.scaled(size, style, typeSize)
         for run in out.runs {
             guard let intent = run.inlinePresentationIntent, !intent.contains(.code) else { continue }
             let strong = intent.contains(.stronglyEmphasized), leaning = intent.contains(.emphasized)
             guard strong || leaning else { continue }
             let heavy = strong ? KFont.Weight.semibold : weight
             if leaning {
-                out[run.range].font = KFont.slanted(MathSize.scaled(size, style, typeSize), heavy)
+                out[run.range].font = KFont.slanted(points, heavy)
+                // A letter leaning over the end of the text would be cut off there.
+                if run.range.upperBound == out.endIndex {
+                    out[out.characters.index(before: out.endIndex)..<out.endIndex].swiftUI.kern = points * 0.13
+                }
             } else {
                 let font = KFont.ui(size, heavy, relativeTo: style)
                 // A table's numbers keep their even width.
@@ -247,8 +295,7 @@ struct MathText: View {
                 for piece in formula.pieces {
                     // A tiny font: the text font's own depth would be added below the picture and push the lines apart. A
                     // table's cell has one line and keeps its font, so a formula alone in it stands level with its row.
-                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1))
-                        .baselineOffset(MathCache.standsLow ? 0 : -piece.descent)
+                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1)).baselineOffset(-piece.descent)
                     line.appendInterpolation(link == nil ? picture : picture.foregroundStyle(Palette.goldText))
                 }
             }
