@@ -101,9 +101,35 @@ nonisolated struct CallLiveSettingsDTO: Decodable, Hashable, Sendable {
     var idleMinutes: Int?
 }
 
+/// GET /api/agent-calls/voice-features (call_routes.py: voice_features): the voice features this desktop has on. Only
+/// what the phone uses is read. An older desktop has no such route, which reads as all off.
+nonisolated struct CallVoiceFeaturesDTO: Decodable, Hashable, Sendable {
+    /// Answering an approval by voice (POST .../approval/offer and .../approval/hear).
+    var voiceApproval: Bool?
+}
+
+/// POST /api/agent-calls/{id}/approval/offer (core/voice_approval.py: offer): the waiting request read back, and the
+/// one phrase that approves it. `say` is all of it in the desktop's own words, ready to be read aloud.
+nonisolated struct CallOfferDTO: Decodable, Hashable, Sendable {
+    var requestId: String?
+    var readback: String?
+    var phrase: String?
+    var expiresAt: Double?
+    var say: String?
+}
+
+/// POST /api/agent-calls/{id}/approval/hear (core/voice_approval.py: hear): what the desktop made of the words.
+nonisolated struct CallHearDTO: Decodable, Hashable, Sendable {
+    /// "approved", "declined", "unclear", "not_confirmed", "expired", "changed", "not_paired" or "no_offer".
+    var result: String?
+    var requestId: String?
+}
+
 /// One streamed line of a call route, as one loose shape. Read `type` first:
 /// - turn, opening and work update (agent_calls.py: turn, announce): "text" (`delta`, `firstOutputMs`), "speaker"
 ///   (`id`, `name`), "job" (`job`), "notice" (`message`), "done" (`text`, `replyMs`), "error" (`message`).
+///   A turn asked with `speech_plan` (voice_natural) also sends "speech" (`text`, `pace`, `offer`): what to say, piece
+///   by piece. Its "text" lines then carry `planned`, because they are only to be read.
 /// - watch (agent_calls.py: watch_events): "ready", "ping", "work" (`taskId`, `status`), "typed" (`text`),
 ///   "end" (`reason`).
 /// - speak (call_routes.py: speak) has no type: `sampleRate`, `audio` (base64 PCM16 little-endian mono),
@@ -125,6 +151,9 @@ nonisolated struct CallLineDTO: Decodable, Hashable, Sendable {
     var audio: String?
     var done: Bool?
     var error: String?
+    var planned: Bool?
+    var pace: Double?
+    var offer: Bool?
 }
 
 // MARK: - The routes
@@ -177,6 +206,32 @@ extension APIClient {
     /// POST /api/agent-calls/{id}/end. Ending twice is harmless on the desktop.
     func callEnd(_ callID: String) async throws {
         _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/end", timeout: 10))
+    }
+
+    /// Whether this desktop phrases what a call says (its feature voice_natural): GET /api/agent-calls/voice-guide answers
+    /// 404 while it is off, and an older desktop has no such route.
+    func callPhrases() async throws -> Bool {
+        let answer: JSONValue? = try await APIClient.unlessMissing {
+            try await callJSON(try callRequest("GET", "/api/agent-calls/voice-guide", timeout: 15))
+        }
+        return answer != nil
+    }
+
+    /// GET /api/agent-calls/voice-features. nil on a desktop without it.
+    func callVoiceFeatures() async throws -> CallVoiceFeaturesDTO? {
+        try await APIClient.unlessMissing {
+            try await callJSON(try callRequest("GET", "/api/agent-calls/voice-features", timeout: 15))
+        }
+    }
+
+    /// POST .../approval/offer: the read-back and phrase for one waiting request. 409 says why it cannot be done by voice.
+    func callApprovalOffer(_ callID: String, requestID: String) async throws -> CallOfferDTO {
+        try await callJSON(try callRequest("POST", "/api/agent-calls/\(callID)/approval/offer", json: ["request_id": requestID], timeout: 15))
+    }
+
+    /// POST .../approval/hear: what was heard, how sure the recogniser was, and whether it was noisy. The desktop decides.
+    func callApprovalHear(_ callID: String, heard: CallHeard) async throws -> CallHearDTO {
+        try await callJSON(try callRequest("POST", "/api/agent-calls/\(callID)/approval/hear", json: heard.body, timeout: 15))
     }
 
     /// POST /api/agent-calls/{id}/interrupt. `spoken`: the person talked over the reply. `heard`: the sentences
@@ -457,6 +512,11 @@ nonisolated enum CallMultipart {
 
 /// 16-bit PCM WAV, exactly as the web client writes it (voiceInput.js: encodeWav).
 nonisolated enum CallWAV {
+    /// The samples of a WAV this app wrote (`encode`): 16-bit mono after a 44-byte header.
+    static func samples(_ wav: Data) -> [Float] {
+        wav.count > 44 ? PCM16Decoder.floats(Data(wav.dropFirst(44))) : []
+    }
+
     static func encode(_ samples: [Float], rate: Int) -> Data {
         var data = Data(capacity: 44 + samples.count * 2)
         func text(_ value: String) { data.append(Data(value.utf8)) }
@@ -744,6 +804,20 @@ nonisolated enum SpokenText {
     private static let lineEnd = try! NSRegularExpression(pattern: #"[.!?:;,…]['")\]]*$"#)
     private static let repeats = try! NSRegularExpression(pattern: #"(?:\s*I've put the code in the chat\.){2,}"#)
 
+    /// A stage direction a model wrote (voice_natural.py: _EFFECTS). The desktop's voice never says one, so a caption
+    /// never shows one either.
+    private static let effects = try! NSRegularExpression(
+        pattern: #"\[(?:laughs?|laughter|sighs?|chuckles?|gasps?|whispers?|excited|sad|angry|cheerful|pause|breath)[^\]]*\]|\((?:laughs?|laughter|sighs?|chuckles?|gasps?|whispers?)\)|\*(?:laughs?|sighs?|chuckles?|gasps?)\*"#,
+        options: [.caseInsensitive])
+    private static let loosePoint = try! NSRegularExpression(pattern: #"\s+([.,;:!?])"#)
+
+    /// The plain words of a piece the desktop phrased: no stage directions, no markdown.
+    static func plain(_ text: String) -> String {
+        let without = effects.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: " ")
+        let words = clean(without)
+        return loosePoint.stringByReplacingMatches(in: words, range: NSRange(location: 0, length: (words as NSString).length), withTemplate: "$1")
+    }
+
     static func clean(_ text: String) -> String {
         var out = text
         for (pattern, template) in rules {
@@ -779,6 +853,7 @@ nonisolated enum CallSamples {
         DecodeCheck("calls.bargeIn") { try checkBargeIn() },
         DecodeCheck("calls.backchannel") { try checkBackchannel() },
         DecodeCheck("calls.sentences") { try checkSentences() },
+        DecodeCheck("calls.voiceApproval") { try checkVoiceApproval() },
     ]
 
     static func checkRecord() throws -> String {
@@ -860,6 +935,17 @@ nonisolated enum CallSamples {
             throw SampleMismatch("prepare, transcript or turn")
         }
         return "status, prepare, transcript, turn"
+    }
+
+    static func checkVoiceApproval() throws -> String {
+        let on = try KJSON.decode(CallVoiceFeaturesDTO.self, from: Data(#"{"voice_duplex_fallback": false, "voice_approval": true}"#.utf8))
+        let before = try KJSON.decode(CallVoiceFeaturesDTO.self, from: Data(#"{"call_captions": true}"#.utf8))
+        guard on.voiceApproval == true, before.voiceApproval == nil else { throw SampleMismatch("voice features") }
+        let offer = try KJSON.decode(CallOfferDTO.self, from: Data(#"{"request_id": "r1", "readback": "Run a command. Delete the build folder.", "phrase": "confirm amber 47", "expires_at": 1766450000.5, "say": "Run a command. To approve, say \"confirm amber 47\"."}"#.utf8))
+        guard offer.requestId == "r1", offer.phrase == "confirm amber 47", offer.say?.contains("amber 47") == true else { throw SampleMismatch("offer") }
+        let heard = try KJSON.decode(CallHearDTO.self, from: Data(#"{"result": "not_confirmed"}"#.utf8))
+        guard heard.result == "not_confirmed" else { throw SampleMismatch("hear") }
+        return "features, offer, hear"
     }
 
     static func checkLines() throws -> String {

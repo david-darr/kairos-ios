@@ -829,6 +829,8 @@ nonisolated struct BotCardDTO: Decodable, Hashable, Sendable {
     var persistent: Bool?
     var sourceKey: String?
     var resume: JSONValue?
+    /// The live request behind the card (core/permissions.py), which a voice approval names. Desktops do not send it yet.
+    var requestId: String?
     var createdAt: Double?
     var expiresAt: Double?
     var settledAt: Double?

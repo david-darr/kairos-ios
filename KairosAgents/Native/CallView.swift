@@ -115,6 +115,8 @@ struct CallView: View {
             level: live && !calls.muted ? voice.level : nil,
             orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
             type: typeIn,
+            approver: voice.approver,
+            answer: { request, choice, failed in CallSession.answer(request, choice, session: calls.session, failed: failed) },
             minimize: minimize,
             toggleSpeaker: { calls.toggleSpeaker() },
             toggleMute: { calls.toggleMute() },
@@ -165,6 +167,9 @@ struct CallScreen: View {
     var captionIsYou = false
     /// Sends typed words into the call. nil hides the box: there is no live voice to send them to.
     var type: ((String) async -> Bool)? = nil
+    /// An approval waiting in the bot's conversation, answered here with its buttons or by voice.
+    var approver: CallApprover? = nil
+    var answer: (PendingRequest, PendingRequest.Choice, @escaping (String) -> Void) -> Void = { _, _, _ in }
     let minimize: () -> Void
     let toggleSpeaker: () -> Void
     let toggleMute: () -> Void
@@ -176,11 +181,14 @@ struct CallScreen: View {
     @State private var showSettings = false
 
     private var failed: Bool { state.stage == .failed }
+    /// An approval's card is on screen: the orb and the captions make room for it.
+    private var approving: Bool { !failed && approver?.request != nil }
 
     var body: some View {
         VStack(spacing: 0) {
             top
             middle
+            if !failed, let approver { CallApprovalPanel(approver: approver, answer: answer) }
             if failed { failedButtons } else { keys }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -241,8 +249,8 @@ struct CallScreen: View {
     }
 
     private var middle: some View {
-        VStack(spacing: 44) {
-            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, bot: bot)
+        VStack(spacing: approving ? 14 : 44) {
+            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, size: approving ? CallOrb.beside : 220, bot: bot)
             VStack(spacing: 8) {
                 Text(word)
                     .font(KFont.ui(12, .medium, relativeTo: .caption))
@@ -255,15 +263,17 @@ struct CallScreen: View {
                         .font(KFont.ui(caption == nil || line.quiet ? 16 : CallBPrefs.captionPoints(captionSize)))
                         .foregroundStyle(line.quiet ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
-                        .lineLimit(5)
+                        .lineLimit(approving ? 2 : 5)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
             }
-            .frame(minHeight: 70, alignment: .top)
+            .frame(minHeight: approving ? 0 : 70, alignment: .top)
         }
         .padding(.horizontal, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, approving ? 12 : 0)
+        .frame(maxWidth: .infinity, maxHeight: approving ? nil : .infinity)
+        .animation(Motion.gentle, value: approving)
     }
 
     // "Type to Scout", Mute, End.

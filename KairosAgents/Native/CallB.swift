@@ -246,6 +246,8 @@ struct CallOrb: View {
     let state: CallOrbState
     var level: Double = 0
     var size: CGFloat = 220
+    /// Its size while an approval's card shares the screen.
+    static let beside: CGFloat = 84
     /// A bot's call: its own face stands in the sky where Kairos's eyes are (B-Call, K-Call).
     var bot: Bot? = nil
     @Environment(\.colorScheme) private var scheme
@@ -375,6 +377,8 @@ struct CallBView: View {
     }
     private var live: Bool { voice.isLive(session?.uuid) }
     private var chat: ModelChatState? { ChatStore.shared.knownModelChat(sessionID) }
+    /// An approval's card is on screen: the orb and the captions make room for it.
+    private var approving: Bool { voice.approver.request != nil }
 
     private var state: CallBState {
         CallBState.derive(phase: live ? voice.phase : .connecting, muted: calls.muted, live: live, captions: captions,
@@ -385,6 +389,9 @@ struct CallBView: View {
         VStack(spacing: 0) {
             top
             middle
+            CallApprovalPanel(approver: voice.approver) { request, choice, failed in
+                CallSession.answer(request, choice, session: calls.session, failed: failed)
+            }
             bottom
         }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
@@ -420,8 +427,8 @@ struct CallBView: View {
     }
 
     private var middle: some View {
-        VStack(spacing: 44) {
-            CallOrb(state: state.orb, level: live && !calls.muted ? voice.level : 0)
+        VStack(spacing: approving ? 14 : 44) {
+            CallOrb(state: state.orb, level: live && !calls.muted ? voice.level : 0, size: approving ? CallOrb.beside : 220)
             VStack(spacing: 8) {
                 Text(state.word)
                     .font(KFont.ui(12, .medium, relativeTo: .caption))
@@ -448,14 +455,16 @@ struct CallBView: View {
                         .font(KFont.ui(state.orb == .muted ? 15 : CallBPrefs.captionPoints(captionSize)))
                         .foregroundStyle(state.orb == .muted || state.captionIsYou ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
-                        .lineLimit(4)
+                        .lineLimit(approving ? 2 : 4)
                         .accessibilityLabel(state.captionIsYou ? "You: \(caption)" : caption)
                 }
             }
-            .frame(minHeight: 70, alignment: .top)
+            .frame(minHeight: approving ? 0 : 70, alignment: .top)
         }
         .padding(.horizontal, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, approving ? 12 : 0)
+        .frame(maxWidth: .infinity, maxHeight: approving ? nil : .infinity)
+        .animation(Motion.gentle, value: approving)
     }
 
     // "Type to Kairos" with +, Mute, End.

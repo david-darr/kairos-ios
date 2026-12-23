@@ -332,6 +332,17 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
     var choices: [Choice] = []
     var questions: [Question] = []
     var expiresAt: Date?
+    /// A bot card's live request on the desktop, when the desktop names it.
+    var liveID: String?
+
+    /// The id a voice approval names: the desktop's own request, never a card's.
+    var voiceID: String? {
+        switch channel {
+        case .permission: return id
+        case .botCard: return liveID
+        case .sample: return nil
+        }
+    }
 }
 
 /// What the person picked for one question: options, and optionally their own words.
