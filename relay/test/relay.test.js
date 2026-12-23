@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { handle, LIMITS } from "../src/index.js";
 import { signRequest, verifierFromSecret, SIGNATURE_WINDOW_SECONDS } from "../src/auth.js";
 import { resetTokenCache, TOKEN_REFRESH_SECONDS } from "../src/apns.js";
@@ -542,6 +543,95 @@ test("push is rate limited per install, resets next window, and other installs a
   assert.equal((await push(world, env, other, { kind: "alert", what: "done" })).status, 200);
   world.clock = T0 + 61;
   assert.equal((await push(world, env, inst, { kind: "alert", what: "done" })).status, 200);
+});
+
+/** KV that counts what it is asked, and a stand-in for the rate limiting binding. */
+function countWrites(env) {
+  const writes = [];
+  for (const op of ["put", "delete"]) {
+    const real = env.INSTALLS[op];
+    env.INSTALLS[op] = async (k, ...rest) => { writes.push(`${op} ${k}`); return real(k, ...rest); };
+  }
+  return writes;
+}
+
+function makeLimiter(limit) {
+  const seen = new Map();
+  return { seen, async limit({ key }) { seen.set(key, (seen.get(key) ?? 0) + 1); return { success: seen.get(key) <= limit }; } };
+}
+
+const ringBody = (i) => ({ kind: "ring", ring_id: `r${i}`, expires_at: T0 + 50 });
+
+for (const withBinding of [true, false]) {
+  test(`a push, a ring and a refused one save nothing in KV (${withBinding ? "with" : "without"} the binding)`, async () => {
+    const world = makeWorld();
+    const { env } = await makeEnv();
+    if (withBinding) Object.assign(env, { PUSH_LIMIT: makeLimiter(30), RING_LIMIT: makeLimiter(6) });
+    const inst = await register(world, env);
+    const writes = countWrites(env);
+    assert.equal((await push(world, env, inst, { kind: "alert", what: "done" })).status, 200);
+    assert.equal((await push(world, env, inst, { kind: "activity", event: "update", push_token: ACTIVITY_TOKEN })).status, 200);
+    let last;
+    for (let i = 0; i <= LIMITS.ringPerInstallPerMinute; i++) last = await push(world, env, inst, ringBody(i));
+    assert.equal(last.status, 429);
+    assert.deepEqual(writes, []);
+  });
+}
+
+test("the binding decides: each phone has its own count, and a ring counts as a push too", async () => {
+  const world = makeWorld();
+  const { env } = await makeEnv();
+  Object.assign(env, { PUSH_LIMIT: makeLimiter(3), RING_LIMIT: makeLimiter(1) });
+  const inst = await register(world, env);
+  const other = await register(world, env);
+  assert.equal((await push(world, env, inst, ringBody(1))).status, 200);
+  const secondRing = await push(world, env, inst, ringBody(2));
+  assert.equal(secondRing.status, 429);
+  assert.equal(secondRing.headers.get("retry-after"), "60");
+  assert.equal((await push(world, env, inst, { kind: "alert", what: "done" })).status, 200);
+  assert.equal((await push(world, env, inst, { kind: "alert", what: "done" })).status, 429);
+  assert.equal((await push(world, env, other, { kind: "alert", what: "done" })).status, 200);
+  assert.deepEqual([...env.PUSH_LIMIT.seen.keys()], [`push:${inst.id}`, `push:${other.id}`]);
+  assert.equal(world.calls.length, 3, "a refused push reached Apple");
+});
+
+test("a binding that fails: pushes still go out, and a loop is still stopped", async () => {
+  const world = makeWorld();
+  const { env } = await makeEnv();
+  env.PUSH_LIMIT = { async limit() { throw new Error("down"); } };
+  const inst = await register(world, env);
+  const statuses = [];
+  for (let i = 0; i <= LIMITS.pushPerInstallPerMinute; i++) statuses.push((await push(world, env, inst, { kind: "alert", what: "done" })).status);
+  assert.deepEqual([...new Set(statuses.slice(0, -1))], [200]);
+  assert.equal(statuses.at(-1), 429);
+});
+
+test("only a stranger's requests: they do not use up a phone's count", async () => {
+  const world = makeWorld();
+  const { env } = await makeEnv();
+  env.PUSH_LIMIT = makeLimiter(1);
+  const inst = await register(world, env);
+  for (let i = 0; i < 3; i++) assert.equal((await push(world, env, inst, { kind: "alert", what: "done" }, { sigOverride: "00".repeat(32) })).status, 401);
+  assert.equal((await push(world, env, inst, { kind: "alert", what: "done" })).status, 200);
+});
+
+test("the same tokens again save nothing; a new one is saved", async () => {
+  const world = makeWorld();
+  const { env } = await makeEnv();
+  const inst = await register(world, env);
+  const writes = countWrites(env);
+  const tokens = { apns_token: APNS_TOKEN, voip_token: VOIP_TOKEN, environment: "sandbox" };
+  assert.equal((await signed(world, env, inst, "PUT", tokens)).status, 204);
+  assert.deepEqual(writes, []);
+  assert.equal((await signed(world, env, inst, "PUT", { ...tokens, voip_token: null })).status, 204);
+  assert.deepEqual(writes, [`put install:${inst.id}`]);
+});
+
+test("wrangler.toml sets the limits the code names", async () => {
+  const toml = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  for (const [name, limit] of [["PUSH_LIMIT", LIMITS.pushPerInstallPerMinute], ["RING_LIMIT", LIMITS.ringPerInstallPerMinute]]) {
+    assert.match(toml, new RegExp(`name = "${name}"\\r?\\nnamespace_id = "\\d+"\\r?\\nsimple = \\{ limit = ${limit}, period = 60 \\}`));
+  }
 });
 
 // ---------- misc routes ----------

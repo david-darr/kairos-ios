@@ -21,14 +21,41 @@ export const LIMITS = {
 const TOKEN_RE = /^[0-9a-fA-F]{64,200}$/;
 const INSTALL_PATH_RE = /^\/v1\/installs\/([A-Za-z0-9_-]{16,64})(\/push)?$/;
 
-// Fixed-window counter in KV. KV is eventually consistent, so this is a
-// brake against runaway loops and abuse, not an exact meter.
+// Fixed-window counter in KV, for registrations only: every count is a KV
+// write, and the free plan allows 1,000 of those a day. KV is eventually
+// consistent, so this is a brake against abuse, not an exact meter.
 async function hit(kv, key, limit, windowSeconds, nowSeconds) {
   const bucket = Math.floor(nowSeconds / windowSeconds);
   const k = `rl:${key}:${bucket}`;
   const count = Number((await kv.get(k)) ?? 0);
   if (count >= limit) return { ok: false, retryAfter: (bucket + 1) * windowSeconds - nowSeconds };
   await kv.put(k, String(count + 1), { expirationTtl: Math.max(60, windowSeconds * 2) });
+  return { ok: true };
+}
+
+// Pushes and rings are counted by Cloudflare's rate limiting binding, which
+// writes nothing to KV. It is approximate, and counts per Cloudflare location.
+// Where the binding is missing or fails, this worker's own memory counts
+// instead: looser, but a runaway loop is still stopped and pushes still go out.
+const BRAKE_SECONDS = 60; // the period in wrangler.toml
+const MAX_COUNTED = 5000;
+const counted = new Map();
+
+async function brake(limiter, key, limit, nowSeconds) {
+  if (typeof limiter?.limit === "function") {
+    try {
+      const { success } = await limiter.limit({ key });
+      return success ? { ok: true } : { ok: false, retryAfter: BRAKE_SECONDS };
+    } catch {
+      log("limiter_failed", {});
+    }
+  }
+  const bucket = Math.floor(nowSeconds / BRAKE_SECONDS);
+  const seen = counted.get(key);
+  const count = seen?.bucket === bucket ? seen.count : 0;
+  if (count >= limit) return { ok: false, retryAfter: (bucket + 1) * BRAKE_SECONDS - nowSeconds };
+  if (!seen && counted.size >= MAX_COUNTED) counted.clear();
+  counted.set(key, { bucket, count: count + 1 });
   return { ok: true };
 }
 
@@ -109,12 +136,13 @@ export async function handle(request, env, deps = {}) {
   if (request.method === "PUT") {
     const { fields, response } = readTokens(parseJson(bodyText));
     if (response) return response;
-    await kv.put(key, JSON.stringify({ ...record, ...fields }));
+    // The same tokens again: nothing to save.
+    if (Object.keys(fields).some((name) => fields[name] !== record[name])) await kv.put(key, JSON.stringify({ ...record, ...fields }));
     return new Response(null, { status: 204 });
   }
 
   // ---- push ----
-  const rl = await hit(kv, `push:${installId}`, LIMITS.pushPerInstallPerMinute, 60, nowSeconds);
+  const rl = await brake(env.PUSH_LIMIT, `push:${installId}`, LIMITS.pushPerInstallPerMinute, nowSeconds);
   if (!rl.ok) return tooMany(rl.retryAfter);
   const body = parseJson(bodyText);
   if (!body) return fail(400, "bad_json", "Send a JSON object.");
@@ -122,7 +150,7 @@ export async function handle(request, env, deps = {}) {
   if (built.error) return fail(built.status ?? 400, built.error, built.message);
   const { message } = built;
   if (body.kind === "ring") {
-    const ringRl = await hit(kv, `ring:${installId}`, LIMITS.ringPerInstallPerMinute, 60, nowSeconds);
+    const ringRl = await brake(env.RING_LIMIT, `ring:${installId}`, LIMITS.ringPerInstallPerMinute, nowSeconds);
     if (!ringRl.ok) return tooMany(ringRl.retryAfter);
   }
   const token = message.token ?? record[message.tokenField];
