@@ -55,6 +55,16 @@ final class ChatCalls {
     static let shared = ChatCalls()
     static let kept = "chatCallsByDesktop"
 
+    /// The sample chats have no desktop to call through. With `-kChatCalls on|off|old` they stand for one that has, or has
+    /// not, the feature, so the pictures and tap tests see the rule itself.
+    static var madeUp: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "kChatCalls") != nil
+        #else
+        false
+        #endif
+    }
+
     private(set) var offered = false
     @ObservationIgnored private var owner: String?
     @ObservationIgnored private var asked = 0
