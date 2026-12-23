@@ -181,10 +181,12 @@ extension APIClient {
 
     /// POST /api/agent-calls: open the call record. `ringID` (32 hex) makes the ring's reason the bot's opening.
     /// `model` nil lets a sign-in use its own default.
-    func callStart(parentID: String, agentID: String, endpointID: String, model: String?, ringID: String?) async throws -> CallRecordDTO {
+    /// `roomID` makes it a group call: `agentID` is then one of the room's bots, and the summary goes back to the room.
+    func callStart(parentID: String, agentID: String, endpointID: String, model: String?, ringID: String?, roomID: String? = nil) async throws -> CallRecordDTO {
         var body: [String: Any] = ["parent_id": parentID, "agent_id": agentID, "endpoint_id": endpointID]
         if let model, !model.isEmpty { body["model"] = model } else { body["model"] = NSNull() }
         if let ringID { body["ring_id"] = ringID }
+        if let roomID { body["room_id"] = roomID }
         return try await callJSON(try callRequest("POST", "/api/agent-calls", json: body, timeout: 30))
     }
 

@@ -356,6 +356,7 @@ struct CallBState: Equatable {
 struct CallBView: View {
     let sessionID: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
@@ -388,6 +389,11 @@ struct CallBView: View {
     var body: some View {
         VStack(spacing: 0) {
             top
+            if voice.share.isOn {
+                CallShareTile(share: voice.share) { voice.hideCamera() }
+            } else if let note = voice.share.note {
+                NoteLine(text: note).padding(.horizontal, 20).padding(.top, 10)
+            }
             middle
             CallApprovalPanel(approver: voice.approver) { request, choice, failed in
                 CallSession.answer(request, choice, session: calls.session, failed: failed)
@@ -399,7 +405,12 @@ struct CallBView: View {
         .onAppear {
             if calls.callScreenAppeared(for: CallCenter.chatCallBot.id) { calls.startChatCall(sessionID: sessionID, present: false) }
         }
-        .onDisappear { calls.screenVisible = false }
+        .onDisappear {
+            calls.screenVisible = false
+            // The person can no longer see what the camera shows, so nobody does.
+            voice.hideCamera()
+        }
+        .onChange(of: phase) { if phase == .background { voice.hideCamera() } }
         .onChange(of: calls.session == nil) {
             if calls.session == nil, failure == nil { dismiss() }
         }
@@ -544,8 +555,8 @@ struct CallBView: View {
 }
 
 /// The + menu in a call. Camera, Photos and Files add to the chat: the call minimises to its chat, whose picker opens.
-/// Connectors, Live video and Share screen are drawn but not built yet (see the hand-over: they wait on the phone's
-/// connectors drawer and on David's decision about sending camera or screen pictures to the model).
+/// Live video shows the camera to the call (CallShare.swift), on a desktop that takes it. Connectors and Share screen are
+/// drawn but not built: showing other apps needs a broadcast extension, with its own signing profile from Apple.
 private struct CallBPlusItems: View {
     let sessionID: String
     let minimize: () -> Void
@@ -554,6 +565,13 @@ private struct CallBPlusItems: View {
         Button("Camera", systemImage: "camera") { attach(.camera) }
         Button("Photos", systemImage: "photo") { attach(.photos) }
         Button("Files", systemImage: "paperclip") { attach(.files) }
+        if CallSession.shared.share.offered {
+            if CallSession.shared.share.isOn {
+                Button("Stop live video", systemImage: "video.slash") { CallSession.shared.hideCamera() }
+            } else {
+                Button("Live video", systemImage: "video") { Task { await CallSession.shared.showCamera() } }
+            }
+        }
     }
 
     private func attach(_ kind: CallCenter.Attach) {

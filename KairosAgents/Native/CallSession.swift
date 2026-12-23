@@ -49,6 +49,8 @@ final class CallSession {
     private(set) var callID: UUID?
     /// The private captions line (Call B): the sentence Kairos is saying now, or the person's last words. Never saved.
     private(set) var caption: String?
+    /// In a room's call: the bot answering now, or the last one that did (agent_calls.py: the "speaker" line of a turn).
+    private(set) var speaking: Bot?
     /// Who `caption` is: true while it is the person's own words.
     private(set) var captionIsYou = false
 
@@ -92,6 +94,8 @@ final class CallSession {
 
     /// Answering an approval by voice (the desktop's voice_approval). Idle on a desktop without it.
     let approver = CallApprover()
+    /// Live video: the phone's camera, one picture for each turn.
+    let share = CallShare()
 
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var info: CallAudioStart?
@@ -105,6 +109,8 @@ final class CallSession {
     @ObservationIgnored private var recordEnded = false
     @ObservationIgnored private var speechModel = ""
     @ObservationIgnored private var voice: CallVoiceChoice = .device
+    /// In a room's call: each bot's own voice.
+    @ObservationIgnored private var roomVoices: [String: CallVoiceChoice] = [:]
     /// The desktop phrases its replies for its own voice, and that voice speaks this call (voice_natural).
     @ObservationIgnored private var phrased = false
     @ObservationIgnored private var smartTurn = false
@@ -309,7 +315,8 @@ final class CallSession {
         // A Chats session's call (CallCenter.startChatCall) has no bot: agent_id is "", the parent is that session, and
         // the connection and voice are the defaults with no bot's own, as the desktop's call bar picks them.
         let chatCall = session.chatCall
-        let botID = chatCall ? "" : session.bot.id
+        let room = session.room
+        let botID = chatCall ? "" : room?.opener ?? session.bot.id
         guard chatCall || !botID.isEmpty else {
             fail("The call could not start. Try again.")
             return
@@ -320,10 +327,13 @@ final class CallSession {
             async let catalog = try? client.callVoices()
             async let roster = client.agentRoster()
             async let settings = try? client.callLiveSettings()
+            async let features = try? client.callFeatures()
             async let phrases = try? client.callPhrases()
             let speech = try await status, connections = try await choices, bots = try await roster
             let voices = await catalog, live = await settings, pieces = await phrases
+            let extras = await features
             guard current(mine) else { return }
+            share.offered = (extras ?? nil)?.callLiveVideo == true && room == nil
             let agent = chatCall ? nil : bots.first(where: { $0.id == botID })
             if !chatCall && agent == nil {
                 fail("This bot is not on your desktop any more.")
@@ -339,6 +349,11 @@ final class CallSession {
             }
             speechModel = model
             voice = CallDefaults.voice(voices, botVoice: agent?.voiceId)
+            if let room {
+                roomVoices = Dictionary(uniqueKeysWithValues: room.members.map { member in
+                    (member.id, CallDefaults.voice(voices, botVoice: bots.first { $0.id == member.id }?.voiceId))
+                })
+            }
             if case .neural = voice { phrased = pieces == true } else { phrased = false }
             idleMinutes = max(1, min(60, live?.idleMinutes ?? 5))
             smartTurn = speech.turnDetect?.ready == true
@@ -352,6 +367,8 @@ final class CallSession {
                     return
                 }
                 parent = sessionID
+            } else if let room {
+                parent = room.id
             } else {
                 parent = try await conversationID(client, botID: botID, known: session.chatID)
             }
@@ -364,11 +381,11 @@ final class CallSession {
             let opened = Task { () async throws -> (CallRecordDTO, Bool) in
                 do {
                     let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: ring)
+                                                          model: talkModel, ringID: ring, roomID: room?.id)
                     return (made, ring != nil)
                 } catch APIError.server(let code, _) where code == 409 && ring != nil {
                     let made = try await client.callStart(parentID: parent, agentID: botID, endpointID: talkEndpoint,
-                                                          model: talkModel, ringID: nil)
+                                                          model: talkModel, ringID: nil, roomID: room?.id)
                     return (made, false)
                 }
             }
@@ -523,6 +540,8 @@ final class CallSession {
         active = false
         for task in [setupTask, eventsTask, pollTask, watchTask, approvalTask, turnTask, transcribeTask, flushTimer] { task?.cancel() }
         approver.close()
+        share.stop(tell: nil, client: nil)
+        share.offered = false
         micOpened = nil; speechBegan = nil; voiceEnded = nil
         setupTask = nil; eventsTask = nil; pollTask = nil; watchTask = nil; approvalTask = nil; turnTask = nil; transcribeTask = nil; flushTimer = nil
         for task in chores.values { task.cancel() }
@@ -537,7 +556,7 @@ final class CallSession {
         }
         recordEnded = true
         recordID = nil
-        caption = nil; captionIsYou = false
+        caption = nil; captionIsYou = false; speaking = nil; roomVoices = [:]
         audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; workUpdates = []; announced = []; deferredReply = nil
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
@@ -932,11 +951,23 @@ final class CallSession {
         chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard) }
     }
 
+    // MARK: Live video
+
+    /// The camera, from the call's + menu.
+    func showCamera() async {
+        guard active else { return }
+        await share.start()
+    }
+
+    func hideCamera() { share.stop(tell: recordID, client: client) }
+
     // MARK: Approving by voice
 
     /// Runs only on a desktop that takes an answer by voice. Looks for the approval waiting in this conversation a few
     /// times a second, and keeps the read-back, the microphone and the listening in step.
     private func watchApprovals(_ mine: Int) async {
+        // A room's approvals are answered on their own cards: each belongs to one bot's work, not to the call.
+        guard CallCenter.shared.session?.room == nil else { return }
         guard let client, (try? await client.callVoiceFeatures())?.voiceApproval == true, current(mine) else { return }
         if let session = CallCenter.shared.session, !session.chatCall, !session.bot.id.isEmpty {
             // The bot's own waiting cards arrive once its conversation has been read.
@@ -1052,6 +1083,8 @@ final class CallSession {
         }
         var reply = CallReply()
         var deferred = false
+        // With the camera on, the bot sees how it looks as the person finishes speaking.
+        if work == nil { await share.beforeTurn(id, client: client) }
         do {
             for try await data in try client.callLines(path, json: body, idle: 90, limit: 300) {
                 guard active, current(mine), revision == turn else { break }
@@ -1072,6 +1105,11 @@ final class CallSession {
                         case .piece(let piece)?: enqueuePiece(piece)
                         case nil: break
                         }
+                    }
+                case "speaker":
+                    if let id = event.id, let bot = CallCenter.shared.session?.room?.member(id) {
+                        speaking = bot
+                        voice = roomVoices[id] ?? voice
                     }
                 case "notice":
                     if let message = event.message, !message.isEmpty { line = message }

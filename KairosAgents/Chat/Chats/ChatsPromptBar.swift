@@ -34,7 +34,7 @@ struct ChatPromptBar<Tray: View>: View {
     let inCall: Bool
     /// The box's own name for the tap checks (a bot's and a room's box are found by it).
     var boxID = "kairos-composer"
-    /// A room takes words only: no + and no model of its own.
+    /// A room has no + (its messages take no files) and no model of its own.
     var wordsOnly = false
     /// The bar is dimmed until a choice is made (the Limit card).
     var dimmed = false

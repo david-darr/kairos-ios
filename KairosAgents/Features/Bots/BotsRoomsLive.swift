@@ -362,6 +362,24 @@ final class BotRoomLiveStore {
         return BotsStore.shared.bot(botID).name
     }
 
+    /// The room for a group call: its bots that are not on hold, opened by the one the room answers with. nil when it
+    /// is closed or every bot is on hold.
+    func callRoom(_ room: BotRoomDTO) -> CallRoom? {
+        guard room.archivedAt == nil else { return nil }
+        let members = (room.members ?? []).filter { $0.held != true }.compactMap(\.botId).map { id in
+            var bot = BotsStore.shared.bot(id)
+            bot.name = name(room.id, id)
+            return bot
+        }
+        var chosen: String?
+        switch BotRmResponder.read(room.defaultResponder) {
+        case .member(let id): chosen = id
+        case .auto(let fallback): chosen = fallback
+        case .everyone, .mentions: break
+        }
+        return CallRoom(id: room.id, name: room.name ?? "Room", members: members, chosen: chosen)
+    }
+
     func whoAnswers(_ roomID: String) -> String {
         guard let room = rooms[roomID] else { return "" }
         return BotRoomLiveMap.whoAnswers(BotRmResponder.read(room.defaultResponder)) { name(roomID, $0) }

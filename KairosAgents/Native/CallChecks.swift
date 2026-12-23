@@ -18,6 +18,61 @@ struct CallStatePage: View {
     }
 }
 
+/// A camera that is only a drawing.
+final class MadeUpEye: CallEye {
+    var mayUse = true
+    private(set) var running = false
+    private(set) var front = false
+
+    func allowed() async -> Bool { mayUse }
+    func start(front: Bool) async -> Bool { self.front = front; running = true; return true }
+    func stop() { running = false }
+    func still() async -> Data? {
+        UIGraphicsImageRenderer(size: CGSize(width: 720, height: 1280)).image { context in
+            UIColor.brown.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 720, height: 1280))
+        }.jpegData(compressionQuality: CallShare.quality)
+    }
+    var picture: AnyView {
+        AnyView(LinearGradient(colors: [Color(hex: 0x8FA8B8), Color(hex: 0x6B4A2E)], startPoint: .top, endPoint: .bottom)
+            .overlay { Image(systemName: "bicycle").font(.system(size: 30)).foregroundStyle(.white.opacity(0.9)) })
+    }
+}
+
+/// Live video as it stands on the call screen.
+struct CallSharePage: View {
+    @State private var share = CallShare(camera: MadeUpEye())
+
+    var body: some View {
+        VStack(spacing: 24) {
+            if share.isOn { CallShareTile(share: share) { share.stop(tell: nil, client: nil) } }
+            CallOrb(state: .listening)
+            Text(CallOrbState.listening.word).font(KFont.ui(12, .medium)).tracking(1.9).foregroundStyle(Palette.inkFaint)
+            Spacer()
+        }
+        .padding(.top, 60)
+        .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .task {
+            share.offered = true
+            await share.start()
+        }
+    }
+}
+
+/// A room's call: its name on top, the bot answering in the sky.
+struct CallRoomPage: View {
+    let speaking: Bool
+
+    var body: some View {
+        let bots = Array(SampleData.allBots.filter { !$0.isKip }.prefix(3))
+        let room = CallRoom(id: "launch", name: "Launch room", members: bots)
+        CallScreen(bot: room?.standIn ?? bots[0], face: speaking ? bots[1] : nil, hint: room?.hint, state: CallChecks.listening, muted: false,
+                   speaker: true, level: speaking ? 0.5 : nil, orb: speaking ? .speaking : .listening,
+                   caption: speaking ? "The brief is ready. Shall I post it here?" : nil, type: { _ in true },
+                   minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
+    }
+}
+
 enum CallChecks {
     /// Each picture is the real derivation from a moment of a real call.
     static var connecting: CallScreenState {
@@ -182,6 +237,54 @@ enum CallChecks {
                 calls.clearFailure()
                 calls.showingCall = false
                 return "a Chats call is its own; a bot call after it is as before"
+            }),
+            // A group call in a room: named by its room, answered by its bots.
+            ("call.room", {
+                let bots = Array(SampleData.allBots.filter { !$0.isKip }.prefix(3))
+                guard let room = CallRoom(id: "launch", name: "Launch room", members: bots, chosen: bots[1].id) else { throw CheckFailed("no room") }
+                try expect(room.opener == bots[1].id && CallRoom(id: "launch", name: "", members: bots, chosen: "gone")?.opener == bots[0].id, "opened by the wrong bot")
+                try expect(CallRoom(id: "launch", name: "", members: []) == nil, "a room with nobody to answer can be called")
+                let calls = CallCenter.shared
+                let wasVisible = calls.screenVisible
+                calls.screenVisible = true
+                defer { calls.screenVisible = wasVisible }
+                calls.startRoomCall(room, present: false)
+                guard let first = calls.session else { throw CheckFailed("no call started") }
+                try expect(first.bot.name == "Launch room" && first.room == room && !first.chatCall, "\(first)")
+                calls.startRoomCall(room, present: false)
+                try expect(calls.session?.uuid == first.uuid, "calling the room again started a second call")
+                calls.endFromCall(failure: CallCenter.notTakenLine)
+                try expect(calls.failure?.room == room, "Try again would not call the room")
+                calls.startCall(with: bots[0], present: false)
+                try expect(calls.session?.room == nil && calls.session?.bot.id == bots[0].id, "a bot's call after it was not its own")
+                calls.endCall()
+                _ = await waitUntil { calls.session == nil }
+                calls.clearFailure()
+                calls.showingCall = false
+                return room.hint
+            }),
+            // Live video: off until asked for, one picture a turn, and gone with the call.
+            ("call.live-video", {
+                let eye = MadeUpEye()
+                let share = CallShare(camera: eye)
+                await share.start()
+                try expect(!share.isOn && !eye.running, "came on with a desktop that does not take it")
+                share.offered = true
+                eye.mayUse = false
+                await share.start()
+                try expect(!share.isOn && share.note != nil, "a refused camera says nothing")
+                eye.mayUse = true
+                await share.start()
+                try expect(share.isOn && eye.running && share.note == nil, "did not come on")
+                await share.flip()
+                try expect(share.front && eye.front, "did not turn round")
+                share.stop(tell: nil, client: nil)
+                try expect(!share.isOn && !eye.running && !share.front, "still on after Stop")
+                try expect(CallShare.fitted(CGSize(width: 720, height: 1280)) == CGSize(width: 720, height: 1280)
+                           && CallShare.fitted(CGSize(width: 4000, height: 3000)) == CGSize(width: 1280, height: 960), "the wrong size")
+                guard let jpeg = await eye.still(), let frame = CallShare.body(jpeg)["frame"] as? String else { throw CheckFailed("no picture") }
+                try expect(frame.hasPrefix("data:image/jpeg;base64,") && frame.count < 2_400_000 && CallShare.body(jpeg)["source"] as? String == "camera", "\(frame.count)")
+                return "asked for, one picture a turn, off with Stop"
             }),
             // Call B (the Chats call screen): what it shows in each state, and where a minimised Chats call goes.
             ("callB.states-and-places", {

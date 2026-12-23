@@ -101,17 +101,19 @@ struct CallView: View {
         CallScreenState.derive(
             hasSession: session != nil, realCall: CallAudioBridge.hasVoice(), voiceLive: live,
             voiceEnding: live && voice.phase == .ending, onHold: live && voice.phase == .paused,
-            voiceStatus: live ? voice.status(botName: shown.name, muted: calls.muted) : nil,
+            voiceStatus: live ? voice.status(botName: voice.speaking?.name ?? shown.name, muted: calls.muted) : nil,
             voiceLine: live ? voice.line : nil, voiceOpenedAt: live ? voice.openedAt : nil,
             connectedAt: session?.connectedAt, failure: failure?.message)
     }
+
+    private var room: CallRoom? { session?.room ?? failure?.room }
 
     /// The desktop may name the bot after a ring is answered: its own name and face.
     private var shown: Bot { session?.bot ?? failure?.bot ?? bot }
 
     var body: some View {
         CallScreen(
-            bot: shown, state: state, muted: calls.muted, speaker: calls.speaker,
+            bot: shown, face: live ? voice.speaking : nil, hint: live ? room?.hint : nil, state: state, muted: calls.muted, speaker: calls.speaker,
             level: live && !calls.muted ? voice.level : nil,
             orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
             type: typeIn,
@@ -126,6 +128,7 @@ struct CallView: View {
             },
             tryAgain: {
                 let again = failure
+                if let room = again?.room { return calls.startRoomCall(room, present: false) }
                 calls.startCall(with: again?.bot ?? bot, present: false, chatID: again?.chatID ?? chatID)
             },
             close: {
@@ -136,7 +139,8 @@ struct CallView: View {
             .onAppear {
                 // The screen brought up for a failure says why and never dials by itself. Any other call screen
                 // dials, even with an old failure for this bot that no screen showed.
-                if calls.callScreenAppeared(for: bot.id) { calls.startCall(with: bot, present: false, chatID: chatID) }
+                // A room's call was already begun when its screen comes up (startRoomCall).
+                if calls.callScreenAppeared(for: bot.id), calls.session?.room == nil { calls.startCall(with: bot, present: false, chatID: chatID) }
             }
             .onDisappear { calls.screenVisible = false }
             .onChange(of: calls.session == nil) {
@@ -156,6 +160,10 @@ struct CallView: View {
 /// The call screen as drawn, for any state. `CallView` feeds it the real call; debug pictures feed it one state.
 struct CallScreen: View {
     let bot: Bot
+    /// In a room's call: the bot answering, whose face stands in the sky. nil shows `bot`'s.
+    var face: Bot? = nil
+    /// A quiet line while nobody has said anything yet (a room: who is here).
+    var hint: String? = nil
     let state: CallScreenState
     let muted: Bool
     let speaker: Bool
@@ -245,12 +253,12 @@ struct CallScreen: View {
     private var line: (text: String, quiet: Bool)? {
         if let line = state.line { return (line, false) }
         if muted, state.openedAt != nil { return ("\(bot.name) can’t hear you. Type, or unmute.", true) }
-        return caption.map { ($0, captionIsYou) }
+        return caption.map { ($0, captionIsYou) } ?? hint.map { ($0, true) }
     }
 
     private var middle: some View {
         VStack(spacing: approving ? 14 : 44) {
-            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, size: approving ? CallOrb.beside : 220, bot: bot)
+            CallOrb(state: failed || muted && state.openedAt != nil ? .muted : orb, level: level ?? 0, size: approving ? CallOrb.beside : 220, bot: face ?? bot)
             VStack(spacing: 8) {
                 Text(word)
                     .font(KFont.ui(12, .medium, relativeTo: .caption))
