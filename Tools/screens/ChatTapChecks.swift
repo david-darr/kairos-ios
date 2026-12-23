@@ -692,6 +692,7 @@ extension ChatTapChecks {
         app.buttons["Deny"].firstMatch.tap()
         XCTAssertTrue(labelled("tapped 1").waitForExistence(timeout: 5), "The tap was not the answer")
         XCTAssertTrue(gone(labelled("confirm cedar 52"), within: 3), "It went on after the tap")
+        XCTAssertTrue(labelled("Declined").waitForExistence(timeout: 2), "Denied, and the card does not say so")
         XCTAssertTrue(labelled("Sent 1, to the bot 0, tapped 1").waitForExistence(timeout: 3), "Words went to the wrong place")
         sleep(1)
     }

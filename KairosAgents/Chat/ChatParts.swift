@@ -309,6 +309,8 @@ struct RequestCard: View {
 
     @State private var answers: [String: QuestionAnswer] = [:]
     @State private var sent = false
+    /// The answer that went out was a no.
+    @State private var refused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -347,9 +349,9 @@ struct RequestCard: View {
             if let voice, !sent, voice.settled == nil { spoken(voice) }
 
             if sent {
-                Label("Sent", systemImage: "checkmark.circle.fill")
+                Label(refused ? "Declined" : "Sent", systemImage: refused ? "xmark.circle.fill" : "checkmark.circle.fill")
                     .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.success)
+                    .foregroundStyle(refused ? Palette.inkDim : Palette.success)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
             } else if let voice, let approved = voice.settled {
                 Label(voice.note ?? (approved ? "Approved." : "Declined."), systemImage: approved ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -366,7 +368,7 @@ struct RequestCard: View {
         .kCard(radius: 22, raised: true)
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.gold.opacity(0.45), lineWidth: 1))
         .animation(Motion.bouncy, value: sent)
-        .onChange(of: request.id) { sent = false; answers = [:] }
+        .onChange(of: request.id) { sent = false; refused = false; answers = [:] }
     }
 
     /// The phrase that approves it, and what the call is doing or made of the last words.
@@ -414,6 +416,7 @@ struct RequestCard: View {
     private func choiceButton(_ choice: PendingRequest.Choice, filled: Bool) -> some View {
         Button {
             if choice.allows { Haptics.success() } else { Haptics.warning() }
+            refused = !choice.allows
             sent = true
             onChoice(choice)
         } label: {
