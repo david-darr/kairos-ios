@@ -350,6 +350,9 @@ struct RoomPromptBar: View {
     let onStop: () -> Void
     @State private var selection: TextSelection?
     @State private var dictation = ChatDictation()
+    /// The room's call is on screen, shown from here: a room can itself cover the shell (opened from the working pill or
+    /// from search), and the shell's own call screen cannot come up over that.
+    @State private var calling: Bot?
 
     var body: some View {
         let has = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -369,10 +372,16 @@ struct RoomPromptBar: View {
                     text: $draft, selection: $selection, focus: focus, placeholder: "Message the room", hasDraft: has, showsStop: stops,
                     stopBeside: false, stopping: false, sendDisabled: !ready && !stops, sendLabel: stops ? "Stop everyone" : (working ? "Add to the queue" : "Send"),
                     modelName: "", modelEffort: nil, canCall: call != nil, callLabel: "Call \(call?.name ?? "the room")", inCall: call != nil && CallCenter.shared.session?.room?.id == call?.id, boxID: "kairos-room-composer", wordsOnly: true,
-                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: { if let call { Haptics.tap(); CallCenter.shared.startRoomCall(call) } },
+                    tray: { EmptyView() }, onPlus: {}, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {
+                        guard let call else { return }
+                        Haptics.tap()
+                        CallCenter.shared.startRoomCall(call, present: false)
+                        calling = call.standIn
+                    },
                     onSend: { selection = nil; onSend() }, onStop: onStop)
             }
         }
+        .fullScreenCover(item: $calling) { CallView(bot: $0) }
         .onChange(of: dictation.phase) {
             if case .failed(let reason) = dictation.phase {
                 BotsStore.shared.say(reason)
