@@ -619,7 +619,7 @@ private struct ModelChatScreen: View {
     private func drawerView(_ kind: ChatDrawerKind) -> some View {
         switch kind {
         case .files:
-            FilesDrawer(files: chat.files, sessionID: chat.isSample ? nil : chat.id) { file in
+            FilesDrawer(files: chat.files, sessionID: chat.isSample ? nil : chat.id, library: chat.library, read: { await chat.readLibrary() }) { file in
                 afterDrawer = .open(file)
                 drawer = nil
             }

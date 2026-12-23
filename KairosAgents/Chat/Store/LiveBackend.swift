@@ -543,6 +543,10 @@ final class LiveBackend: ChatBackend {
         }
     }
 
+    func chatLibrary(_ id: String) async throws -> ChatLibraryDTO? {
+        try await desk { client in try await client.chatLibrary(id) }
+    }
+
     func chatFiles(_ id: String) async throws -> [ChatFile] {
         try await desk { client in
             try await client.chatFiles(sessionId: id).compactMap { row -> ChatFile? in
@@ -769,7 +773,9 @@ final class LiveBackend: ChatBackend {
     func fileData(chatID: String, file: ChatFile) async throws -> Data {
         if let local = file.local { return local }
         return try await desk { client in
-            try await client.chatArtifactBytes(sessionId: chatID, url: file.id, download: file.kind != .image && file.kind != .pdf && file.kind != .text)
+            if let draft = ChatLibrary.draftID(file.id) { return try await client.chatDraft(draft) }
+            if file.id.hasPrefix("/api/chat/images/") { return try await client.bytes(file.id) }
+            return try await client.chatArtifactBytes(sessionId: chatID, url: file.id, download: file.kind != .image && file.kind != .pdf && file.kind != .text)
         }
     }
 
@@ -779,6 +785,10 @@ final class LiveBackend: ChatBackend {
             return url
         }
         let destination = FileCache.place(for: file)
+        if ChatLibrary.draftID(file.id) != nil || file.id.hasPrefix("/api/chat/images/") {
+            try await fileData(chatID: chatID, file: file).write(to: destination, options: .atomic)
+            return destination
+        }
         try await desk { client in
             try await client.chatArtifactFile(sessionId: chatID, url: file.id,
                                               download: file.kind != .image && file.kind != .pdf && file.kind != .text, to: destination)

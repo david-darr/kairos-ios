@@ -120,6 +120,25 @@ enum ChatLeftoverChecks {
                 try expect(FilesOut.missedLine(1, of: 5) == "1 file could not be read." && FilesOut.missedLine(0, of: 5) == nil, "words")
                 return names.joined(separator: ", ")
             }),
+            ("library.what-the-chat-holds", {
+                let chat = ChatStore.shared.modelChat("c-bike")
+                await chat.load()
+                let before = chat.files
+                await chat.readLibrary()
+                let names = chat.files.dropFirst(before.count).map(\.name)
+                try expect(names == ["opening-hours.txt", "old-logo.png", "Launch plan.md", "Price checker.html"], "\(names)")
+                try expect(Set(chat.files.map(\.id)).count == chat.files.count, "a file is listed twice")
+                let app = try require(chat.files.last, "no app")
+                try expect(ChatLibrary.draftID(app.id) == ChatLibrary.DraftID(type: "app", id: "mk_2") && ChatLibrary.isPage(app), app.id)
+                let plan = String(decoding: try await chat.fileData(chat.files[before.count + 2]), as: UTF8.self)
+                try expect(plan.hasPrefix("# Launch plan"), "the document did not open")
+                // An id that is not one never becomes part of an address, and a picture already listed is not listed again.
+                let odd = ChatLibrary.more(ChatLibraryDTO(files: [.init(id: "p1", name: "a.jpg", url: "/chat-files/p1")],
+                                                          images: [.init(id: "p1", url: "/api/chat/images/s/p1"), .init(id: "p2", url: "https://elsewhere.example/p2")],
+                                                          drafts: [.init(id: "../runs", title: "x", type: "app")]), shown: [])
+                try expect(odd.files.map(\.name) == ["a.jpg"], "\(odd.files.map(\.id))")
+                return names.joined(separator: ", ")
+            }),
             ("attach.short-line", {
                 let lines = ChatMediaSamples.composer.map(StagedStrip.shortLine)
                 try expect(lines[1] == "Uploading 45%" && lines[2] == "Not sent. Tap to retry" && !lines[0].isEmpty, "\(lines)")
@@ -165,6 +184,12 @@ struct ViewerDebug: View {
         case "table": return [Self.prices]
         case "photo": return [Self.photo]
         case "pdf": return [DocDebugFiles.all[0]]
+        case "document", "app":
+            var file = ChatLibrary.draft(id: "mk_9", type: look, version: 1, title: look == "app" ? "Price checker" : "Launch plan")
+            file.local = SampleBackend.draft(ChatLibrary.DraftID(type: look, id: "mk_9"))
+            return [file]
+        case "diagram":
+            return [ChatFile(id: "/generated-files/debug-flow.svg", name: "booking-flow.svg", kind: .other, size: 380, local: Data("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 220'><g fill='none' stroke='#b8893b' stroke-width='2'><rect x='50' y='10' width='140' height='44' rx='8'/><rect x='50' y='88' width='140' height='44' rx='8'/><rect x='50' y='166' width='140' height='44' rx='8'/><path d='M120 54v34M120 132v34'/></g><g font-family='sans-serif' font-size='15' text-anchor='middle' fill='#1b1612'><text x='120' y='37'>Pick a service</text><text x='120' y='115'>Choose a time</text><text x='120' y='193'>Pay the deposit</text></g></svg>".utf8))]
         default: return [Self.prices, Self.code, Self.photo, DocDebugFiles.all[0], DocDebugFiles.all[1]]
         }
     }

@@ -29,7 +29,8 @@ struct ChatFileViewer: View {
     @State private var headerHeight: CGFloat = 80
     @State private var barHeight: CGFloat = 72
 
-    private var photo: Bool { current.kind == .image }
+    private var photo: Bool { Self.isPhoto(current) }
+    private static func isPhoto(_ file: ChatFile) -> Bool { file.kind == .image && !ChatLibrary.isPage(file) }
 
     private var current: ChatFile { files[min(max(0, index), files.count - 1)] }
 
@@ -44,7 +45,7 @@ struct ChatFileViewer: View {
                             KindPage(file: file, load: load, fetch: fetch, active: abs(offset - index) <= 1) { url in
                                 if offset == index { shareURL = url }
                             }
-                            .padding(file.kind == .image ? EdgeInsets() : EdgeInsets(
+                            .padding(Self.isPhoto(file) ? EdgeInsets() : EdgeInsets(
                                 top: screen.safeAreaInsets.top + headerHeight + 6, leading: files.count > 1 ? 22 : 16,
                                 bottom: screen.safeAreaInsets.bottom + barHeight + 6, trailing: files.count > 1 ? 22 : 16))
                             .tag(offset)
@@ -260,22 +261,28 @@ private struct KindPage: View {
 
     private var kind: Kind {
         let ext = file.ext.lowercased()
+        if ChatLibrary.isPage(file) { return .page }
+        if ext == "md" || ext == "markdown" { return .document }
         if ext == "csv" || ext == "tsv" { return .table }
         if SourceText.codeExtensions.contains(ext) || file.kind == .text { return .code }
         return .other
     }
 
-    private enum Kind { case table, code, other }
+    private enum Kind { case table, code, document, page, other }
 
     var body: some View {
         Group {
             if kind == .other || file.sampleLook != nil || (tried && text == nil) {
                 FilePage(file: file, load: load, fetch: fetch, active: active, bare: true, ready: ready)
             } else if let text {
-                if kind == .table {
-                    SortableTable(table: SourceText.csv(text, tab: file.ext.lowercased() == "tsv"))
-                } else {
-                    CodePage(text: text, language: file.ext.lowercased())
+                switch kind {
+                case .table: SortableTable(table: SourceText.csv(text, tab: file.ext.lowercased() == "tsv"))
+                case .document: DocumentPage(text: text)
+                case .page:
+                    ChatPageView(html: ChatPageView.page(text, svg: file.ext == "SVG"), runs: file.ext != "SVG")
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                case .code, .other: CodePage(text: text, language: file.ext.lowercased())
                 }
             } else {
                 ProgressView().tint(Palette.gold).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -297,6 +304,29 @@ private struct KindPage: View {
                 }
             } catch {}
             tried = true
+        }
+    }
+}
+
+/// A document drawn as Kairos draws a reply, on a card; the page's own words on the other side.
+private struct DocumentPage: View {
+    let text: String
+    @State private var source = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            Button { withAnimation(Motion.snappy) { source.toggle() } } label: { ViewerChip(text: source ? "Document" : "Source") }
+                .buttonStyle(PressStyle())
+            if source {
+                CodePage(text: text, language: "md")
+            } else {
+                ScrollView {
+                    MarkdownText(text: text, streaming: false)
+                        .padding(18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .kCard(radius: 12)
+            }
         }
     }
 }

@@ -596,6 +596,9 @@ struct FilesDrawer: View {
     let files: [ChatFile]
     /// The chat, to read when each file came and who made it (GET /api/chat/files); nil before the first message.
     var sessionID: String? = nil
+    /// The rest the desktop holds for this chat, once read: when each came and who made it.
+    var library = ChatLibrary.More()
+    var read: () async -> Void = {}
     let open: (ChatFile) -> Void
     /// By the file's link: when it came, and "sent", "model" or "generated".
     @State private var known: [String: (time: Date?, origin: String?)] = [:]
@@ -610,17 +613,19 @@ struct FilesDrawer: View {
             if !made.isEmpty { group("Made in this chat", made) }
             if !added.isEmpty { group("You added", added) }
         }
+        .task { await read() }
         .task { await readTimes() }
     }
 
     private func isMade(_ file: ChatFile) -> Bool {
-        if let origin = known[file.id]?.origin { return origin != "sent" }
+        if let origin = known[file.id]?.origin ?? library.origins[file.id] { return origin != "sent" }
         return file.id.hasPrefix("/generated-files/") || file.id.hasPrefix("/generated-images/")
     }
 
     private func line(_ file: ChatFile) -> String {
         var parts = [FileTypeTile.line(file)]
-        if let time = known[file.id]?.time { parts.append(FilesDrawer.when(time)) }
+        if file.missing { parts = ["No longer on your desktop"] }
+        if let time = known[file.id]?.time ?? library.times[file.id] { parts.append(FilesDrawer.when(time)) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -695,7 +700,7 @@ struct FileTypeTile: View {
     }
 
     nonisolated static func line(_ file: ChatFile) -> String {
-        var parts = [file.label(at: 0).components(separatedBy: " ").first ?? "File"]
+        var parts = [ChatLibrary.word(file) ?? file.label(at: 0).components(separatedBy: " ").first ?? "File"]
         if let size = file.size { parts.append(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) }
         return parts.joined(separator: " · ")
     }

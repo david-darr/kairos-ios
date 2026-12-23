@@ -799,6 +799,7 @@ final class ModelChatState {
     private(set) var offerAccepted = false
 
     @ObservationIgnored private var keptSteps: [StepLine] = []
+    private(set) var library = ChatLibrary.More()
     @ObservationIgnored private var sendingWaiting = false
     /// The desktop holds no model for this chat; `settings` has this phone's default, saved with the next message.
     @ObservationIgnored private var fromDefault = false
@@ -1438,10 +1439,16 @@ final class ModelChatState {
 
     // MARK: Files
 
-    /// Every file in the chat, in order, for the viewer.
+    /// Every file in the chat, in order, for the viewer: the ones its messages show, then the rest the desktop holds.
     var files: [ChatFile] {
         var seen = Set<String>()
-        return transcript.flatMap(\.files).filter { seen.insert($0.id).inserted }
+        return (transcript.flatMap(\.files) + library.files).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Read when Files in this chat opens. Nothing on a desktop without the route.
+    func readLibrary() async {
+        guard let id, let read = try? await store.source.chatLibrary(id) else { return }
+        library = ChatLibrary.more(read, shown: transcript.flatMap(\.files))
     }
 
     func fileData(_ file: ChatFile) async throws -> Data {

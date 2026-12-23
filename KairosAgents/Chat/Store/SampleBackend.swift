@@ -585,6 +585,24 @@ final class SampleBackend: ChatBackend {
         return "\(chat.title): " + ChatFormat.oneLine(last.text)
     }
 
+    func chatLibrary(_ id: String) async throws -> ChatLibraryDTO? {
+        guard id == "c-bike", UserDefaults.standard.string(forKey: "kChatLibrary") != "off" else { return nil }
+        return try KJSON.decode(ChatLibraryDTO.self, from: """
+        {"files": [{"id": "f1", "name": "opening-hours.txt", "origin": "sent", "url": "/chat-files/f1", "size": 412, "exists": true, "at": 1766300000},
+                   {"id": "f2", "name": "old-logo.png", "origin": "generated", "url": "/generated-images/old-logo.png", "size": null, "exists": false, "at": 1766200000}],
+         "images": [],
+         "drafts": [{"id": "mk_1", "title": "Launch plan", "type": "document", "updated": 1766390000, "url": "/makes/mk_1", "versions": 3},
+                    {"id": "mk_2", "title": "Price checker", "type": "app", "updated": 1766380000, "url": "/makes/mk_2", "versions": 1}]}
+        """)
+    }
+
+    /// What the made-up drafts hold.
+    static func draft(_ id: ChatLibrary.DraftID) -> Data {
+        id.type == "app"
+            ? Data("<!doctype html><meta name=viewport content='width=device-width'><body style='font:17px sans-serif;padding:24px;background:#fbf6ee;color:#1b1612'><h2>Price checker</h2><button style='font-size:17px;padding:12px 18px' onclick=\"this.textContent='Ride Lab, $58'\">Find the cheapest</button>".utf8)
+            : Data("# Launch plan\n\nThe shop opens on **March 14**.\n\n## This week\n\n- Finish the booking page\n- Print the price list\n\n| Day | Hours |\n|---|---|\n| Weekdays | 9 to 6 |\n| Saturday | 10 to 4 |\n".utf8)
+    }
+
     func chatFiles(_ id: String) async throws -> [ChatFile] {
         (chats[id]?.entries ?? []).flatMap(\.files)
     }
@@ -706,6 +724,7 @@ final class SampleBackend: ChatBackend {
 
     func fileData(chatID: String, file: ChatFile) async throws -> Data {
         if let local = file.local { return local }
+        if let draft = ChatLibrary.draftID(file.id) { return Self.draft(draft) }
         throw ChatFailure("Sample files are drawings. Connect your desktop to open real ones.")
     }
 

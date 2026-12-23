@@ -44,6 +44,8 @@ protocol ChatBackend: AnyObject {
     func chatDetails(_ id: String) async throws -> ChatDetails
     func chatSummary(_ id: String, refresh: Bool) async throws -> String
     func chatFiles(_ id: String) async throws -> [ChatFile]
+    /// Everything the chat holds. nil on a desktop without the route.
+    func chatLibrary(_ id: String) async throws -> ChatLibraryDTO?
 
     // Model, effort, approval
     func modelOptions() async throws -> [ModelOption]

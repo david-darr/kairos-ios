@@ -26,3 +26,8 @@ media-checks-2 -kDebugView chat.media-checks-2
 media-checks-3 -kDebugView chat.media-checks-3
 media-checks-4 -kDebugView chat.media-checks-4
 decoders -kDebugView chat.decoders
+document -kDebugView chat.viewer-document
+document-light -kDebugView chat.viewer-document -kAppearance light
+app -kDebugView chat.viewer-app
+diagram -kDebugView chat.viewer-diagram
+leftover-checks-2 -kDebugView chat.leftover-checks-2 -kSlow YES
