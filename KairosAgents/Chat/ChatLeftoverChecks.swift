@@ -139,7 +139,34 @@ enum ChatLeftoverChecks {
                 run.status = .done
                 store.debugSetRun("c-zip", run)
                 try expect(chat.transcript.last?.streaming == false, "still arriving after the end")
+                run.status = .failed
+                run.error = "The line dropped."
+                store.debugSetRun("c-zip", run)
+                try expect(chat.transcript.last?.failure == "The line dropped.", "a failure is not shown")
+                store.debugSetRun("c-zip", nil)
+                try expect(chat.transcript == chat.entries, "the ended turn stays")
                 return "20 words, made 20 times"
+            }),
+            ("reply.made-once-a-change-bot", {
+                let store = ChatStore.shared, chat = store.botChat("kip")
+                await chat.load()
+                let thread = try require(chat.threadID, "no conversation"), before = store.runs[thread]
+                defer { store.debugSetRun(thread, before) }
+                var run = RunState(turnID: "check-once-bot", prompt: "And on Sunday?")
+                run.text = "Looking."
+                store.debugSetRun(thread, run)
+                _ = chat.transcript
+                let start = chat.timesMade
+                for part in 1...10 {
+                    run.text += " Word\(part)"
+                    store.debugSetRun(thread, run)
+                    for _ in 0..<60 { try expect(chat.transcript.last?.text.hasSuffix("Word\(part)") == true, "old words at \(part)") }
+                }
+                try expect(chat.timesMade - start == 10, "made \(chat.timesMade - start) times for 10 words")
+                run.steps = [StepLine(id: "s1", text: "Read the opening hours", done: true, failed: false, name: "Read")]
+                store.debugSetRun(thread, run)
+                try expect(chat.transcript.last?.steps.count == 1, "a new step is not shown")
+                return "10 words, made 10 times"
             }),
             ("library.what-the-chat-holds", {
                 let chat = ChatStore.shared.modelChat("c-bike")

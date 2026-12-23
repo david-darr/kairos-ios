@@ -220,6 +220,37 @@ final class ChatTapChecks: XCTestCase {
         jump.tap()
         sleep(2)
         XCTAssertTrue(asked(23).isHittable, "It did not go back to the end")
+        XCTAssertFalse(asked(10).exists, "The whole chat stays built after going back to the end")
+    }
+
+    /// Find in a long chat: the newest match first, without building the whole chat; then back to the oldest and to the end.
+    @MainActor
+    func testFindLongChat() {
+        open("-kScreen", "openlong", "-kChatPage", "12")
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(4)
+        func asked(_ step: Int) -> XCUIElement { app.staticTexts["What is step \(step)?"].firstMatch }
+        app.buttons["More: files, workspace, project, summary and more"].tap()
+        XCTAssertTrue(app.buttons["Find in chat"].waitForExistence(timeout: 4), "The menu did not open")
+        app.buttons["Find in chat"].tap()
+        let field = app.textFields["Find in chat"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4), "Find did not open")
+        field.typeText("what is step")
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["24 of 24"].exists, "It did not start at the newest match")
+        XCTAssertTrue(asked(23).isHittable, "The newest match is not on screen")
+        XCTAssertFalse(asked(5).exists, "Find built the whole chat")
+        app.buttons["Next match"].tap()
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["1 of 24"].exists, "Next after the newest is not the oldest")
+        XCTAssertTrue(asked(0).isHittable, "The oldest match is not on screen")
+        app.buttons["Close find"].tap()
+        let jump = app.buttons["Jump to latest"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 5), "No scroll-down button")
+        jump.tap()
+        sleep(2)
+        XCTAssertTrue(asked(23).isHittable, "It did not go back to the end")
+        XCTAssertFalse(asked(5).exists, "The whole chat stays built after going back to the end")
     }
 
     /// Kip's chat has the same button, and a reply never pulls back someone reading higher up.

@@ -99,6 +99,11 @@ struct RoomScreen: View {
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value].uuidString, anchor: .center, proxy) }
             }
+            // The newest match first, then further back.
+            .onChange(of: query) {
+                hit = max(0, matches.count - 1)
+                if let newest = matches.last { follow.toEntry(newest.uuidString, anchor: .center, proxy) }
+            }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: room.messages.count, first: room.messages.first?.id.uuidString,
                                                last: room.messages.last?.id.uuidString, mine: room.messages.last?.from == "you",
@@ -158,11 +163,10 @@ struct RoomScreen: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkFaint)
                     TextField("Find in room", text: $query).font(KFont.ui(16)).foregroundStyle(Palette.ink)
-                        .onChange(of: query) { hit = 0 }
                     Text(query.count < 2 ? "" : (matches == 0 ? "No matches" : "\(hit + 1) of \(matches)"))
                         .font(KFont.ui(13)).foregroundStyle(Palette.inkFaint)
                     Button {
-                        if matches > 0 { hit = (hit + 1) % matches }
+                        if matches > 0 { hit = (hit - 1 + matches) % matches }
                     } label: {
                         Text("Next").font(KFont.ui(14.5, .semibold)).foregroundStyle(Palette.goldText).frame(minWidth: 44, minHeight: 44)
                     }
@@ -749,6 +753,11 @@ struct BotRoomLiveScreen: View {
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value], anchor: .center, proxy) }
             }
+            // The newest match first, then further back: the oldest would build the whole room for a word.
+            .onChange(of: query) {
+                hit = max(0, matches.count - 1)
+                if let newest = matches.last { follow.toEntry(newest, anchor: .center, proxy) }
+            }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: rows.count + mine.count, first: rows.first?.id ?? mine.first?.sendID, last: lastID,
                                                mine: !mine.isEmpty, growth: active.count + waiting.count + (rows.last?.text?.count ?? 0)),
@@ -898,11 +907,10 @@ struct BotRoomLiveScreen: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkFaint)
             TextField("Find in loaded messages", text: $query).font(KFont.ui(16)).foregroundStyle(Palette.ink)
-                .onChange(of: query) { hit = 0 }
             Text(query.count < 2 ? "" : (matches == 0 ? "No matches" : "\(hit + 1) of \(matches)"))
                 .font(KFont.ui(13)).foregroundStyle(Palette.inkFaint)
             Button {
-                if matches > 0 { hit = (hit + 1) % matches }
+                if matches > 0 { hit = (hit - 1 + matches) % matches }
             } label: {
                 Text("Next").font(KFont.ui(14.5, .semibold)).foregroundStyle(Palette.goldText).frame(minWidth: 44, minHeight: 44)
             }
