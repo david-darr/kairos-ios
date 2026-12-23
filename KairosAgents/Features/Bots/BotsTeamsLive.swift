@@ -130,7 +130,7 @@ final class BotsTeamsLive {
     var reports: [String: BotTmReportDTO] = [:]
     var reportLoad: [String: BotsLiveLoad] = [:]
 
-    @ObservationIgnored private var account = "sample"
+    private var account = "sample"
     /// Bumped when a write that touches the key is sent and again when it is answered.
     @ObservationIgnored private var touched: [String: Int] = [:]
     /// Writes on their way, by the key they touch.

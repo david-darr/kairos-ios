@@ -246,7 +246,7 @@ final class BotsSettingsLive {
     var channels: [TaskChannelDTO] = []
     var channelsLoad: BotsLiveLoad = .idle
 
-    @ObservationIgnored private var account = "sample"
+    private var account = "sample"
     @ObservationIgnored private var seqs: [String: Int] = [:]
     @ObservationIgnored private var writing: [String: Int] = [:]
     @ObservationIgnored private var writeGeneration: [String: Int] = [:]

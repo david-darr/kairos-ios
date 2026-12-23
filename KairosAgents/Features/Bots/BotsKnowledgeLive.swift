@@ -140,7 +140,7 @@ final class BotsKnowledgeLive {
     var profiles: [BotKnowProfileDTO] = []
     var logins: [BotKnowLoginDTO] = []
 
-    @ObservationIgnored private var account = "sample"
+    private var account = "sample"
     @ObservationIgnored private var seqs: [String: Int] = [:]
     @ObservationIgnored private var writing = 0
     @ObservationIgnored private var writeGeneration = 0

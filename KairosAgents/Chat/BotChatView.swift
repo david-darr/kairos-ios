@@ -57,7 +57,7 @@ private struct BotChatScreen: View {
     @State private var popups = ChatPopups()
     @State private var follow = ChatFollow()
     @State private var dictation = ChatDictation()
-    @State private var selection: TextSelection?
+    @State private var selection = BoxSelection()
     @State private var drawer: BotDrawerKind?
     /// What a drawer asked for once it has gone: a cover cannot open over a closing sheet.
     @State private var afterDrawer: AfterDrawer?
@@ -100,7 +100,7 @@ private struct BotChatScreen: View {
             .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
-                                               mine: transcript.last?.kind == .mine, growth: transcript.last?.text.count ?? 0),
+                                               mine: transcript.last?.kind == .mine, growth: transcript.last?.text.utf8.count ?? 0),
                         busy: chat.isBusy, arrived: chat.run?.text.isEmpty == false, steps: chat.isBusy ? chat.run?.steps ?? [] : [],
                         ids: { chat.transcript.map(\.id) }) { index in
                 chat.transcript.dropFirst(index).filter { entry in
@@ -118,11 +118,15 @@ private struct BotChatScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
-        .onChange(of: showsStop, initial: true) {
-            if showsStop {
-                router.escapeStop = (hostTab, { stop() })
-            } else if router.escapeStop?.tab == hostTab {
-                router.escapeStop = nil
+        .background {
+            Apart {
+                Color.clear.onChange(of: showsStop, initial: true) {
+                    if showsStop {
+                        router.escapeStop = (hostTab, { stop() })
+                    } else if router.escapeStop?.tab == hostTab {
+                        router.escapeStop = nil
+                    }
+                }
             }
         }
         .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
@@ -216,7 +220,7 @@ private struct BotChatScreen: View {
         .onChange(of: chat.restoredDraft) {
             // The store has put the words in the box already.
             if chat.restoredDraft != nil {
-                selection = nil
+                selection.range = nil
                 chat.restoredDraft = nil
             }
         }
@@ -626,7 +630,7 @@ private struct BotChatScreen: View {
                 DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
                     Task {
                         if let words = await dictation.stop() {
-                            selection = nil
+                            selection.range = nil
                             chat.draft = chat.draft.isEmpty ? words : chat.draft + " " + words
                         }
                     }
@@ -644,9 +648,11 @@ private struct BotChatScreen: View {
     /// While a card waits, words typed here go to the bot after it: a bot's card is answered on the card only.
     private var placeholder: String { chat.isBusy ? "Message \(bot.name) while it works" : "Message \(bot.name)" }
 
-    private var promptBar: some View {
+    private var promptBar: some View { Apart { box } }
+
+    private var box: some View {
         ChatPromptBar(
-            text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), selection: $selection, focus: $typing, placeholder: placeholder,
+            text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), selection: $selection.range, focus: $typing, placeholder: placeholder,
             hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: chat.run?.stopping == true,
             sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"),
             modelName: modelName, modelEffort: modelEffort, modelLogo: modelLogo,
@@ -695,7 +701,7 @@ private struct BotChatScreen: View {
             return
         }
         Haptics.tap()
-        selection = nil
+        selection.range = nil
         chat.draft = ""
         withAnimation(Motion.bouncy) { chat.send(text) }
     }

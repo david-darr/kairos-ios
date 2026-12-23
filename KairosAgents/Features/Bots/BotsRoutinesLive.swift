@@ -110,7 +110,7 @@ final class BotsRoutinesLive {
     /// The form as it was sent for each save whose answer was lost.
     var sentForms: [String: BotRoutineForm] = [:]
 
-    @ObservationIgnored private var account = "sample"
+    private var account = "sample"
     @ObservationIgnored private var desktopIDs: [UUID: String] = [:]
     @ObservationIgnored private var triggerRefs: [UUID: BotTriggerRef] = [:]
     @ObservationIgnored private var triggerIDs: [String: UUID] = [:]

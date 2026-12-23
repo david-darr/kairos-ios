@@ -193,7 +193,7 @@ final class BotRoomLiveStore {
     /// Rows of the last list read this app could not read.
     var roomListSkipped = 0
 
-    @ObservationIgnored private var account = "sample"
+    private var account = "sample"
     @ObservationIgnored private var roomListSeq = 0
     /// The newest seq of the shown conversation that came from a page read: rows after it may not be loaded yet.
     @ObservationIgnored private var tailSeq: [String: Int] = [:]
