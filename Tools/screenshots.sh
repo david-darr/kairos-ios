@@ -145,12 +145,16 @@ hangwatch() {
     if [ "${size:-0}" = "$last" ]; then still=$((still + 1)); else still=0; last=${size:-0}; fi
     [ -n "$pid" ] || { busy=0; still=0; continue; }
     cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' | cut -d. -f1 || true)
+    # The processor time it has really used: a loop uses all of it, an app that is only paused (or starved) none.
+    echo "$(date -u +%T) ${cpu:-?}% used $(ps -o time= -p "$pid" 2>/dev/null | tr -d ' ' || true) load $(sysctl -n vm.loadavg)" >> "$OUT/$1-cpu.txt"
     if [ "${cpu:-0}" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
-    if [ "$busy" -ge 7 ] && [ "$taken" -lt 2 ]; then
-      taken=$((taken + 1)); busy=0
+    # A sample pauses the app, for long on a crowded Mac: only once the test itself has got nowhere for 24 s (its longest
+    # wait is 18 s), never because a reply being written keeps the app busy.
+    if [ "$busy" -ge 7 ] && [ "$still" -ge 12 ] && [ "$taken" -lt 2 ]; then
+      taken=$((taken + 1)); busy=0; still=0
       echo "BUSY $1: $cpu% (sampled)"
       sample "$pid" 3 -file "$OUT/$1-busy-$taken.txt" >/dev/null 2>&1 || true
-    elif [ "$still" -ge 7 ] && [ "$stalls" -lt 3 ]; then
+    elif [ "$still" -ge 12 ] && [ "$stalls" -lt 3 ]; then
       stalls=$((stalls + 1)); still=0
       echo "STILL $1: the app uses ${cpu:-?}%, the machine $(sysctl -n vm.loadavg) (sampled)"
       sample "$pid" 3 -file "$OUT/$1-still-$stalls.txt" >/dev/null 2>&1 || true
