@@ -181,6 +181,17 @@ final class Connection {
         Task { await checkSession() }
     }
 
+    #if DEBUG
+    /// Paired with the made-up desktop inside the app (MadeUpDesk.swift). Nothing is saved, and no saved pairing is read.
+    func startMadeUp() {
+        guard !isPreview, !started, let base = APIClient.baseURL(from: PairedDesktop.sample.address) else { return }
+        markStarted()
+        desktop = .sample
+        client = makeClient(base: base, token: "made-up")
+        set(.connected)
+    }
+    #endif
+
     /// The saved pairing could not be read yet (before the first unlock after a restart).
     @ObservationIgnored private(set) var waitingForUnlock = false
     @ObservationIgnored private var unlockWatch: NSObjectProtocol?
@@ -310,6 +321,9 @@ final class Connection {
     /// call use (`client`). An address the phone has not used before gets the token only after it proves it is the desktop
     /// this phone paired with (`AddressProbe.identity`).
     func checkSession() async {
+        #if DEBUG
+        if MadeUpDesk.isOn { return }
+        #endif
         guard !isPreview, let client, !checking else { return }
         checking = true
         defer { checking = false }

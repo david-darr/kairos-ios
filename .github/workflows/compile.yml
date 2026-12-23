@@ -56,4 +56,9 @@ jobs:
             exit 1
           fi
           echo "COMPILE OK"
+          # The App Store asks for a privacy file in the app and in its widget extension.
+          APP=$(find build/Build/Products -maxdepth 2 -name KairosAgents.app | head -1)
+          for bundle in "$APP" "$APP"/PlugIns/*.appex; do
+            plutil -lint "$bundle/PrivacyInfo.xcprivacy" || { echo "error: no privacy file in $(basename "$bundle")"; exit 1; }
+          done
           grep -E "warning:" build.log | sed -E 's#/Users/runner/work/kairos-ios/kairos-ios/##' | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true

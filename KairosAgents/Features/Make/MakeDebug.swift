@@ -13,6 +13,8 @@ enum MakeDebug {
         case "videos": return host(MadeListScreen(kind: .video))
         case "documents": return host(MadeListScreen(kind: .document))
         case "gallery": return host(MakeGalleryScreen())
+        case "new": return AnyView(Color.clear.kScreen().sheet(isPresented: .constant(true)) { MakeCreateSheet(canDescribe: true) { _ in } })
+        case "viewer": return host(DesignScreen(designID: "3f2a9c1b7d04"))
         case "trash": return host(MakeTrashScreen())
         case "trash-forever": return host(MakeTrashScreen(confirmFirst: true))
         case "create": return host(StudioCreateScreen(sample: true))

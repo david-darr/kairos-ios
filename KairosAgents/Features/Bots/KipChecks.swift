@@ -91,6 +91,22 @@ enum KipChecks {
                 try expect(live.shownAccess.first?.switches?["mail"] == false && live.shownAccess.first?.switches?["calendar"] == true, "\(String(describing: live.shownAccess.first))")
                 return "the morning note, and Mail in one account, off alone"
             }),
+            ("forge.widgets-kept", {
+                let store = ForgeStore.shared
+                let before = store.widgets
+                defer { store.widgets = before }
+                store.widgets = [.git, .recent]
+                try expect(ForgeStore.savedWidgets() == [.git, .recent], "\(ForgeStore.savedWidgets())")
+                store.widgets = []
+                try expect(ForgeStore.savedWidgets().isEmpty, "every card hidden came back")
+                return "what was hidden stays hidden the next time"
+            }),
+            ("forge.file-colours", {
+                try expect(CodeKind.of("src/app/main.py") == "py" && CodeKind.of("Makefile") == "" && CodeKind.of("a/.env") == "", "\(CodeKind.of("a/.env"))")
+                let line = ReplyCache.colored("return 5  # five", language: CodeKind.of("main.py"))
+                try expect(String(line.characters) == "return 5  # five" && line.runs.count > 3, "\(line.runs.count) colours")
+                return "keywords, numbers and comments each in their own colour"
+            }),
             ("logo.names", {
                 for (name, asset) in [("Gmail", "brand-gmail"), ("Google Calendar", "brand-googlecalendar"), ("google_drive", "brand-googledrive"), ("n8n official", "brand-n8n")] {
                     try expect(BrandLogo.of(name)?.asset == asset, "\(name): \(BrandLogo.of(name)?.asset ?? "none")")

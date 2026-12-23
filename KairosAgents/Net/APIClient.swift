@@ -135,6 +135,9 @@ final class APIClient {
         plain.waitsForConnectivity = false
         plain.httpCookieStorage = nil
         plain.httpShouldSetCookies = false
+        #if DEBUG
+        MadeUpDesk.join(plain)
+        #endif
         session = URLSession(configuration: plain)
         // The live stream sends a keepalive every 15 seconds; 45 seconds of nothing means it is gone.
         let stream = URLSessionConfiguration.ephemeral
@@ -142,6 +145,9 @@ final class APIClient {
         stream.timeoutIntervalForResource = 60 * 60 * 24
         stream.httpCookieStorage = nil
         stream.httpShouldSetCookies = false
+        #if DEBUG
+        MadeUpDesk.join(stream)
+        #endif
         streamSession = URLSession(configuration: stream)
         let uploads = URLSessionConfiguration.ephemeral
         uploads.timeoutIntervalForRequest = 60
@@ -149,6 +155,9 @@ final class APIClient {
         uploads.waitsForConnectivity = false
         uploads.httpCookieStorage = nil
         uploads.httpShouldSetCookies = false
+        #if DEBUG
+        MadeUpDesk.join(uploads)
+        #endif
         uploadSession = URLSession(configuration: uploads)
     }
 

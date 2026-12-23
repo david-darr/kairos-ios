@@ -52,6 +52,9 @@ enum NativeServices {
     /// Before the first unlock after a restart it waits and runs again on unlock.
     /// A debug launch that opens one view on its own (`-kDebugView`) stays off the network, as before.
     private static func startConnection() {
+        #if DEBUG
+        if MadeUpDesk.isOn { return Connection.shared.startMadeUp() }
+        #endif
         guard !Connection.isDebugViewLaunch else { return }
         Connection.shared.start()
     }

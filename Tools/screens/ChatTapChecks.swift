@@ -602,6 +602,48 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Everything made in one grid: a kind filter, a design opened full screen with its More sheet, and a blank one from New.
+    @MainActor
+    func testMakesGridViewer() {
+        open("-kScreen", "make", "-kMadeUpDesk", "YES")
+        let app = XCUIApplication()
+        let all = app.buttons["Everything you made"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 25), "No way to everything made")
+        sleep(1)
+        all.tap()
+        func card(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
+        XCTAssertTrue(card("Bike shop booking page, Design").waitForExistence(timeout: 10), "The grid has no design")
+        XCTAssertTrue(card("Spring ride tips, Video").exists, "The grid has no video")
+        app.buttons["Videos"].firstMatch.tap()
+        sleep(1)
+        XCTAssertFalse(card("Bike shop booking page").exists, "A design under Videos")
+        app.buttons["All"].firstMatch.tap()
+        sleep(1)
+        card("Bike shop booking page").tap()
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "The design did not open")
+        XCTAssertTrue(app.buttons["Share and export"].firstMatch.exists && app.buttons["Comments, 1 open"].firstMatch.exists, "No comments or share")
+        sleep(2)
+        more.tap()
+        XCTAssertTrue(app.staticTexts["Version history"].firstMatch.waitForExistence(timeout: 5), "More is empty")
+        sleep(1)
+        app.staticTexts["Version history"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Before the sale"].firstMatch.waitForExistence(timeout: 8), "No versions")
+        sleep(1)
+        app.swipeDown(velocity: .fast)
+        sleep(1)
+        app.buttons["Close"].firstMatch.tap()
+        let new = app.buttons["New design"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 8), "Close did not go back to the grid")
+        sleep(1)
+        new.tap()
+        let blank = app.staticTexts["Blank design"].firstMatch
+        XCTAssertTrue(blank.waitForExistence(timeout: 5), "No New sheet")
+        sleep(1)
+        blank.tap()
+        XCTAssertTrue(app.staticTexts["Design · 1 board"].firstMatch.waitForExistence(timeout: 12), "The blank design did not open")
+    }
+
     /// Kip's Today: a note answered, his Inbox opened from there and a notice put off, and a draft opened from his brief.
     @MainActor
     func testKipNotesInbox() {
@@ -638,7 +680,7 @@ extension ChatTapChecks {
     /// Open draft in Kip's morning brief: every word of the reply, and Send asks once more before anything goes.
     @MainActor
     func testKipOpenDraft() {
-        open("-kScreen", "botmore", "-kKipBrief", "YES")
+        open("-kScreen", "bot", "-kKipBrief", "YES")
         let app = XCUIApplication()
         let openDraft = app.buttons["Open draft"].firstMatch
         XCTAssertTrue(openDraft.waitForExistence(timeout: 25), "No Open draft in the brief")

@@ -184,7 +184,7 @@ struct ForgeFileScreen: View {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             HStack(alignment: .top, spacing: 12) {
                                 Text("\(index + 1)").foregroundStyle(Palette.inkFaint).frame(width: 30, alignment: .trailing)
-                                Text(line.isEmpty ? " " : line).foregroundStyle(Palette.ink)
+                                Text(line.isEmpty ? AttributedString(" ") : ReplyCache.colored(line, language: CodeKind.of(path)))
                             }
                             .font(CodeFont.mono(13))
                             .padding(.vertical, 1.5)
@@ -639,7 +639,7 @@ struct DeskChangesFileView: View {
                     .padding(.horizontal, 12)
                     .disabled(saving || state.unsettled)
             } else {
-                DeskChangesReaderView(text: state.shown)
+                DeskChangesReaderView(text: state.shown, path: path)
             }
         }
     }
@@ -684,6 +684,7 @@ nonisolated enum DeskChangesReaderText {
 /// A file with line numbers. The lines are cut once per text, off the main actor, and drawn lazily.
 struct DeskChangesReaderView: View {
     let text: String
+    let path: String
     @State private var lines: [String] = []
     @State private var short = false
     @State private var ready = false
@@ -697,7 +698,7 @@ struct DeskChangesReaderView: View {
                 ForEach(lines.indices, id: \.self) { index in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)").foregroundStyle(Palette.inkFaint).frame(width: 30, alignment: .trailing)
-                        Text(lines[index].isEmpty ? " " : lines[index]).foregroundStyle(Palette.ink)
+                        Text(lines[index].isEmpty ? AttributedString(" ") : ReplyCache.colored(lines[index], language: CodeKind.of(path)))
                     }
                     .font(CodeFont.mono(13))
                     .padding(.vertical, 1.5)
@@ -723,5 +724,14 @@ struct DeskChangesReaderView: View {
             short = result.short
             ready = true
         }
+    }
+}
+
+/// The language a file's words are coloured as: its name's ending.
+nonisolated enum CodeKind {
+    static func of(_ path: String) -> String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return "" }
+        return String(name[name.index(after: dot)...]).lowercased()
     }
 }

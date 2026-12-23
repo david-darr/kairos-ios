@@ -1,0 +1,15 @@
+# Make: everything made in one grid, the New sheet, and a design full screen, against the made-up desktop.
+root -kDebugView make.root -kMadeUpDesk YES -kAppearance night
+grid -kDebugView make.gallery -kMadeUpDesk YES -kAppearance night
+grid-parchment -kDebugView make.gallery -kMadeUpDesk YES -kAppearance light
+grid-night -kDebugView make.gallery -kMadeUpDesk YES -kAppearance black
+grid-large -kDebugView make.gallery -kMadeUpDesk YES -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+new -kDebugView make.new -kMadeUpDesk YES -kAppearance night
+new-parchment -kDebugView make.new -kMadeUpDesk YES -kAppearance light
+viewer -kDebugView make.viewer -kMadeUpDesk YES -kAppearance night
+viewer-parchment -kDebugView make.viewer -kMadeUpDesk YES -kAppearance light
+viewer-night -kDebugView make.viewer -kMadeUpDesk YES -kAppearance black
+viewer-large -kDebugView make.viewer -kMadeUpDesk YES -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+unpaired -kDebugView make.gallery -kAppearance night
+file -kDebugView desktop.file -kAppearance night
+file-parchment -kDebugView desktop.file -kAppearance light
