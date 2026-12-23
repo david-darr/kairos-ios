@@ -694,6 +694,33 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// A room is called from its own bar: the call has the room's name, Back leaves it running over the room, its pill
+    /// opens it again, and End ends it.
+    @MainActor
+    func testRoomCall() {
+        open("-kScreen", "room")
+        let call = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Call '")).firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "The room has no Call")
+        let name = String(call.label.dropFirst(5))
+        sleep(1)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        XCTAssertTrue(app.staticTexts[name].exists, "The call is not named after the room")
+        sleep(1)
+        app.buttons["Minimize the call. It keeps going."].tap()
+        let back = app.buttons["Back to the call with \(name)"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        sleep(1)
+        back.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 5), "The pill did not open the call")
+        sleep(1)
+        app.buttons["End call"].tap()
+        XCTAssertTrue(gone(app.buttons["End call"], within: 5), "The call screen stayed")
+        XCTAssertTrue(gone(back, within: 5), "The pill stayed after the end")
+        XCTAssertTrue(call.waitForExistence(timeout: 5), "It did not come back to the room")
+        sleep(1)
+    }
+
     private var pill: XCUIElement { button("live-work") }
 
     /// Wait for the pill to say `words`, then tap it.
