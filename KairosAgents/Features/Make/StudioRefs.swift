@@ -163,11 +163,20 @@ struct StudioRef: Identifiable, Equatable {
         }
     }
 
-    /// As the draft keeps it. A video that was not read is left out: the video starts without it.
-    var json: [String: Any]? {
+    var reportID: String? { record?.reportId }
+
+    /// As the draft keeps it. A video that was not read is left out: the video starts without it. A read one carries its
+    /// report, so the video starts with its style, and the "What to take" switches the person moved. They go here and
+    /// not on the style, as on the desktop: there a take on the style would win over one changed later.
+    func json(traits: Bool) -> [String: Any]? {
         if let link { return ["kind": "link", "url": link] }
         guard phase == .ready, let attachmentID else { return nil }
-        return ["kind": "file", "id": attachmentID, "filename": name]
+        var body: [String: Any] = ["kind": "file", "id": attachmentID, "filename": name]
+        if let reportID {
+            body["report_id"] = reportID
+            if traits, !traitsOn.isEmpty { body["take"] = traitsOn }
+        }
+        return body
     }
 
     static func clock(_ seconds: Double) -> String {
@@ -219,6 +228,18 @@ struct StudioRef: Identifiable, Equatable {
         if videos.isEmpty { return links == 1 ? items[0].title : linked }
         let named = videos.count == 1 ? videos[0].name : "\(videos.count) videos"
         return links == 0 ? named : "\(named) and \(linked)"
+    }
+
+    func json(traits: Bool) -> [[String: Any]] { items.compactMap { $0.json(traits: traits) } }
+
+    /// Whether a saved draft holds what was sent. A desktop from before reports leaves them out, so only the files count there.
+    static func same(_ saved: [StudioDraftDTO.Reference], as sent: [[String: Any]]) -> Bool {
+        guard saved.count == sent.count else { return false }
+        return zip(saved, sent).allSatisfy { saved, sent in
+            guard saved.url == sent["url"] as? String, saved.id == sent["id"] as? String else { return false }
+            guard let report = saved.reportId else { return true }
+            return report == sent["report_id"] as? String && (saved.take ?? [:]) == (sent["take"] as? [String: Bool] ?? [:])
+        }
     }
 
     private func update(_ id: String, _ change: (inout StudioRef) -> Void) {
@@ -369,7 +390,9 @@ struct StudioRef: Identifiable, Equatable {
         items = list.compactMap { item in
             if item.kind == "link", let url = item.url { return StudioRef(link: url) }
             guard let attachment = item.id else { return nil }
-            return StudioRef(name: item.filename ?? "video", attachmentID: attachment, kept: true)
+            // Read before, on another device: its report and its switches come back with it.
+            let record = item.reportId.map { StudioReferenceDTO(referenceId: "", status: "ready", reportId: $0) }
+            return StudioRef(name: item.filename ?? "video", attachmentID: attachment, record: record, traitsOn: item.take ?? [:], kept: true)
         }
     }
 

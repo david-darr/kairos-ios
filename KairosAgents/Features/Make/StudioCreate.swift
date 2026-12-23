@@ -49,7 +49,10 @@ nonisolated struct StudioDraftDTO: Decodable, Sendable {
     nonisolated struct Style: Decodable, Sendable { var kind: String?; var packId: String?; var version: Int?; var reportId: String? }
     nonisolated struct Target: Decodable, Sendable { var aspect: String? }
     nonisolated struct Binding: Decodable, Sendable { var endpointId: String? }
-    nonisolated struct Reference: Decodable, Sendable { var kind: String; var url: String?; var id: String?; var filename: String? }
+    nonisolated struct Reference: Decodable, Sendable { var kind: String; var url: String?; var id: String?; var filename: String?
+        /// What reading the video gave, and what the person takes from it.
+        var reportId: String?; var take: [String: Bool]?
+    }
     var revision: Int
     var idea: String?
     var style: Style?
@@ -79,12 +82,19 @@ extension APIClient {
 
     func studioSaveDraft(id: String, revision: Int, idea: String, aspect: String, endpointID: String?,
                          style: StudioStyle = .auto, references: [[String: Any]] = []) async throws -> StudioDraftDTO {
+        try await request("PUT", "/api/tab-studio/drafts/\(id)",
+                          json: Self.studioDraftBody(revision: revision, idea: idea, aspect: aspect, endpointID: endpointID,
+                                                     style: style, references: references))
+    }
+
+    static func studioDraftBody(revision: Int, idea: String, aspect: String, endpointID: String?, style: StudioStyle,
+                                references: [[String: Any]]) -> [String: Any] {
         var body: [String: Any] = ["expected_revision": revision, "idea": idea, "style": style.json,
                                    "targets": [["aspect": aspect]]]
         if let endpointID { body["binding"] = ["endpoint_id": endpointID] }
         // Left out when there are none: a desktop from before references refuses a field it does not know.
         if !references.isEmpty { body["references"] = references }
-        return try await request("PUT", "/api/tab-studio/drafts/\(id)", json: body)
+        return body
     }
 
     /// The draft as it stands now, asked after a save was refused because it had changed.
@@ -288,6 +298,10 @@ struct StudioCreateScreen: View {
                 style = .saved(id: pack, version: version, name: packs?.packs?.first { $0.id == pack }?.name ?? "Saved style")
             }
         }
+        if other.style?.kind == "reference",
+           let item = refs.items.first(where: { $0.reportID != nil && $0.reportID == other.style?.reportId }), let report = item.reportID {
+            style = .reference(report: report, name: item.name)
+        }
         revision = other.revision
         theirs = nil
     }
@@ -464,13 +478,13 @@ struct StudioCreateScreen: View {
 
     /// Save the draft. When the only other change is this same save, whose answer was lost, carry on with it.
     private func save(_ client: APIClient) async throws -> StudioDraftDTO {
-        let list = refs.items.compactMap(\.json)
+        let list = refs.json(traits: parts.studioStyleTraits == true)
         do {
             return try await client.studioSaveDraft(id: draftID, revision: revision, idea: trimmed, aspect: aspect,
                                                     endpointID: chosen, style: style, references: list)
         } catch APIError.server(409, let words) {
             if let other = try? await client.studioDraft(id: draftID), other.idea == trimmed.split(whereSeparator: \.isWhitespace).joined(separator: " "),
-               other.targets?.first?.aspect == aspect, other.binding?.endpointId == chosen, (other.references?.count ?? 0) == list.count {
+               other.targets?.first?.aspect == aspect, other.binding?.endpointId == chosen, StudioReferences.same(other.references ?? [], as: list) {
                 return other
             }
             throw APIError.server(status: 409, detail: words)

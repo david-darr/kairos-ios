@@ -156,4 +156,84 @@ enum StudioJobsChecks {
         ])
     }
 }
+
+/// What Send puts in the draft: a read video's report, and what the person takes from it (`make.send-checks`).
+enum StudioSendChecks {
+    private static let report = "0a1b2c3d4e5f"
+
+    private static func refs(take: [String: Bool]) -> StudioReferences {
+        let refs = StudioReferences()
+        refs.items = [StudioRef(name: "ride-lab.mp4", attachmentID: "aabbccddeeff",
+                                record: StudioReferenceDTO(referenceId: "ref-1", status: "ready", reportId: report), traitsOn: take)]
+        return refs
+    }
+
+    /// The body as the desktop reads it.
+    private static func draft(_ refs: StudioReferences, _ style: StudioStyle, traits: Bool = true) throws -> (style: [String: Any], file: [String: Any]?, keys: Set<String>) {
+        let body = APIClient.studioDraftBody(revision: 0, idea: "A clean chain", aspect: "9:16", endpointID: nil, style: style, references: refs.json(traits: traits))
+        let data = try JSONSerialization.data(withJSONObject: body)
+        guard let read = try JSONSerialization.jsonObject(with: data) as? [String: Any], let style = read["style"] as? [String: Any] else { throw CheckFailed("no body") }
+        return (style, (read["references"] as? [[String: Any]])?.first, Set(read.keys))
+    }
+
+    static func run() async -> [CheckOutcome] {
+        let style = StudioStyle.reference(report: report, name: "ride-lab.mp4")
+        return await runChecks([
+            ("send.take-and-style", {
+                let sent = try draft(refs(take: ["camera": false, "sound": true]), style)
+                try expect(sent.style["kind"] as? String == "reference" && sent.style["report_id"] as? String == report, "style \(sent.style)")
+                try expect(sent.file?["report_id"] as? String == report, "the video goes without its report: \(sent.file ?? [:])")
+                try expect(sent.file?["take"] as? [String: Bool] == ["camera": false, "sound": true], "take \(sent.file ?? [:])")
+                return "the style, the report and the switches in one body"
+            }),
+            ("send.style-only", {
+                let sent = try draft(refs(take: [:]), style)
+                try expect(sent.style["report_id"] as? String == report && sent.file?["report_id"] as? String == report, "\(sent)")
+                try expect(sent.file?["take"] == nil && sent.style["take"] == nil, "a take nobody chose")
+                return "no take when no switch was moved"
+            }),
+            ("send.take-only", {
+                for other in [StudioStyle.auto, .builtIn(id: "ink", name: "Ink"), .saved(id: "p", version: 2, name: "Mine")] {
+                    let sent = try draft(refs(take: ["colour": false]), other)
+                    try expect(sent.style["report_id"] == nil, "the style changed: \(sent.style)")
+                    try expect(sent.file?["report_id"] as? String == report && sent.file?["take"] as? [String: Bool] == ["colour": false], "\(sent.file ?? [:])")
+                }
+                return "the switches go with any style"
+            }),
+            ("send.neither", {
+                let plain = try draft(StudioReferences(), .auto)
+                try expect(plain.keys == ["expected_revision", "idea", "style", "targets"], "\(plain.keys)")
+                try expect(plain.style.count == 1, "\(plain.style)")
+                let link = StudioReferences()
+                _ = link.addLink("example.com/ride")
+                try expect(Set(try draft(link, .auto).file?.keys.map { $0 } ?? []) == ["kind", "url"], "a link carries more than its address")
+                return "nothing added"
+            }),
+            ("send.not-offered", {
+                let sent = try draft(refs(take: ["camera": false]), style, traits: false)
+                try expect(sent.file?["take"] == nil && sent.file?["report_id"] as? String == report, "\(sent.file ?? [:])")
+                let unread = StudioReferences()
+                unread.items = [StudioRef(name: "slow.mp4", attachmentID: "aabbccddeeff", record: StudioReferenceDTO(referenceId: "r", status: "analyzing"))]
+                try expect(unread.json(traits: true).isEmpty, "a video still being read was sent")
+                return "no take without studio_style_traits"
+            }),
+            ("send.comes-back", {
+                let saved = Data("""
+                {"revision":3,"idea":"A clean chain","style":{"kind":"reference","report_id":"\(report)"},"targets":[{"aspect":"9:16"}],
+                 "references":[{"kind":"file","id":"aabbccddeeff","filename":"ride-lab.mp4","report_id":"\(report)","take":{"camera":false}}]}
+                """.utf8)
+                let other = try KJSON.decode(StudioDraftDTO.self, from: saved)
+                let back = StudioReferences()
+                back.keep(other.references ?? [])
+                try expect(back.read?.reportID == report && back.items.first?.traitsOn == ["camera": false], "\(back.items)")
+                try expect(StudioReferences.same(other.references ?? [], as: back.json(traits: true)), "its own copy looks different")
+                back.items[0].traitsOn = ["camera": true]
+                try expect(!StudioReferences.same(other.references ?? [], as: back.json(traits: true)), "another take looks the same")
+                let older = [StudioDraftDTO.Reference(kind: "file", id: "aabbccddeeff", filename: "ride-lab.mp4")]
+                try expect(StudioReferences.same(older, as: back.json(traits: true)), "an older desktop's copy looks different")
+                return "a draft from another device keeps its report and switches"
+            }),
+        ])
+    }
+}
 #endif

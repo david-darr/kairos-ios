@@ -1382,8 +1382,13 @@ final class ModelChatState {
         return pictures.placed(transcript.flatMap(\.files).filter { seen.insert($0.id).inserted })
     }
 
-    /// How many pictures the chat made: the tools are asked for only when there are some.
-    var ownPictures: Int { transcript.reduce(0) { $0 + $1.files.filter(PictureTools.isOwn).count } }
+    /// How many pictures the chat made: the tools are asked for only when there are some. A reply still being written is
+    /// not looked at, so a streamed token costs nothing here.
+    var ownPictures: Int {
+        let saved = entries.reduce(0) { $0 + $1.files.filter(PictureTools.isOwn).count }
+        guard let run, !run.isRunning, run.text.contains("/generated-images/") else { return saved }
+        return saved + 1
+    }
 
     func fileData(_ file: ChatFile) async throws -> Data {
         if let local = file.local { return local }
