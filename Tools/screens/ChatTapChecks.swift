@@ -519,6 +519,28 @@ extension ChatTapChecks {
         XCTAssertTrue(text("All 24 are back").waitForExistence(timeout: 5), "Undo did not work")
     }
 
+    /// Every chat on the card, one left out, and a desktop that refuses: nothing changes and it can be tried again.
+    @MainActor
+    func testArchiveCardListAndRefusal() {
+        open("-kScreen", "cleanup", "-kAdditions", "card-fails")
+        let app = XCUIApplication()
+        XCTAssertTrue(text("Archive 24 chats?").waitForExistence(timeout: 25), "No card")
+        sleep(1)
+        app.buttons["Show all 24"].firstMatch.tap()
+        let one = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Till roll order'")).firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 5), "The chats are not listed")
+        sleep(1)
+        one.tap()
+        XCTAssertTrue(text("Archive 23 chats?").waitForExistence(timeout: 4), "Leaving one out did not count")
+        sleep(1)
+        let apply = app.buttons["Apply"].firstMatch
+        for _ in 0..<5 where !apply.isHittable { app.swipeUp(velocity: .slow) }
+        apply.tap()
+        XCTAssertTrue(text("Could not archive").waitForExistence(timeout: 5), "It does not say it failed")
+        XCTAssertTrue(app.buttons["Try again"].firstMatch.exists, "It cannot be tried again")
+        sleep(1)
+    }
+
     @MainActor
     func testChatBotAddRemoveUndo() {
         open("-kScreen", "chatlive")
