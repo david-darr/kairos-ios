@@ -384,12 +384,16 @@ struct ReplyFooter: View {
 final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate {
     static let shared = ReadAloud()
     private(set) var speaking: String?
-    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
+    /// Made when something is read aloud, not when the first reply asks whether it is being read: that held up the first
+    /// chat to open.
+    @ObservationIgnored private lazy var synthesizer: AVSpeechSynthesizer = {
+        let made = AVSpeechSynthesizer()
+        made.delegate = self
+        hasVoice = true
+        return made
+    }()
+    /// For the checks.
+    @ObservationIgnored private(set) var hasVoice = false
 
     func toggle(_ text: String) {
         if speaking == text {
