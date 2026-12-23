@@ -1,11 +1,10 @@
 #!/bin/bash
 # MEASURING ONLY, never to be merged: this branch against area/night-48 on the same Mac and simulator, turn about.
 set -uo pipefail
-UDID="$1"; OUT="$2"; TURNS="${TURNS:-8}"
+UDID="$1"; OUT="$2"; TURNS="${TURNS:-10}"
 BUNDLE="app.kairos-agents.mobile"
-BASE=5035c11d2a4a1561659c329c9452943a7589ee08
-SIXTY=acbbb3b3807bf928c632a2894f2ad584fbd9d9dc
-TWENTY=0680f9c0200fa5d779a17b4e60fcf3dfc68e4751
+BASE=faffdb9162233461b026286e631aee5fc7a31439
+AFTER=27b1f214876036dac8af43ef7da3fb1c79e173d8
 build() {
   sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
   sed -i '' 's/sleep(for: .seconds(4))/sleep(for: .seconds(max(4, UserDefaults.standard.double(forKey: "kLead"))))/' KairosAgents/Shell/SpeedBench.swift
@@ -20,8 +19,7 @@ make() { # name, commit: its app
   APP="$RUNNER_TEMP/$1/build/Build/Products/Debug-iphonesimulator/KairosAgents.app"
 }
 make before "$BASE"; A="$APP"
-make sixty "$SIXTY"; B="$APP"
-make twenty "$TWENTY"; C="$APP"
+make after "$AFTER"; B="$APP"
 docs() { echo "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents"; }
 begin() {
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
@@ -37,4 +35,4 @@ one() { # app, name, more launch arguments
   echo "== $2"; cat "$OUT/$2.log" 2>/dev/null
 }
 one "$A" warm-up >/dev/null
-for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; one "$C" "page20-$turn"; done
+for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; done

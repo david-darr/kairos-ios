@@ -148,6 +148,7 @@ final class ChatTapChecks: XCTestCase {
         let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", streamed)).allElementsBoundByIndex.map(\.frame.minY).min() ?? -1
         XCTAssertTrue(first > 60 && first < app.frame.height * 0.45, "The new reply does not start at the top: \(first)")
         XCTAssertTrue(jump.exists, "A long new reply: there is still more below")
+        XCTAssertFalse(new.exists, "It still says the reply is new, though it was opened")
         jump.tap()
         XCTAssertTrue(atEnd(streamed, above: composer), "The second tap did not reach the end")
     }
@@ -1144,9 +1145,7 @@ extension ChatTapChecks {
     private func drawn(_ picture: XCUIElement, within seconds: TimeInterval) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         repeat {
-            let size = picture.screenshot().pngRepresentation.count
-            print("The first photo's place is \(size) bytes")
-            if size > 40_000 { return true }
+            if picture.screenshot().pngRepresentation.count > 40_000 { return true }
             sleep(2)
         } while Date() < end
         return false
@@ -1175,12 +1174,14 @@ extension ChatTapChecks {
         }
         XCTAssertTrue(drawn(picture, within: 1), "Apple's photo picker did not draw its photos")
         sleep(2)
-        // The picker is another process: its photos are there, but only a tap on the place reaches them.
-        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        sleep(1)
-        // Not the bar's own +, which is behind the picker and also called "Add" (its sign's name, identifier "plus").
-        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'} AND identifier != 'plus'")).firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "The picker has no Add")
+        // The tick is "Add" by identifier only once a photo is chosen. By name it could be the bar's own +, behind the picker.
+        let add = app.buttons.matching(NSPredicate(format: "identifier == 'Add'")).firstMatch
+        // The picker is another process: its photos are there, but only a tap on the place reaches them, and not always the first.
+        for _ in 1...4 {
+            picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if add.waitForExistence(timeout: 15) { break }
+        }
+        XCTAssertTrue(add.exists, "The picker did not take the photo")
         // Apple's picker can be too busy to hear the first tap on a slow Mac: again while it is still open.
         for _ in 1...6 where add.exists {
             add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
