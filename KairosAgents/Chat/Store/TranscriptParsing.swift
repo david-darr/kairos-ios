@@ -380,6 +380,22 @@ nonisolated enum TranscriptParsing {
                     result.append(BotEntry(id: message.id, kind: .card(title: "Morning brief"), text: brief.lead, time: time, brief: brief))
                     continue
                 }
+                if message.fdKind == "suggestion", let idea = KipIdea(message.fdData, status: message.fdStatus) {
+                    result.append(BotEntry(id: message.id, kind: .card(title: "Suggestion"), text: [idea.title, idea.detail].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+                                           time: time, idea: idea))
+                    continue
+                }
+                if message.fdKind == "proactive", let key = message.fdKey, let note = KipWire.note(key: key, data: message.fdData, posted: time) {
+                    result.append(BotEntry(id: message.id, kind: .card(title: note.title), text: note.items.map(\.what).joined(separator: "\n\n"), time: time, kipNote: note))
+                    continue
+                }
+                if message.fdKind == "checkin" || message.fdKind == "route" {
+                    // One quiet line, as on the desktop: what a look around found, or who has it now.
+                    let who = KipWire.field(message.fdData, "bot_name")?.string ?? "another bot"
+                    let words = message.fdKind == "route" ? "Passed to \(who)" : (message.fdData?["summary"]?.string ?? content)
+                    if !words.isEmpty { result.append(BotEntry(id: message.id, kind: .note, text: ChatFormat.oneLine(words), time: time)) }
+                    continue
+                }
                 let title = frontDeskTitle(message.fdKind)
                 let text = content.isEmpty ? (message.fdData?["text"]?.string ?? message.fdData?["title"]?.string ?? "") : content
                 if !text.isEmpty { result.append(BotEntry(id: message.id, kind: .card(title: title), text: text, time: time)) }
@@ -420,11 +436,12 @@ nonisolated enum TranscriptParsing {
     /// A reminder or a meeting's prep: its time, its title and its lines, as the desktop's card has them.
     private static func botNotice(_ message: BotMessageDTO, content: String, time: Date?) -> BotEntry? {
         guard message.fdKind == "reminder" || message.fdKind == "prep", let title = message.fdData?["title"]?.string, !title.isEmpty else { return nil }
-        let id = message.fdData?["reminder_id"]?.string
+        let id = KipWire.field(message.fdData, "reminder_id")?.string
         let lines = (message.fdData?["lines"]?.array ?? []).compactMap(\.string)
         let kind = message.fdKind == "prep" ? "Prep" : (id == nil ? "Meeting soon" : "Reminder")
+        let join = KipWire.field(message.fdData, "join_url")?.string.flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" && $0.host() != nil ? $0 : nil }
         return BotEntry(id: message.id, kind: .card(title: kind), text: ([title] + lines + (content.isEmpty ? [] : [content])).joined(separator: "\n\n"),
-                        time: time, notice: ChatNotice(kind: kind, when: message.fdData?["when_label"]?.string, reminderID: id))
+                        time: time, notice: ChatNotice(kind: kind, when: KipWire.field(message.fdData, "when_label")?.string, reminderID: id, join: join))
     }
 
     static func frontDeskTitle(_ kind: String?) -> String {

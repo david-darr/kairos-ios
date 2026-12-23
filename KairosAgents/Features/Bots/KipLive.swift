@@ -178,6 +178,15 @@ final class KipLive {
         }
     }
 
+    /// For an open note in his chat: what was answered since, here or on the desktop. One read, however many notes ask.
+    func notesForChat() async {
+        guard paired else { return await loadAll(sample: true) }
+        follow()
+        guard notesLoad != .loading else { return }
+        if companion == nil { await loadCompanion() }
+        await loadNotes()
+    }
+
     func loadNotes() async {
         guard isCurrent, let thread = companion?.mainThreadId, !thread.isEmpty else { return }
         let key = account

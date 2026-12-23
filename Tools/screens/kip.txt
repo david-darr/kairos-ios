@@ -13,6 +13,10 @@ settings-parchment -kDebugView bots.kip-settings -kAppearance light
 brief -kScreen bot -kKipBrief YES -kAppearance night
 brief-parchment -kScreen bot -kKipBrief YES -kAppearance light
 brief-night -kScreen bot -kKipBrief YES -kAppearance black
+notices -kScreen bot -kKipNotice YES -kAppearance night
+notices-parchment -kScreen bot -kKipNotice YES -kAppearance light
+notices-night -kScreen bot -kKipNotice YES -kAppearance black
+notices-large -kScreen bot -kKipNotice YES -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
 access -kDebugView bots.set-access -kAppearance night
 access-parchment -kDebugView bots.set-access -kAppearance light
 checks -kDebugView chat.kip-checks

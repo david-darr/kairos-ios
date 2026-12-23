@@ -250,6 +250,7 @@ final class SampleBackend: ChatBackend {
         if botID == "kip", UserDefaults.standard.bool(forKey: "kKipNotice") {
             entries.append(BotEntry(id: "kip-notice", kind: .card(title: "Reminder"), text: "Send the report\n\nThe draft is ready in your Library.",
                                     notice: ChatNotice(kind: "Reminder", when: "3:00 PM", reminderID: "a")))
+            entries += TranscriptParsing.botEntries((try? KJSON.decode([BotMessageDTO].self, from: KipChecks.cards)) ?? [], botName: "Kip")
         }
         #endif
         #if DEBUG

@@ -740,6 +740,25 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(openDraft, within: 8), "A sent reply still offers its draft")
     }
 
+    /// Kip's notices in his chat: his daily note answered there, and an idea started.
+    @MainActor
+    func testKipNoticeCards() {
+        open("-kScreen", "bot", "-kKipNotice", "YES")
+        let app = XCUIApplication()
+        let doIt = app.buttons["Do it"].firstMatch
+        XCTAssertTrue(doIt.waitForExistence(timeout: 25), "No daily note in the chat")
+        sleep(1)
+        doIt.tap()
+        XCTAssertTrue(app.staticTexts["Kip is on it"].firstMatch.waitForExistence(timeout: 5), "The note was not answered")
+        let start = app.buttons["Start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "No idea with Start")
+        for _ in 0..<5 where !start.isHittable { app.swipeDown(velocity: .slow) }
+        sleep(1)
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Started"].firstMatch.waitForExistence(timeout: 5), "The idea was not started")
+        XCTAssertFalse(start.exists, "It still asks")
+    }
+
     /// A message sent while the desktop is away waits with a dashed edge, then goes by itself and is answered.
     @MainActor
     func testMessageWaitsForDesktop() {

@@ -17,6 +17,20 @@ enum KipChecks {
          {"id": "day-1", "text": "Team meeting", "note": "9:00", "actions": [{"kind": "open_url", "label": "Join", "arg": "https://example.com/meet"}]}]}]}
     """)
 
+    /// Kip's cards as the desktop keeps them in his conversation (front_desk_cards.py).
+    static let cards = """
+    [{"id": "k1", "role": "assistant", "content": "", "kind": "fd_card", "ts": 1766480000, "fd_kind": "prep", "fd_key": "prep:1", "fd_status": "open",
+      "fd_data": {"title": "Team meeting", "when_label": "9:00 AM", "lines": ["Bring the ride count from Saturday."], "join_url": "https://example.com/meet"}},
+     {"id": "k2", "role": "assistant", "content": "", "kind": "fd_card", "ts": 1766480100, "fd_kind": "checkin", "fd_key": "checkin:1", "fd_status": "open",
+      "fd_data": {"at": 1766480100, "summary": "Checked your mail. Nothing new needs you."}},
+     {"id": "k3", "role": "assistant", "content": "", "kind": "fd_card", "ts": 1766480200, "fd_kind": "suggestion", "fd_key": "suggestion:1", "fd_status": "open",
+      "fd_data": {"suggestion_id": "s1", "title": "Pack for the weekend ride", "detail": "Rain is likely on Saturday. I can make a short packing list.", "source_label": "From your calendar"}},
+     {"id": "k4", "role": "assistant", "content": "", "kind": "fd_card", "ts": 1766480300, "fd_kind": "proactive", "fd_key": "kip-note:sample:1", "fd_status": "open",
+      "fd_data": {"title": "Two things for today", "note_kind": "morning", "date": "2025-12-23", "items": [
+        {"id": "1", "kind": "mail", "what": "Prepare a reply about the ride on Saturday", "why": "They asked a direct question.", "source": {"kind": "mail", "title": "Ride on Saturday?"},
+         "status": "open", "actions": [{"id": "do-it", "label": "Do it"}, {"id": "not-now", "label": "Not now"}, {"id": "dont-suggest", "label": "Don't suggest this"}]}]}}]
+    """
+
     private static func json(_ text: String) -> JSONValue {
         (try? KJSON.decode(JSONValue.self, from: text)) ?? .null
     }
@@ -36,6 +50,20 @@ enum KipChecks {
                 try expect(card.sections[1].rows.map(\.action) == ["draft", "draft"] && card.sections[0].rows[0].label == "Join", "\(card.sections)")
                 try expect(KipBrief(json("{}")) == nil, "an empty card became a brief")
                 return "the day, then the mail; routine runs and empty parts left out"
+            }),
+            ("cards.in-his-chat", {
+                let rows = TranscriptParsing.botEntries(try KJSON.decode([BotMessageDTO].self, from: cards), botName: "Kip")
+                try expect(rows.count == 4, "\(rows.count) of 4 cards show")
+                try expect(rows[0].notice?.join?.absoluteString == "https://example.com/meet" && rows[0].notice?.when == "9:00 AM", "\(rows[0])")
+                try expect(rows[1].kind == .note && rows[1].text == "Checked your mail. Nothing new needs you.", "\(rows[1])")
+                try expect(rows[2].idea?.id == "s1" && rows[2].idea.flatMap { KipIdea.settled($0.status) } == nil, "\(rows[2])")
+                try expect(rows[3].kipNote?.items.first?.actions.count == 3, "\(rows[3])")
+                let hidden = KipIdea(json(#"{"suggestion_id": "s2", "title": "Old idea"}"#), status: "hidden")
+                try expect(hidden.flatMap { KipIdea.settled($0.status) } == "Hidden", "an idea that was hidden asks again")
+                // A meeting's link opens only on the web, over https.
+                let odd = try KJSON.decode([BotMessageDTO].self, from: #"[{"id": "k9", "role": "assistant", "kind": "fd_card", "fd_kind": "prep", "fd_data": {"title": "Call", "lines": [], "join_url": "tel:555"}}]"#)
+                try expect(TranscriptParsing.botEntries(odd, botName: "Kip").first?.notice?.join == nil, "a link that is not a web page")
+                return "a meeting with Join, a check-in line, an idea, his daily note"
             }),
             ("draft.open", {
                 let draft = live.draft(for: "mail-1")

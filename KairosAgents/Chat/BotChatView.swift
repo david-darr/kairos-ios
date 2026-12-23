@@ -321,6 +321,10 @@ private struct BotChatScreen: View {
         case .card(let title):
             if let brief = entry.brief {
                 KipBriefCard(brief: brief, working: chat.isBusy)
+            } else if let idea = entry.idea {
+                KipIdeaCard(idea: idea, sample: chat.isSample)
+            } else if let note = entry.kipNote {
+                KipChatNote(note: note)
             } else if let notice = entry.notice {
                 BotNoticeCard(notice: notice, text: entry.text, sample: chat.isSample)
             } else {

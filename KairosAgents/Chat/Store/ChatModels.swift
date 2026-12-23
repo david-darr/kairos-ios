@@ -612,6 +612,9 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var notice: ChatNotice?
     /// Kip's morning brief, drawn with its rows.
     var brief: KipBrief?
+    /// An idea of Kip's, and his daily note.
+    var idea: KipIdea?
+    var kipNote: KipNote?
     /// The model the bot picked for this reply, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?
@@ -624,6 +627,8 @@ nonisolated struct ChatNotice: Hashable, Sendable {
     /// "3:00 PM", as the desktop says it.
     var when: String?
     var reminderID: String?
+    /// The meeting's own page.
+    var join: URL?
 }
 
 nonisolated struct BotThreadSummary: Identifiable, Hashable, Sendable {

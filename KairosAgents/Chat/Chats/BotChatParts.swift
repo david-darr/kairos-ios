@@ -167,14 +167,11 @@ struct BotNoticeCard: View {
     @State private var settled: String?
     @State private var problem: String?
 
-    private var heading: String { [notice.kind, notice.when].compactMap { $0 }.joined(separator: " · ").uppercased() }
+    private var heading: String { [notice.kind, notice.when].compactMap { $0 }.joined(separator: " · ") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle().fill(Palette.gold).frame(width: 7, height: 7)
-                Text(heading).font(KFont.ui(12.5, .semibold, relativeTo: .caption)).tracking(1.2).foregroundStyle(Palette.goldText)
-            }
+            KipNoticeHeading(text: heading)
             MarkdownText(text: text, size: 16)
             if let settled {
                 Label(settled, systemImage: "checkmark")
@@ -189,12 +186,20 @@ struct BotNoticeCard: View {
                 .disabled(busy)
                 .opacity(busy ? 0.5 : 1)
             }
+            if let join = notice.join {
+                Link(destination: join) {
+                    Label("Join", systemImage: "video")
+                        .font(KFont.ui(15, .medium, relativeTo: .subheadline))
+                        .foregroundStyle(ChatsAccent.ink)
+                        .padding(.horizontal, 15)
+                        .frame(minHeight: 38)
+                        .background(ChatsAccent.fill, in: Capsule())
+                        .frame(minHeight: 44)
+                }
+            }
             if let problem { Text(problem).font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.danger) }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.gold.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.gold.opacity(0.55), lineWidth: 1))
+        .kipNotice()
         .task {
             guard let id = notice.reminderID, settled == nil else { return }
             if sample { waiting = true; return }

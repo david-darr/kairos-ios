@@ -133,12 +133,24 @@ extension KipAccessAccountDTO {
 // MARK: - A note
 
 /// One daily note: its suggestions, each with the desktop's own buttons until it is handled.
-private struct KipNoteCard: View {
+struct KipNoteCard: View {
     let note: KipNote
+    /// In his chat it has the gold edge of his other notices; on his page it is a card among cards.
+    var gold = false
     let live = KipLive.shared
     let store = BotsStore.shared
 
     var body: some View {
+        if gold {
+            rows.kipNotice()
+        } else {
+            rows.padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .kCard(radius: Radius.card, raised: true)
+        }
+    }
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(note.title).font(KFont.ui(17, .semibold)).foregroundStyle(Palette.ink)
@@ -150,9 +162,6 @@ private struct KipNoteCard: View {
                 suggestion(item)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .kCard(radius: Radius.card, raised: true)
     }
 
     private func suggestion(_ item: KipNoteItem) -> some View {
