@@ -128,8 +128,9 @@ struct MarkdownText: View {
     }
 
     /// `arriving`: the text is a reply still streaming in, so an unfinished formula at its end is kept back.
-    nonisolated static func parse(_ text: String, arriving: Bool = false) -> [Block] {
-        var blocks: [Block] = []
+    /// `earlier`: what the reply said before this text, already read (`ArrivingReply`).
+    nonisolated static func parse(_ text: String, arriving: Bool = false, after earlier: [Block] = []) -> [Block] {
+        var blocks = earlier
         var paragraph: [String] = []
         var code: [String]?
         var language = ""

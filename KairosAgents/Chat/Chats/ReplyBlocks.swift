@@ -7,8 +7,8 @@ import UIKit
 
 // MARK: - Cache
 
-/// Parsed blocks and coloured code, kept by their source text. A streaming reply's text changes on every token and
-/// misses; every finished reply hits.
+/// Parsed blocks and coloured code, kept by their source text. A streaming reply's text changes on every token, so it is
+/// not kept: only its end is read again (`ArrivingReply`). Every finished reply hits.
 @MainActor
 enum ReplyCache {
     private static let blocks = NSCache<NSString, BlocksBox>()
@@ -18,13 +18,26 @@ enum ReplyCache {
     private final class CodeBox { let value: AttributedString; init(_ value: AttributedString) { self.value = value } }
 
     static func parse(_ text: String, arriving: Bool = false) -> [MarkdownText.Block] {
-        // A dollar sign or backslash may start a formula that is still arriving; other text reads the same either way.
-        let arriving = arriving && (MathScan.mayHold(text) || text.contains("```"))
-        let key = (arriving ? "\u{1}" + text : text) as NSString
+        if arriving { return grown(text) }
+        let key = text as NSString
         if let hit = blocks.object(forKey: key) { return hit.value }
-        let parsed = MarkdownText.parse(text, arriving: arriving)
+        let parsed = MarkdownText.parse(text)
         blocks.setObject(BlocksBox(parsed), forKey: key)
         return parsed
+    }
+
+    /// The replies being written now, the one that grew last at the end. A few: a bot can write while a chat does.
+    private static var growing: [ArrivingReply] = []
+    /// How much text was read for replies still arriving, in bytes. For the checks.
+    private(set) static var arrivingRead = 0
+
+    private static func grown(_ text: String) -> [MarkdownText.Block] {
+        let known = growing.indices.filter { growing[$0].begins(text) }.max { growing[$0].settled.utf8.count < growing[$1].settled.utf8.count }
+        var reply = known.map { growing.remove(at: $0) } ?? ArrivingReply()
+        let blocks = reply.read(text)
+        arrivingRead += reply.lastRead
+        growing = growing.suffix(3) + [reply]
+        return blocks
     }
 
     static func colored(_ text: String, language: String) -> AttributedString {
@@ -33,6 +46,54 @@ enum ReplyCache {
         let made = SyntaxColors.color(text, language: language)
         code.setObject(CodeBox(made), forKey: key)
         return made
+    }
+}
+
+/// A reply still arriving. What stands before its last blank line cannot change any more, so that is read once and a new
+/// word costs the paragraph it is in, however long the reply is. It reads exactly as the whole text does.
+nonisolated struct ArrivingReply: Sendable {
+    /// The part already read, up to and with a blank line outside a block of code.
+    private(set) var settled = ""
+    private var blocks: [MarkdownText.Block] = []
+    /// How many bytes the last reading went through.
+    private(set) var lastRead = 0
+
+    func begins(_ text: String) -> Bool {
+        var text = text, settled = settled
+        return text.withUTF8 { text in
+            settled.withUTF8 { start in
+                guard let have = text.baseAddress, let want = start.baseAddress else { return start.isEmpty }
+                return text.count >= start.count && memcmp(have, want, start.count) == 0
+            }
+        }
+    }
+
+    mutating func read(_ text: String) -> [MarkdownText.Block] {
+        if !begins(text) { self = ArrivingReply() }
+        var rest = String(text[text.utf8.index(text.startIndex, offsetBy: settled.utf8.count)...])
+        lastRead = rest.utf8.count
+        if let more = Self.settles(rest) {
+            let cut = rest.utf8.index(rest.startIndex, offsetBy: more)
+            let part = String(rest[..<cut])
+            blocks = MarkdownText.parse(part, after: blocks)
+            settled += part
+            rest = String(rest[cut...])
+        }
+        return MarkdownText.parse(rest, arriving: true, after: blocks)
+    }
+
+    /// Where the last blank line outside a block of code ends. A line counts once its own end is there. A formula never
+    /// goes across a blank line (MathScan), so none is cut in two.
+    private static func settles(_ text: String) -> Int? {
+        guard !text.utf8.contains(13) else { return nil }
+        var at = 0, fenced = false
+        var found: Int?
+        for line in text.components(separatedBy: "\n").dropLast() {
+            at += line.utf8.count + 1
+            let words = line.trimmingCharacters(in: .whitespaces)
+            if words.hasPrefix("```") { fenced.toggle() } else if !fenced, words.isEmpty { found = at }
+        }
+        return found
     }
 }
 
