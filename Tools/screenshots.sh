@@ -20,6 +20,18 @@ fi
 
 mkdir -p "$OUT"
 
+# The Mac may know a phone it has no simulator of (the SE): make the first one asked for.
+if [ "$DEVICE" != "ipad" ] && [ -n "${IPHONE:-}" ]; then
+  FIRST="${IPHONE%%|*}"
+  if ! xcrun simctl list devices available | grep -qF "    $FIRST ("; then
+    TYPE=$(xcrun simctl list devicetypes | grep -F "$FIRST (com.apple" | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | head -1 || true)
+    NEWEST=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1 || true)
+    if [ -n "$TYPE" ] && [ -n "$NEWEST" ]; then
+      xcrun simctl create "$FIRST" "$TYPE" "$NEWEST" >/dev/null && echo "Made a simulator: $FIRST, $NEWEST" || echo "Could not make $FIRST"
+    fi
+  fi
+fi
+
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
@@ -209,7 +221,7 @@ shot() {
   echo "saved $name"
 }
 
-# AREA=<name> shoots only Tools/screens/<name>.txt (quick, for one area's work).
+# AREA=<name> shoots only Tools/screens/<name>.txt (quick, for one area's work); AREA=<name>,<name> shoots several.
 # Without it: the base set below, then every area's list.
 if [ -z "${AREA:-}" ] || [ "${AREA:-}" = "base" ] || [ "${AREA:-}" = "all" ]; then
   WAIT=14 shot 01-onboarding -onboarded NO
@@ -250,7 +262,7 @@ for list in Tools/screens/*.txt; do
   area=$(basename "$list" .txt)
   if [ "$area" = "ipad" ]; then continue; fi
   if [ "${AREA:-}" = "base" ]; then continue; fi
-  if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [ "$AREA" != "$area" ]; then continue; fi
+  if [ -n "${AREA:-}" ] && [ "$AREA" != "all" ] && [[ ",$AREA," != *",$area,"* ]]; then continue; fi
   while read -r name args; do
     case "$name" in ""|\#*) continue ;; esac
     # "-kSlow YES" in a line gives that screen 30 seconds before its picture (a screen that builds a lot first).

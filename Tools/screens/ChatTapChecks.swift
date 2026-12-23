@@ -693,12 +693,20 @@ extension ChatTapChecks {
         func card(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
         XCTAssertTrue(card("Bike shop booking page, Design").waitForExistence(timeout: 10), "The grid has no design")
         XCTAssertTrue(card("Spring ride tips, Video").exists, "The grid has no video")
+        // The Make page under the grid has a card of the same name: only one that can be tapped is on screen.
+        func onScreen(_ title: String) -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.first { $0.isHittable }
+        }
         app.buttons["Videos"].firstMatch.tap()
         sleep(1)
-        XCTAssertFalse(card("Bike shop booking page").exists, "A design under Videos")
-        app.buttons["All"].firstMatch.tap()
+        XCTAssertNil(onScreen("Bike shop booking page"), "A design under Videos")
+        XCTAssertNotNil(onScreen("Spring ride tips, Video"), "No video under Videos")
+        let everything = app.buttons.matching(NSPredicate(format: "label == 'All'")).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(everything, "No All over the grid")
+        everything?.tap()
         sleep(1)
-        card("Bike shop booking page").tap()
+        XCTAssertNotNil(onScreen("Bike shop booking page"), "All does not bring the design back")
+        onScreen("Bike shop booking page")?.tap()
         let more = app.buttons["More"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "The design did not open")
         XCTAssertTrue(app.buttons["Share and export"].firstMatch.exists && app.buttons["Comments, 1 open"].firstMatch.exists, "No comments or share")
@@ -914,8 +922,8 @@ extension ChatTapChecks {
         sleep(1)
         sonnet.tap()
         sleep(1)
-        // Above the card, which is tall with a model's thinking on it.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // Above the card, which reaches almost to the status bar on a small iPhone.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.045)).tap()
         XCTAssertTrue(gone(sonnet, within: 5), "The model card did not close")
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.tap()
@@ -951,7 +959,7 @@ extension ChatTapChecks {
         sleep(1)
         app.buttons["Say phrase"].firstMatch.tap()
         XCTAssertTrue(labelled("Approved.").waitForExistence(timeout: 5), "It does not say Approved")
-        XCTAssertTrue(labelled("Sent 3, to the bot 1, tapped 1").exists, "Words went to the wrong place")
+        XCTAssertTrue(labelled("Sent 3, to the bot 1, tapped 1").waitForExistence(timeout: 3), "Words went to the wrong place")
         XCTAssertTrue(gone(app.buttons["Allow once"].firstMatch, within: 5), "The card stayed")
         sleep(1)
     }
@@ -972,9 +980,12 @@ extension ChatTapChecks {
         app.buttons["Say no"].firstMatch.tap()
         XCTAssertTrue(labelled("Declined.").waitForExistence(timeout: 5), "No did not decline")
         XCTAssertTrue(labelled("confirm cedar 52").waitForExistence(timeout: 8), "The next request has no phrase")
+        XCTAssertTrue(labelled("Reading it to you").exists, "It is not reading, so the tap would prove nothing")
         app.buttons["Deny"].firstMatch.tap()
         XCTAssertTrue(labelled("tapped 1").waitForExistence(timeout: 5), "The tap was not the answer")
         XCTAssertTrue(gone(labelled("confirm cedar 52"), within: 3), "It went on after the tap")
+        XCTAssertTrue(labelled("Declined").waitForExistence(timeout: 2), "Denied, and the card does not say so")
+        XCTAssertTrue(labelled("Sent 1, to the bot 0, tapped 1").waitForExistence(timeout: 3), "Words went to the wrong place")
         sleep(1)
     }
 
@@ -983,8 +994,13 @@ extension ChatTapChecks {
     @MainActor
     func testRoomCall() {
         open("-kScreen", "room")
+        // A bot is at work in it, so its bar shows Stop where Call goes, as in every chat.
+        let busy = app.buttons["Stop Quill"].firstMatch
+        XCTAssertTrue(busy.waitForExistence(timeout: 25), "The room did not open")
+        sleep(1)
+        busy.tap()
         let call = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Call '")).firstMatch
-        XCTAssertTrue(call.waitForExistence(timeout: 25), "The room has no Call")
+        XCTAssertTrue(call.waitForExistence(timeout: 5), "The room has no Call")
         let name = String(call.label.dropFirst(5))
         sleep(1)
         call.tap()

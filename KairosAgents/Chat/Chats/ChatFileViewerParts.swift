@@ -165,7 +165,7 @@ struct SortableTable: View {
     }
 
     private var grid: some View {
-        ScrollView([.horizontal, .vertical]) {
+        TwoWayScroll {
             VStack(alignment: .leading, spacing: 0) {
                 Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {

@@ -1211,6 +1211,7 @@ struct SearchLiveView: View {
                 .tint(Palette.gold)
         case .room(let id):
             NavigationStack { RoomScreen(roomID: id).botsDestinations() }
+                .callPillOnCover()
                 .tint(Palette.gold)
         case .call(let bot): CallView(bot: bot)
         }

@@ -228,6 +228,28 @@ extension View {
     /// Put on the shell's root, inside the router's environment: follows deep links from notifications,
     /// widgets and Live Activities, shows the call screen and its minimize pill, and the notification settings.
     func nativeLinks() -> some View { modifier(NativeLinksModifier()) }
+
+    /// For a room that covers the shell: the shell's own pill is under it, so a minimised call shows here and opens from here.
+    func callPillOnCover() -> some View { modifier(CallPillOnCover()) }
+}
+
+private struct CallPillOnCover: ViewModifier {
+    private var calls = CallCenter.shared
+    @State private var opened: Bot?
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if calls.minimizedPlace == .topPill, let session = calls.session {
+                    CallPill(session: session) { opened = session.bot }
+                        .padding(.top, 4)
+                        .padding(.bottom, 6)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.snappy, value: calls.minimizedPlace)
+            .fullScreenCover(item: $opened) { CallView(bot: $0, chatID: calls.session?.chatID) }
+    }
 }
 
 private struct NativeLinksModifier: ViewModifier {
