@@ -127,9 +127,9 @@ final class ChatTapChecks: XCTestCase {
 
     /// Up and down eight times while a reply is written: what a reader does, and what hung the app (F8).
     @MainActor
-    private func upAndDown(_ screen: String, box: String, page: String = "0") {
+    private func upAndDown(_ screen: String, page: String = "0") {
         open("-kScreen", screen, "-kStream", "3", "-kChatPage", page)
-        XCTAssertTrue(button(box).waitForExistence(timeout: 25), "The chat did not open")
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
         sleep(12)
         let list = app.scrollViews.firstMatch
         for round in 1...8 {
@@ -143,12 +143,12 @@ final class ChatTapChecks: XCTestCase {
     }
 
     @MainActor
-    func testUpDown() { upAndDown("openlong", box: "kairos-composer") }
+    func testUpDown() { upAndDown("openlong") }
     @MainActor
-    func testUpDownBot() { upAndDown("bot", box: "kairos-bot-composer") }
+    func testUpDownBot() { upAndDown("bot") }
     /// Earlier rows keep coming in above while the reply grows below.
     @MainActor
-    func testUpDownPages() { upAndDown("openlong", box: "kairos-composer", page: "8") }
+    func testUpDownPages() { upAndDown("openlong", page: "8") }
 
     /// A long chat builds its newest messages first. Scrolling up brings the earlier ones, a page at a time, and what was
     /// being read stays on screen; the way back to the end is as before.
