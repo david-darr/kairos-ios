@@ -1547,9 +1547,11 @@ extension ChatTapChecks {
         sleep(1)
         app.buttons["Back to Home"].firstMatch.tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Raised bed layout'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "No chat on Home")
+        XCTAssertTrue(app.staticTexts["Home"].firstMatch.waitForExistence(timeout: 10), "Back did not go to Home")
         sleep(1)
-        for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        // On a small iPhone the row is further down, and a row out of sight is not there yet.
+        for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No chat on Home")
         row.tap()
         XCTAssertTrue(cancel.waitForExistence(timeout: 10), "The card is gone after opening the chat again")
         sleep(1)
