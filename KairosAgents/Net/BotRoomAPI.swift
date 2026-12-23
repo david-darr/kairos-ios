@@ -49,6 +49,8 @@ nonisolated struct BotRoomFeaturesDTO: Decodable, Sendable {
     /// Where a room's files are read: /api/bot-rooms/{room}/files/{id}.
     static let filePath = "/api/bot-rooms/"
     var botRoomFiles: Bool?
+    /// An id no message has (`botRoomHasFile`).
+    static let noMessage = "no-message"
 
     /// The desktop refused a message because it no longer has one of its files (services/bot_room_files.py: accept).
     static func lostFile(_ error: Error) -> Bool {
@@ -214,15 +216,15 @@ extension APIClient {
     }
 
     /// Whether the desktop still has a file sent up for a room. It has no route that says so. A message's files are looked
-    /// at before its send id (services/bot_room_turns.py: submit), so one with a send id too short to be taken is always
-    /// refused, never stored, and the refusal tells: the file, or the send id.
+    /// at before the message it replies to, and both before it is stored (services/bot_room_turns.py: submit): a reply to
+    /// a message that does not exist is always refused, and the refusal tells. Any other answer says nothing.
     func botRoomHasFile(_ id: String, _ file: String, threadID: String?) async throws -> Bool {
         do {
-            _ = try await botRoomSend(id, text: "", sendID: "ask", threadID: threadID, replyTo: nil, files: [file])
-            return true
+            _ = try await botRoomSend(id, text: "", sendID: BotRoomLiveMap.sendID(), threadID: threadID, replyTo: BotRoomFeaturesDTO.noMessage, files: [file])
+            throw APIError.unreadable("")
         } catch {
             if BotRoomFeaturesDTO.lostFile(error) { return false }
-            if case .server(422, _)? = error as? APIError { return true }
+            if case .server(422, let words)? = error as? APIError, words.contains("replying to is gone") { return true }
             throw error
         }
     }
