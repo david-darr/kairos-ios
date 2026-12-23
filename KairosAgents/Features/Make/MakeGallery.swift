@@ -248,6 +248,8 @@ struct MakeGalleryScreen: View {
                     .background(Color.black.opacity(0.55), in: Capsule())
                     .padding(7)
                 }
+                // Labels on a small picture: they grow with the text size only as far as the picture has room.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(item.title)
                 .font(KFont.ui(15, .medium, relativeTo: .subheadline))
                 .foregroundStyle(Palette.ink)
