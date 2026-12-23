@@ -1,4 +1,23 @@
 import Foundation
+import os
+
+/// Reading a long chat, its JSON and then its messages, is work for beside the main thread: on it the screen stood still
+/// while the chat slid in.
+nonisolated enum ChatReading {
+    static func aside<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await Task.detached(priority: .userInitiated) {
+            #if DEBUG
+            if pthread_main_np() == 0 { reads.withLock { $0 += 1 } }
+            #endif
+            return try work()
+        }.value
+    }
+
+    #if DEBUG
+    /// How many readings were done beside the main thread, for the checks.
+    static let reads = OSAllocatedUnfairLock(initialState: 0)
+    #endif
+}
 
 /// Turns what the desktop saved into what the phone shows: a reply's text with its files and sources
 /// taken out as cards, plain failure lines, and requests the person can answer.
@@ -148,6 +167,11 @@ nonisolated enum TranscriptParsing {
     }
 
     // MARK: Saved messages
+
+    /// The same for a chat just read from the desktop, beside the main thread.
+    static func readEntries(_ messages: [ChatMessageDTO], modelName: String) async throws -> [TranscriptEntry] {
+        try await ChatReading.aside { entries(messages, modelName: modelName) }
+    }
 
     /// A model chat's saved messages as transcript entries.
     static func entries(_ messages: [ChatMessageDTO], modelName: String) -> [TranscriptEntry] {
