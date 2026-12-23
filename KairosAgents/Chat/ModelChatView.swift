@@ -144,6 +144,7 @@ private struct ModelChatScreen: View {
                         busy: chat.isBusy,
                         arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
                         steps: transcript.last?.steps ?? []) { newReplies(since: $0) }
+            .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
             // A card that arrives is brought into view; its second starts only once it is actually on screen.
             .onChange(of: chat.request?.id) {
                 guard chat.request != nil else { return }
@@ -387,13 +388,7 @@ private struct ModelChatScreen: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             if offline {
-                Text("Your desktop is offline")
-                    .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .kGlass(Capsule())
-                    .transition(.opacity)
+                AwayPill()
             }
         }
         .kClearOfWindowControls()
@@ -467,7 +462,7 @@ private struct ModelChatScreen: View {
         return "Model usage, \(row.name), \(Int(used.rounded())) percent of \(row.hour?.label ?? row.own?.label ?? "it") used"
     }
 
-    private var offline: Bool { !chat.isSample && !Connection.shared.isConnected }
+    private var offline: Bool { chat.isSample ? chat.isAway : !Connection.shared.isConnected }
 
     /// A failed read keeps the last plan: every number in it is still its own connection's.
     private func loadUsage(refresh: Bool = false) async {
@@ -736,6 +731,13 @@ private struct ModelChatScreen: View {
                         }
                         .onDisappear { cardInView = false }
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                ForEach(chat.waiting) { item in
+                    WaitingLine(text: item.text, away: chat.isAway, asks: chat.request != nil,
+                                edit: { withAnimation(Motion.snappy) { chat.editWaiting(item) } },
+                                remove: { withAnimation(Motion.snappy) { chat.removeWaiting(item) } },
+                                send: { Task { await chat.sendWaiting() } })
+                        .id("waiting-" + item.id)
                 }
             }
         }

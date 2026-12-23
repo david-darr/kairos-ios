@@ -45,7 +45,7 @@ final class UnsentText {
         }
     }
 
-    private static func pairedAccount() -> String {
+    static func pairedAccount() -> String {
         let connection = Connection.shared
         guard !connection.usesSampleData, let desktop = connection.desktop else { return sample }
         return desktop.address + "|" + desktop.username
@@ -68,6 +68,12 @@ final class UnsentText {
         guard (texts[place] ?? "") != text else { return }
         texts[place] = text.isEmpty ? nil : text
         saveSoon()
+    }
+
+    /// The boxes with words in them.
+    var places: [String] {
+        let all = texts.keys.sorted()
+        return holder == account() ? all : []
     }
 
     /// Each room's words, by room id.

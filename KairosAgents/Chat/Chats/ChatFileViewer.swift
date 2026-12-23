@@ -8,11 +8,9 @@ import UIKit
 ///   file in the reply box and goes back to the chat.
 /// - Several files: swipe between them; the bar becomes a strip of thumbnails (the open one ringed in gold) and
 ///   "2 of 5", which opens the grid of all of them (All / Made here / You added).
-/// Kinds: a CSV is a sortable table (tap a header to sort; the sorted column has a gold ↑); code and plain text are
-/// numbered lines with colours and a Wrap lines button; everything else uses today's page (pictures to pinch, the
-/// system preview for PDFs and documents).
-/// Not built from the boards: the table's Filter and Chart chips, the PDF "Page 1 of 2" chip, the website viewer,
-/// the photo's dark glass, and Select / Save all / Share all in the grid.
+/// Kinds: a CSV is a sortable table with Filter and Chart; code and plain text are numbered lines with colours and a Wrap
+/// lines button; a photo runs edge to edge under dark glass; a PDF is white pages with "Page 1 of 2"; everything else uses
+/// the system preview. A website has its own viewer (ChatsWebsite.swift).
 struct ChatFileViewer: View {
     let files: [ChatFile]
     @State var index: Int
@@ -25,8 +23,13 @@ struct ChatFileViewer: View {
 
     @State private var shareURL: URL?
     @State private var copied = false
-    @State private var showGrid = false
+    @State var showGrid = false
     @State private var saving: URL?
+    /// How far the header and the bar reach in, so a photo can run under them and everything else stops at them.
+    @State private var headerHeight: CGFloat = 80
+    @State private var barHeight: CGFloat = 72
+
+    private var photo: Bool { current.kind == .image }
 
     private var current: ChatFile { files[min(max(0, index), files.count - 1)] }
 
@@ -34,29 +37,45 @@ struct ChatFileViewer: View {
         if files.isEmpty {
             Color.clear.onAppear(perform: close)
         } else {
-            VStack(spacing: 6) {
-                header
-                Text(FileTypeTile.line(current))
-                    .font(KFont.ui(13, relativeTo: .footnote))
-                    .foregroundStyle(Palette.inkFaint)
-                TabView(selection: $index) {
-                    ForEach(Array(files.enumerated()), id: \.offset) { offset, file in
-                        KindPage(file: file, load: load, fetch: fetch, active: abs(offset - index) <= 1) { url in
-                            if offset == index { shareURL = url }
+            GeometryReader { screen in
+                ZStack {
+                    TabView(selection: $index) {
+                        ForEach(Array(files.enumerated()), id: \.offset) { offset, file in
+                            KindPage(file: file, load: load, fetch: fetch, active: abs(offset - index) <= 1) { url in
+                                if offset == index { shareURL = url }
+                            }
+                            .padding(file.kind == .image ? EdgeInsets() : EdgeInsets(
+                                top: screen.safeAreaInsets.top + headerHeight + 6, leading: files.count > 1 ? 22 : 16,
+                                bottom: screen.safeAreaInsets.bottom + barHeight + 6, trailing: files.count > 1 ? 22 : 16))
+                            .tag(offset)
+                            .accessibilityLabel(file.name)
                         }
-                        .padding(.horizontal, files.count > 1 ? 22 : 16)
-                        .tag(offset)
-                        .accessibilityLabel(file.name)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .ignoresSafeArea()
+                    if photo { shades }
+                    VStack(spacing: 6) {
+                        VStack(spacing: 6) {
+                            header
+                            if !photo { about }
+                        }
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
+                        Spacer(minLength: 0)
+                        VStack(spacing: 10) {
+                            if photo { about }
+                            bar
+                        }
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { barHeight = $0 }
                     }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                bar
             }
-            .background(Palette.ground.ignoresSafeArea())
+            // Dark glass over a photo, whatever the app's look.
+            .environment(\.colorScheme, photo ? .dark : scheme)
+            .background((photo ? Color.black : Palette.ground).ignoresSafeArea())
             .animation(Motion.snappy, value: index)
             .onChange(of: index) { shareURL = nil }
             .sheet(isPresented: $showGrid) {
-                FileGrid(files: files, current: index, load: load, thumbChat: thumbChat) { picked in
+                FileGrid(files: files, current: index, load: load, fetch: fetch, thumbChat: thumbChat) { picked in
                     index = picked
                     showGrid = false
                 }
@@ -65,6 +84,26 @@ struct ChatFileViewer: View {
                 saving = nil
             }
         }
+    }
+
+    @Environment(\.colorScheme) private var scheme
+
+    private var about: some View {
+        Text(FileTypeTile.line(current))
+            .font(KFont.ui(13, photo ? .medium : .regular, relativeTo: .footnote))
+            .foregroundStyle(photo ? Color.white : Palette.inkFaint)
+            .shadow(color: .black.opacity(photo ? 0.5 : 0), radius: 3)
+    }
+
+    /// Keeps the header and the bar readable over a bright picture.
+    private var shades: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom).frame(height: 150)
+            Spacer(minLength: 0)
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).frame(height: 190)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     private var header: some View {
@@ -231,10 +270,10 @@ private struct KindPage: View {
     var body: some View {
         Group {
             if kind == .other || file.sampleLook != nil || (tried && text == nil) {
-                FilePage(file: file, load: load, fetch: fetch, active: active, ready: ready)
+                FilePage(file: file, load: load, fetch: fetch, active: active, bare: true, ready: ready)
             } else if let text {
                 if kind == .table {
-                    SortableTable(rows: SourceText.csv(text, tab: file.ext.lowercased() == "tsv"))
+                    SortableTable(table: SourceText.csv(text, tab: file.ext.lowercased() == "tsv"))
                 } else {
                     CodePage(text: text, language: file.ext.lowercased())
                 }
@@ -319,87 +358,6 @@ nonisolated enum SourceText {
     }
 }
 
-/// The table viewer: a full table with row numbers; tap a header to sort by it (a gold ↑ or ↓ marks it).
-private struct SortableTable: View {
-    let rows: [[String]]
-    @State private var sortColumn: Int?
-    @State private var ascending = true
-
-    var body: some View {
-        let header = rows.first ?? []
-        let items = sorted(Array(rows.dropFirst()))
-        VStack(alignment: .leading, spacing: 8) {
-            if let sortColumn, sortColumn < header.count {
-                Text("Sorted by \(header[sortColumn])")
-                    .font(KFont.ui(13, .medium, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Palette.ink.opacity(0.08), in: Capsule())
-            }
-            ScrollView([.horizontal, .vertical]) {
-                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                    GridRow {
-                        Text("").frame(width: 36)
-                        ForEach(Array(header.enumerated()), id: \.offset) { column, name in
-                            Button {
-                                if sortColumn == column { ascending.toggle() } else { sortColumn = column; ascending = true }
-                                Haptics.select()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(name).font(KFont.ui(13.5, .semibold, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
-                                    if sortColumn == column {
-                                        Image(systemName: ascending ? "arrow.up" : "arrow.down")
-                                            .font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.goldText)
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 40)
-                            }
-                            .accessibilityLabel("Sort by \(name)")
-                        }
-                    }
-                    ForEach(Array(items.enumerated()), id: \.offset) { number, row in
-                        Divider().gridCellUnsizedAxes(.horizontal)
-                        GridRow {
-                            Text("\(number + 1)")
-                                .font(KFont.ui(12, relativeTo: .caption2)).foregroundStyle(Palette.inkFaint).monospacedDigit()
-                                .frame(width: 36)
-                            ForEach(0..<header.count, id: \.self) { column in
-                                let value = column < row.count ? row[column] : ""
-                                Text(value)
-                                    .font(KFont.ui(14.5, relativeTo: .subheadline))
-                                    .foregroundStyle(Palette.ink)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 38)
-                                    .gridColumnAlignment(TableCard.isNumber(value) ? .trailing : .leading)
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            .kCard(radius: 12)
-        }
-    }
-
-    private func sorted(_ items: [[String]]) -> [[String]] {
-        guard let column = sortColumn else { return items }
-        return items.sorted { a, b in
-            let x = column < a.count ? a[column] : "", y = column < b.count ? b[column] : ""
-            let order: Bool
-            if let dx = Double(x.replacingOccurrences(of: ",", with: "")), let dy = Double(y.replacingOccurrences(of: ",", with: "")) {
-                order = dx < dy
-            } else {
-                order = x.localizedStandardCompare(y) == .orderedAscending
-            }
-            return ascending ? order : !order
-        }
-    }
-}
-
 /// The code viewer: a chip for the language, Wrap lines, then numbered lines with syntax colours.
 private struct CodePage: View {
     let text: String
@@ -451,23 +409,38 @@ private struct FileGrid: View {
     let files: [ChatFile]
     let current: Int
     let load: (ChatFile) async throws -> Data
+    var fetch: ((ChatFile) async throws -> URL)? = nil
     let thumbChat: String?
     let pick: (Int) -> Void
 
     enum Filter: String, CaseIterable, Identifiable { case all = "All", made = "Made here", added = "You added"; var id: String { rawValue } }
     @State private var filter: Filter = .all
+    @State private var selecting = false
+    @State private var picked: Set<Int> = []
+    /// "Getting 2 of 6": reading the files from the desktop before they go out.
+    @State private var getting: (now: Int, of: Int)?
+    @State private var note: String?
+    @State private var sharing: SharedFiles?
+    @State private var saving: [URL] = []
+
+    private struct SharedFiles: Identifiable { let id = UUID(); let urls: [URL] }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("All files")
-                    .font(KFont.ui(20, .semibold, relativeTo: .title3))
-                    .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 26)
+                VStack(spacing: 4) {
+                    Text("All files")
+                        .font(KFont.ui(20, .semibold, relativeTo: .title3))
+                        .foregroundStyle(Palette.ink)
+                    Text(total)
+                        .font(KFont.ui(13, relativeTo: .footnote))
+                        .foregroundStyle(Palette.inkFaint)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 26)
                 HStack(spacing: 8) {
                     ForEach(Filter.allCases) { item in
-                        Button(item.rawValue) { filter = item }
+                        Button("\(item.rawValue) \(files.filter { fits($0, item) }.count)") { filter = item; picked = [] }
                             .font(KFont.ui(14, item == filter ? .semibold : .medium, relativeTo: .footnote))
                             .foregroundStyle(item == filter ? ChatsAccent.ink : Palette.ink)
                             .padding(.horizontal, 14)
@@ -478,7 +451,14 @@ private struct FileGrid: View {
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(shown, id: \.offset) { offset, file in
-                        Button { pick(offset) } label: {
+                        Button {
+                            if selecting {
+                                Haptics.select()
+                                if picked.remove(offset) == nil { picked.insert(offset) }
+                            } else {
+                                pick(offset)
+                            }
+                        } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 FileArt(file: file, load: load, thumbChat: thumbChat)
                                     .frame(height: 110)
@@ -489,26 +469,119 @@ private struct FileGrid: View {
                             }
                             .padding(8)
                             .kCard(radius: 14)
-                            .overlay { if offset == current { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+                            .overlay {
+                                if selecting ? picked.contains(offset) : offset == current {
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if selecting {
+                                    Image(systemName: picked.contains(offset) ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 22, weight: .medium))
+                                        .foregroundStyle(picked.contains(offset) ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(Color.white))
+                                        .background(Color.black.opacity(0.35), in: Circle())
+                                        .padding(14)
+                                }
+                            }
                         }
                         .buttonStyle(PressStyle(scale: 0.97))
+                        .accessibilityAddTraits(selecting && picked.contains(offset) ? .isSelected : [])
                     }
                 }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bar }
         .kDrawer([.large])
+        .sheet(item: $sharing) { FilesShareSheet(urls: $0.urls).presentationDetents([.medium, .large]) }
+        .fileMover(isPresented: Binding(get: { !saving.isEmpty }, set: { if !$0 { saving = [] } }), files: saving) { _ in saving = [] }
+    }
+
+    private var total: String {
+        let size = files.compactMap(\.size).reduce(0, +)
+        let count = files.count == 1 ? "1 file" : "\(files.count) files"
+        return size > 0 ? count + " · " + ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) : count
+    }
+
+    /// The files that go out: the picked ones while selecting, else everything the chip shows.
+    private var going: [ChatFile] { shown.filter { !selecting || picked.contains($0.offset) }.map(\.element) }
+
+    private var bar: some View {
+        VStack(spacing: 8) {
+            if let note {
+                Text(note)
+                    .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 34)
+                    .kGlass(Capsule())
+                    .transition(.opacity)
+            }
+            HStack(spacing: 8) {
+                circle(selecting ? "xmark" : "checkmark", label: selecting ? "Stop selecting" : "Select") {
+                    withAnimation(Motion.snappy) { selecting.toggle(); picked = [] }
+                }
+                circle("square.and.arrow.down", label: selecting ? "Save \(going.count) to Files" : "Save all to Files") { send { saving = $0 } }
+                    .disabled(going.isEmpty || getting != nil)
+                Button { send { sharing = SharedFiles(urls: $0) } } label: {
+                    HStack(spacing: 8) {
+                        if getting != nil { ProgressView().tint(Palette.ink) }
+                        Text(getting.map { "Getting \($0.now) of \($0.of)" } ?? (selecting ? (picked.isEmpty ? "Choose files" : "Share \(picked.count)") : "Share all \(going.count)"))
+                            .monospacedDigit()
+                    }
+                    .font(KFont.ui(16, .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Palette.ink.opacity(0.1), in: Capsule())
+                }
+                .disabled(going.isEmpty || getting != nil)
+            }
+            .buttonStyle(PressStyle(scale: 0.95))
+            .padding(6)
+            .kGlass(Capsule())
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .animation(Motion.snappy, value: note)
+    }
+
+    private func circle(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .background(Palette.ink.opacity(0.08), in: Circle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func send(_ out: @escaping ([URL]) -> Void) {
+        let files = going
+        guard !files.isEmpty, getting == nil else { return }
+        Haptics.tap()
+        note = nil
+        getting = (1, files.count)
+        Task {
+            let made = await FilesOut.collect(files, load: load, fetch: fetch) { getting = ($0, files.count) }
+            getting = nil
+            note = FilesOut.missedLine(made.missed, of: files.count)
+            if !made.urls.isEmpty { out(made.urls) }
+        }
+    }
+
+    private func fits(_ file: ChatFile, _ filter: Filter) -> Bool {
+        let made = file.id.hasPrefix("/generated-files/") || file.id.hasPrefix("/generated-images/")
+        switch filter {
+        case .all: return true
+        case .made: return made
+        case .added: return !made
+        }
     }
 
     private var shown: [(offset: Int, element: ChatFile)] {
-        Array(files.enumerated()).filter { _, file in
-            let made = file.id.hasPrefix("/generated-files/") || file.id.hasPrefix("/generated-images/")
-            switch filter {
-            case .all: return true
-            case .made: return made
-            case .added: return !made
-            }
-        }
+        Array(files.enumerated()).filter { fits($0.element, filter) }
     }
 }

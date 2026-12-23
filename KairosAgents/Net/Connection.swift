@@ -482,6 +482,7 @@ final class Connection {
         stream.stop()
         TabsStore.shared.forget()
         UnsentText.shared.erase()
+        WaitingText.shared.erase()
         client = nil
         desktop = nil
         Keychain.delete(account: Connection.tokenAccount)

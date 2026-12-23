@@ -332,6 +332,9 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
     var choices: [Choice] = []
     var questions: [Question] = []
     var expiresAt: Date?
+
+    /// "Run a command?" has the terminal's mark.
+    var isCommand: Bool { title.localizedCaseInsensitiveContains("command") }
 }
 
 /// What the person picked for one question: options, and optionally their own words.

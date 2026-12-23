@@ -701,6 +701,60 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(openDraft, within: 8), "A sent reply still offers its draft")
     }
 
+    /// A message sent while the desktop is away waits with a dashed edge, then goes by itself and is answered.
+    @MainActor
+    func testMessageWaitsForDesktop() {
+        open("-kScreen", "openlong", "-kDeskAway", "45")
+        let app = XCUIApplication()
+        XCTAssertTrue(text("Your desktop is offline").waitForExistence(timeout: 25), "The chat does not say the desktop is away")
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Add Saturday hours to the site too")
+        app.buttons["Send"].firstMatch.tap()
+        let waits = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add Saturday hours to the site too. Sends when it's back")).firstMatch
+        XCTAssertTrue(waits.waitForExistence(timeout: 6), "The message does not wait")
+        XCTAssertTrue(gone(waits, within: 70), "The message still waits with the desktop back")
+        XCTAssertTrue(text("Add Saturday hours to the site too").waitForExistence(timeout: 5), "The message was lost")
+        XCTAssertFalse(text("Your desktop is offline").exists, "It still says the desktop is away")
+    }
+
+    /// Select, then what the bar offers, in All files.
+    @MainActor
+    func testAllFilesSelect() {
+        open("-kDebugView", "chat.viewer-all")
+        let app = XCUIApplication()
+        XCTAssertTrue(app.buttons["Share all 5"].waitForExistence(timeout: 25), "No Share all")
+        app.buttons["Select"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose files"].waitForExistence(timeout: 5), "Select does nothing")
+        XCTAssertFalse(app.buttons["Choose files"].isEnabled, "Nothing is picked, and it can be shared")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'prices.csv'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'cheapest.py'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Share 2"].waitForExistence(timeout: 5), "Two files are picked")
+        app.buttons["Share 2"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10) || app.staticTexts["2 Documents"].exists, "The share sheet did not open")
+    }
+
+    /// The table: sort by a header, filter, chart.
+    @MainActor
+    func testTableChips() {
+        open("-kDebugView", "chat.viewer-table")
+        let app = XCUIApplication()
+        XCTAssertTrue(app.buttons["Sort by Tune-up"].waitForExistence(timeout: 25), "No table")
+        app.buttons["Sort by Tune-up"].tap()
+        XCTAssertTrue(app.buttons["Sorted by Tune-up"].waitForExistence(timeout: 5), "The chip does not say the sort")
+        let ride = text("Ride Lab"), corner = text("Corner Cycles")
+        XCTAssertLessThan(ride.frame.minY, corner.frame.minY, "$58 is not above $65")
+        app.buttons["Chart"].tap()
+        XCTAssertTrue(gone(app.buttons["Sort by Tune-up"], within: 5), "No chart")
+        sleep(1)
+        app.buttons["Chart"].tap()
+        app.buttons["Filter"].tap()
+        app.textFields.firstMatch.tap()
+        app.textFields.firstMatch.typeText("week")
+        XCTAssertTrue(gone(corner, within: 5), "The filter left every row")
+        XCTAssertTrue(ride.exists, "The filter took the row it should keep")
+    }
+
     /// The model VoiceOver reads in a chat's row on Home (its logo shows), and the row after the model is changed in the chat.
     @MainActor
     func testRowModel() {

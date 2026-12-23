@@ -71,6 +71,7 @@ final class ChatStore {
         let wantSample = connection.usesSampleData
         // The unsent words change hands first: the chats made below read them.
         UnsentText.shared.follow()
+        WaitingText.shared.follow()
         let account = BotsStore.accountKey
         if wantSample != backend.isSample || account != shownAccount {
             shownAccount = account
@@ -102,11 +103,25 @@ final class ChatStore {
         if !wantSample {
             switch connection.state {
             case .connected:
-                Task { await refreshHome() }
+                Task {
+                    await sendWaiting()
+                    await refreshHome()
+                }
             case .signedOut:
                 homeError = "This \(Device.noun) is no longer paired. Pair it again to see your chats."
             default:
                 break
+            }
+        }
+    }
+
+    /// The desktop is back: what was written while it was away goes now, chat by chat.
+    func sendWaiting() async {
+        for place in WaitingText.shared.places {
+            if place.hasPrefix(UnsentText.chat("")) {
+                await modelChat(String(place.dropFirst(UnsentText.chat("").count))).sendWaiting()
+            } else if place.hasPrefix(UnsentText.bot("")) {
+                await botChat(String(place.dropFirst(UnsentText.bot("").count))).sendWaiting()
             }
         }
     }
@@ -493,6 +508,7 @@ final class ChatStore {
         modelChats[chatID] = nil
         deletedChats.insert(chatID)
         UnsentText.shared.set("", at: UnsentText.chat(chatID))
+        WaitingText.shared.clear(UnsentText.chat(chatID))
         runs[chatID] = nil
         withAnimation(Motion.snappy) { conversations.removeAll { $0.id == chatID } }
         refreshHomeSoon()
@@ -783,6 +799,7 @@ final class ModelChatState {
     private(set) var offerAccepted = false
 
     @ObservationIgnored private var keptSteps: [StepLine] = []
+    @ObservationIgnored private var sendingWaiting = false
     /// The desktop holds no model for this chat; `settings` has this phone's default, saved with the next message.
     @ObservationIgnored private var fromDefault = false
     @ObservationIgnored private var loadedOnce = false
@@ -921,6 +938,8 @@ final class ModelChatState {
             loadedOnce = true
             // Paired: read the chat's designs too (each open, and after each turn). Not paired: nothing is read.
             if !isSample { ChatThumbDesigns.shared.refresh(chat: id) }
+            // Left waiting by a try that failed, or by a card: tried again on each open and after each turn.
+            if !waiting.isEmpty, !sendingWaiting { Task { await sendWaiting(loaded: true) } }
         } catch {
             if !loadedOnce { phase = .failed(error.plainWords) } else { notice = error.plainWords }
         }
@@ -1002,6 +1021,17 @@ final class ModelChatState {
         case .ordinary:
             break
         }
+        if isAway, let id {
+            // Files go up to the desktop as they are picked, so a message with files stays in the box.
+            guard tray.isEmpty, tray.preparing == 0 else {
+                if composer.text.isEmpty, !trimmed.isEmpty { composer.filled(trimmed) }
+                notice = Self.filesAwayLine
+                return
+            }
+            WaitingText.shared.add(WaitingText.Item(text: trimmed, spoken: origin == .voice), at: UnsentText.chat(id))
+            if composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed { composer.clear() }
+            return
+        }
         guard let ready = tray.takeForSend() else {
             putBack(text)
             return
@@ -1012,6 +1042,42 @@ final class ModelChatState {
             return
         }
         start(trimmed, attachments: ready, origin: origin)
+    }
+
+    static let filesAwayLine = "Your desktop is offline. Send this with its files once it's back."
+
+    /// The desktop is not answering: a message sent now waits in the chat.
+    var isAway: Bool { WaitingText.shared.away(sample: isSample) }
+    var waiting: [WaitingText.Item] { WaitingText.shared.items(at: id.map(UnsentText.chat)) }
+
+    /// The desktop is back: the first waiting message goes, the rest queue behind its reply. A card that asks comes
+    /// first: words written before it was read never go past it.
+    func sendWaiting(loaded: Bool = false) async {
+        guard let id, !waiting.isEmpty, !isAway, !sendingWaiting else { return }
+        sendingWaiting = true
+        defer { sendingWaiting = false }
+        if !loaded { await load() }
+        let place = UnsentText.chat(id)
+        while phase == .loaded, !isAway, request == nil, !answerer.blocks, let item = WaitingText.shared.items(at: place).first {
+            WaitingText.shared.remove(item.id, at: place)
+            let origin: ApprovalTextOrigin = item.spoken ? .voice : .typed
+            if isBusy {
+                queue.append(QueuedMessage(id: item.id, text: item.text, origin: origin))
+            } else {
+                start(item.text, attachments: [], origin: origin)
+            }
+        }
+    }
+
+    func removeWaiting(_ item: WaitingText.Item) {
+        guard let id else { return }
+        WaitingText.shared.remove(item.id, at: UnsentText.chat(id))
+    }
+
+    /// Take a waiting message back into the box.
+    func editWaiting(_ item: WaitingText.Item) {
+        removeWaiting(item)
+        putBack(item.text)
     }
 
     /// Words answering the card the draft was begun under. The desktop answers it only while it is the one waiting.
@@ -1133,6 +1199,8 @@ final class ModelChatState {
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(attachments)
                 notice = error.plainWords
+                // Nothing will finish and send what waited behind it.
+                if !queue.isEmpty { queuePaused = true }
                 if answerer.bot != nil { await answerer.refresh() }
             }
         }
@@ -1448,6 +1516,7 @@ final class BotChatState {
     var notice: String?
     var restoredDraft: String?
 
+    @ObservationIgnored private var sendingWaiting = false
     @ObservationIgnored private var firstID: String?
     @ObservationIgnored private var leafID: String?
     @ObservationIgnored private var lastID: String?
@@ -1577,6 +1646,7 @@ final class BotChatState {
             loadedOnce = true
             markRead()
             if !isSample { ChatThumbDesigns.shared.refresh(chat: snapshot.threadID) }
+            if !waiting.isEmpty, !sendingWaiting { Task { await sendWaiting(loaded: true) } }
         } catch {
             if !loadedOnce { phase = .failed(error.plainWords) } else { notice = error.plainWords }
         }
@@ -1637,10 +1707,61 @@ final class BotChatState {
     func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !tray.isEmpty, let threadID else { return }
+        if isAway {
+            guard tray.isEmpty, tray.preparing == 0 else {
+                putBack(text)
+                notice = ModelChatState.filesAwayLine
+                return
+            }
+            WaitingText.shared.add(WaitingText.Item(text: trimmed, thread: threadID), at: UnsentText.bot(botID))
+            return
+        }
         guard let ready = tray.takeForSend() else {
             putBack(text)
             return
         }
+        post(trimmed, attachments: ready, in: threadID)
+    }
+
+    var isAway: Bool { WaitingText.shared.away(sample: isSample) }
+    /// Waiting for the desktop in the conversation shown.
+    var waiting: [WaitingText.Item] { WaitingText.shared.items(at: UnsentText.bot(botID)).filter { $0.thread == threadID } }
+
+    /// The desktop is back: each waiting message goes to the conversation it was written in. The desktop keeps a bot's queue.
+    func sendWaiting(loaded: Bool = false) async {
+        let place = UnsentText.bot(botID)
+        guard !WaitingText.shared.items(at: place).isEmpty, !isAway, !sendingWaiting else { return }
+        sendingWaiting = true
+        defer { sendingWaiting = false }
+        if !loaded { await load(thread: threadID ?? WaitingText.shared.items(at: place).first?.thread) }
+        guard phase == .loaded else { return }
+        for item in WaitingText.shared.items(at: place) where !isAway {
+            if item.thread == threadID || item.thread == nil {
+                guard requests.isEmpty, let threadID else { continue }
+                WaitingText.shared.remove(item.id, at: place)
+                await post(item.text, attachments: [], in: threadID).value
+            } else if let thread = item.thread {
+                // Another of its conversations: sent there without leaving the one on screen.
+                WaitingText.shared.remove(item.id, at: place)
+                do {
+                    _ = try await store.source.sendBot(threadID: thread, text: item.text, attachments: [], sendID: item.id, leafID: nil)
+                } catch {
+                    WaitingText.shared.add(item, at: place)
+                    notice = error.plainWords
+                }
+            }
+        }
+    }
+
+    func removeWaiting(_ item: WaitingText.Item) { WaitingText.shared.remove(item.id, at: UnsentText.bot(botID)) }
+
+    func editWaiting(_ item: WaitingText.Item) {
+        removeWaiting(item)
+        putBack(item.text)
+    }
+
+    @discardableResult
+    private func post(_ trimmed: String, attachments ready: [StagedAttachment], in threadID: String) -> Task<Void, Never> {
         let sendID = UUID().uuidString
         let wasBusy = isBusy
         let localID = "local-" + sendID
@@ -1651,7 +1772,7 @@ final class BotChatState {
             entries.removeAll { $0.kind == .status }
             entries.append(BotEntry(id: localID, kind: .mine, text: trimmed, time: Date(), files: ready.map(\.file)))
         }
-        Task {
+        return Task {
             do {
                 let outcome = try await store.source.sendBot(threadID: threadID, text: trimmed, attachments: ready, sendID: sendID, leafID: leafID)
                 if let leaf = outcome.leafID { leafID = leaf }
@@ -1666,7 +1787,7 @@ final class BotChatState {
                 sending = false
                 entries.removeAll { $0.id == localID }
                 queue.removeAll { $0.id == localID }
-                putBack(text)
+                putBack(trimmed)
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(ready)
                 notice = error.plainWords

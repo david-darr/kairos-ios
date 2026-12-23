@@ -22,6 +22,72 @@ struct UserLine: View {
     }
 }
 
+/// A message waiting for the desktop: a dashed edge, and what it waits for. Hold it to change it or take it out.
+struct WaitingLine: View {
+    let text: String
+    let away: Bool
+    let asks: Bool
+    let edit: () -> Void
+    let remove: () -> Void
+    let send: () -> Void
+
+    private var why: String { asks && !away ? "Sends after you answer" : "Sends when it's back" }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            Text(text)
+                .font(KFont.ui(16.5))
+                .foregroundStyle(Palette.inkDim)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Palette.inkFaint, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                .contextMenu {
+                    if !away, !asks { Button("Send now", systemImage: "arrow.up", action: send) }
+                    Button("Edit", systemImage: "pencil", action: edit)
+                    Button("Remove", systemImage: "xmark", role: .destructive, action: remove)
+                }
+                .frame(maxWidth: 310, alignment: .trailing)
+            Label(why, systemImage: "clock")
+                .labelStyle(TightLabel())
+                .font(KFont.ui(13, relativeTo: .footnote))
+                .foregroundStyle(Palette.inkFaint)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(text). \(why)")
+        .accessibilityAction(named: "Edit", edit)
+        .accessibilityAction(named: "Remove", remove)
+    }
+
+    private struct TightLabel: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 5) {
+                configuration.icon.font(.system(size: 11, weight: .medium))
+                configuration.title
+            }
+        }
+    }
+}
+
+/// Under a chat's header while the desktop does not answer.
+struct AwayPill: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().fill(Palette.inkFaint).frame(width: 7, height: 7)
+            Text("Your desktop is offline")
+                .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
+                .foregroundStyle(Palette.ink)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 32)
+        .kGlass(Capsule())
+        .accessibilityElement(children: .combine)
+        .transition(.opacity)
+    }
+}
+
 // MARK: - Live work cards
 
 struct BrowserCard: View {

@@ -1,0 +1,27 @@
+# Chat board parts built last: a waiting message, the viewer, the attach row, the approve card.
+leftover-checks -kDebugView chat.leftover-checks -kSlow YES
+approve -kDebugView chat.approve
+approve-night -kDebugView chat.approve -kAppearance black
+approve-light -kDebugView chat.approve -kAppearance light
+approve-large -kDebugView chat.approve -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+attach -kDebugView chat.media-composer
+attach-night -kDebugView chat.media-composer -kAppearance black
+attach-light -kDebugView chat.media-composer -kAppearance light
+attach-model -kDebugView chat.media-model
+away -kScreen openlong -kDeskAway YES
+away-bot -kScreen bot -kDeskAway YES
+away-light -kScreen openlong -kDeskAway YES -kAppearance light
+table -kDebugView chat.viewer-table
+table-light -kDebugView chat.viewer-table -kAppearance light
+photo -kDebugView chat.viewer-photo
+photo-light -kDebugView chat.viewer-photo -kAppearance light
+pdf -kDebugView chat.viewer-pdf
+pdf-light -kDebugView chat.viewer-pdf -kAppearance light
+several -kDebugView chat.viewer-many
+all -kDebugView chat.viewer-all
+all-night -kDebugView chat.viewer-all -kAppearance black
+all-light -kDebugView chat.viewer-all -kAppearance light
+media-checks -kDebugView chat.media-checks
+media-checks-2 -kDebugView chat.media-checks-2
+media-checks-3 -kDebugView chat.media-checks-3
+media-checks-4 -kDebugView chat.media-checks-4

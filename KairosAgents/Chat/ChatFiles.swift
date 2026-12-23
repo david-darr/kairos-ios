@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftUI
 import UIKit
 import QuickLook
@@ -407,16 +408,27 @@ struct FilePage: View {
     let fetch: ((ChatFile) async throws -> URL)?
     /// On screen or next to it. A page further away shows nothing and holds nothing.
     let active: Bool
+    /// The full-screen viewer: a picture has no card round it, and a PDF is pages on the look's ground.
+    var bare = false
     let ready: (URL) -> Void
 
-    private enum Phase { case loading, image(UIImage), preview(URL), failed(String) }
+    private enum Phase { case loading, image(UIImage), pages(PDFDocument), preview(URL), failed(String) }
+
+    private var paper: Bool {
+        guard bare else { return true }
+        switch phase {
+        case .image, .pages: return false
+        case .loading: return file.kind != .image && file.kind != .pdf
+        case .preview, .failed: return true
+        }
+    }
     @State private var phase: Phase = .loading
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0xF4F1EC))
+            if paper { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0xF4F1EC)) }
             if let look = file.sampleLook {
                 DocumentArt(look: look)
                     .aspectRatio(look == .page ? 0.77 : 1.6, contentMode: .fit)
@@ -426,7 +438,9 @@ struct FilePage: View {
             } else {
                 switch phase {
                 case .loading:
-                    ProgressView().tint(Palette.night)
+                    ProgressView().tint(paper ? Palette.night : Palette.gold)
+                case .pages(let document):
+                    PDFPages(document: document)
                 case .image(let image):
                     Image(uiImage: image)
                         .resizable()
@@ -443,7 +457,7 @@ struct FilePage: View {
                         .onTapGesture(count: 2) {
                             withAnimation(Motion.snappy) { zoom = zoom > 1 ? 1 : 2.5 }
                         }
-                        .padding(6)
+                        .padding(bare ? 0 : 6)
                         .accessibilityHint("Pinch or double tap to zoom")
                 case .preview(let url):
                     QuickLookPreview(url: url)
@@ -463,7 +477,7 @@ struct FilePage: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: paper ? 22 : 0, style: .continuous))
         .task(id: "\(file.id)|\(active)") {
             if active { await open() } else { phase = .loading }
         }
@@ -482,6 +496,8 @@ struct FilePage: View {
             if file.kind == .image, let image = await FilePage.shrink(url) {
                 guard !Task.isCancelled else { return }
                 phase = .image(image)
+            } else if bare, file.kind == .pdf || file.ext == "PDF", let document = PDFPages.open(url) {
+                phase = .pages(document)
             } else {
                 phase = .preview(url)
             }

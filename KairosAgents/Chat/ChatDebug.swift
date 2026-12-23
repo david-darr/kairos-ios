@@ -60,6 +60,9 @@ enum ChatDebug {
 
         // The workspace file reader in each state.
         case let name where name.hasPrefix("file-"): return AnyView(FileReaderPicture(state: String(name.dropFirst(5))))
+        case "leftover-checks": return AnyView(ChecksPage(title: "Waiting, viewer, cards", run: ChatLeftoverChecks.run))
+        case let name where name.hasPrefix("viewer-"): return AnyView(ViewerDebug(look: String(name.dropFirst(7))))
+        case "approve": return AnyView(ApproveDebugChat())
         case "approval-hold": return AnyView(ApprovalTextDebugChat(look: .hold))
         case "approval-offer": return AnyView(ApprovalTextDebugChat(look: .offer))
         case "approval-offer-ended": return AnyView(ApprovalTextDebugChat(look: .ended))

@@ -110,6 +110,7 @@ private struct BotChatScreen: View {
                 }.map(\.id)
             }
             // A card that asks is brought into view, as in a model chat.
+            .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
             .onChange(of: chat.requests.last?.id) { if chat.requests.last != nil { follow.toEnd(proxy) } }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -277,6 +278,13 @@ private struct BotChatScreen: View {
                     onRespond: { chat.respond(request, answers: $0, skip: $1) })
                     .id(request.id)
             }
+            ForEach(chat.waiting) { item in
+                WaitingLine(text: item.text, away: chat.isAway, asks: !chat.requests.isEmpty,
+                            edit: { withAnimation(Motion.snappy) { chat.editWaiting(item) } },
+                            remove: { withAnimation(Motion.snappy) { chat.removeWaiting(item) } },
+                            send: { Task { await chat.sendWaiting() } })
+                    .id("waiting-" + item.id)
+            }
         }
     }
 
@@ -435,6 +443,7 @@ private struct BotChatScreen: View {
                         close: { withAnimation(Motion.snappy) { finding = false; findQuery = "" } })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if chat.isAway { AwayPill() }
         }
         .kClearOfWindowControls()
         .padding(.horizontal, 16)

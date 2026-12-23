@@ -286,6 +286,21 @@ struct CodeBlock: View {
 
 // MARK: - Requests
 
+/// How a card's choices are laid out. Every choice the desktop offers is on the card; the shortest yes is the filled one.
+nonisolated struct RequestChoices: Equatable, Sendable {
+    var no: [PendingRequest.Choice]
+    var yes: PendingRequest.Choice?
+    var lasting: [PendingRequest.Choice]
+
+    init(_ choices: [PendingRequest.Choice]) {
+        no = choices.filter { !$0.allows }
+        let allow = choices.filter(\.allows)
+        yes = allow.first { $0.scope == "once" } ?? allow.first
+        let first = yes?.id
+        lasting = allow.filter { $0.id != first }
+    }
+}
+
 /// An approval or a question from the model or a bot, answered right in the conversation.
 struct RequestCard: View {
     let request: PendingRequest
@@ -294,16 +309,27 @@ struct RequestCard: View {
 
     @State private var answers: [String: QuestionAnswer] = [:]
     @State private var sent = false
+    @State private var wholeTarget = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: request.kind == .question ? "questionmark.bubble" : "checkmark.shield")
-                    .font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 11) {
+                Image(systemName: request.kind == .question ? "questionmark.bubble" : (request.isCommand ? "terminal" : "checkmark.shield"))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.goldText)
-                Text(request.title)
-                    .font(KFont.ui(15.5, .semibold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.ink)
+                    .frame(width: 34, height: 34)
+                    .background(Palette.gold.opacity(0.2), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(request.title)
+                        .font(KFont.ui(16.5, .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if request.kind == .approval {
+                        Text("On your desktop")
+                            .font(KFont.ui(13.5, relativeTo: .footnote))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                }
                 Spacer(minLength: 6)
                 if let expires = request.expiresAt {
                     Text("until \(expires.formatted(date: .omitted, time: .shortened))")
@@ -313,20 +339,24 @@ struct RequestCard: View {
                 }
             }
 
+            if let target = request.target, !target.isEmpty {
+                Text(target)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(wholeTarget ? nil : 4)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.ground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
+                    // What is allowed can be read to its end before it is allowed.
+                    .onTapGesture { withAnimation(Motion.snappy) { wholeTarget.toggle() } }
+                    .accessibilityHint(wholeTarget ? "" : "Tap to read all of it")
+            }
             if !request.detail.isEmpty {
                 Text(request.detail)
                     .font(KFont.ui(15, relativeTo: .subheadline))
                     .foregroundStyle(Palette.inkDim)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let target = request.target, !target.isEmpty {
-                Text(target)
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(4)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             if sent {
@@ -340,38 +370,59 @@ struct RequestCard: View {
                 choices
             }
         }
-        .padding(14)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .kCard(radius: 22, raised: true)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.gold.opacity(0.45), lineWidth: 1))
+        .kCard(radius: 14, raised: true)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.2))
         .animation(Motion.bouncy, value: sent)
-        .onChange(of: request.id) { sent = false; answers = [:] }
+        .onChange(of: request.id) { sent = false; answers = [:]; wholeTarget = false }
     }
 
+    /// No and yes beside each other, yes the wider; any longer-lasting yes is a quiet line under them. Words too long for
+    /// one row (a large text size) stack.
     private var choices: some View {
-        VStack(spacing: 8) {
-            let allow = request.choices.filter(\.allows)
-            let deny = request.choices.filter { !$0.allows }
-            ForEach(Array(allow.enumerated()), id: \.element.id) { index, choice in
-                choiceButton(choice, filled: index == 0)
+        let row = RequestChoices(request.choices)
+        return VStack(spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) {
+                    ForEach(row.no) { choiceButton($0, filled: false).frame(maxWidth: row.yes == nil ? .infinity : 128) }
+                    if let yes = row.yes { choiceButton(yes, filled: true) }
+                }
+                VStack(spacing: 8) {
+                    if let yes = row.yes { choiceButton(yes, filled: true) }
+                    ForEach(row.no) { choiceButton($0, filled: false) }
+                }
             }
-            ForEach(deny) { choice in
-                choiceButton(choice, filled: false)
+            ForEach(row.lasting) { choice in
+                Button { choose(choice) } label: {
+                    Text(choice.label)
+                        .font(KFont.ui(15, .medium, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.inkDim)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle(scale: 0.97))
             }
         }
     }
 
+    private func choose(_ choice: PendingRequest.Choice) {
+        if choice.allows { Haptics.success() } else { Haptics.warning() }
+        sent = true
+        onChoice(choice)
+    }
+
     private func choiceButton(_ choice: PendingRequest.Choice, filled: Bool) -> some View {
-        Button {
-            if choice.allows { Haptics.success() } else { Haptics.warning() }
-            sent = true
-            onChoice(choice)
-        } label: {
+        Button { choose(choice) } label: {
             Text(choice.label)
-                .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(filled ? Palette.onGold : (choice.allows ? Palette.ink : Palette.danger))
+                .font(KFont.ui(16, .semibold, relativeTo: .subheadline))
+                .lineLimit(1)
+                .foregroundStyle(filled ? ChatsAccent.ink : Palette.ink)
+                .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .background(filled ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(Palette.ink.opacity(0.1)), in: Capsule())
+                .background(filled ? AnyShapeStyle(ChatsAccent.fill) : AnyShapeStyle(Palette.ground), in: Capsule())
+                .overlay { if !filled { Capsule().strokeBorder(Palette.line, lineWidth: 1) } }
         }
         .buttonStyle(PressStyle(scale: 0.97))
     }
@@ -550,17 +601,17 @@ struct StagedStrip: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 2) {
                 ForEach(items) { item in
                     chip(item)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
                 if preparing > 0 {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.ink.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ink.opacity(0.08))
                         ProgressView().tint(Palette.inkDim)
                     }
-                    .frame(width: 64, height: 64)
+                    .frame(width: 60, height: 60)
                     .padding(.top, 10)
                     .padding(.trailing, 10)
                     .accessibilityLabel(preparing == 1 ? "Getting 1 item ready" : "Getting \(preparing) items ready")
@@ -579,7 +630,7 @@ struct StagedStrip: View {
                 retry(item)
             }
         } label: {
-            tile(item)
+            if StagedStrip.picture(item.file) != nil { tile(item) } else { fileChip(item) }
         }
         .buttonStyle(PressStyle(scale: 0.95))
         .disabled(!item.isFailed)
@@ -592,11 +643,11 @@ struct StagedStrip: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
-                    // Solid in both looks: it sits on photos and on a file's paper card alike.
-                    .foregroundStyle(Palette.cream)
+                    // Solid in every look: it sits on photos and on a file's chip alike.
+                    .foregroundStyle(Palette.night)
                     .frame(width: 22, height: 22)
-                    .background(Palette.night.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(Palette.cream.opacity(0.7), lineWidth: 1))
+                    .background(Palette.cream, in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.night.opacity(0.25), lineWidth: 1))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -612,13 +663,13 @@ struct StagedStrip: View {
     nonisolated enum TileLayer: Hashable, Sendable {
         /// The photo, or a video's first moment.
         case picture
-        /// A file's type ("PDF") on a paper card.
+        /// A file's type ("PDF").
         case badge
-        /// A file's name under its type.
+        /// A file's name, when nothing else has to be said first.
         case name
         case playBadge
         case progressRing
-        /// "Retry" on a solid pill. It replaces a file's name, so no words ever sit on other words.
+        /// "Retry" on a picture, or a red arrow in place of a file's type. No words ever sit on other words.
         case retry
     }
 
@@ -638,44 +689,83 @@ struct StagedStrip: View {
         return layers
     }
 
-    private func tile(_ item: StagedAttachment) -> some View {
-        let picture = StagedStrip.picture(item.file)
-        let layers = StagedStrip.layers(item, hasPicture: picture != nil)
-        return ZStack {
-            if let picture {
-                Image(uiImage: picture).resizable().scaledToFill()
-            } else {
-                Palette.paper
-            }
-            if picture != nil, item.phase == .uploading { Color.black.opacity(0.4) }
-            if picture != nil, item.isFailed { Color.black.opacity(0.35) }
-            VStack(spacing: 4) {
-                if layers.contains(.badge) {
+    /// A file: its type (the ring while it goes up, an arrow when it did not), its name and a short line.
+    private func fileChip(_ item: StagedAttachment) -> some View {
+        let layers = StagedStrip.layers(item, hasPicture: false)
+        return HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(item.isFailed ? Palette.danger.opacity(0.18) : Palette.gold.opacity(0.14))
+                if layers.contains(.retry) {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.danger)
+                } else if layers.contains(.progressRing) {
+                    Circle().stroke(Palette.ink.opacity(0.2), lineWidth: 3).frame(width: 24, height: 24)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, item.progress))
+                        .stroke(Palette.gold, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(Motion.snappy, value: item.progress)
+                        .frame(width: 24, height: 24)
+                } else {
                     Text(item.file.ext.isEmpty ? "FILE" : String(item.file.ext.prefix(4)))
-                        .font(KFont.ui(10.5, .semibold, relativeTo: .caption2))
-                        .foregroundStyle(Palette.cream)
-                        .padding(.horizontal, 6)
-                        .frame(height: 18)
-                        .background(Palette.night.opacity(0.75), in: Capsule())
+                        .font(KFont.ui(11.5, .semibold, relativeTo: .caption2))
+                        .foregroundStyle(Palette.goldText)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .padding(.horizontal, 3)
                 }
-                if layers.contains(.name) {
-                    Text(item.file.name)
-                        .font(KFont.ui(9.5, .medium, relativeTo: .caption2))
-                        .foregroundStyle(Palette.night)
-                        .lineLimit(layers.contains(.progressRing) ? 1 : 2)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 4)
-                }
+            }
+            .frame(width: 42, height: 42)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.file.name)
+                    .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(StagedStrip.shortLine(item))
+                    .font(KFont.ui(12.5, relativeTo: .caption))
+                    .foregroundStyle(item.isFailed ? Palette.danger : Palette.inkFaint)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: 150, alignment: .leading)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .frame(minHeight: 60)
+        .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(item.isFailed ? Palette.danger : Palette.line, lineWidth: item.isFailed ? 1.5 : 1))
+    }
+
+    /// The faint line under a file's name.
+    nonisolated static func shortLine(_ item: StagedAttachment) -> String {
+        switch item.phase {
+        case .uploading: return "Uploading \(Int((item.progress * 100).rounded()))%"
+        case .failed: return "Not sent. Tap to retry"
+        case .ready:
+            guard let size = item.file.size, size > 0 else { return "Ready" }
+            return ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        }
+    }
+
+    /// A photo, or a video's first moment.
+    private func tile(_ item: StagedAttachment) -> some View {
+        let layers = StagedStrip.layers(item, hasPicture: true)
+        return ZStack {
+            if let picture = StagedStrip.picture(item.file) { Image(uiImage: picture).resizable().scaledToFill() }
+            if item.phase == .uploading { Color.black.opacity(0.4) }
+            if item.isFailed { Color.black.opacity(0.35) }
+            VStack(spacing: 4) {
                 if layers.contains(.progressRing) {
                     ZStack {
-                        Circle().stroke((picture == nil ? Palette.night : Color.white).opacity(0.3), lineWidth: 3)
+                        Circle().stroke(Color.white.opacity(0.3), lineWidth: 3)
                         Circle()
                             .trim(from: 0, to: max(0.04, item.progress))
-                            .stroke(picture == nil ? Palette.night : Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .animation(Motion.snappy, value: item.progress)
                     }
-                    .frame(width: picture == nil ? 18 : 26, height: picture == nil ? 18 : 26)
+                    .frame(width: 26, height: 26)
                 }
                 if layers.contains(.retry) {
                     HStack(spacing: 3) {
@@ -696,10 +786,10 @@ struct StagedStrip: View {
                 }
             }
         }
-        .frame(width: 64, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(width: 60, height: 60)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(item.isFailed ? Palette.danger : Palette.line, lineWidth: item.isFailed ? 1.5 : 1)
         )
     }
