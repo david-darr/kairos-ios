@@ -141,13 +141,13 @@ enum BotRoomFilesChecks {
             }),
             ("room-files.lost", {
                 try await open(MadeUpRoom.on)
-                let (kept, lost) = (try await pick("Prices.txt"), try await pick("Hours.txt"))
+                let (kept, lost) = (try await pick("Prices.txt"), try await pick("Door code.txt"))
                 MadeUpDesk.room { $0.lose(lost) }
                 live.drafts[room] = "The prices"
                 live.send(room)
                 try expect(await waitUntil { live.outgoing.isEmpty }, "still a bubble with Send again: \(String(describing: live.outgoing.first?.state))")
                 try expect(live.drafts[room] == "The prices" && tray.items.map(\.remoteID) == [kept], "in the box: \(live.drafts[room] ?? ""), \(tray.items.map(\.file.name))")
-                try expect(live.lost[room] == "Hours.txt is gone from your desktop. Attach it again.", "says \(live.lost[room] ?? "nothing")")
+                try expect(live.lost[room] == "Door code.txt is gone from your desktop. Attach it again.", "says \(live.lost[room] ?? "nothing")")
                 try expect(live.shownMessages(room).allSatisfy { $0.text != "The prices" }, "it was stored")
                 let before = sends.count
                 live.send(room)
