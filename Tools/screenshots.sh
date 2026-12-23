@@ -134,8 +134,8 @@ if [ "${AREA:-}" = "pickers" ]; then
   exit 0
 fi
 
-# While a tap check runs, write down what the app is doing (its call stacks) when it keeps a processor full for 15 seconds,
-# and when the check itself has said nothing for 14 seconds: the app may then be stuck without working at all.
+# While a tap check runs, write down how much the app works, and what it is doing (its call stacks) when the check has said
+# nothing for 24 seconds: the app may then be stuck, in a loop or without working at all.
 ROUND=0
 hangwatch() {
   local busy=0 taken=0 stalls=0 still=0 size=0 last=0 pid cpu
