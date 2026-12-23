@@ -85,7 +85,20 @@ final class ChatFollow {
     /// A row got much shorter (a list on a card closed up): the place it was read from may be past the end now.
     func shrank(_ id: String) {
         guard let proxy else { return }
-        go(to: id, anchor: .bottom, proxy, animated: false)
+        jumpNumber += 1
+        let number = jumpNumber
+        jumping = true
+        // It closes over a moment, and each step moves what is around it: keep it in view until that is over.
+        Task {
+            for _ in 0..<20 {
+                guard number == jumpNumber else { return }
+                proxy.scrollTo(id == last ? Self.end : id, anchor: .bottom)
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            guard number == jumpNumber else { return }
+            jumping = false
+            if near { following = true }
+        }
     }
 
     // MARK: What happened
