@@ -152,6 +152,19 @@ final class AttachmentTray {
         return nil
     }
 
+    /// A picture that is already on the desktop (one marked in the viewer): it goes with the next message as it is.
+    @discardableResult
+    func addReady(name: String, picture: Data?, remoteID: String) -> Bool {
+        if let fullRefusal {
+            onNotice(fullRefusal)
+            return false
+        }
+        let id = "staged-" + UUID().uuidString
+        let file = ChatFile(id: id, name: name, kind: .image, size: picture?.count, local: picture)
+        items.append(StagedAttachment(id: id, file: file, remoteID: remoteID, phase: .ready, progress: 1))
+        return true
+    }
+
     /// Upload a file that failed, again.
     func retry(_ item: StagedAttachment) {
         guard item.isFailed, files[item.id] != nil, let index = items.firstIndex(where: { $0.id == item.id }) else { return }

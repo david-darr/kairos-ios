@@ -768,6 +768,8 @@ final class ModelChatState {
     private(set) var archivedAt: Double?
     /// Who answers in this chat.
     let answerer = ChatAnswerer()
+    /// The desktop's tools for the pictures this chat made, and the copies they made.
+    let pictures = PictureTools()
     private(set) var contextPercent: Double?
     fileprivate(set) var background: [BackgroundItem] = []
     private(set) var phase: Phase = .idle
@@ -829,6 +831,10 @@ final class ModelChatState {
             if !store.isSample { ChatDefaultModel.fill(&settings) }
         }
         tray.onNotice = { [weak self] words in self?.notice = words }
+        pictures.chat = { [weak self] in
+            guard let self, let id = self.id else { return nil }
+            return self.isSample && self.pictures.standIn == nil ? nil : id
+        }
         answerer.chatID = id
         answerer.reload = { [weak self] in if self?.isBusy == false { await self?.load() } }
         tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
@@ -1443,13 +1449,23 @@ final class ModelChatState {
     /// Every file in the chat, in order, for the viewer: the ones its messages show, then the rest the desktop holds.
     var files: [ChatFile] {
         var seen = Set<String>()
-        return (transcript.flatMap(\.files) + library.files).filter { seen.insert($0.id).inserted }
+        let shown = pictures.placed(transcript.flatMap(\.files).filter { seen.insert($0.id).inserted })
+        seen = Set(shown.map(\.id))
+        return shown + library.files.filter { seen.insert($0.id).inserted }
     }
 
     /// Read when Files in this chat opens. Nothing on a desktop without the route.
     func readLibrary() async {
         guard let id, let read = try? await store.source.chatLibrary(id) else { return }
         library = ChatLibrary.more(read, shown: transcript.flatMap(\.files))
+    }
+
+    /// How many pictures the chat made: the tools are asked for only when there are some. A reply still being written is
+    /// not looked at, so a streamed token costs nothing here.
+    var ownPictures: Int {
+        let saved = entries.reduce(0) { $0 + $1.files.filter(PictureTools.isOwn).count }
+        guard let run, !run.isRunning, run.text.contains("/generated-images/") else { return saved }
+        return saved + 1
     }
 
     func fileData(_ file: ChatFile) async throws -> Data {

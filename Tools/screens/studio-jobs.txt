@@ -8,6 +8,15 @@ jobs-list-parchment -kDebugView make.jobs-list -kAppearance light
 jobs-list-night -kDebugView make.jobs-list -kAppearance black
 jobs-ended -kDebugView make.jobs-ended -kAppearance night
 jobs-retried -kDebugView make.jobs-retried -kAppearance night
+jobs-retry -kDebugView make.jobs-retry -kAppearance night
+jobs-retry-parchment -kDebugView make.jobs-retry -kAppearance light
+jobs-retry-night -kDebugView make.jobs-retry -kAppearance black
+jobs-retry-old -kDebugView make.jobs-retry-old -kAppearance night
+jobs-replanned -kDebugView make.jobs-replanned -kAppearance night
+jobs-replanned-parchment -kDebugView make.jobs-replanned -kAppearance light
+jobs-replanned-night -kDebugView make.jobs-replanned -kAppearance black
+send-checks -kDebugView make.send-checks -kAppearance night
+jobs-checks -kDebugView make.jobs-checks -kAppearance night
 jobs-offline -kDebugView make.jobs-offline -kAppearance night
 jobs-offline-parchment -kDebugView make.jobs-offline -kAppearance light
 jobs-offline-night -kDebugView make.jobs-offline -kAppearance black

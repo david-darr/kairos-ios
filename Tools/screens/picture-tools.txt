@@ -1,0 +1,21 @@
+# The viewer's picture tools: the viewer with them, each tool, the desktop's question, working, refused.
+picture-tools -kDebugView chat.picture-viewer -kAppearance night
+picture-tools-parchment -kDebugView chat.picture-viewer -kAppearance light
+picture-tools-night -kDebugView chat.picture-viewer -kAppearance black
+picture-erase -kDebugView chat.picture-erase -kAppearance night
+picture-erase-parchment -kDebugView chat.picture-erase -kAppearance light
+picture-erase-night -kDebugView chat.picture-erase -kAppearance black
+picture-erase-start -kDebugView chat.picture-erase-start -kAppearance night
+picture-asking -kDebugView chat.picture-erase-asking -kAppearance night
+picture-asking-parchment -kDebugView chat.picture-erase-asking -kAppearance light
+picture-asking-night -kDebugView chat.picture-erase-asking -kAppearance black
+picture-comment -kDebugView chat.picture-comment -kAppearance night
+picture-markup -kDebugView chat.picture-markup -kAppearance night
+picture-resize -kDebugView chat.picture-resize -kAppearance night
+picture-resize-parchment -kDebugView chat.picture-resize -kAppearance light
+picture-resize-night -kDebugView chat.picture-resize -kAppearance black
+picture-background -kDebugView chat.picture-remove_background -kAppearance night
+picture-working -kDebugView chat.picture-remove_background-working -kAppearance night
+picture-failed -kDebugView chat.picture-remove_background-failed -kAppearance night
+picture-checks -kDebugView chat.picture-checks -kAppearance night
+picture-checks-2 -kDebugView chat.picture-checks-2 -kAppearance night

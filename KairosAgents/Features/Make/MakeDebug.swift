@@ -34,6 +34,8 @@ enum MakeDebug {
         case "ref-traits": return host(StudioCreateScreen(sample: true, sampleCase: .refTraits))
         case "ref-trouble": return host(StudioCreateScreen(sample: true, sampleCase: .refTrouble))
         #if DEBUG
+        case "send-checks": return AnyView(ChecksPage(title: "What Send carries", run: StudioSendChecks.run))
+        case "jobs-checks": return AnyView(ChecksPage(title: "Trying a video again", run: StudioJobsChecks.run))
         case "trash-checks": return AnyView(ChecksPage(title: "Recently deleted makes", run: MakeTrashChecks.run))
         #endif
         case "confirm":

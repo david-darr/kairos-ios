@@ -33,6 +33,10 @@ enum ChatDebug {
         // Photos and videos in a chat, and their checks.
         case "media-composer": return AnyView(MediaDebugBotChat(sent: false))
         case "media-sent": return AnyView(MediaDebugBotChat(sent: true))
+        // The viewer's picture tools: pictures, one that can be pressed, and their checks.
+        case "picture-checks": return AnyView(ChecksPage(title: "Picture tools", run: PictureToolsChecks.run))
+        case "picture-checks-2": return AnyView(ChecksPage(title: "Picture tools", page: 2, run: PictureToolsChecks.run))
+        case let name where name.hasPrefix("picture-"): return AnyView(PictureToolsDebug(state: String(name.dropFirst(8))))
         case "media-model": return AnyView(MediaDebugModelChat())
         // Real documents (PDF, text, sheet) in the chat file viewer, through the system preview.
         case "doc-pdf": return AnyView(DocDebugViewer(start: 0))

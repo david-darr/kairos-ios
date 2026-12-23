@@ -959,3 +959,165 @@ extension ChatTapChecks {
         XCTAssertTrue(text("you chose it").waitForExistence(timeout: 30) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'you chose it'")).firstMatch.waitForExistence(timeout: 5), "It did not run again")
     }
 }
+
+/// Studio's Jobs drawer: a creation that failed is tried again. The desktop is made up and answers after a moment.
+extension ChatTapChecks {
+    @MainActor
+    private func openJobs(_ view: String) {
+        open("-kDebugView", view)
+        XCTAssertTrue(text("Winter opening hours").waitForExistence(timeout: 25), "No jobs")
+        sleep(1)
+    }
+
+    @MainActor
+    func testRetryFailedCreation() {
+        openJobs("make.jobs-retry")
+        XCTAssertTrue(text("asks the model again").exists, "It does not say the model is asked")
+        let retry = app.buttons["Retry"].firstMatch
+        XCTAssertTrue(retry.exists, "No Retry")
+        // Two quick taps start one job.
+        retry.doubleTap()
+        XCTAssertTrue(text("Started again. This used your model connection once more.").waitForExistence(timeout: 6), "It did not start")
+        sleep(4)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Planning'")).count, 1, "More than one started")
+        XCTAssertFalse(app.buttons["Retry"].exists, "Retry is still offered")
+    }
+
+    @MainActor
+    func testRetryRefused() {
+        openJobs("make.jobs-retry-refused")
+        app.buttons["Retry"].firstMatch.tap()
+        XCTAssertTrue(text("This video was never made. Send it from Create again.").waitForExistence(timeout: 6), "It does not say why")
+        XCTAssertTrue(app.buttons["Retry"].firstMatch.isEnabled, "Retry stayed off")
+    }
+
+    @MainActor
+    func testRetryOlderDesktop() {
+        openJobs("make.jobs-retry-old")
+        XCTAssertFalse(app.buttons["Retry"].exists, "Offered on a desktop that would not do it")
+    }
+}
+
+/// The viewer's picture tools in a chat, on a made-up desktop that asks first and takes a second to answer.
+extension ChatTapChecks {
+    /// The chat, then its picture full screen.
+    @MainActor
+    private func openPicture(_ view: String = "chat.picture-chat") {
+        open("-kDebugView", view)
+        XCTAssertTrue(text("Here is the window.").waitForExistence(timeout: 25), "No reply")
+        sleep(2)
+        let picture = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Swipe for the next file'")).firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5), "No picture in the chat")
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Back to the chat"].waitForExistence(timeout: 6), "The picture did not open")
+        sleep(2)
+    }
+
+    @MainActor
+    private func pick(_ tool: String) {
+        let tools = app.buttons["Picture tools"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 6), "No picture tools")
+        tools.tap()
+        let one = app.buttons[tool].firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 4), "No \(tool)")
+        sleep(1)
+        one.tap()
+    }
+
+    /// Drag a box over the middle of the picture.
+    @MainActor
+    private func mark() {
+        let canvas = app.descendants(matching: .any)["picture-canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 6), "No picture to mark")
+        sleep(1)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.3))
+            .press(forDuration: 0.1, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6)))
+        sleep(1)
+    }
+
+    /// Mark an area, cancel, mark it again, erase it, and the copy is next to the picture it was made from.
+    @MainActor
+    func testPictureEraseCancelSave() {
+        openPicture()
+        pick("Erase")
+        XCTAssertFalse(app.buttons["Erase"].firstMatch.isEnabled, "Erase is on with nothing marked")
+        mark()
+        XCTAssertTrue(text("Fill in the marked area in a new copy?").exists, "The area was not marked")
+        app.buttons["Erase"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Approve once"].waitForExistence(timeout: 8), "The desktop did not ask")
+        sleep(1)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Save to Files"].waitForExistence(timeout: 6), "Cancel did not go back to the picture")
+        sleep(3)
+        XCTAssertFalse(text("Made a copy").exists, "A copy was made after Cancel")
+        pick("Erase")
+        mark()
+        app.buttons["Erase"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Approve once"].waitForExistence(timeout: 8), "The desktop did not ask again")
+        app.buttons["Approve once"].tap()
+        XCTAssertTrue(text("Made a copy: shop-window-erased.png").waitForExistence(timeout: 10), "No copy")
+        XCTAssertTrue(app.buttons["File 2 of 2. Show all files"].waitForExistence(timeout: 4), "The copy is not next to its source")
+        sleep(1)
+        XCTAssertTrue(app.buttons["Show shop-window.png"].exists, "The original is gone")
+        app.buttons["Back to the chat"].tap()
+        XCTAssertTrue(text("Here is the window.").waitForExistence(timeout: 5))
+        sleep(1)
+    }
+
+    @MainActor
+    func testPictureResize() {
+        openPicture()
+        pick("Resize")
+        let width = app.textFields["picture-width"], height = app.textFields["picture-height"]
+        XCTAssertTrue(width.waitForExistence(timeout: 6), "No sizes")
+        XCTAssertEqual(width.value as? String, "640")
+        sleep(1)
+        width.tap()
+        width.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "320")
+        XCTAssertEqual(height.value as? String, "240", "The height did not follow")
+        app.buttons["Make a copy"].tap()
+        XCTAssertTrue(app.buttons["Approve once"].waitForExistence(timeout: 8), "The desktop did not ask")
+        sleep(1)
+        app.buttons["Approve once"].tap()
+        XCTAssertTrue(text("Made a copy: shop-window-resized.png").waitForExistence(timeout: 10), "No copy")
+    }
+
+    /// A marked area and what to change go on the message. Nothing is sent.
+    @MainActor
+    func testPictureComment() {
+        openPicture()
+        pick("Comment")
+        mark()
+        let note = app.descendants(matching: .any)["picture-note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 4), "No box for the words")
+        note.tap()
+        note.typeText("Make the sun red")
+        app.buttons["Add to message"].tap()
+        XCTAssertTrue(app.buttons["Approve once"].waitForExistence(timeout: 8), "The desktop did not ask")
+        sleep(1)
+        app.buttons["Approve once"].tap()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Make the sun red'")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 12), "The words are not in the reply box")
+        XCTAssertFalse(app.buttons["Approve once"].exists, "The viewer is still open")
+        sleep(2)
+    }
+
+    @MainActor
+    func testPictureRefused() {
+        openPicture("chat.picture-chat-refused")
+        pick("Remove background")
+        XCTAssertTrue(app.buttons["Approve once"].waitForExistence(timeout: 8), "The desktop did not ask")
+        app.buttons["Approve once"].tap()
+        XCTAssertTrue(text("The background is not one plain colour").waitForExistence(timeout: 8), "It does not say why")
+        sleep(1)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Save to Files"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testPictureToolsHidden() {
+        openPicture("chat.picture-chat-off")
+        XCTAssertTrue(app.buttons["Save to Files"].exists)
+        XCTAssertFalse(app.buttons["Picture tools"].exists, "Shown on a desktop without them")
+    }
+}

@@ -27,7 +27,7 @@ enum StudioLastDebug {
     private static func fillJobs(_ state: String) {
         let jobs = StudioJobs.shared
         jobs.sample = true
-        jobs.parts = StudioPartsDTO(studioDrafts: true, studioJobs: true, studioCancel: true, studioSync: true)
+        jobs.parts = StudioPartsDTO(studioDrafts: true, studioStoryboard: true, studioJobs: true, studioCancel: true, studioSync: true)
         jobs.host = "Studio PC"
         jobs.read = true
         jobs.seen = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: Date())
@@ -56,6 +56,19 @@ enum StudioLastDebug {
             let again = job("hours", "render", "master", "9:16", "workprint", elapsed: 6)
             jobs.jobs = [again, checking, done]
             jobs.notes = [again.id: "Started again. No model was asked."]
+        #if DEBUG
+        case "retry", "retry-refused", "retry-old":
+            // A desktop that answers, so Retry can be pressed.
+            let desk = StudioJobsStandIn(state == "retry-refused" ? .refused : .slow, jobs: [StudioJobsStandIn.failed(), done])
+            if state == "retry-old" { desk.version = "2.4.0-beta.1" }
+            jobs.standIn = desk.desk
+            jobs.jobs = desk.jobs
+        case "replanned":
+            let again = StudioJobDTO(id: "again", kind: "create", projectId: "hours", mode: "", aspect: "9:16", state: "planning",
+                                     elapsed: 6, repeats: "old")
+            jobs.jobs = [again, StudioJobsStandIn.failed(), done]
+            jobs.notes = [again.id: "Started again. This used your model connection once more."]
+        #endif
         case "offline":
             jobs.jobs = [checking, waiting]
             jobs.offline = true

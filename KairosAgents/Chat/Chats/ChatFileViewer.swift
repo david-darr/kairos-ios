@@ -11,6 +11,8 @@ import UIKit
 /// Kinds: a CSV is a sortable table with Filter and Chart; code and plain text are numbered lines with colours and a Wrap
 /// lines button; a photo runs edge to edge under dark glass; a PDF is white pages with "Page 1 of 2"; everything else uses
 /// the system preview. A website has its own viewer (ChatsWebsite.swift).
+/// - A picture the chat made also has the desktop's picture tools (PictureTools.swift), in the bar and in •••, when the
+///   desktop says it has them.
 struct ChatFileViewer: View {
     let files: [ChatFile]
     @State var index: Int
@@ -18,10 +20,15 @@ struct ChatFileViewer: View {
     var thumbChat: String? = nil
     var fetch: ((ChatFile) async throws -> URL)? = nil
     let close: () -> Void
+    /// The desktop's picture tools for this chat. nil where the viewer has none.
+    var pictures: PictureTools? = nil
+    /// A marked picture is ready on the desktop: it goes on the message being written, with these words.
+    var attach: ((PictureResultDTO, _ words: String, _ picture: Data?) -> Void)? = nil
     /// Ask about this: the screen puts the file into the reply box.
     let ask: (ChatFile) -> Void
 
-    @State private var shareURL: URL?
+    /// Each file already on this phone's disk, by its id. A page next to the open one is read before it is swiped to.
+    @State private var placedURLs: [String: URL] = [:]
     @State private var copied = false
     @State var showGrid = false
     @State private var saving: URL?
@@ -31,23 +38,31 @@ struct ChatFileViewer: View {
 
     private var photo: Bool { Self.isPhoto(current) }
     private static func isPhoto(_ file: ChatFile) -> Bool { file.kind == .image && !ChatLibrary.isPage(file) }
+    @State private var drawing: PictureToolOpen?
+    @State private var asking: PictureToolOpen?
+    /// The open file's id, so a copy that joins the list never turns the viewer to another file.
+    @State private var openID: String?
 
-    private var current: ChatFile { files[min(max(0, index), files.count - 1)] }
+    /// The chat's files, with the copies the tools made after their source.
+    private var shown: [ChatFile] { pictures?.placed(files) ?? files }
+    private var shareURL: URL? { placedURLs[current.id] }
+    private var tools: [PictureTool] { pictures?.tools(for: current) ?? [] }
+    private var current: ChatFile { shown[min(max(0, index), shown.count - 1)] }
 
     var body: some View {
-        if files.isEmpty {
+        if shown.isEmpty {
             Color.clear.onAppear(perform: close)
         } else {
             GeometryReader { screen in
                 ZStack {
                     TabView(selection: $index) {
-                        ForEach(Array(files.enumerated()), id: \.offset) { offset, file in
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { offset, file in
                             KindPage(file: file, load: load, fetch: fetch, active: abs(offset - index) <= 1) { url in
-                                if offset == index { shareURL = url }
+                                placedURLs[file.id] = url
                             }
                             .padding(Self.isPhoto(file) ? EdgeInsets() : EdgeInsets(
-                                top: screen.safeAreaInsets.top + headerHeight + 6, leading: files.count > 1 ? 22 : 16,
-                                bottom: screen.safeAreaInsets.bottom + barHeight + 6, trailing: files.count > 1 ? 22 : 16))
+                                top: screen.safeAreaInsets.top + headerHeight + 6, leading: shown.count > 1 ? 22 : 16,
+                                bottom: screen.safeAreaInsets.bottom + barHeight + 6, trailing: shown.count > 1 ? 22 : 16))
                             .tag(offset)
                             .accessibilityLabel(file.name)
                         }
@@ -74,9 +89,13 @@ struct ChatFileViewer: View {
             .environment(\.colorScheme, photo ? .dark : scheme)
             .background((photo ? Color.black : Palette.ground).ignoresSafeArea())
             .animation(Motion.snappy, value: index)
-            .onChange(of: index) { shareURL = nil }
+            .onAppear { openID = current.id }
+            .onChange(of: index) { openID = current.id }
+            .onChange(of: shown.map(\.id)) { _, ids in
+                if let openID, let place = ids.firstIndex(of: openID), place != index { index = place }
+            }
             .sheet(isPresented: $showGrid) {
-                FileGrid(files: files, current: index, load: load, fetch: fetch, thumbChat: thumbChat) { picked in
+                FileGrid(files: shown, current: index, load: load, fetch: fetch, thumbChat: thumbChat) { picked in
                     index = picked
                     showGrid = false
                 }
@@ -84,6 +103,40 @@ struct ChatFileViewer: View {
             .fileMover(isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), file: saving) { _ in
                 saving = nil
             }
+            .task { await pictures?.refresh() }
+            .sheet(item: $asking) { open in
+                if let pictures { PictureToolDrawer(open: open, tools: pictures, made: showCopy) }
+            }
+            .fullScreenCover(item: $drawing) { open in
+                if let pictures {
+                    PictureMarkPage(open: open, tools: pictures) { result, words, picture in
+                        if open.tool.attaches { attach?(result, words, picture) } else { showCopy(result) }
+                    }
+                }
+            }
+            .actionNotice(bottom: 72, covering: true)
+        }
+    }
+
+    private func pick(_ tool: PictureTool) {
+        guard let shareURL else { return }
+        Haptics.tap()
+        let open = PictureToolOpen(tool: tool, file: current, url: shareURL)
+        if tool.draws { drawing = open } else { asking = open }
+    }
+
+    /// The new picture is next to the one it was made from: turn to it.
+    private func showCopy(_ made: PictureResultDTO) {
+        guard let url = made.url, let place = shown.firstIndex(where: { $0.id == url }) else { return }
+        Haptics.success()
+        openID = url
+        withAnimation(Motion.snappy) { index = place }
+        ActionNotices.shared.show("Made a copy: \(shown[place].name)", symbol: "checkmark", seconds: 4)
+    }
+
+    @ViewBuilder private var toolButtons: some View {
+        ForEach(tools) { tool in
+            Button(tool.title, systemImage: tool.symbol) { pick(tool) }
         }
     }
 
@@ -131,6 +184,10 @@ struct ChatFileViewer: View {
                 Menu {
                     Button("All files", systemImage: "square.grid.2x2") { showGrid = true }
                     Button("Ask about this", systemImage: "text.bubble") { ask(current) }
+                    if !tools.isEmpty {
+                        Section("Picture tools") { toolButtons }
+                            .disabled(shareURL == nil)
+                    }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }
@@ -148,11 +205,11 @@ struct ChatFileViewer: View {
     @ViewBuilder
     private var bar: some View {
         HStack(spacing: 8) {
-            if files.count > 1 {
+            if shown.count > 1 {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(Array(files.enumerated()), id: \.offset) { offset, file in
+                            ForEach(Array(shown.enumerated()), id: \.offset) { offset, file in
                                 Button {
                                     Haptics.select()
                                     withAnimation(Motion.snappy) { index = offset }
@@ -173,8 +230,9 @@ struct ChatFileViewer: View {
                     .scrollIndicators(.hidden)
                     .onChange(of: index) { withAnimation(Motion.snappy) { proxy.scrollTo(index, anchor: .center) } }
                 }
+                toolsMenu
                 Button { showGrid = true } label: {
-                    Text("\(index + 1) of \(files.count)")
+                    Text("\(index + 1) of \(shown.count)")
                         .font(KFont.ui(14, .semibold, relativeTo: .footnote))
                         .foregroundStyle(Palette.ink)
                         .monospacedDigit()
@@ -182,11 +240,12 @@ struct ChatFileViewer: View {
                         .padding(.horizontal, 12)
                         .frame(height: 44)
                 }
-                .accessibilityLabel("File \(index + 1) of \(files.count). Show all files")
+                .accessibilityLabel("File \(index + 1) of \(shown.count). Show all files")
             } else {
                 circle(copied ? "checkmark" : "doc.on.doc", label: current.kind == .image ? "Copy image" : "Copy", action: copy)
                 circle("square.and.arrow.down", label: "Save to Files", action: save)
                     .disabled(shareURL == nil)
+                toolsMenu
                 Button { ask(current) } label: {
                     Text("Ask about this")
                         .font(KFont.ui(16, .semibold))
@@ -201,6 +260,21 @@ struct ChatFileViewer: View {
         .kGlass(Capsule())
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+
+    /// The desktop's picture tools, only while this picture has some.
+    @ViewBuilder private var toolsMenu: some View {
+        if !tools.isEmpty {
+            Menu { toolButtons } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Palette.ink.opacity(0.08), in: Circle())
+            }
+            .disabled(shareURL == nil)
+            .accessibilityLabel("Picture tools")
+        }
     }
 
     private func circle(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
