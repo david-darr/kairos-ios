@@ -20,6 +20,18 @@ fi
 
 mkdir -p "$OUT"
 
+# The Mac may know a phone it has no simulator of (the SE): make the first one asked for.
+if [ "$DEVICE" != "ipad" ] && [ -n "${IPHONE:-}" ]; then
+  FIRST="${IPHONE%%|*}"
+  if ! xcrun simctl list devices available | grep -qF "    $FIRST ("; then
+    TYPE=$(xcrun simctl list devicetypes | grep -F "$FIRST (com.apple" | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | head -1)
+    NEWEST=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1)
+    if [ -n "$TYPE" ] && [ -n "$NEWEST" ]; then
+      xcrun simctl create "$FIRST" "$TYPE" "$NEWEST" >/dev/null && echo "Made a simulator: $FIRST, $NEWEST" || echo "Could not make $FIRST"
+    fi
+  fi
+fi
+
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
