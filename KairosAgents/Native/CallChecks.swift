@@ -311,7 +311,7 @@ enum CallChecks {
             ("call.live-video-refused", {
                 guard let memory = UserDefaults(suiteName: "call-share-check") else { throw CheckFailed("no memory") }
                 memory.set(true, forKey: CallShare.agreedKey)
-                func turn(_ status: Int, _ json: String) async throws -> (share: CallShare, eye: MadeUpEye) {
+                @MainActor func turn(_ status: Int, _ json: String) async throws -> (share: CallShare, eye: MadeUpEye) {
                     let desk = try DeskStub.client(["POST /api/agent-calls/c1/screen": DeskStub.Answer(status: status, json: json),
                                                     "DELETE /api/agent-calls/c1/screen": DeskStub.Answer(json: #"{"sharing": false}"#)])
                     let eye = MadeUpEye()
@@ -361,7 +361,7 @@ enum CallChecks {
                 try expect(same == nil, "the connection's own model was not known")
                 // As agent_calls.py start: a model off the list is refused, then a ring that is over.
                 let record = try KJSON.decode(CallRecordDTO.self, from: #"{"id": "c1", "parent_id": "s1", "agent_id": "scout", "ended": false, "summary_state": "open", "jobs": []}"#)
-                func open(ring: String?, ringGood: Bool, list: CallSession.Talk?) async throws -> (tried: [String], ringTaken: Bool) {
+                @MainActor func open(ring: String?, ringGood: Bool, list: CallSession.Talk?) async throws -> (tried: [String], ringTaken: Bool) {
                     var tried: [String] = []
                     let made = try await CallSession.openRecord(ring: ring, talk: first, listed: { list }, start: { talk, ring in
                         tried.append(talk.endpoint + (ring == nil ? "" : "+ring"))
