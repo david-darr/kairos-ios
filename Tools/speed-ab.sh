@@ -1,0 +1,47 @@
+#!/bin/bash
+# MEASURING ONLY, never to be merged: this branch against eb9121f on the same Mac and simulator, turn about.
+set -uo pipefail
+UDID="$1"; OUT="$2"; TURNS="${TURNS:-6}"
+BUNDLE="app.kairos-agents.mobile"
+BASE=eb9121f0c9cc1470fe0d47a729a39eeeccc0c5e3
+HERE="$PWD"
+build() {
+  sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
+  "$RUNNER_TEMP/fontenv/bin/python" Tools/build_fonts.py >/dev/null
+  xcodegen generate >/dev/null
+  xcodebuild -project KairosAgents.xcodeproj -scheme KairosAgents -configuration Debug -sdk iphonesimulator \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+    CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep error: build.log | head; exit 1; }
+}
+git fetch --depth 1 origin "$BASE"
+git worktree add "$RUNNER_TEMP/base" "$BASE"
+(cd "$RUNNER_TEMP/base" && build) || exit 1
+build || exit 1
+A="$RUNNER_TEMP/base/build/Build/Products/Debug-iphonesimulator/KairosAgents.app"
+B="$HERE/build/Build/Products/Debug-iphonesimulator/KairosAgents.app"
+docs() { echo "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents"; }
+begin() {
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
+  xcrun simctl install "$UDID" "$1"
+  rm -f "$(docs)"/speed*.log
+  sleep 3
+  PID=$(xcrun simctl launch "$UDID" "$BUNDLE" -onboarded YES -kScreen speed -kAppearance night | awk '{print $2}')
+}
+one() { # app, name
+  begin "$1"
+  for _ in $(seq 1 100); do sleep 2; grep -q DONE "$(docs)/speed.log" 2>/dev/null && break; done
+  cp "$(docs)/speed.log" "$OUT/$2.log" 2>/dev/null || cp "$(docs)/speed-trail.log" "$OUT/$2.stuck.log"
+  echo "== $2"; cat "$OUT/$2.log" 2>/dev/null
+}
+profile() { # app, name: what the main thread does while a chat opens, and while a reply streams
+  begin "$1"
+  until grep -q "home, idle" "$(docs)/speed-trail.log" 2>/dev/null; do sleep 0.1; done
+  sudo sample "$PID" 5 1 -file "$OUT/$2-open.sample.txt" >/dev/null 2>&1
+  until grep -q "a reply streams in" "$(docs)/speed-trail.log" 2>/dev/null; do sleep 0.1; done
+  sudo sample "$PID" 7 1 -file "$OUT/$2-stream.sample.txt" >/dev/null 2>&1
+  sudo chmod a+r "$OUT"/*.sample.txt
+}
+one "$A" warm-up >/dev/null
+for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; done
+profile "$A" before
+profile "$B" after

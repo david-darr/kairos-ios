@@ -82,7 +82,7 @@ jobs:
           grep -E "warning:" build.log | sort -u | head -60 || true
 
       - name: Release build check (unsigned)
-        if: inputs.area != 'chat-taps'
+        if: inputs.area != 'chat-taps' && inputs.area != 'speed'
         run: |
           set -o pipefail
           if ! xcodebuild \

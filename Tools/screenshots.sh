@@ -203,6 +203,8 @@ xcrun simctl privacy "$UDID" grant microphone "$BUNDLE" || true
 xcrun simctl launch "$UDID" "$BUNDLE" -onboarded YES >/dev/null 2>&1 || true
 sleep 12
 
+if [ "${AREA:-}" = "speed" ]; then bash Tools/speed-ab.sh "$UDID" "$OUT"; exit $?; fi
+
 shot() {
   local name="$1"; shift
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
