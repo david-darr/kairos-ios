@@ -632,9 +632,11 @@ extension ChatTapChecks {
         sleep(1)
         sonnet.tap()
         sleep(1)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        // Above the card, which is tall with a model's thinking on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(gone(sonnet, within: 5), "The model card did not close")
         sleep(1)
-        app.buttons["Back"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.tap()
         XCTAssertTrue(row("Model: Claude").waitForExistence(timeout: 10), "The row kept the old model")
         sleep(1)
     }
