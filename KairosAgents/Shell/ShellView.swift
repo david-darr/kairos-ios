@@ -75,7 +75,7 @@ struct ShellView: View {
                 .offset(y: router.barHidden ? 170 : 0)
                 .opacity(router.barHidden ? 0 : 1)
                 .allowsHitTesting(!router.barHidden && !modelUsagePresented)
-                .accessibilityHidden(modelUsagePresented)
+                .accessibilityHidden(modelUsagePresented || router.barHidden)
                 .zIndex(3)
         }
         .overlay {
