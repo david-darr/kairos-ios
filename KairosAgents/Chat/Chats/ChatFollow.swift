@@ -145,11 +145,17 @@ final class ChatFollow {
         go(to: Self.end, anchor: .bottom, proxy, animated: animated)
     }
 
-    /// To one entry (a search match, the first new reply). The end is not wanted any more, unless this lands near it.
+    /// To one entry (a search match). The end is not wanted any more, unless this lands near it.
     func toEntry(_ id: String, anchor: UnitPoint, _ proxy: ScrollViewProxy) {
         following = false
         let new = reveal(id)
         go(to: id, anchor: anchor, proxy, animated: !new)
+    }
+
+    /// To the first words of the first new reply. It is seen then: the next tap goes to the end, not back to these words.
+    func toNew(_ id: String, _ proxy: ScrollViewProxy) {
+        unseenFrom = nil
+        toEntry(id, anchor: .top, proxy)
     }
 
     /// Rows far away have only a guessed height until they are drawn, so one jump can stop short. It is asked again until
@@ -368,7 +374,7 @@ private struct ChatFollowModifier: ViewModifier {
                         let new = follow.unseenFrom.map(replies) ?? []
                         JumpToLatest(streaming: busy, arrived: arrived, newCount: new.count, steps: steps) {
                             if let first = new.first {
-                                follow.toEntry(first, anchor: .top, proxy)
+                                follow.toNew(first, proxy)
                             } else {
                                 follow.toEnd(proxy)
                             }

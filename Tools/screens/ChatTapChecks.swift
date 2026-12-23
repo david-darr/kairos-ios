@@ -148,6 +148,7 @@ final class ChatTapChecks: XCTestCase {
         let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", streamed)).allElementsBoundByIndex.map(\.frame.minY).min() ?? -1
         XCTAssertTrue(first > 60 && first < app.frame.height * 0.45, "The new reply does not start at the top: \(first)")
         XCTAssertTrue(jump.exists, "A long new reply: there is still more below")
+        XCTAssertFalse(new.exists, "It still says the reply is new, though it was opened")
         jump.tap()
         XCTAssertTrue(atEnd(streamed, above: composer), "The second tap did not reach the end")
     }
