@@ -3,7 +3,7 @@
 set -uo pipefail
 UDID="$1"; OUT="$2"; TURNS="${TURNS:-6}"
 BUNDLE="app.kairos-agents.mobile"
-BASE="$(git ls-remote origin area/night-48 | cut -f1)"
+BASE=0112bf313a9fafe1fa624d2dfaff6ff336613c2e
 HERE="$PWD"
 build() {
   sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
