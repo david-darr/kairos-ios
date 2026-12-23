@@ -164,7 +164,11 @@ struct ChatPromptBar<Tray: View>: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
+        // One element of its own: the sign inside goes while the popup is open, and came back to VoiceOver as a bare "plus".
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Add a photo, file or connector")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onPlus() }
     }
 
     private var micButton: some View {
