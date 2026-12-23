@@ -1,0 +1,16 @@
+# Calls: what a phrased reply says, and approving by voice, with a made-up desktop and recogniser (Native/CallVoiceChecks.swift)
+checks -kDebugView native.call-voice-checks
+checks-2 -kDebugView native.call-voice-checks-2
+checks-3 -kDebugView native.call-voice-checks-3
+calls -kDebugView native.call-checks
+calls-2 -kDebugView native.call-checks-2
+listening-brown -kDebugView native.call-approve-listening -kAppearance night
+listening-black -kDebugView native.call-approve-listening -kAppearance black
+listening-light -kDebugView native.call-approve-listening -kAppearance light
+reading-brown -kDebugView native.call-approve-reading -kAppearance night
+unclear-light -kDebugView native.call-approve-unclear -kAppearance light
+approved-black -kDebugView native.call-approve-approved -kAppearance black
+buttons-brown -kDebugView native.call-approve-buttons -kAppearance night
+long-brown -kDebugView native.call-approve-long -kAppearance night
+bot-brown -kDebugView native.call-approve-bot -kAppearance night
+call-live -kDebugView native.call-live

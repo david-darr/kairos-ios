@@ -178,6 +178,24 @@ final class CallSession {
 
     private init() {}
 
+    #if DEBUG
+    /// Answers given on the call screen's card, for the made-up call (CallVoiceChecks.swift).
+    static var debugAnswers: [String] = []
+
+    /// The made-up call reads as a live one: listening, or saying `words`.
+    func debugLive(_ id: UUID?) {
+        callID = id
+        phase = .listening
+        openedAt = Date().addingTimeInterval(-83)
+    }
+
+    func debugSpeak(_ words: String?) {
+        phase = words == nil ? .listening : .speaking
+        caption = words
+        captionIsYou = false
+    }
+    #endif
+
     // MARK: The call center's bridge
 
     /// The audio session is live for this call. A second start for the same call is CallKit giving the audio back.

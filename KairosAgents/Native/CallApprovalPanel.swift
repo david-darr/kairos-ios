@@ -79,6 +79,9 @@ extension CallSession {
     /// The person answered on the call screen's card.
     static func answer(_ request: PendingRequest, _ choice: PendingRequest.Choice, session: CallCenter.Session?,
                        failed: @escaping (String) -> Void) {
+        #if DEBUG
+        debugAnswers.append("\(request.id) \(choice.id)")
+        #endif
         guard let session else { return }
         if session.chatCall, let id = session.chatID {
             ChatStore.shared.modelChat(id).answer(request, choice: choice, failed: failed)
