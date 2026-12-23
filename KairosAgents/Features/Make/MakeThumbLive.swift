@@ -346,6 +346,8 @@ struct MakeThumbPicture: View {
             .padding(.horizontal, compact ? 4 : 7)
             .frame(height: compact ? 16 : 20)
             .background(Color.black.opacity(0.55), in: Capsule())
+            // The video's shape or length stands in the other corner.
+            .padding(.trailing, compact ? 0 : 38)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .padding(compact ? 3 : 8)
     }

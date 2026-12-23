@@ -228,7 +228,7 @@ struct MakeView: View {
                 Button(action: make) {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold))
-                        Text("Make").font(KFont.ui(16, .semibold))
+                        Text("Make").font(KFont.ui(16, .semibold)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(canMake ? Palette.onGold : Palette.inkFaint)
                     .padding(.horizontal, 18)
@@ -512,7 +512,7 @@ struct MakeView: View {
                     Button(action: makeLive) {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold))
-                            Text("Make").font(KFont.ui(16, .semibold))
+                            Text("Make").font(KFont.ui(16, .semibold)).lineLimit(1).fixedSize()
                         }
                         .foregroundStyle(canMakeLive ? Palette.onGold : Palette.inkFaint)
                         .padding(.horizontal, 18)

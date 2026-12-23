@@ -256,18 +256,23 @@ private struct NativeLinksModifier: ViewModifier {
     @Environment(AppRouter.self) private var router
     private var links = NativeLinks.shared
     private var calls = CallCenter.shared
+    @State private var pillRow: CGFloat = 54
 
     func body(content: Content) -> some View {
         @Bindable var calls = calls
         @Bindable var links = links
         content
-            .safeAreaInset(edge: .top, spacing: 0) {
-                // The pill takes its own row so it never covers a screen's header. A Chats call shows instead as
-                // Call B's capsule above the tab bar, or as the call bar in its own chat.
+            // The pill takes its own row so it never covers a screen's header: the whole app moves down under it. A safe
+            // area inset does not do that, the screens inside a navigation stack never hear of it. A Chats call shows
+            // instead as Call B's capsule above the tab bar, or as the call bar in its own chat.
+            .padding(.top, calls.minimizedPlace == .topPill && calls.session != nil ? pillRow : 0)
+            .background { if calls.minimizedPlace == .topPill { Palette.ground.ignoresSafeArea() } }
+            .overlay(alignment: .top) {
                 if calls.minimizedPlace == .topPill, let session = calls.session {
                     CallPill(session: session) { calls.showingCall = true }
                         .padding(.top, 4)
                         .padding(.bottom, 6)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { pillRow = $0 }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
