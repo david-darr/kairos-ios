@@ -751,6 +751,8 @@ final class ModelChatState {
     private(set) var archivedAt: Double?
     /// Who answers in this chat.
     let answerer = ChatAnswerer()
+    /// The desktop's tools for the pictures this chat made, and the copies they made.
+    let pictures = PictureTools()
     private(set) var contextPercent: Double?
     fileprivate(set) var background: [BackgroundItem] = []
     private(set) var phase: Phase = .idle
@@ -810,6 +812,10 @@ final class ModelChatState {
             if !store.isSample { ChatDefaultModel.fill(&settings) }
         }
         tray.onNotice = { [weak self] words in self?.notice = words }
+        pictures.chat = { [weak self] in
+            guard let self, let id = self.id else { return nil }
+            return self.isSample && self.pictures.standIn == nil ? nil : id
+        }
         answerer.chatID = id
         answerer.reload = { [weak self] in if self?.isBusy == false { await self?.load() } }
         tray.knownNames = { [weak self] in self?.entries.flatMap(\.files).map(\.name) ?? [] }
@@ -1373,8 +1379,11 @@ final class ModelChatState {
     /// Every file in the chat, in order, for the viewer.
     var files: [ChatFile] {
         var seen = Set<String>()
-        return transcript.flatMap(\.files).filter { seen.insert($0.id).inserted }
+        return pictures.placed(transcript.flatMap(\.files).filter { seen.insert($0.id).inserted })
     }
+
+    /// How many pictures the chat made: the tools are asked for only when there are some.
+    var ownPictures: Int { transcript.reduce(0) { $0 + $1.files.filter(PictureTools.isOwn).count } }
 
     func fileData(_ file: ChatFile) async throws -> Data {
         if let local = file.local { return local }

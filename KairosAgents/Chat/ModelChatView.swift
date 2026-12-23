@@ -231,8 +231,11 @@ private struct ModelChatScreen: View {
                     }
             } else {
                 ChatFileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData, thumbChat: chat.thumbKey,
-                               fetch: chat.fileURL, close: { viewer = nil }, ask: askAbout)
+                               fetch: chat.fileURL, close: { viewer = nil }, pictures: chat.pictures, attach: attachMarked, ask: askAbout)
             }
+        }
+        .task(id: "\(chat.id ?? "")|\(chat.ownPictures)") {
+            if chat.ownPictures > 0 { await chat.pictures.refresh() }
         }
         .fullScreenCover(item: $openingBot, onDismiss: { Task { await chat.answerer.refresh() } }) { one in
             BotPanelView(bot: store.bot(one.id), tab: one.tab)
@@ -856,7 +859,7 @@ private struct ModelChatScreen: View {
                 MarkdownText(text: entry.text, streaming: entry.streaming)
             }
             if !entry.files.isEmpty {
-                FileStack(files: entry.files, load: chat.fileData, thumbChat: chat.thumbKey) { open($0) }
+                FileStack(files: chat.pictures.placed(entry.files), load: chat.fileData, thumbChat: chat.thumbKey) { open($0) }
             }
             let designs = chat.designCards(for: entry)
             if let key = chat.thumbKey, !designs.isEmpty {
@@ -918,6 +921,18 @@ private struct ModelChatScreen: View {
         chat.typed((before.isEmpty ? "" : before + " ") + "About \(file.name): ")
         Task {
             try? await Task.sleep(for: .milliseconds(450))
+            typing = true
+        }
+    }
+
+    /// A picture marked in the viewer goes on the message, its words in the box. Nothing is sent until the person sends it.
+    private func attachMarked(_ made: PictureResultDTO, words: String, picture: Data?) {
+        guard let id = made.id, chat.tray.addReady(name: made.filename ?? "Marked picture.png", picture: picture, remoteID: id) else { return }
+        viewer = nil
+        let before = chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        chat.typed((before.isEmpty ? "" : before + " ") + words)
+        Task {
+            try? await Task.sleep(for: .milliseconds(650))
             typing = true
         }
     }
