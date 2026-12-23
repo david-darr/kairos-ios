@@ -26,14 +26,15 @@ nonisolated enum CallAnswerWords {
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty }
     }
 
-    static func meant(_ text: String, phrase: String) -> Bool {
+    /// - Parameter asked: the call has just asked the person something else, so only words from the phrase itself count.
+    static func meant(_ text: String, phrase: String, asked: Bool = false) -> Bool {
         let said = words(text), key = words(phrase)
         guard !said.isEmpty, !key.isEmpty else { return false }
         if said.count >= key.count, (0...(said.count - key.count)).contains(where: { Array(said[$0..<($0 + key.count)]) == key }) { return true }
         guard said.count <= most else { return false }
         // The colour or the number was made for this one request; "confirm" alone is an ordinary word.
         if !Set(said).isDisjoint(with: key.filter { $0 != "confirm" }) { return true }
-        return said.allSatisfy(short.contains)
+        return !asked && said.allSatisfy(short.contains)
     }
 }
 
@@ -82,6 +83,8 @@ final class CallApprover {
         let phrase: String
         /// It began while the call was speaking, or too soon after: it may be the call's own voice.
         let own: Bool
+        /// The call had just asked something else: a plain "no" answers that, and must not decline the request.
+        var asked = false
     }
 
     enum Verdict { case answer, other }
@@ -236,10 +239,11 @@ final class CallApprover {
     ///   - from: the first sound kept of it. nil when its beginning was never seen.
     ///   - over: it began over the call's own voice.
     ///   - voiceEnded: when the call last stopped speaking.
-    func spoken(from: Date?, over: Bool, voiceEnded: Date?) -> Spoken? {
+    ///   - asked: the last thing it said was a question.
+    func spoken(from: Date?, over: Bool, voiceEnded: Date?, asked: Bool = false) -> Spoken? {
         guard let phrase, stage == .listening || stage == .checking || deaf else { return nil }
         let own = over || deaf || from.map { from in voiceEnded.map { from < $0.addingTimeInterval(Self.quiet) } ?? false } ?? true
-        return Spoken(offer: offer, phrase: phrase, own: own)
+        return Spoken(offer: offer, phrase: phrase, own: own, asked: asked)
     }
 
     /// Hear one utterance and let the desktop decide. `.other`: it was not an answer, so it goes on as usual.
@@ -251,7 +255,11 @@ final class CallApprover {
             listenAgain(spoken)
             return .other
         }
-        let meant = CallAnswerWords.meant(heard.text, phrase: spoken.phrase)
+        let meant = CallAnswerWords.meant(heard.text, phrase: spoken.phrase, asked: spoken.asked)
+        if spoken.asked, !meant {
+            listenAgain(spoken)
+            return .other
+        }
         // Tapped, muted or gone while it was being recognised: nothing is sent.
         guard offer == spoken.offer, stage == .checking, canHear else {
             listenAgain(spoken)
@@ -285,7 +293,7 @@ final class CallApprover {
     /// Words that were not sent as an answer, now written out by the desktop. True: they were meant as one, so they
     /// stay out of the conversation.
     func keeps(_ text: String, _ spoken: Spoken) -> Bool {
-        guard CallAnswerWords.meant(text, phrase: spoken.phrase) else { return false }
+        guard CallAnswerWords.meant(text, phrase: spoken.phrase, asked: spoken.asked) else { return false }
         if offer == spoken.offer, stage == .listening, canHear { note = Self.words(for: "unclear", phrase: spoken.phrase) }
         return true
     }

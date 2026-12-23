@@ -141,6 +141,13 @@ final class CallSession {
     @ObservationIgnored private var micOpened: Date?
     @ObservationIgnored private var speechBegan: Date?
     @ObservationIgnored private var voiceEnded: Date?
+    /// What is being said now began over the call's own voice.
+    @ObservationIgnored private var overVoice = false
+    @ObservationIgnored private let ear = CallEar()
+    @ObservationIgnored private var earReady = false
+    @ObservationIgnored private var askingEar = false
+    /// The last thing the call said was a question, so a plain "yes" or "no" answers that, not a waiting approval.
+    @ObservationIgnored private var askedLast = false
 
     // The bot's voice: sentences of the reply now playing.
     @ObservationIgnored private var sentences: [CallSentence] = []
@@ -254,11 +261,6 @@ final class CallSession {
 
     /// Whether the words waiting to be sent were typed, spoken, or both (a turn is marked typed only if all were typed).
     private var batchTyped = false
-    /// What is being said now began over the call's own voice.
-    @ObservationIgnored private var overVoice = false
-    @ObservationIgnored private let ear = CallEar()
-    @ObservationIgnored private var earReady = false
-    @ObservationIgnored private var askingEar = false
     private var batchSpoken = false
 
     /// Tell the desktop what Call settings say about this call's transcript. At the start only what differs from the
@@ -541,7 +543,7 @@ final class CallSession {
         active = false
         for task in [setupTask, eventsTask, pollTask, watchTask, approvalTask, turnTask, transcribeTask, flushTimer] { task?.cancel() }
         approver.close()
-        micOpened = nil; speechBegan = nil; voiceEnded = nil
+        micOpened = nil; speechBegan = nil; voiceEnded = nil; askedLast = false
         setupTask = nil; eventsTask = nil; pollTask = nil; watchTask = nil; approvalTask = nil; turnTask = nil; transcribeTask = nil; flushTimer = nil
         for task in chores.values { task.cancel() }
         chores = [:]
@@ -828,7 +830,7 @@ final class CallSession {
             // The segmenter keeps the last 0.46 seconds before the start it reports, but none from before it was open.
             let from = began.map { max($0.addingTimeInterval(-0.46), micOpened ?? .distantPast) }
             audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked,
-                                        approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded)))
+                                        approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded, asked: askedLast)))
             transcribeQueued()
         }
         scheduleFlush()
@@ -1140,6 +1142,7 @@ final class CallSession {
         openingRunning = false
         replyPending = false
         voiceEnded = Date()
+        askedLast = Backchannel.endsInQuestion(sentences.last(where: \.began).map { [$0.raw] } ?? [])
         if approver.stage == .reading {
             approver.readingEnded(whole: !sentences.isEmpty && sentences.allSatisfy(\.began))
         }
