@@ -23,6 +23,9 @@ nonisolated struct BotRoutineLossy<T: Decodable & Sendable>: Decodable, Sendable
     }
 }
 
+nonisolated extension BotRoutineLossy: Equatable where T: Equatable {}
+nonisolated extension BotRoutineLossy: Hashable where T: Hashable {}
+
 // MARK: - Routines
 
 /// One routine as GET /api/bot-routines, GET /api/bot-routines/{id}, POST, PATCH and restore answer it

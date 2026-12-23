@@ -189,6 +189,13 @@ nonisolated enum TranscriptParsing {
                 result.append(card)
                 continue
             }
+            if message.kind == "stopped", message.displayOnly == true {
+                // "You cancelled this.": the message above gets no answer.
+                var line = TranscriptEntry(id: "m\(index)", role: .note, text: content, time: time)
+                line.index = index
+                result.append(line)
+                continue
+            }
             let parsed = body(content, takeDesigns: true)
             var entry = TranscriptEntry(id: "m\(index)", role: .assistant, text: parsed.text, time: time)
             entry.index = index
@@ -197,6 +204,8 @@ nonisolated enum TranscriptParsing {
             entry.designs = parsed.designs
             entry.steps = savedSteps(message.work)
             entry.answeredBy = message.answeredBy
+            entry.pick = message.modelPick?.value
+            entry.runID = message.runId
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
             }

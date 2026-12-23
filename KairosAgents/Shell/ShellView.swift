@@ -236,7 +236,7 @@ enum DebugScreens {
         case "archived": router.push(.archive(nil), on: .home)
         case "archivedchat": router.push(.chat("k-1"), on: .home)
         case "cleanup": router.push(.chat("c-clean"), on: .home)
-        case "botinchat", "botinchat-who", "botinchat-add", "botinchat-more": router.push(.chat("c-garden"), on: .home)
+        case "botinchat", "botinchat-who", "botinchat-add", "botinchat-more", "botinchat-models", "botinchat-why": router.push(.chat("c-garden"), on: .home)
         case "quill", "quill-model", "quill-list", "quill-why": router.push(.bot("quill"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
         // Recorded openings: Home first, then the push, so the recording holds every frame of it.

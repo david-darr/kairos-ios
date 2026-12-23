@@ -56,6 +56,8 @@ enum ChatDebug {
         case "additions-checks": return AnyView(ChecksPage(title: "Archive, bots, models", run: AdditionsChecks.run))
         case "additions-checks-2": return AnyView(ChecksPage(title: "Archive, bots, models", page: 2, run: AdditionsChecks.run))
         case "additions-checks-3": return AnyView(ChecksPage(title: "Archive, bots, models", page: 3, run: AdditionsChecks.run))
+        case "bot-model-checks": return AnyView(ChecksPage(title: "A bot's models in a chat", run: BotChatModelChecks.run))
+        case "bot-model-checks-2": return AnyView(ChecksPage(title: "A bot's models in a chat", page: 2, run: BotChatModelChecks.run))
         case "unsent-checks": return AnyView(ChecksPage(title: "Unsent text", run: UnsentTextChecks.run))
         case "row-model-checks": return AnyView(ChecksPage(title: "Models in the list", run: ChatRowModelChecks.run))
         case "row-model-checks-2": return AnyView(ChecksPage(title: "Models in the list", page: 2, run: ChatRowModelChecks.run))

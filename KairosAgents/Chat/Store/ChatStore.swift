@@ -609,7 +609,10 @@ final class ChatStore {
         case .modelNames:
             modelsChanged()
         case .modelHold(let threadID, let hold):
-            if let threadID { botChat(forThread: threadID)?.holdChanged(hold) }
+            if let threadID {
+                botChat(forThread: threadID)?.holdChanged(hold)
+                modelChats[threadID]?.answerer.holdChanged(hold)
+            }
         }
     }
 
@@ -906,6 +909,8 @@ final class ModelChatState {
                 return result
             }
         }
+        // It waits for a model: its card says so, and no reply is coming yet.
+        if run.status == .stopped, run.text.isEmpty, answerer.hold != nil { return result }
         let parsed = TranscriptParsing.body(run.text)
         var live = TranscriptEntry(id: "live-\(run.turnID)", role: .assistant, text: parsed.text, time: run.startedAt)
         live.steps = run.steps
@@ -915,6 +920,7 @@ final class ModelChatState {
         live.streaming = run.isRunning
         live.control = run.control
         live.answeredBy = run.answeredBy
+        live.pick = run.pick
         switch run.status {
         case .failed: live.failure = run.error ?? "The reply failed. Check the model's connection, or pick another model."
         case .stopped: live.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
@@ -1066,7 +1072,7 @@ final class ModelChatState {
         defer { sendingWaiting = false }
         if !loaded { await load() }
         let place = UnsentText.chat(id)
-        while phase == .loaded, !isAway, request == nil, !answerer.blocks, let item = WaitingText.shared.items(at: place).first {
+        while phase == .loaded, !isAway, request == nil, !answerer.blocks, answerer.hold == nil, let item = WaitingText.shared.items(at: place).first {
             WaitingText.shared.remove(item.id, at: place)
             let origin: ApprovalTextOrigin = item.spoken ? .voice : .typed
             if isBusy {
@@ -1097,7 +1103,7 @@ final class ModelChatState {
             defer { answeringInWords = false }
             do {
                 let answer = try await store.source.sendModel(chatID: id, text: text, attachments: [], requestID: requestID,
-                                                              approvalID: approvalID, origin: .typed, answerBy: nil)
+                                                              approvalID: approvalID, origin: .typed, answerBy: nil, modelKey: nil)
                 switch ApprovalTextRule.reply(to: answer) {
                 case .sent, .answered:
                     // Clear the box unless the person typed more while it went.
@@ -1141,14 +1147,14 @@ final class ModelChatState {
         apply { $0.approval = "Full access" }
     }
 
-    private func start(_ text: String, attachments: [StagedAttachment], origin: ApprovalTextOrigin = .typed) {
+    private func start(_ text: String, attachments: [StagedAttachment], origin: ApprovalTextOrigin = .typed, modelKey: String? = nil) {
         sending = true
         keptSteps = []
         let requestID = UUID().uuidString
         var mine = TranscriptEntry(id: "local-\(requestID)", role: .user, text: text.isEmpty ? "(attachment)" : text, time: Date())
         mine.files = attachments.map(\.file)
         entries.append(mine)
-        let answerBy = answerer.forKairos ? "kairos" : nil
+        let answerBy = modelKey == nil && answerer.forKairos ? "kairos" : nil
         Task {
             do {
                 var chatID = id
@@ -1177,8 +1183,8 @@ final class ModelChatState {
                     fromDefault = false
                 }
                 _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID,
-                                                     approvalID: nil, origin: origin, answerBy: answerBy)
-                answerer.sent()
+                                                     approvalID: nil, origin: origin, answerBy: answerBy, modelKey: modelKey)
+                if modelKey == nil { answerer.sent() }
                 if archivedAt != nil {
                     cameBack()
                     store.letBack()
@@ -1272,6 +1278,40 @@ final class ModelChatState {
         guard !isBusy, let last = entries.last(where: { $0.isUser }) else { return }
         // The failed reply stays in the chat, as on the desktop when a model is switched and the turn continued.
         start(last.text, attachments: [])
+    }
+
+    /// The question this reply answers, while "Run again with" is offered: the newest reply, by the bot that answers here
+    /// and picks its model. A question with files is left out: they cannot be sent again.
+    func questionToRunAgain(_ reply: TranscriptEntry) -> TranscriptEntry? {
+        guard !isBusy, answerer.canChange, answerer.choice != nil, answerer.hold == nil, let bot = reply.answeredBy?.id, bot == answerer.bot?.id,
+              entries.last?.id == reply.id, let question = entries.dropLast().last, question.isUser, question.index != nil,
+              question.files.isEmpty else { return nil }
+        return question
+    }
+
+    /// Answer the newest question again with this model of the bot's list. The old reply goes, so what the desktop would
+    /// refuse is asked first.
+    func runAgain(_ reply: TranscriptEntry, with key: String) async {
+        await answerer.refresh()
+        guard let id, let question = questionToRunAgain(reply), let keep = question.index else {
+            notice = isBusy ? "Wait for the reply to finish." : "This reply cannot run again now."
+            return
+        }
+        guard let model = answerer.choice?.models?.first(where: { $0.key == key }) else {
+            notice = "That model is not on \(answerer.bot?.shownName ?? "the bot")’s list."
+            return
+        }
+        guard model.works else {
+            notice = "\(model.shownName): \(BotModelWords.rowLine(model))."
+            return
+        }
+        do {
+            try await store.source.rewindChat(id, keep: keep)
+            entries = Array(entries.prefix { $0.id != question.id })
+            start(question.text, attachments: [], modelKey: key)
+        } catch {
+            notice = error.plainWords
+        }
     }
 
     // MARK: Requests

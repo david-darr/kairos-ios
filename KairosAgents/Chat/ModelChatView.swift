@@ -118,6 +118,8 @@ private struct ModelChatScreen: View {
     @State private var editing: TranscriptEntry?
     /// The page of the bot that answers here.
     @State private var openingBot: BotOpening?
+    /// Why the bot used the model a reply names.
+    @State private var why: ReplyWhy?
 
     private var store: ChatStore { ChatStore.shared }
 
@@ -145,6 +147,7 @@ private struct ModelChatScreen: View {
                         arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
                         steps: transcript.last?.steps ?? []) { newReplies(since: $0) }
             .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
+            .onChange(of: chat.answerer.hold?.id) { if chat.answerer.hold != nil { follow.toEnd(proxy) } }
             // A card that arrives is brought into view; its second starts only once it is actually on screen.
             .onChange(of: chat.request?.id) {
                 guard chat.request != nil else { return }
@@ -176,6 +179,10 @@ private struct ModelChatScreen: View {
             Text("The model will act on your desktop without asking, also after reading outside content. You can switch back at any time.")
         }
         .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
+        .sheet(item: $why) { one in
+            ModelWhySheet(botID: one.botID, why: one.why, edit: { Task { try? await Task.sleep(for: .milliseconds(450)); openingBot = BotOpening(id: one.botID, tab: .access) } },
+                          runAgain: { key in Task { await chat.runAgain(one.reply, with: key) } }, canEdit: chat.answerer.canChange)
+        }
         .overlay { popupLayer }
         .environment(popups)
         .task { await loadLimit() }
@@ -307,6 +314,13 @@ private struct ModelChatScreen: View {
             case "botinchat-more": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); popup = .more }
             case "botinchat-who": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .bot }
             case "botinchat-add": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .pickBot }
+            case "botinchat-models": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); openModel() }
+            case "botinchat-why":
+                router.debugScreen = nil
+                Task {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    if let reply = chat.transcript.last(where: { $0.pick != nil }) { showWhy(reply) }
+                }
             case "docviewer": router.debugScreen = nil; viewer = ViewerStart(id: 0)
             case "chatfile", "chatfilediff":
                 debugFileDiff = router.debugScreen == "chatfilediff"
@@ -332,7 +346,7 @@ private struct ModelChatScreen: View {
     /// The person can see this chat: the app in front, the screen up, and no sheet or cover over it.
     private var canSeeChat: Bool {
         let covered = showModel || showDetails || confirmFull || showPhotos || showCamera || showFiles
-            || viewer != nil || mediaViewer != nil || openDesign != nil || openingBot != nil || popup != nil || drawer != nil || renaming
+            || viewer != nil || mediaViewer != nil || openDesign != nil || openingBot != nil || popup != nil || drawer != nil || why != nil || renaming
         // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
         // settings, the notification ask.
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
@@ -604,6 +618,38 @@ private struct ModelChatScreen: View {
     }
 
     private struct BotOpening: Identifiable { let id: String; let tab: BotPanelView.Tab }
+    private struct ReplyWhy: Identifiable {
+        let id = UUID()
+        var botID: String
+        var why: ModelWhy
+        var reply: TranscriptEntry
+    }
+
+    private func showWhy(_ reply: TranscriptEntry) {
+        guard let pick = reply.pick, let bot = reply.answeredBy?.id else { return }
+        why = ReplyWhy(botID: bot, why: ModelWhy(pick: pick, runID: reply.runID, canRunAgain: chat.questionToRunAgain(reply) != nil), reply: reply)
+    }
+
+    /// The chat's model, or the list of the bot that picks its own here.
+    private func openModel() {
+        if chat.answerer.choice != nil { drawer = .botModels } else { popup = .model }
+    }
+
+    private func changeBotApproval() {
+        let all = chat.settings.approvals
+        guard all.count > 1, let at = all.firstIndex(of: chat.settings.approval) else {
+            drawer = nil
+            chrome.say("Only an admin of the desktop can give a chat full access.")
+            return
+        }
+        let next = all[(at + 1) % all.count]
+        if next == "Full access" {
+            afterDrawer = .fullAccess
+            drawer = nil
+        } else {
+            chat.apply { $0.approval = next }
+        }
+    }
 
     private func plusChoice(_ choice: ChatPlusMenu.Choice) {
         closePopup()
@@ -658,6 +704,8 @@ private struct ModelChatScreen: View {
                 afterDrawer = .bot(id)
                 drawer = nil
             }
+        case .botModels:
+            ChatBotModelsSheet(answerer: chat.answerer, approval: chat.settings.approval, changeApproval: changeBotApproval)
         case .connectors:
             ConnectorsDrawer(sessionID: chat.id) {
                 afterDrawer = .connectorsSettings
@@ -666,7 +714,7 @@ private struct ModelChatScreen: View {
         }
     }
 
-    private enum AfterDrawer { case open(ChatFile), followUp, connectorsSettings, bot(String) }
+    private enum AfterDrawer { case open(ChatFile), followUp, connectorsSettings, bot(String), fullAccess }
 
     private func runAfterDrawer() {
         guard let next = afterDrawer else { return }
@@ -674,6 +722,7 @@ private struct ModelChatScreen: View {
         switch next {
         case .open(let file): open(file)
         case .followUp: typing = true
+        case .fullAccess: confirmFull = true
         case .bot(let id): openingBot = BotOpening(id: id, tab: .inbox)
         // You has no deep link to one page yet, so Settings opens at its top; Connectors is one tap in.
         case .connectorsSettings: router.sheet = .you
@@ -719,6 +768,13 @@ private struct ModelChatScreen: View {
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
                 ForEach(transcript) { entry in
                     line(entry)
+                }
+                if let hold = chat.answerer.hold {
+                    ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in
+                        Task { await chat.answerer.actOnHold(tail, body) }
+                    }
+                    .id("model-hold")
+                    .transition(.opacity)
                 }
                 if let request = chat.request {
                     RequestCard(
@@ -871,9 +927,12 @@ private struct ModelChatScreen: View {
             ForEach(entry.sources) { source in
                 SourceCard(site: source.site, title: source.title)
             }
+            if let pick = entry.pick, entry.answeredBy?.id != nil, DeskFeatures.shared.has(.modelChoice), !entry.streaming, !entry.text.isEmpty {
+                ModelLine(pick: pick) { showWhy(entry) }.padding(.top, -6)
+            }
             if let failure = entry.failure {
                 FailedCard(reason: failure, canRetry: !chat.isBusy && entry.id == chat.transcript.last?.id,
-                           retry: { chat.retryLast() }, otherModel: { popup = .model })
+                           retry: { chat.retryLast() }, otherModel: openModel)
             } else if !entry.streaming && !entry.text.isEmpty {
                 ReplyFooter(text: entry.text)
             }
@@ -967,7 +1026,8 @@ private struct ModelChatScreen: View {
 
     /// This chat's model is used up (its 5-hour reading at 100%), and the person has not chosen to wait.
     private var limited: LimitShown? {
-        guard !limitWaived else { return nil }
+        // A bot that picks its own models does not wait for the chat's usual one.
+        guard !limitWaived, chat.answerer.choice == nil else { return nil }
         if let limit {
             guard limit.limited == true else { return nil }
             return LimitShown(name: limit.name ?? chat.settings.modelName,
@@ -980,7 +1040,7 @@ private struct ModelChatScreen: View {
     private var chatBottom: some View {
         VStack(spacing: 8) {
             if let limited {
-                LimitCard(shown: limited, use: switchModel, otherModel: { popup = .model },
+                LimitCard(shown: limited, use: switchModel, otherModel: openModel,
                           wait: { withAnimation(Motion.snappy) { limitWaived = true } })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -1027,6 +1087,16 @@ private struct ModelChatScreen: View {
         return "Reply"
     }
 
+    /// The bot's model here when the person set one, "It picks" while it picks, or the chat's own model.
+    private var modelName: String {
+        guard let choice = chat.answerer.choice else { return chat.settings.versionName ?? chat.settings.modelName }
+        return choice.pinnedModel?.shownName ?? "It picks"
+    }
+    private var modelLogo: String? {
+        guard let choice = chat.answerer.choice else { return chat.settings.logo }
+        return choice.pinnedModel.flatMap { ModelLogo.key($0.mark, $0.name) }
+    }
+
     private var inOwnCall: Bool {
         CallCenter.shared.session.map { $0.chatCall && $0.chatID == chat.id } ?? false
     }
@@ -1048,9 +1118,8 @@ private struct ModelChatScreen: View {
                 hasDraft: hasDraft, showsStop: showsStop, stopBeside: buttons.stopBeside, stopping: chat.isStopping,
                 sendDisabled: chat.isStopping || chat.answeringInWords || chat.answerer.blocks,
                 sendLabel: ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard),
-                modelName: chat.settings.versionName ?? chat.settings.modelName,
-                modelEffort: chat.settings.effort.map(ChatSettings.effortWord),
-                modelLogo: chat.settings.logo,
+                modelName: modelName, modelEffort: chat.answerer.choice == nil ? chat.settings.effort.map(ChatSettings.effortWord) : nil,
+                modelLogo: modelLogo,
                 canCall: chat.id != nil && (!chat.isSample || ChatCalls.madeUp) && (ChatCalls.shared.offered || inOwnCall), inCall: inOwnCall, dimmed: limited != nil || chat.answerer.closes,
                 tray: {
                     if !chat.tray.isEmpty {
@@ -1061,7 +1130,7 @@ private struct ModelChatScreen: View {
                     }
                 },
                 onPlus: { Haptics.thud(); popup = .plus },
-                onModel: { Haptics.thud(); popup = .model },
+                onModel: { Haptics.thud(); openModel() },
                 onMic: { Haptics.tap(); Task { await dictation.start() } },
                 onCall: call,
                 onSend: send,

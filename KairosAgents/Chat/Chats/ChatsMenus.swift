@@ -8,7 +8,7 @@ nonisolated enum ChatPopupKind: Hashable, Sendable { case usage, more, plus, mod
 
 /// The drawers (bottom sheets) of a chat.
 nonisolated enum ChatDrawerKind: String, Identifiable, Hashable, Sendable {
-    case files, workspace, project, summary, compact, delete, connectors, bot, pickBot
+    case files, workspace, project, summary, compact, delete, connectors, bot, pickBot, botModels
     var id: String { rawValue }
 }
 

@@ -1121,6 +1121,130 @@ extension ChatTapChecks {
     }
 }
 
+/// A bot that picks its model, answering in an ordinary chat: its own list, a message that waits, and Run again with.
+extension ChatTapChecks {
+    @MainActor
+    private var promptBox: XCUIElement { app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch }
+
+    @MainActor
+    private func write(_ words: String) {
+        XCTAssertTrue(composer.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(1)
+        promptBox.tap()
+        promptBox.typeText(words)
+    }
+
+    @MainActor
+    func testBotChatModelList() {
+        open("-kScreen", "botinchat")
+        write("Hi")
+        let pill = app.buttons["Model: It picks"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "The pill does not say the bot picks")
+        pill.tap()
+        XCTAssertTrue(text("Quill’s models").waitForExistence(timeout: 5), "Not Quill's list")
+        let opus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus 5.6'")).firstMatch
+        XCTAssertTrue(opus.waitForExistence(timeout: 4), "No Opus on the list")
+        XCTAssertFalse(app.buttons["Codex"].exists, "Another connection is offered")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Haiku 5.5'")).firstMatch.exists, "A model not on the list is offered")
+        sleep(1)
+        opus.tap()
+        let set = app.buttons["Model: Opus 5.6"].firstMatch
+        XCTAssertTrue(set.waitForExistence(timeout: 6), "Opus was not set")
+        sleep(1)
+        set.tap()
+        let each = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A model for each job'")).firstMatch
+        XCTAssertTrue(each.waitForExistence(timeout: 5), "No way back to its pick")
+        sleep(1)
+        each.tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 6), "It does not pick again")
+    }
+
+    /// With the bot's choice off, the chat's usual model card and no line under its replies.
+    @MainActor
+    func testBotChatModelsOff() {
+        open("-kScreen", "botinchat", "-kAdditions", "models-gone,garden-answered")
+        write("Hi")
+        XCTAssertFalse(button("model-line").exists, "A model line under the reply")
+        let pill = app.buttons["Model: Sonnet 5.5"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "The pill changed")
+        pill.tap()
+        XCTAssertTrue(app.buttons["Codex"].firstMatch.waitForExistence(timeout: 5), "Not the usual model card")
+        sleep(1)
+    }
+
+    @MainActor
+    func testBotChatWaits() {
+        open("-kScreen", "botinchat", "-kAdditions", "chat-waits-next")
+        write("Write the watering plan.")
+        app.buttons["Send"].firstMatch.tap()
+        let cancel = app.buttons["Cancel the job"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "No waiting card")
+        XCTAssertTrue(app.buttons["Use another model"].exists && app.buttons["Ask Kairos"].exists, "A way on is missing")
+        sleep(1)
+        write("And the pots?")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(labelled("Cancel it to send another").waitForExistence(timeout: 6), "It does not say why")
+        XCTAssertEqual(promptBox.value as? String, "And the pots?", "The words are gone")
+        sleep(1)
+        app.buttons["Back to Home"].firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Raised bed layout'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No chat on Home")
+        sleep(1)
+        for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        row.tap()
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "The card is gone after opening the chat again")
+        sleep(1)
+        cancel.tap()
+        XCTAssertTrue(left(cancel), "The card stayed")
+        XCTAssertTrue(text("You cancelled this.").waitForExistence(timeout: 6), "Nothing says it was cancelled")
+        sleep(1)
+    }
+
+    @MainActor
+    func testBotChatWaitsFix() {
+        open("-kScreen", "botinchat", "-kAdditions", "chat-hold-lost")
+        let sign = app.buttons["Sign in to Claude"].firstMatch
+        XCTAssertTrue(sign.waitForExistence(timeout: 25), "No sign-in on the card")
+        sleep(1)
+        sign.tap()
+        XCTAssertTrue(text("Starting with Sonnet 5.6").waitForExistence(timeout: 6), "It does not start")
+        XCTAssertTrue(button("model-line").waitForExistence(timeout: 30), "No reply")
+        XCTAssertTrue(left(text("Starting with Sonnet 5.6")), "The card stayed after it ran")
+    }
+
+    @MainActor
+    func testBotChatWaitsKairos() {
+        open("-kScreen", "botinchat", "-kAdditions", "chat-hold-limit")
+        let kairos = app.buttons["Ask Kairos"].firstMatch
+        XCTAssertTrue(kairos.waitForExistence(timeout: 25), "No Ask Kairos on the card")
+        sleep(1)
+        kairos.tap()
+        XCTAssertTrue(left(kairos), "The card stayed")
+        XCTAssertTrue(text("Connect your desktop to get a real answer").waitForExistence(timeout: 20), "Kairos did not answer")
+        XCTAssertFalse(button("model-line").exists, "Quill answered")
+    }
+
+    @MainActor
+    func testBotChatRunAgain() {
+        open("-kScreen", "botinchat", "-kAdditions", "garden-answered")
+        let line = button("model-line")
+        XCTAssertTrue(line.waitForExistence(timeout: 25), "No model line under the reply")
+        sleep(1)
+        line.tap()
+        let again = app.buttons["Run again with…"].firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 5), "No Run again")
+        sleep(1)
+        again.tap()
+        let opus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus 5.6'")).firstMatch
+        XCTAssertTrue(opus.waitForExistence(timeout: 5), "No Opus")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Haiku 5.5'")).firstMatch.exists, "A model not on the list is offered")
+        sleep(1)
+        opus.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'you chose it'")).firstMatch.waitForExistence(timeout: 30), "It did not run again")
+        XCTAssertFalse(text("It is ready. Tomatoes go in first").exists, "The old reply stayed")
+    }
+}
+
 /// Studio's Jobs drawer: a creation that failed is tried again. The desktop is made up and answers after a moment.
 extension ChatTapChecks {
     @MainActor

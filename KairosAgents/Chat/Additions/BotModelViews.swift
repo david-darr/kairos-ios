@@ -373,6 +373,9 @@ struct ModelWhySheet: View {
             withAnimation(Motion.snappy) { facts = read?.facts }
         }
         .task { await BotModels.of(botID).load() }
+        #if DEBUG
+        .task { if ChatsStandIn.opens("why-again") { choosing = true } }
+        #endif
     }
 
     @ViewBuilder
@@ -451,6 +454,8 @@ struct ModelHoldCard: View {
     let hold: BotModelHoldDTO
     let busy: Bool
     let botName: String
+    /// In a chat the bot answers in: Kairos can take the message, and it can always be cancelled.
+    var inChat = false
     /// Try again, use this model, or cancel.
     let act: (String, [String: Any]) -> Void
 
@@ -481,7 +486,7 @@ struct ModelHoldCard: View {
                 link("Back") { showing = false }
             } else {
                 head(BotModelWords.holdSymbol(hold), hold.title ?? "This job is waiting", hold.body ?? "", spinning: hold.state == "going")
-                ForEach(BotModelWords.holdButtons(hold), id: \.self) { button in
+                ForEach(inChat ? BotModelWords.chatHoldButtons(hold) : BotModelWords.holdButtons(hold), id: \.self) { button in
                     if button.quiet { link(button.title) { press(button.act) } } else {
                         wide(button.title, gold: button.gold, busy: button.act == .fix && fixing ) { press(button.act) }
                     }
@@ -541,6 +546,7 @@ struct ModelHoldCard: View {
         switch what {
         case .retry: act("retry", [:])
         case .cancel: act("cancel", [:])
+        case .kairos: act("ask-kairos", [:])
         case .connect: connecting = true
         case .back: showing = false
         case .another:
@@ -576,21 +582,33 @@ struct BotPicksSection: View {
         if chat.choice?.on == true {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "It picks").padding(.horizontal, 4)
-                row(symbol: "arrow.left.arrow.right", mark: nil, "A model for each job", "From \(chat.bot.name)’s list", on: chat.choice?.pinned != true) {
+                PickRow(title: "A model for each job", line: "From \(chat.bot.name)’s list", on: chat.choice?.pinned == nil) {
                     chat.applyModel { $0 = ChatSettings(approvals: [], followsBot: true) }
                 }
                 .kCard(radius: 20)
             }
         }
     }
+}
 
-    private func row(symbol: String, mark: String?, _ title: String, _ line: String, on: Bool, _ run: @escaping () -> Void) -> some View {
+/// A model to choose, or the bot's own pick, with a tick on the one in use.
+struct PickRow: View {
+    /// nil draws the arrows of "it picks".
+    var model: BotListModelDTO? = nil
+    let title: String
+    let line: String
+    let on: Bool
+    let run: () -> Void
+
+    var body: some View {
         Button { Haptics.select(); run() } label: {
             HStack(spacing: 13) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.inkDim).frame(width: 22)
+                if let model { ModelMark(mark: model.mark, name: model.shownName) } else {
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.inkDim).frame(width: 22)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(KFont.ui(16.5, relativeTo: .body)).foregroundStyle(Palette.ink)
-                    Text(line).font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim)
+                    if !line.isEmpty { Text(line).font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.inkDim) }
                 }
                 Spacer(minLength: 6)
                 if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.goldText) }
@@ -601,6 +619,42 @@ struct BotPicksSection: View {
         }
         .buttonStyle(PressStyle(scale: 0.985))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The model of a chat whose bot picks its own: that bot's list and nothing else.
+struct ChatBotModelsSheet: View {
+    let answerer: ChatAnswerer
+    let approval: String
+    let changeApproval: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let name = answerer.bot?.shownName ?? "Bot", choice = answerer.choice
+        PartSheet(title: "\(name)’s models", estimate: 480) {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: "It picks").padding(.horizontal, 4)
+                PickRow(title: "A model for each job", line: "From \(name)’s list", on: choice?.pinned == nil) { choose(nil) }
+                    .kDrawerCard()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: "Always this one").padding(.horizontal, 4)
+                VStack(spacing: 0) {
+                    ForEach(Array((choice?.models ?? []).enumerated()), id: \.element.id) { index, model in
+                        if index > 0 { RowLine(inset: 0) }
+                        PickRow(model: model, title: model.shownName, line: BotModelWords.rowLine(model), on: choice?.pinned == model.key) { choose(model) }
+                    }
+                }
+                .kDrawerCard()
+            }
+            SheetButton(title: "Approve: \(approval)", symbol: "checkmark.shield", action: changeApproval)
+        }
+        .task { await answerer.refresh() }
+    }
+
+    private func choose(_ model: BotListModelDTO?) {
+        dismiss()
+        Task { await answerer.pick(model) }
     }
 }
 

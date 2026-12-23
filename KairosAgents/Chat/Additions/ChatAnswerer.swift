@@ -11,6 +11,10 @@ final class ChatAnswerer {
     /// The next message goes to Kairos, whoever answers here.
     private(set) var forKairos = false
     private(set) var saving = false
+    /// The message here that waits for one of the bot's models, as the desktop last said.
+    private var held: BotModelHoldDTO?
+    private(set) var holdBusy = false
+    @ObservationIgnored private var holdLeaving: Task<Void, Never>?
     /// The bot the person was adding when it failed, for Try again. `.some(nil)` is Kairos.
     @ObservationIgnored private var wanted: ChatBotFace??
     @ObservationIgnored var chatID: String?
@@ -26,11 +30,82 @@ final class ChatAnswerer {
     /// The prompt bar is closed. While a message waits for a busy bot the next one can be written, just not sent.
     var closes: Bool { blocks && bar?.key != "busy" }
 
+    private var picks: Bool { on && DeskFeatures.shared.has(.modelChoice) }
+    /// The bot here picks its model for each message: its own list. nil while it does not, and on a desktop without it.
+    var choice: BotModelChoiceDTO? {
+        guard picks, state?.bot != nil, let choice = state?.modelChoice?.value, choice.on == true else { return nil }
+        return choice
+    }
+    /// The waiting message's card, for the person who may act on it.
+    var hold: BotModelHoldDTO? { picks && canChange && state?.bot != nil ? held : nil }
+
     func take(_ state: ChatAnswererDTO?, faces: [String: ChatBotFace]?) {
         if self.state != state { self.state = state }
         if let faces { self.faces.merge(faces) { _, new in new } }
         if let bot = state?.bot { self.faces[bot.id] = bot }
-        if state?.bot == nil { forKairos = false }
+        if state?.bot == nil {
+            forKairos = false
+            held = nil
+        } else {
+            holdChanged(state?.modelHold?.value)
+        }
+    }
+
+    /// It waits, starts, or no longer waits. "Starting with" stays six seconds, then goes.
+    func holdChanged(_ next: BotModelHoldDTO?) {
+        if next == held || next == nil && held?.state == "going" { return }
+        holdLeaving?.cancel()
+        withAnimation(Motion.snappy) { held = next }
+        guard next?.state == "going" else { return }
+        holdLeaving = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { withAnimation(Motion.snappy) { held = nil } }
+        }
+    }
+
+    /// Try again, use this model, ask Kairos, or cancel the job.
+    func actOnHold(_ tail: String, _ body: [String: Any] = [:]) async {
+        guard let chatID, let now = held, !holdBusy else { return }
+        holdBusy = true
+        defer { holdBusy = false }
+        var problem: String?
+        do {
+            if tail == "ask-kairos" {
+                let _: AnyAnswer = try await ChatsWire.ask("POST", "/api/chat-bot/chats/\(ChatsWire.part(chatID))/ask-kairos", json: [:])
+                holdChanged(nil)
+            } else {
+                let answer: BotHolds.Answer = try await ChatsWire.ask("POST", BotHolds.path(now, tail), json: body)
+                holdChanged(tail == "cancel" ? nil : answer.hold)
+            }
+        } catch {
+            if ChatsWire.isMissing(error) { holdChanged(nil) }
+            problem = ChatsWire.refusal(error) ?? "Could not do that. Try again."
+        }
+        await refresh()
+        await reload()
+        if let problem { ActionNotices.shared.show(problem, failed: true) }
+    }
+
+    /// The person's model here, one of the bot's own. nil: back to the bot's pick.
+    @discardableResult
+    func pick(_ model: BotListModelDTO?) async -> Bool {
+        guard let chatID, !saving else { return false }
+        saving = true
+        defer { saving = false }
+        var body: [String: Any] = ["model_endpoint_id": model?.endpointId ?? NSNull()]
+        if let model {
+            body["effort"] = NSNull()
+            if let id = model.model { body["model_override"] = id }
+        }
+        do {
+            let _: AnyAnswer = try await ChatsWire.ask("POST", "/api/sessions/\(ChatsWire.part(chatID))/model", json: body)
+            await refresh()
+            await reload()
+            return true
+        } catch {
+            ActionNotices.shared.show(ChatsWire.refusal(error) ?? "Could not change the model. Try again.", failed: true)
+            return false
+        }
     }
 
     func face(_ id: String?) -> ChatBotFace? { id.flatMap { faces[$0] } }
