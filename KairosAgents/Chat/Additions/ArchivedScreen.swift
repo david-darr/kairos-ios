@@ -344,7 +344,7 @@ struct AboveBar<Buttons: View>: View {
             HStack(spacing: 8) { line; Spacer(minLength: 4); buttons }
             VStack(alignment: .leading, spacing: 2) {
                 line.padding(.top, 8)
-                HStack(spacing: 8) { Spacer(minLength: 0); buttons }
+                HStack(spacing: 8) { Spacer(minLength: 0); buttons }.padding(.bottom, 7)
             }
         }
         .padding(.leading, 18)

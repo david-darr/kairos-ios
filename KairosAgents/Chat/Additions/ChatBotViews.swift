@@ -26,9 +26,9 @@ struct PartSheet<Content: View>: View {
                             .padding(.horizontal, 52)
                             .accessibilityAddTraits(.isHeader)
                         HStack {
-                            if let left { GlassIconButton(symbol: left.symbol, label: left.label) { Haptics.tap(); left.run() } }
+                            if let left { GlassIconButton(symbol: left.symbol, label: left.label) { Haptics.tap(); left.run() }.modifier(LightSheetEdge(shape: Circle())) }
                             Spacer()
-                            GlassIconButton(symbol: "xmark", label: "Close") { dismiss() }
+                            GlassIconButton(symbol: "xmark", label: "Close") { dismiss() }.modifier(LightSheetEdge(shape: Circle()))
                         }
                     }
                     if let detail {
@@ -82,7 +82,19 @@ struct SheetButton: View {
 private struct GlassUnlessGold: ViewModifier {
     let gold: Bool
     func body(content: Content) -> some View {
-        if gold { content } else { content.kGlass(Capsule(), interactive: true) }
+        if gold { content } else { content.kGlass(Capsule(), interactive: true).modifier(LightSheetEdge(shape: Capsule())) }
+    }
+}
+
+/// On parchment a short sheet is glass too, and glass on glass does not show: its buttons get a fill and a thin edge.
+private struct LightSheetEdge<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .background { if scheme == .light { shape.fill(Palette.surfaceRaised) } }
+            .overlay { if scheme == .light { shape.strokeBorder(Palette.line, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 
@@ -94,10 +106,10 @@ struct KairosFace: View {
 
     var body: some View {
         Circle()
-            .fill(Color(hex: 0xF3E9DA))
+            .fill(Palette.kipBody)
             .overlay {
                 HStack(spacing: size * 0.11) {
-                    ForEach(0..<2, id: \.self) { _ in Capsule().fill(Color(hex: 0x1B1612)).frame(width: size * 0.1, height: size * 0.26) }
+                    ForEach(0..<2, id: \.self) { _ in Capsule().fill(Palette.kipEye).frame(width: size * 0.1, height: size * 0.26) }
                 }
             }
             .frame(width: size, height: size)
