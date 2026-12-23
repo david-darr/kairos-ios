@@ -602,6 +602,43 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// The model named in a chat's row on Home, and the row after the model is changed in the chat.
+    @MainActor
+    func testRowModel() {
+        open("-kScreen", "home")
+        let app = XCUIApplication()
+        func row(_ words: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Weekend trip plan' AND label CONTAINS %@", words)).firstMatch
+        }
+        XCTAssertTrue(row("Model: Qwen local").waitForExistence(timeout: 25), "The row does not say its model")
+        sleep(1)
+        if !row("Model: Qwen local").isHittable { app.swipeUp(velocity: .slow) }
+        row("Model: Qwen local").tap()
+        // The model's pill shows once the box is in use.
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "The chat did not open")
+        sleep(1)
+        field.tap()
+        let pill = app.buttons["Model: Qwen local"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "The chat names another model than its row")
+        sleep(1)
+        pill.tap()
+        let claude = app.buttons["Claude"].firstMatch
+        XCTAssertTrue(claude.waitForExistence(timeout: 5), "No model card")
+        sleep(1)
+        claude.tap()
+        let sonnet = app.buttons["Sonnet 5.5"].firstMatch
+        XCTAssertTrue(sonnet.waitForExistence(timeout: 5), "No models")
+        sleep(1)
+        sonnet.tap()
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(1)
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(row("Model: Sonnet 5.5").waitForExistence(timeout: 10), "The row kept the old model")
+        sleep(1)
+    }
+
     @MainActor
     func testModelsList() {
         open("-kScreen", "quill-model")

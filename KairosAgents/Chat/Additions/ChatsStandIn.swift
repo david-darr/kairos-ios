@@ -264,6 +264,7 @@ final class ChatsStandIn {
                         var item: [String: Any] = ["id": row.id, "title": row.title, "archived_at": row.at, "group": row.group, "with": row.with]
                         item["project"] = row.project
                         item["schedule"] = row.schedule
+                        item["model_endpoint_id"] = ["ep-claude", "ep-codex", "ep-claude", "ep-qwen"][row.title.count % 4]
                         item["bot"] = row.bot.map(Self.faceJSON)
                         return item
                     }]

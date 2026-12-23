@@ -1,15 +1,10 @@
 import SwiftUI
 
-/// The model a chat's row names in the chat lists: the same name and logo as the chat's own prompt bar.
-nonisolated struct ChatRowModel: Hashable, Sendable {
-    var name: String
-    var logo: String?
-
+extension ChatRowModel {
     /// The model settings hold, or nil when none is chosen.
-    init?(_ settings: ChatSettings) {
+    nonisolated init?(_ settings: ChatSettings) {
         guard settings.modelID != nil else { return nil }
-        name = settings.versionName ?? settings.modelName
-        logo = settings.logo
+        self.init(name: settings.versionName ?? settings.modelName, logo: settings.logo)
     }
 
     /// The model of a chat the desktop listed. `version` is the exact model chosen in the chat: nil or empty when none is,

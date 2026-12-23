@@ -23,6 +23,12 @@ nonisolated enum ConversationKind: Hashable, Sendable {
     case model
 }
 
+/// The model a chat's row names in the chat lists: the same name and logo as the chat's own prompt bar (ChatRowModel.swift).
+nonisolated struct ChatRowModel: Hashable, Sendable {
+    var name: String
+    var logo: String?
+}
+
 nonisolated struct Conversation: Identifiable, Hashable, Sendable {
     let id: String
     var kind: ConversationKind
