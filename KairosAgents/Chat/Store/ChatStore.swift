@@ -897,8 +897,23 @@ final class ModelChatState {
 
     /// What the screen draws: the saved messages, then the turn that is running or just ended.
     var transcript: [TranscriptEntry] {
+        let run = run, waits = answerer.hold != nil
+        guard let run else { return entries }
+        // Every row asks for this, several times for each word that arrives: made once, until something in it changes.
+        // Unchanged messages and words are the same storage, so the comparison does not read them through.
+        if let made, made.waits == waits, made.run == run, made.entries == entries { return made.result }
+        let result = transcript(with: run, waits: waits)
+        made = (entries, run, waits, result)
+        timesMade += 1
+        return result
+    }
+
+    @ObservationIgnored private var made: (entries: [TranscriptEntry], run: RunState, waits: Bool, result: [TranscriptEntry])?
+    /// For the checks.
+    @ObservationIgnored private(set) var timesMade = 0
+
+    private func transcript(with run: RunState, waits: Bool) -> [TranscriptEntry] {
         var result = entries
-        guard let run else { return result }
         let lastTalk = result.last { $0.isUser || $0.isAssistant }
         if !run.prompt.isEmpty, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
             // A turn started somewhere else: show its question too.
@@ -910,7 +925,7 @@ final class ModelChatState {
             }
         }
         // It waits for a model: its card says so, and no reply is coming yet.
-        if run.status == .stopped, run.text.isEmpty, answerer.hold != nil { return result }
+        if run.status == .stopped, run.text.isEmpty, waits { return result }
         let parsed = TranscriptParsing.body(run.text)
         var live = TranscriptEntry(id: "live-\(run.turnID)", role: .assistant, text: parsed.text, time: run.startedAt)
         live.steps = run.steps
@@ -1592,7 +1607,8 @@ final class BotChatState {
     @ObservationIgnored private var cardsStamp: ChatCardsStamp?
     @ObservationIgnored private var cardsPlaced: [String: [ChatThumbDesign]] = [:]
     /// What the bot did for the replies that finished while the app was open, by the reply's id.
-    private var finishedWork: [String: (steps: [StepLine], notes: String)] = [:]
+    private var finishedWork: [String: (steps: [StepLine], notes: String)] = [:] { didSet { made = nil } }
+    @ObservationIgnored private var made: (entries: [BotEntry], run: RunState?, result: [BotEntry])?
 
     init(store: ChatStore, botID: String) {
         self.store = store
@@ -1616,7 +1632,17 @@ final class BotChatState {
     }
 
     /// The saved messages, then the reply being written.
+    /// Made once, until something in it changes, as in a model chat.
     var transcript: [BotEntry] {
+        let run = run, work = !finishedWork.isEmpty
+        if run == nil, !work { return entries }
+        if let made, made.run == run, made.entries == entries { return made.result }
+        let result = transcript(with: run)
+        made = (entries, run, result)
+        return result
+    }
+
+    private func transcript(with run: RunState?) -> [BotEntry] {
         var result = entries
         if !finishedWork.isEmpty {
             for index in result.indices {

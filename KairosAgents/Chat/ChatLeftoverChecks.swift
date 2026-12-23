@@ -120,6 +120,27 @@ enum ChatLeftoverChecks {
                 try expect(FilesOut.missedLine(1, of: 5) == "1 file could not be read." && FilesOut.missedLine(0, of: 5) == nil, "words")
                 return names.joined(separator: ", ")
             }),
+            ("reply.made-once-a-change", {
+                let store = ChatStore.shared, chat = store.modelChat("c-zip")
+                await chat.load()
+                let before = store.runs["c-zip"]
+                defer { store.debugSetRun("c-zip", before) }
+                var run = RunState(turnID: "check-once", prompt: "And on Sunday?")
+                store.debugSetRun("c-zip", run)
+                _ = chat.transcript
+                let start = chat.timesMade
+                for part in 1...20 {
+                    run.text += "Word \(part). "
+                    store.debugSetRun("c-zip", run)
+                    // As many rows ask for it as a full page has.
+                    for _ in 0..<60 { try expect(chat.transcript.last?.text.hasSuffix("Word \(part).") == true || chat.transcript.last?.text.hasSuffix("Word \(part). ") == true, "old words at \(part)") }
+                }
+                try expect(chat.timesMade - start == 20, "made \(chat.timesMade - start) times for 20 words")
+                run.status = .done
+                store.debugSetRun("c-zip", run)
+                try expect(chat.transcript.last?.streaming == false, "still arriving after the end")
+                return "20 words, made 20 times"
+            }),
             ("library.what-the-chat-holds", {
                 let chat = ChatStore.shared.modelChat("c-bike")
                 await chat.load()
