@@ -125,7 +125,11 @@ struct MathText: View {
     @Environment(\.displayScale) private var scale
     @Environment(\.windowSize) private var window
 
-    private enum Segment { case words(AttributedString), formula(MathCache.Inline) }
+    private enum Segment {
+        case words(AttributedString)
+        /// `source`: with its marks, as it was written. `link`: the formula is part of a link.
+        case formula(MathCache.Inline, source: String, link: URL?)
+    }
 
     var body: some View {
         let shown = (arriving ? MathScan.holdBack(text) : text) + (cursor ? " ▍" : "")
@@ -133,7 +137,7 @@ struct MathText: View {
         if let segments = segments(of: shown) {
             // A formula with no place to break that is wider than the screen gets its own line and scrolls.
             let room = max(160, window.width - 110)
-            if !oneLine, segments.contains(where: { if case .formula(let f) = $0 { return f.widest > room } else { return false } }) {
+            if !oneLine, segments.contains(where: { if case .formula(let f, _, _) = $0 { return f.widest > room } else { return false } }) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(split(segments, room: room).enumerated()), id: \.offset) { _, part in
                         if part.wide {
@@ -143,8 +147,10 @@ struct MathText: View {
                         }
                     }
                 }
+                .accessibilityRepresentation { Text(spoken(segments)) }
             } else {
                 joined(segments).font(font)
+                    .accessibilityRepresentation { Text(spoken(segments)) }
             }
         } else {
             Text(MarkdownText.inline(shown)).font(font)
@@ -154,7 +160,7 @@ struct MathText: View {
     private func split(_ segments: [Segment], room: CGFloat) -> [(segments: [Segment], wide: Bool)] {
         var out: [(segments: [Segment], wide: Bool)] = []
         for segment in segments {
-            if case .formula(let formula) = segment, formula.widest > room {
+            if case .formula(let formula, _, _) = segment, formula.widest > room {
                 out.append(([segment], true))
             } else if let last = out.last, !last.wide {
                 out[out.count - 1].segments.append(segment)
@@ -165,16 +171,32 @@ struct MathText: View {
         return out
     }
 
-    /// One `Text`: words, and pictures standing on the same baseline, each with its words for VoiceOver.
+    /// The same line for VoiceOver: a picture inside a `Text` is silent, so the formula's words stand in for it. Links stay.
+    private func spoken(_ segments: [Segment]) -> AttributedString {
+        segments.reduce(into: AttributedString()) { line, segment in
+            switch segment {
+            case .words(let words): line += words
+            case .formula(let formula, _, let link):
+                var words = AttributedString(formula.spoken)
+                words.link = link
+                line += words
+            }
+        }
+    }
+
+    /// One `Text`: words, and pictures standing on the same baseline.
     private func joined(_ segments: [Segment]) -> Text {
         var line = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: segments.count)
         for segment in segments {
             switch segment {
             case .words(let words): line.appendInterpolation(Text(words))
-            case .formula(let formula):
-                for (index, piece) in formula.pieces.enumerated() {
-                    line.appendInterpolation(Text(Image(uiImage: piece.image)).baselineOffset(-piece.descent)
-                        .accessibilityLabel(Text(verbatim: index == 0 ? formula.spoken : "")))
+            case .formula(let formula, let source, let link):
+                // The source, too small to see, so copying the text gives the formula as it was written.
+                line.appendInterpolation(Text(verbatim: source).font(.system(size: 0.01)).foregroundStyle(.clear))
+                for piece in formula.pieces {
+                    // A tiny font: the text font's own depth would be added below the picture and push the lines apart.
+                    let picture = Text(Image(uiImage: piece.image)).font(.system(size: 1)).baselineOffset(-piece.descent)
+                    line.appendInterpolation(link == nil ? picture : picture.foregroundStyle(Palette.goldText))
                 }
             }
         }
@@ -219,7 +241,7 @@ struct MathText: View {
                 add(start..<index, before: true)
                 let span = spans[next]
                 if let formula = MathCache.inline(span.tex, block: span.display, size: points, scale: scale) {
-                    out.append(.formula(formula))
+                    out.append(.formula(formula, source: String(c[span.start..<span.end]), link: words[index..<after].link))
                 } else {
                     out.append(.words(MathText.source(span.tex)))
                 }

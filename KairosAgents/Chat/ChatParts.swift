@@ -243,7 +243,9 @@ struct MarkdownText: View {
         }
         if let lines = code {
             let body = lines.joined(separator: "\n")
-            blocks.append(MathScan.isMathFence(language) && arriving ? .mathOpen(body) : fence(body))
+            // "```" and "```ma" may still become a formula: no empty code card flashes first.
+            let starting = lines.isEmpty && ["math", "latex"].contains { $0.hasPrefix(language.lowercased()) }
+            blocks.append(arriving && (starting || MathScan.isMathFence(language)) ? .mathOpen(body) : fence(body))
         }
         flush()
         if let open { blocks.append(.mathOpen(open)) }

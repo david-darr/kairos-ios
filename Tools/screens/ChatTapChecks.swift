@@ -54,7 +54,7 @@ final class ChatTapChecks: XCTestCase {
         return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
     }
 
-    /// A paragraph with a formula: VoiceOver has it in words, the link beside it opens, and the source is not on screen.
+    /// A paragraph with a formula: VoiceOver has it in words, the links beside and around one open, and the source is not on screen.
     @MainActor
     func testMathsSpokenAndLinked() {
         open("-kDebugView", "chat.maths-tap")
@@ -63,11 +63,16 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertFalse(line.label.contains("frac"), line.label)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'the square root of x'")).firstMatch.exists, "The block is not read in words")
         let link = app.links["shown here"].firstMatch
-        XCTAssertTrue(link.exists, "The link is gone")
+        XCTAssertTrue(link.exists, "The link beside the formula is gone")
         link.tap()
         let opened = app.staticTexts["opened"]
         XCTAssertTrue(opened.waitForExistence(timeout: 5))
         XCTAssertEqual(opened.label, "opened https://example.com/area")
+        let around = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'y squared worked out'")).firstMatch
+        XCTAssertTrue(around.exists, "The formula inside a link is not read in words")
+        around.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertEqual(opened.label, "opened https://example.com/steps")
     }
 
     /// Holding a formula of its own copies its source; what copying a paragraph gives is recorded.

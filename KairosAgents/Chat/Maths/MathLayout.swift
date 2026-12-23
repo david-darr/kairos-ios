@@ -6,7 +6,7 @@ import UIKit
 // rules are TeX's, with the distances the font gives.
 
 nonisolated struct MathBox {
-    nonisolated enum Mark { case glyph(CTFont, CGGlyph, stretch: CGFloat), rule(CGSize), slash(CGSize) }
+    nonisolated enum Mark { case glyph(CTFont, CGGlyph, stretch: CGFloat), shape(CGPath), rule(CGSize), slash(CGSize) }
     nonisolated struct Item { var mark: Mark; var at: CGPoint }
 
     var width: CGFloat = 0
@@ -355,6 +355,7 @@ nonisolated struct MathLayout {
         let length = list.reduce(0) { $0 + $1.length * em } - CGFloat(max(0, list.count - 1)) * least
         let extra = list.count > 1 ? max(0, length - target) / CGFloat(list.count - 1) : 0
         var out = MathBox()
+        let whole = CGMutablePath()
         var at: CGFloat = 0
         var low = CGFloat.infinity, high = -CGFloat.infinity
         for (index, part) in list.enumerated() {
@@ -363,8 +364,8 @@ nonisolated struct MathLayout {
                 at -= min(most, least + extra)
             }
             let rect = bounds(part.glyph, font)
-            let spot = upright ? CGPoint(x: 0, y: at - rect.minY) : CGPoint(x: at - rect.minX, y: 0)
-            out.items.append(MathBox.Item(mark: .glyph(font, part.glyph, stretch: 1), at: spot))
+            var move = upright ? CGAffineTransform(translationX: 0, y: at - rect.minY) : CGAffineTransform(translationX: at - rect.minX, y: 0)
+            if let path = CTFontCreatePathForGlyph(font, part.glyph, &move) { whole.addPath(path) }
             at += part.length * em
             if upright {
                 out.width = max(out.width, advance(part.glyph, font))
@@ -372,6 +373,8 @@ nonisolated struct MathLayout {
                 (low, high) = (min(low, rect.minY), max(high, rect.maxY))
             }
         }
+        // One outline, so no seam shows where the parts overlap.
+        out.items = [MathBox.Item(mark: .shape(whole.normalized(using: .winding)), at: .zero)]
         if upright {
             out.ascent = at
         } else {
@@ -412,9 +415,15 @@ nonisolated struct MathLayout {
         out.add(made, x: 0, y: up)
         out.ascent = made.ascent + up
         out.descent = made.descent - up
-        out.width = made.width
+        // An integral's width takes in its lean: the lower limit tucks in under it, the upper one stands past it.
+        out.width = made.width - made.italic
         out.italic = made.italic
         return out
+    }
+
+    private static func isPrime(_ node: MathNode) -> Bool {
+        if case .glyph("′", _, _) = node { return true }
+        return false
     }
 
     private func scripts(_ base: MathNode?, _ sub: MathNode?, _ sup: MathNode?, _ style: MathStyle) throws -> MathBox {
@@ -423,7 +432,16 @@ nonisolated struct MathLayout {
         }
         if case .classed(.op, let inside)? = base, style.level == 0 { return try limits(try box(inside, style), over: sup, under: sub, style) }
         if case .brace(let over, let inside)? = base { return try braced(over, inside, note: over ? sup : sub, other: over ? sub : sup, style) }
+        // The font's prime is already raised: it is set beside the letter at full size, and any power follows it.
+        var sup = sup
+        var primes = 0
+        if let one = sup, MathLayout.isPrime(one) { (primes, sup) = (1, nil) }
+        if case .row(let nodes)? = sup {
+            primes = nodes.prefix(while: MathLayout.isPrime).count
+            if primes > 0 { sup = primes == nodes.count ? nil : .row(Array(nodes.dropFirst(primes))) }
+        }
         let core = try base.map { try box($0, style) } ?? MathBox()
+        let mark = primes > 0 ? try letters("′", style) : MathBox()
         let above = try sup.map { try box($0, style.up) }, below = try sub.map { try box($0, style.down) }
 
         var up: CGFloat = 0, down: CGFloat = 0
@@ -450,8 +468,13 @@ nonisolated struct MathLayout {
         var out = core
         (out.italic, out.single, out.accent) = (0, false, nil)
         var width = core.width
+        for index in 0..<primes {
+            let x = core.width + core.italic + mark.width * CGFloat(index)
+            out.add(mark, x: x)
+            width = max(width, x + mark.width)
+        }
         if let above {
-            let x = core.width + core.italic
+            let x = core.width + core.italic + mark.width * CGFloat(primes)
             out.add(above, x: x, y: up)
             width = max(width, x + above.width + above.italic)
         }
@@ -528,7 +551,7 @@ nonisolated struct MathLayout {
             let bottom = top - sign.height
             x = max(0, distance(.degreeBefore, style) + small.width + distance(.degreeAfter, style))
             let start = max(0, distance(.degreeBefore, style) + (x == 0 ? -distance(.degreeBefore, style) : 0))
-            out.add(small, x: start, y: bottom + face.degree * sign.height + small.descent)
+            out.add(small, x: start, y: bottom + face.degree * sign.height + small.descent + em(style) * 0.08)
         }
         out.add(sign, x: x, y: top - sign.height)
         x += sign.width
@@ -548,7 +571,7 @@ nonisolated struct MathLayout {
     private func around(_ left: String, _ parts: [MathBox], _ middles: [String], _ right: String, _ style: MathStyle) throws -> MathBox {
         let axis = distance(.axis, style)
         let reach = parts.map { max($0.ascent - axis, $0.descent + axis) }.max() ?? 0
-        let target = max(reach * 2 * 0.901, reach * 2 - em(style) * 0.5)
+        let target = max(reach * 2 * 0.95, reach * 2 - em(style) * 0.25)
         func mark(_ text: String) throws -> MathBox {
             if text.isEmpty {
                 var out = MathBox()
@@ -759,6 +782,8 @@ nonisolated struct MathPicture: @unchecked Sendable {
             case .glyph(let font, let glyph, let stretch):
                 var move = CGAffineTransform(a: 1, b: 0, c: 0, d: stretch, tx: item.at.x, ty: item.at.y)
                 if let path = CTFontCreatePathForGlyph(font, glyph, &move) { letters.addPath(path) }
+            case .shape(let path):
+                letters.addPath(path, transform: CGAffineTransform(translationX: item.at.x, y: item.at.y))
             case .rule(let size):
                 rules.addRect(CGRect(origin: item.at, size: size))
             case .slash(let size):
