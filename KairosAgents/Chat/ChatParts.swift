@@ -51,7 +51,7 @@ struct MarkdownText: View {
     private func view(for block: Block, last: Bool) -> some View {
         switch block {
         case .paragraph(let text):
-            MathText(text: text, size: size, arriving: last && streaming, cursor: last && streaming)
+            MathText(text: text, size: size, arriving: last && streaming, cursor: last && streaming, copies: true)
                 .lineSpacing(4)
                 .foregroundStyle(Palette.ink)
                 .tint(Palette.goldText)
