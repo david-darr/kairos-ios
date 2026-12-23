@@ -299,9 +299,7 @@ final class KipLive {
                 if paired {
                     let client = try client()
                     switch answer {
-                    case .done:
-                        if let id = notice.reminderId { try await client.kipReminderDone(id) }
-                        try await client.kipInboxHide(notice.key)
+                    case .done: try await client.kipInboxDone(notice)
                     case .later: try await client.kipInboxSnooze(notice.key, minutes: 180)
                     case .hide: try await client.kipInboxHide(notice.key)
                     }

@@ -343,9 +343,11 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
     var items: [ChatBackgroundItemDTO]?
     var message: ChatMessageDTO?
     var designId: String?
+    /// "call_line": the call the line was said in.
+    var callId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case type, sessionId, turnId, revision, chunk, run, runs, changes, value, items, message, designId
+        case type, sessionId, turnId, revision, chunk, run, runs, changes, value, items, message, designId, callId
     }
 
     init(from decoder: Decoder) throws {
@@ -370,6 +372,9 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
             items = try container.decodeIfPresent([ChatBackgroundItemDTO].self, forKey: .items)
         case "bg_followup":
             message = try container.decodeIfPresent(ChatMessageDTO.self, forKey: .message)
+        case "call_line":
+            message = try container.decodeIfPresent(ChatMessageDTO.self, forKey: .message)
+            callId = try? container.decodeIfPresent(String.self, forKey: .callId)
         case "design_changed":
             designId = try? container.decodeIfPresent(String.self, forKey: .designId)
         default:
