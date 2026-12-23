@@ -139,7 +139,7 @@ final class ChatsStandIn {
             case "waits": waiting["c-zip"] = "working"
             case "card-half":
                 batches["b-clean"]?.merge(["state": "applied", "asked": 24, "done": 22, "waiting": 0,
-                                           "problems": [["title": "Tyre sizes", "why": "you wrote in it"], ["title": "Bread recipe", "why": "deleted"]]]) { _, new in new }
+                                           "problems": [["id": "x-5", "title": "Tyre sizes", "why": "you wrote in it 3 minutes ago."], ["id": "x-22", "title": "Bread recipe", "why": "it was deleted."]]]) { _, new in new }
             case "card-done": _ = batch("b-clean", "apply", ["leave": [String]()])
             case "card-undone": batches["b-clean"]?.merge(["state": "undone", "back": 24, "missing": [[String: Any]]()]) { _, new in new }
             case "card-gone": batches["b-clean"] = nil
@@ -229,7 +229,13 @@ final class ChatsStandIn {
         }
         let made: Any
         switch parts.dropFirst().first ?? "" {
-        case "field": made = ["on": on.sorted()]
+        // The web app's own short list (routes/field_report_routes.py SCREENS): the additions are not on it.
+        case "field": made = ["on": [String]()]
+        case "phone":
+            guard parts.last == "session" else { throw missing() }
+            let features = Dictionary(uniqueKeysWithValues: ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"].map { ($0, on.contains($0)) })
+            let server: [String: Any] = ["name": "Kairos", "version": "2.4.0", "features": features]
+            made = ["account": ["username": "sample"], "device_id": "d-sample", "server": server]
         case "chat-archive":
             guard on.contains("chat_archive") else { throw missing() }
             made = try archive(method, Array(parts.dropFirst(2)), query, body)
@@ -244,6 +250,11 @@ final class ChatsStandIn {
             made = ["id": id]
         case "sessions":
             if parts.count == 4, parts[3] == "model" {
+                // services/chat_controls.py: a model on the desktop itself has no versions.
+                let endpoint = body["model_endpoint_id"] as? String
+                if body["model_override"] is String, Self.every.contains(where: { $0["endpoint_id"] as? String == endpoint && $0["kind"] as? String == "local" }) {
+                    throw APIError.server(status: 400, detail: "Model versions are available only for CLI and API endpoints")
+                }
                 try setModel(parts[2], endpoint: body["model_endpoint_id"] as? String, model: body["model_override"] as? String)
                 made = ["ok": true]
                 break
@@ -332,8 +343,8 @@ final class ChatsStandIn {
             let group = "g-new-\(made)"
             var gone: [[String: Any]] = [], waits: [[String: Any]] = [], skipped: [[String: Any]] = []
             for id in ids {
-                guard !isArchived(id) else { skipped.append(["why": "already"]); continue }
-                guard let row = chats?.row(id) else { skipped.append(["why": "gone"]); continue }
+                guard !isArchived(id) else { skipped.append(["id": id, "title": "Chat", "why": "already"]); continue }
+                guard let row = chats?.row(id) else { skipped.append(["id": id, "title": "", "why": "gone"]); continue }
                 if let why = chats?.busyWhy(id) {
                     waiting[id] = why
                     waits.append(["id": id, "title": row.title, "why": why])
@@ -357,7 +368,7 @@ final class ChatsStandIn {
         case ("POST", "undo"):
             let rows = archived.filter { $0.group == body["id"] as? String }
             bringBack(Set(rows.map(\.id)))
-            return ["restored": rows.map { ["id": $0.id, "title": $0.title] }, "kept": 0]
+            return ["restored": rows.map(\.id), "kept": [String]()]
         case ("POST", "keep"):
             waiting[body["id"] as? String ?? ""] = nil
             return ["kept": true]
@@ -463,6 +474,19 @@ final class ChatsStandIn {
             throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list. Add it in Access first.")
         }
         pins[chatID] = row["key"] as? String
+    }
+
+    /// The same in the bot's own conversation, by its thread. No model: it picks again.
+    func setModel(bot: String, thread: String, endpoint: String?, model: String?) throws {
+        guard choice(bot: bot) != nil else { return }
+        guard let endpoint else {
+            pins[thread] = nil
+            return
+        }
+        guard let row = list(bot).first(where: { $0["endpoint_id"] as? String == endpoint && (model == nil || $0["model"] as? String == model) }) else {
+            throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list. Add it in Access first.")
+        }
+        pins[thread] = row["key"] as? String
     }
 
     /// The turn found no model free: its message waits. Answers whether it does.
@@ -663,15 +687,16 @@ final class ChatsStandIn {
         return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelPickDTO.self, from: $0) }
     }
 
+    /// Who answers, as the chat itself says it: nothing in a chat no bot ever answered in (routes/session_routes.py: get_session).
     func answerer(_ chatID: String) -> ChatAnswererDTO? {
-        guard on.contains("chat_bot") else { return nil }
+        guard on.contains("chat_bot"), answerers[chatID] != nil else { return nil }
         return (try? JSONSerialization.data(withJSONObject: answererJSON(chatID))).flatMap { try? KJSON.decode(ChatAnswererDTO.self, from: $0) }
     }
 
     func choice(bot: String) -> BotModelChoiceDTO? {
         guard on.contains("bot_model_choice"), choosing.contains(bot) else { return nil }
         let rows = list(bot)
-        let json: [String: Any] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows, "pinned": NSNull()]
+        let json: [String: Any] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows, "pinned": pins["t-\(bot)"] ?? NSNull()]
         return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelChoiceDTO.self, from: $0) }
     }
 

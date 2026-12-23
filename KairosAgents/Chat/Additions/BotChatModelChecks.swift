@@ -75,6 +75,26 @@ enum BotChatModelChecks {
                 try expect(desk.lastBody["model_endpoint_id"] is NSNull && chat.answerer.choice?.pinned == nil, "the bot does not pick again")
                 return "Opus 5.6, then its own pick"
             }),
+            ("list.a-local-one", {
+                let chat = try await garden()
+                guard let local = chat.answerer.choice?.models?.first(where: { $0.kind == "local" }) else { throw CheckFailed("no local model") }
+                try expect(await chat.answerer.pick(local), ActionNotices.shared.now?.text ?? "not taken")
+                try expect(desk.lastBody["model_endpoint_id"] as? String == "ep-qwen" && desk.lastBody["model_override"] == nil, "sent \(desk.lastBody)")
+                try expect(chat.answerer.choice?.pinned == local.key, "no tick on it")
+                return "taken, without a version"
+            }),
+            ("own-chat.set-and-back", {
+                _ = try await garden()
+                let chat = store.botChat("quill")
+                await chat.load()
+                await chat.loadModel()
+                try expect(chat.choice?.on == true && chat.choice?.pinned == nil, "Quill does not pick to begin with")
+                chat.applyModel { $0.modelID = "ep-codex"; $0.versionID = "gpt-6.1-sol-mini" }
+                try expect(await waitUntil { chat.choice?.pinned == "ep-codex|gpt-6.1-sol-mini" }, chat.notice ?? "the tick did not move")
+                chat.applyModel { $0 = ChatSettings(approvals: [], followsBot: true) }
+                try expect(await waitUntil { chat.choice?.pinned == nil }, chat.notice ?? "it does not pick again")
+                return "always one, then a model for each job"
+            }),
             ("list.another-is-refused", {
                 let chat = try await garden()
                 let words = "That model is not on Quill's list. Add it in Access first."

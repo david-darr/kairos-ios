@@ -965,6 +965,8 @@ final class ModelChatState {
             show(snapshot)
             phase = .loaded
             loadedOnce = true
+            // A chat no bot ever answered in says nothing about who answers, nor whether this person may add one.
+            if answerer.state == nil { await answerer.refresh() }
             // Paired: read the chat's designs too (each open, and after each turn). Not paired: nothing is read.
             if !isSample { ChatThumbDesigns.shared.refresh(chat: id) }
             // Left waiting by a try that failed, or by a card: tried again on each open and after each turn.
@@ -991,7 +993,7 @@ final class ModelChatState {
         store.modelsChanged()
         starred = snapshot.starred
         if archivedAt != snapshot.archivedAt { withAnimation(Motion.snappy) { archivedAt = snapshot.archivedAt } }
-        answerer.take(snapshot.answerer, faces: snapshot.answerFaces)
+        if snapshot.answerer != nil || answerer.bot != nil { answerer.take(snapshot.answerer, faces: snapshot.answerFaces) }
         contextPercent = snapshot.contextPercent
         background = snapshot.background
     }
@@ -2098,6 +2100,8 @@ final class BotChatState {
                 let saved = try await store.source.saveBotModel(threadID: threadID, settings: next)
                 model = saved
                 modelLine = saved.versionName ?? saved.modelName
+                // Whether the bot picks here now, or always uses this one.
+                if choice?.on == true, let now = try? await store.source.botChoice(threadID: threadID) { choice = now }
             } catch {
                 model = before
                 notice = error.plainWords

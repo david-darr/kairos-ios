@@ -36,10 +36,6 @@ enum ChatsWire {
     }
 }
 
-nonisolated struct DeskFeaturesDTO: Decodable, Sendable {
-    var on: [String]?
-}
-
 /// GET /api/agent-calls/features. Kairos 2.3 has no such route.
 nonisolated struct CallFeaturesDTO: Decodable, Sendable {
     var chatCalls: Bool?
@@ -114,7 +110,9 @@ nonisolated struct AnyAnswer: Decodable, Sendable {
     init(from decoder: Decoder) throws {}
 }
 
-/// Which of the additions this desktop has switched on. A read that fails, or a desktop without the route, is none.
+/// Which of the additions this desktop has switched on. They are in the whole list of its features, `server.features` of
+/// GET /api/phone/session: GET /api/field/features names only a few of the web app's screens, and none of these. A read
+/// that fails, or a desktop without the list, is none.
 @Observable
 final class DeskFeatures {
     static let shared = DeskFeatures()
@@ -141,9 +139,10 @@ final class DeskFeatures {
         asked += 1
         let mine = asked
         do {
-            let read: DeskFeaturesDTO = try await ChatsWire.ask("GET", "/api/field/features")
+            let read: PhoneSessionDTO = try await ChatsWire.ask("GET", "/api/phone/session")
             guard mine == asked, owner == SearchLiveModel.accountKey else { return }
-            if on != Set(read.on ?? []) { on = Set(read.on ?? []) }
+            let now = read.server?.features?.on ?? []
+            if on != now { on = now }
         } catch {
             guard mine == asked else { return }
             readAt = .distantPast

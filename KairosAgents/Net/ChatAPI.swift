@@ -142,9 +142,9 @@ nonisolated struct ChatSessionDTO: Decodable, Hashable, Sendable {
     var compactions: [JSONValue]?
     /// Which connectors this chat may use: nil means every ordinary one (routes/session_routes.py set_session_integrations).
     var enabledIntegrationIds: [String]?
-    /// When the chat was archived, and why it has not gone yet (host feature chat_archive).
+    /// When the chat was archived, and whether it goes once its reply ends (host feature chat_archive).
     var archivedAt: Double?
-    var archiveWaiting: String?
+    var archiveWaiting: Bool?
     /// Who answers here, and the present face of every bot named in the chat (host feature chat_bot).
     var attachedAgentId: String?
     var answerer: ChatAnswererDTO?
