@@ -572,7 +572,12 @@ extension APIClient {
 
     /// GET /api/sessions/{id}: the chat with every message.
     func chatSession(_ id: String) async throws -> ChatSessionDTO {
-        try await get("/api/sessions/\(id)")
+        let answer = try await send(try jsonRequest("GET", "/api/sessions/\(id)"))
+        do {
+            return try await ChatReading.aside { try KJSON.decode(ChatSessionDTO.self, from: answer) }
+        } catch {
+            throw APIError.unreadable(String(describing: error))
+        }
     }
 
     func chatRename(_ id: String, title: String) async throws {

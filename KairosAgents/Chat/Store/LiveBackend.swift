@@ -407,9 +407,10 @@ final class LiveBackend: ChatBackend {
             self.savedSettings[id] = settings
             self.keepModel(id, endpoint: chat.modelEndpointId)
             self.markSeen(id, updated: chat.updatedAt)
+            let entries = try await TranscriptParsing.readEntries(chat.messages ?? [], modelName: settings.versionName ?? settings.modelName)
             return ModelChatSnapshot(
                 title: (chat.title ?? "").isEmpty ? "New chat" : (chat.title ?? ""),
-                entries: TranscriptParsing.entries(chat.messages ?? [], modelName: settings.versionName ?? settings.modelName),
+                entries: entries,
                 settings: settings, starred: chat.starred ?? false, contextPercent: chat.contextState?.percent,
                 background: (work?.items ?? []).map(TranscriptParsing.background),
                 archivedAt: chat.archivedAt, answerer: chat.answerer, answerFaces: chat.answerFaces)
