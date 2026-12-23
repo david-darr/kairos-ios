@@ -406,6 +406,9 @@ extension ChatTapChecks {
 extension ChatTapChecks {
     @MainActor
     private func text(_ words: String) -> XCUIElement { XCUIApplication().staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+    /// A chat's own row: the notice about it holds its name too.
+    @MainActor
+    private func named(_ title: String) -> XCUIElement { XCUIApplication().staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch }
     @MainActor
     private func button(_ id: String) -> XCUIElement { XCUIApplication().buttons[id].firstMatch }
     @MainActor
@@ -428,7 +431,7 @@ extension ChatTapChecks {
     @MainActor
     func testArchiveSwipe() {
         open("-kScreen", "home")
-        let row = text("Weekend trip plan")
+        let row = named("Weekend trip plan")
         XCTAssertTrue(row.waitForExistence(timeout: 25))
         scrollTo(row)
         swipe(row, by: 130)
@@ -447,7 +450,7 @@ extension ChatTapChecks {
     @MainActor
     func testArchiveFullSwipe() {
         open("-kScreen", "home")
-        let row = text("Weekend trip plan")
+        let row = named("Weekend trip plan")
         XCTAssertTrue(row.waitForExistence(timeout: 25))
         scrollTo(row)
         swipe(row, by: 330)
@@ -464,7 +467,7 @@ extension ChatTapChecks {
     func testArchiveHoldAndSelect() {
         open("-kScreen", "home")
         let app = XCUIApplication()
-        let row = text("Weekend trip plan")
+        let row = named("Weekend trip plan")
         XCTAssertTrue(row.waitForExistence(timeout: 25))
         scrollTo(row)
         row.press(forDuration: 1.1)

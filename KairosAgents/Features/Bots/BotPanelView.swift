@@ -275,7 +275,8 @@ struct BotPanelRoot: View {
             .buttonStyle(PressStyle(scale: 0.98))
             .kCard(radius: Radius.card)
         }
-        .task(id: botID) { await BotModels.of(botID).load() }
+        // Again once the desktop has said it has the setting: this page can open before that.
+        .task(id: "\(botID) \(DeskFeatures.shared.has(.modelChoice))") { await BotModels.of(botID).load() }
     }
 
     // MARK: Header
