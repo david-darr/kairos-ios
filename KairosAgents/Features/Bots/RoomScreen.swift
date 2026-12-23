@@ -94,7 +94,7 @@ struct RoomScreen: View {
                 .padding(.vertical, 12)
                 .animation(Motion.snappy, value: room.messages.count)
             }
-            .defaultScrollAnchor(.bottom)
+            .opensAtEnd(writing: !room.working.isEmpty)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value].uuidString, anchor: .center, proxy) }
@@ -744,7 +744,7 @@ struct BotRoomLiveScreen: View {
                 .padding(.vertical, 12)
                 .animation(Motion.snappy, value: rows.count + mine.count)
             }
-            .defaultScrollAnchor(.bottom)
+            .opensAtEnd(writing: active.contains { $0.working == true })
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value], anchor: .center, proxy) }
