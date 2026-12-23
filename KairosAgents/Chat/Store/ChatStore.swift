@@ -339,6 +339,7 @@ final class ChatStore {
         await refreshGlance()
         // The desktop's optional parts, and how many chats are archived.
         await DeskFeatures.shared.refresh()
+        for id in openChats { await modelChats[id]?.switchesRead() }
         await ChatCalls.shared.refresh()
         await ChatArchive.shared.refresh()
         if homeWanted {
@@ -976,6 +977,12 @@ final class ModelChatState {
     }
 
     // MARK: Loading
+
+    /// The desktop's switches were read. A chat opened before that (from a notification, or at a start) could not
+    /// ask who answers in it, so it asks now.
+    func switchesRead() async {
+        if loadedOnce, answerer.state == nil { await answerer.refresh() }
+    }
 
     func load() async {
         guard let id, phase != .loading else { return }

@@ -27,8 +27,23 @@ nonisolated struct KipInboxNotice: Decodable, Hashable, Sendable, Identifiable {
     var timeLabel: String?
     var unread: Bool?
     var reminderId: String?
+    /// A step that waits for the person's answer (kip_notices.py: _waiting), not one of Kip's own cards. It cannot be
+    /// hidden, and it leaves the list once it is answered in the Bots Inbox on the desktop.
+    var waiting: Bool?
 
     var id: String { key }
+
+    /// Where a waiting step is answered: this page has no buttons for it.
+    var answerNote: String? { waiting == true ? "This is waiting for your answer. Answer it on your desktop, in Inbox under Bots." : nil }
+
+    /// Mark everything read, as the desktop does it: a waiting step stays unread until it is opened.
+    static func allRead(_ notices: [KipInboxNotice]) -> [KipInboxNotice] {
+        notices.map { notice in
+            var notice = notice
+            if notice.waiting != true { notice.unread = false }
+            return notice
+        }
+    }
 
     var symbol: String {
         switch kind {
@@ -216,6 +231,9 @@ struct KipInboxScreen: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let detail = notice.detail, !detail.isEmpty {
                         Text(detail).font(KFont.ui(14.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let note = notice.answerNote {
+                        Text(note).font(KFont.ui(14.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim).fixedSize(horizontal: false, vertical: true)
                     }
                     FlowLayout(spacing: 8) {
                         if notice.reminderId != nil { PillButton(title: "Done", look: .filled) { live.settle(notice, .done, say: store.say) } }

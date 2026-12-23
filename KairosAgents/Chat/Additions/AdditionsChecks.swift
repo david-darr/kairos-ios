@@ -403,6 +403,22 @@ enum AdditionsChecks {
                 try expect(calls.offered, "Call never comes back")
                 return "on: Call; off or an older desktop: none"
             }),
+            // A chat can be on screen before the switches are read: a start from a notification.
+            ("bot.open-before-the-switches", {
+                await fresh()
+                desk.on = []
+                await DeskFeatures.shared.refresh(force: true)
+                let chat = store.modelChat("c-bike")
+                store.chatOnScreen(chatID: "c-bike", botID: nil, true)
+                defer { store.chatOnScreen(chatID: "c-bike", botID: nil, false) }
+                await chat.load()
+                try expect(chat.answerer.state == nil, "the chat already knows who answers")
+                desk.on = ["chat_archive", "chat_bot"]
+                await DeskFeatures.shared.refresh(force: true)
+                await store.refreshHome()
+                try expect(chat.answerer.canChange, "the open chat has no Bot row until it is opened again")
+                return "the Bot row comes with the switches"
+            }),
             ("bot.add-switch-undo", {
                 await fresh()
                 let chat = store.modelChat("c-trip")
