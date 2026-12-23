@@ -24,8 +24,8 @@ mkdir -p "$OUT"
 if [ "$DEVICE" != "ipad" ] && [ -n "${IPHONE:-}" ]; then
   FIRST="${IPHONE%%|*}"
   if ! xcrun simctl list devices available | grep -qF "    $FIRST ("; then
-    TYPE=$(xcrun simctl list devicetypes | grep -F "$FIRST (com.apple" | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | head -1)
-    NEWEST=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1)
+    TYPE=$(xcrun simctl list devicetypes | grep -F "$FIRST (com.apple" | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | head -1 || true)
+    NEWEST=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1 || true)
     if [ -n "$TYPE" ] && [ -n "$NEWEST" ]; then
       xcrun simctl create "$FIRST" "$TYPE" "$NEWEST" >/dev/null && echo "Made a simulator: $FIRST, $NEWEST" || echo "Could not make $FIRST"
     fi
