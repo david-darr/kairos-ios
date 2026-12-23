@@ -110,7 +110,7 @@ struct TableCard: View {
     nonisolated static func isNumber(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "$€£%+−-"))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "$€£%+−-*_"))
         return !trimmed.isEmpty && Double(trimmed) != nil
     }
 
