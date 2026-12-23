@@ -23,7 +23,7 @@ nonisolated enum ConversationKind: Hashable, Sendable {
     case model
 }
 
-/// The model a chat's row names in the chat lists: the same name and logo as the chat's own prompt bar (ChatRowModel.swift).
+/// Whose model a chat uses, for its row in the chat lists: the logo it shows, and the name VoiceOver reads (ChatRowModel.swift).
 nonisolated struct ChatRowModel: Hashable, Sendable {
     var name: String
     var logo: String?
@@ -81,10 +81,26 @@ nonisolated struct ChatDocument: Identifiable, Hashable, Sendable {
     var look: Look
 }
 
+/// The work the pill over the tab bar names, and where a tap on it goes.
 nonisolated struct LiveWork: Hashable, Sendable {
-    var botID: String
+    /// The bot at work, or answering in the chat, whose face shows. nil for a chat a model answers in.
+    var botID: String?
     var text: String
+    /// How many more are running.
     var others: Int
+    /// The chat, or the bot's own conversation, that is running.
+    var chatID: String? = nil
+    var place = ChatPlace.chat
+    var model: ChatRowModel? = nil
+}
+
+/// What a conversation is on the desktop, so it opens in the right place.
+nonisolated enum ChatPlace: Hashable, Sendable {
+    case chat
+    case bot(String)
+    /// A bot's seat in a room.
+    case room(String, bot: String)
+    case gone
 }
 
 nonisolated struct MadeItem: Identifiable, Hashable, Sendable {

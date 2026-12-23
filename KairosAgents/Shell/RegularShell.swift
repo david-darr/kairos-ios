@@ -407,10 +407,10 @@ private struct SidebarView: View {
     private func workRow(_ work: LiveWork) -> some View {
         Button {
             Haptics.tap()
-            router.push(.bot(work.botID), on: .home)
+            router.open(work, chrome: chrome)
         } label: {
             if collapsed {
-                BotFace(bot: SampleData.bot(work.botID), size: 28)
+                LiveWorkMark(work: work, size: 28)
                     .frame(width: RegularMetrics.row, height: RegularMetrics.row)
                     .overlay(alignment: .topTrailing) {
                         PulsingDot(color: Palette.working, size: 7).padding(6)
@@ -418,7 +418,7 @@ private struct SidebarView: View {
                     .contentShape(Rectangle())
             } else {
                 HStack(spacing: 10) {
-                    BotFace(bot: SampleData.bot(work.botID), size: 28)
+                    LiveWorkMark(work: work, size: 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(work.text)
                             .font(KFont.ui(13.5, .medium, relativeTo: .footnote))
@@ -442,7 +442,7 @@ private struct SidebarView: View {
             }
         }
         .buttonStyle(PressStyle(scale: 0.97))
-        .accessibilityLabel("\(work.text). Open")
+        .accessibilityLabel(work.spoken)
     }
 
     private var initial: String {
@@ -527,6 +527,12 @@ struct RegularChatRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let model = conversation.model, let logo = model.logo, ChatRowBot.of(conversation) == nil {
+                    ModelLogoView(key: logo, size: 13)
+                        .foregroundStyle(ModelLogo.tint(logo))
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                        .saysModel(model)
+                }
                 if conversation.starred {
                     Image(systemName: "star.fill")
                         .font(.system(size: 10, weight: .semibold))
@@ -538,9 +544,6 @@ struct RegularChatRow: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                if let model = conversation.model, ChatRowBot.of(conversation) == nil, ChatArchive.shared.waiting(conversation.id) == nil {
-                    ChatRowModelName(model: model, logo: true, widest: 104).font(KFont.ui(12.5, relativeTo: .caption))
-                }
                 ChatRowTime(conversation: conversation)
                     .font(KFont.ui(12.5, relativeTo: .caption))
                     .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)

@@ -378,14 +378,15 @@ struct JumpPanel: View {
 struct LiveWorkPill: View {
     let work: LiveWork
     @Environment(AppRouter.self) private var router
+    @Environment(ChromeState.self) private var chrome
 
     var body: some View {
         Button {
             Haptics.tap()
-            router.push(.bot(work.botID), on: .home)
+            router.open(work, chrome: chrome)
         } label: {
             HStack(spacing: 9) {
-                BotFace(bot: SampleData.bot(work.botID), size: 34)
+                LiveWorkMark(work: work, size: 34)
                 Text(work.text).font(KFont.ui(14, .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink).lineLimit(1)
                 if work.others > 0 {
                     Text("+\(work.others)").font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
@@ -400,7 +401,55 @@ struct LiveWorkPill: View {
         }
         .buttonStyle(PressStyle())
         .kGlass(Capsule(), interactive: true)
-        .accessibilityLabel("\(work.text). Open")
+        .accessibilityLabel(work.spoken)
+        .accessibilityIdentifier("live-work")
+    }
+}
+
+/// Who is at work: a bot's face, or the logo of the model answering in a chat.
+struct LiveWorkMark: View {
+    let work: LiveWork
+    let size: CGFloat
+
+    var body: some View {
+        if let botID = work.botID {
+            BotFace(bot: ChatStore.shared.bot(botID), size: size)
+        } else {
+            ChatRowMark(model: work.model, size: size - 4).frame(width: size, height: size)
+        }
+    }
+}
+
+extension LiveWork {
+    /// What VoiceOver reads on the pill.
+    var spoken: String {
+        let more = others > 0 ? ", and \(others) more running" : ""
+        return "\(text)\(more). Open"
+    }
+}
+
+extension AppRouter {
+    /// Open what the pill names: that chat, that conversation of that bot, or the room the bot is working in.
+    func open(_ work: LiveWork, chrome: ChromeState) {
+        guard let id = work.chatID else { return show(.bot(work.botID ?? "kip")) }
+        let store = ChatStore.shared
+        Task {
+            switch await store.place(of: id, known: work.place) {
+            case .chat: show(.chat(id))
+            case .bot(let botID):
+                store.botChat(botID).show(thread: id)
+                show(.bot(botID))
+            case .room(let room, bot: _): self.room = room
+            case .gone: chrome.say("That chat was deleted.")
+            }
+        }
+    }
+
+    /// Go to this page on Home, without a second copy of it when it is already the one open there.
+    private func show(_ route: Route) {
+        guard paths[.home]?.last == route else { return push(route, on: .home) }
+        allBotsShown = false
+        select(.home)
     }
 }
 

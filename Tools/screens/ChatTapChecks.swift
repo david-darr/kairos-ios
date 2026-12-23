@@ -602,7 +602,7 @@ extension ChatTapChecks {
         sleep(1)
     }
 
-    /// The model named in a chat's row on Home, and the row after the model is changed in the chat.
+    /// The model VoiceOver reads in a chat's row on Home (its logo shows), and the row after the model is changed in the chat.
     @MainActor
     func testRowModel() {
         open("-kScreen", "home")
@@ -635,7 +635,70 @@ extension ChatTapChecks {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         sleep(1)
         app.buttons["Back"].firstMatch.tap()
-        XCTAssertTrue(row("Model: Sonnet 5.5").waitForExistence(timeout: 10), "The row kept the old model")
+        XCTAssertTrue(row("Model: Claude").waitForExistence(timeout: 10), "The row kept the old model")
+        sleep(1)
+    }
+
+    private var pill: XCUIElement { button("live-work") }
+
+    /// Wait for the pill to say `words`, then tap it.
+    @MainActor
+    private func tapPill(_ words: String) {
+        let named = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", words), object: pill)
+        XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 25), .completed, "The pill does not say \(words)")
+        sleep(1)
+        pill.tap()
+    }
+
+    /// The pill opens the chat it names, under its title now ("New Chat" when the reply began), from Home.
+    @MainActor
+    func testPillChat() {
+        open("-kScreen", "home", "-kLiveWork", "new")
+        tapPill("Working on Check zip tie availability")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "No chat opened")
+        XCTAssertTrue(text("Two stores have them in stock").waitForExistence(timeout: 5), "Another chat opened")
+        sleep(1)
+    }
+
+    /// A chat in a project, tapped on another tab.
+    @MainActor
+    func testPillProjectFromLibrary() {
+        open("-kScreen", "home", "-kLiveWork", "project")
+        XCTAssertTrue(pill.waitForExistence(timeout: 25), "No pill")
+        let library = XCUIApplication().buttons["Library"].firstMatch
+        library.tap()
+        sleep(1)
+        tapPill("Working on Raised bed layout")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "No chat opened")
+        XCTAssertTrue(text("Basil between them").waitForExistence(timeout: 5), "Another chat opened")
+        sleep(1)
+    }
+
+    @MainActor
+    func testPillBot() {
+        open("-kScreen", "home", "-kLiveWork", "scout")
+        tapPill("Scout is working")
+        XCTAssertTrue(text("Which topic should I start with?").waitForExistence(timeout: 10), "Scout's chat did not open")
+        sleep(1)
+    }
+
+    @MainActor
+    func testPillKip() {
+        open("-kScreen", "home", "-kLiveWork", "kip")
+        tapPill("Kip is working")
+        XCTAssertTrue(XCUIApplication().descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Message Kip' OR placeholderValue CONTAINS 'Message Kip'")).firstMatch
+            .waitForExistence(timeout: 10), "Kip's chat did not open")
+        sleep(1)
+    }
+
+    /// The reply ends while the pill is up: it moves on to the next work, and a tap opens that one.
+    @MainActor
+    func testPillEnds() {
+        open("-kScreen", "home", "-kLiveWork", "ends")
+        let first = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'Working on Weekend trip plan'"), object: pill)
+        XCTAssertEqual(XCTWaiter.wait(for: [first], timeout: 25), .completed)
+        tapPill("Working on Check zip tie availability")
+        XCTAssertTrue(text("Two stores have them in stock").waitForExistence(timeout: 10), "It opened something else")
         sleep(1)
     }
 

@@ -31,7 +31,11 @@ final class ChatStore {
     private let connection: Connection
     @ObservationIgnored private var modelChats: [String: ModelChatState] = [:]
     @ObservationIgnored private var botChats: [String: BotChatState] = [:]
-    @ObservationIgnored private var threadOwners: [String: String] = [:]
+    private var threadOwners: [String: String] = [:]
+    /// What a conversation Home does not list turned out to be.
+    private var places: [String: ChatPlace] = [:]
+    @ObservationIgnored private var asking: Set<String> = []
+    @ObservationIgnored private var deletedChats: Set<String> = []
     @ObservationIgnored private var homeRefresh: Task<Void, Never>?
     /// Chats on screen now (model chat ids, and bot ids): they read as read whatever the list says.
     @ObservationIgnored private var openChats: Set<String> = []
@@ -85,6 +89,8 @@ final class ChatStore {
             botChats = [:]
             madeChats = [:]
             threadOwners = [:]
+            places = [:]
+            deletedChats = []
             homeLoaded = false
             homeError = nil
             // Pictures and design lists read from one desktop never stay for another, or for the sample chats.
@@ -218,16 +224,58 @@ final class ChatStore {
         }
     }
 
+    /// The sample's pill is a made-up line. Checks and real-tap tests (`-kLiveWork`) see the one a paired phone works out.
+    #if DEBUG
+    static var showsRealWork = UserDefaults.standard.string(forKey: "kLiveWork") != nil
+    #else
+    private static let showsRealWork = false
+    #endif
+
     /// What the live-work pill above the tab bar says, or nil when nothing runs.
     var liveWork: LiveWork? {
-        if isSample { return SampleData.liveWork }
+        if isSample, !Self.showsRealWork { return SampleData.liveWork }
         let active = runs.filter { $0.value.isRunning }
-        guard let first = active.min(by: { ($0.value.startedAt ?? .distantPast) < ($1.value.startedAt ?? .distantPast) }) else { return nil }
-        if let botID = threadOwners[first.key] {
-            return LiveWork(botID: botID, text: "\(bot(botID).name) is working", others: active.count - 1)
+        // The one running longest, and always the same one of two that began together.
+        guard let first = active.min(by: {
+            ($0.value.startedAt ?? .distantPast, $0.key) < ($1.value.startedAt ?? .distantPast, $1.key)
+        }) else { return nil }
+        let id = first.key, others = active.count - 1
+        if let botID = threadOwners[id] {
+            return LiveWork(botID: botID, text: "\(bot(botID).name) is working", others: others, chatID: id, place: places[id] ?? .bot(botID))
         }
-        let title = currentTitle(first.key, first.value)
-        return LiveWork(botID: bots.first(where: \.isKip)?.id ?? "kip", text: "Working on \(title)", others: active.count - 1)
+        let row = conversations.first { $0.id == id }
+        return LiveWork(botID: row.flatMap(ChatRowBot.of)?.id, text: "Working on \(currentTitle(id, first.value))", others: others, chatID: id,
+                        model: row?.model ?? backend.rowModel(chat: id))
+    }
+
+    /// What a conversation is. Only one Home does not list, and this phone did not start, is asked about: a bot's other
+    /// conversation, or its seat in a room, looks like a chat until then.
+    func place(of id: String, known: ChatPlace = .chat) async -> ChatPlace {
+        if deletedChats.contains(id) { return .gone }
+        if let place = places[id] { return place }
+        guard known == .chat, threadOwners[id] == nil, modelChats[id] == nil, !conversations.contains(where: { $0.id == id }) else { return known }
+        let source = backend
+        // No answer: the chat opens, and says itself what is wrong.
+        guard let place = try? await source.place(of: id), source === backend else { return known }
+        places[id] = place
+        switch place {
+        case .bot(let botID), .room(_, bot: let botID): threadOwners[id] = botID
+        case .chat, .gone: break
+        }
+        return place
+    }
+
+    /// Learn what the running conversations are, so the pill names a bot as a bot.
+    private func learnPlaces() {
+        guard homeLoaded else { return }
+        for (id, run) in runs where run.isRunning && !asking.contains(id) {
+            guard threadOwners[id] == nil, places[id] == nil, modelChats[id] == nil, !conversations.contains(where: { $0.id == id }) else { continue }
+            asking.insert(id)
+            Task {
+                _ = await place(of: id)
+                asking.remove(id)
+            }
+        }
     }
 
     /// A chat's title now. A turn keeps the title it started under, and a new chat is named after that.
@@ -340,10 +388,11 @@ final class ChatStore {
         conversations = leftHome.isEmpty ? home.conversations : home.conversations.filter { leftHome[$0.id] == nil }
         projects = home.projects
         for conversation in home.conversations {
-            if case .bot(let botID) = conversation.kind { threadOwners[conversation.id] = botID }
+            if case .bot(let botID) = conversation.kind, threadOwners[conversation.id] != botID { threadOwners[conversation.id] = botID }
         }
         for chat in botChats.values { chat.botChanged() }
         clearOpenUnread()
+        learnPlaces()
     }
 
     /// A chat came on screen (`on`) or left it. Opening one ends its Live Activity and clears its unread mark
@@ -442,6 +491,7 @@ final class ChatStore {
 
     fileprivate func removed(chatID: String) {
         modelChats[chatID] = nil
+        deletedChats.insert(chatID)
         UnsentText.shared.set("", at: UnsentText.chat(chatID))
         runs[chatID] = nil
         withAnimation(Motion.snappy) { conversations.removeAll { $0.id == chatID } }
@@ -470,11 +520,13 @@ final class ChatStore {
             for (id, run) in ended { runEnded(id, run: run) }
             for (id, run) in fresh where run.isRunning { ConnectionSeam.runChanged(info(id, run)) }
             ConnectionSeam.runsRunning(Set(fresh.values.filter(\.isRunning).map(\.turnID)))
+            learnPlaces()
         case .started(let chatID, let run):
             runs[chatID] = run
             modelChats[chatID]?.runStarted()
             markWorking(chatID, true)
             ConnectionSeam.runBegan(info(chatID, run))
+            learnPlaces()
         case .chunk(let chatID, let turnID, let text):
             guard var run = runs[chatID], run.turnID == turnID else { return }
             run.text += text
@@ -610,6 +662,37 @@ final class ChatStore {
 extension ChatStore {
     /// Checks only: put a turn in place (or take it away) without the live stream, so no Live Activity starts.
     func debugSetRun(_ chatID: String, _ run: RunState?) { runs[chatID] = run }
+
+    /// Real-tap checks only (`-kLiveWork kip`, `scout`, `project`, `new`): made-up work that began before any other.
+    func debugLiveWork(_ which: String) {
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            switch which {
+            case "project": runs["c-garden"] = RunState(turnID: "debug-live", title: "New Chat", startedAt: .distantPast)
+            case "kip", "scout":
+                threadOwners["t-" + which] = which
+                runs["t-" + which] = RunState(turnID: "debug-live", title: which, startedAt: .distantPast)
+            case "ends":
+                // Its reply ends, and the pill with it, a moment after it shows.
+                runs["c-trip"] = RunState(turnID: "debug-live", title: "New Chat", startedAt: .distantPast)
+                try? await Task.sleep(for: .seconds(6))
+                runs["c-trip"]?.status = .done
+            default: break
+            }
+        }
+    }
+
+    /// Checks: the pill as a paired phone works it out for these runs, and nothing else running.
+    func debugWork(for made: [String: RunState], owners: [String: String] = [:], _ read: (LiveWork?) throws -> Void) rethrows {
+        let before = (runs, threadOwners, Self.showsRealWork)
+        defer { (runs, threadOwners, Self.showsRealWork) = before }
+        Self.showsRealWork = true
+        runs = made
+        threadOwners.merge(owners) { _, new in new }
+        try read(liveWork)
+    }
+
+    func debugDeleted(_ id: String) { deletedChats.insert(id) }
 
     /// Real-tap checks only: a made-up reply that arrives a few words at a time for about a minute.
     /// A made-up reply that stays at work, for pictures of the work card and Kip's work row.
@@ -1459,6 +1542,14 @@ final class BotChatState {
     }
 
     // MARK: Loading
+
+    /// Open on this conversation. A read already on its way finishes first, so it cannot put another in its place.
+    func show(thread id: String) {
+        Task {
+            for _ in 0..<200 where phase == .loading { try? await Task.sleep(for: .milliseconds(50)) }
+            if threadID != id { await load(thread: id) }
+        }
+    }
 
     func load(thread wanted: String? = nil) async {
         guard phase != .loading else { return }

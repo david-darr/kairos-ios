@@ -6,52 +6,32 @@ import Foundation
 enum ChatRowModelChecks {
     static func run() async -> [CheckOutcome] {
         await runChecks([
-            ("model.version", {
-                let row = try named(of("ep_claude", "claude-opus"))
-                try expect(row.name == "Claude Opus" && row.logo == "claude", "\(row)")
-                return "\(row.name), with the Claude logo"
+            ("model.logo", {
+                let row = try named(of("ep_claude"))
+                try expect(row.logo == "claude" && row.name == "Claude subscription", "\(row)")
+                let codex = try named(of("ep_codex"))
+                try expect(codex.logo == "openai", "\(codex)")
+                return "each connection's own logo, and its name for VoiceOver"
             }),
-            ("model.not-said", {
-                let row = try named(of("ep_claude", nil))
-                try expect(row.name == "Claude subscription" && row.logo == "claude", "\(row)")
-                let empty = try named(of("ep_claude", ""))
-                try expect(empty == row, "an empty version is not the connection's own")
-                return "the connection's name, never a guessed version"
-            }),
-            ("model.names-not-read", {
-                let row = try named(ChatRowModel.of(endpointID: "ep_claude", version: "claude-opus", choices: choices, catalogs: [:], fallback: ChatSettings()))
-                try expect(row.name == "Claude subscription", row.name)
-                return "no raw id while the names are on their way"
-            }),
-            ("model.not-listed", {
-                let row = try named(of("ep_claude", "claude-next"))
-                try expect(row.name == "claude-next", row.name)
-                return "a model the list lacks shows as the desktop wrote it"
+            ("model.no-logo", {
+                let row = try named(of("ep_local"))
+                try expect(row.logo == nil && row.name == "This PC", "\(row)")
+                return "a model with no logo keeps the star"
             }),
             ("model.removed", {
-                try expect(of("ep_gone", "claude-opus") == nil, "a removed connection still has a name")
-                return "no name, and the star"
+                try expect(of("ep_gone") == nil, "a removed connection still has a name")
+                return "the star, and nothing read out"
             }),
             ("model.none-chosen", {
-                try expect(of(nil, nil) == nil, "a name with no default set")
+                try expect(of(nil) == nil, "a logo with no default set")
                 var saved = ChatSettings()
                 saved.modelID = "ep_codex"
                 saved.modelName = "Codex"
-                saved.versionName = "GPT-6.1 Sol"
                 saved.source = "Codex"
-                let row = try named(of(nil, nil, saved))
-                try expect(row.name == "GPT-6.1 Sol" && row.logo == "openai", "\(row)")
+                try expect(try named(of(nil, saved)).logo == "openai", "the default's logo")
                 saved.modelID = "ep_gone"
-                try expect(of(nil, nil, saved) == nil, "a default that was removed still shows")
+                try expect(of(nil, saved) == nil, "a default that was removed still shows")
                 return "this phone's default, while the desktop still has it"
-            }),
-            ("list.version", {
-                let rows = try KJSON.decode([ChatSessionRowDTO].self, from: """
-                [ { "id": "a", "model_endpoint_id": "ep_claude" }, { "id": "b", "model_override": null },
-                  { "id": "c", "model_override": "claude-opus" }, { "id": "d", "model_override": "" } ]
-                """)
-                try expect(rows.map(\.modelOverride) == [.missing, .sent(nil), .sent("claude-opus"), .sent("")], "\(rows.map(\.modelOverride))")
-                return "left out, null and named are told apart"
             }),
             ("row.follows-change", {
                 let store = ChatStore.shared
@@ -62,10 +42,10 @@ enum ChatRowModelChecks {
                 await chat.load()
                 let before = chat.settings
                 chat.apply { $0 = SampleBackend.settings }
-                let changed = await waitUntil { row()?.name == "Opus 5.5" && row()?.logo == "claude" }
+                let changed = await waitUntil { row()?.name == "Claude" && row()?.logo == "claude" }
                 chat.apply { $0 = before }
                 try expect(changed, "the row still says \(row()?.name ?? "nothing")")
-                return "Qwen local, then Opus 5.5"
+                return "Qwen, then Claude"
             }),
             ("pill.current-title", {
                 let store = ChatStore.shared
@@ -76,14 +56,54 @@ enum ChatRowModelChecks {
                 try expect(store.currentTitle("check-unlisted", RunState(turnID: "check")) == "A chat", "no title at all")
                 return "the row's title, not the one the turn began under"
             }),
+            ("pill.chat", {
+                let store = ChatStore.shared
+                await store.refreshHome()
+                let old = Date().addingTimeInterval(-90)
+                try store.debugWork(for: ["c-trip": RunState(turnID: "1", title: "New Chat", startedAt: old),
+                                          "c-inbox": RunState(turnID: "2", title: "Inbox", startedAt: Date()),
+                                          "c-zip": RunState(turnID: "3", title: "Done", status: .done, startedAt: .distantPast)]) { work in
+                    guard let work else { throw SampleMismatch("no pill") }
+                    try expect(work.chatID == "c-trip" && work.place == .chat, "opens \(work)")
+                    try expect(work.text == "Working on Weekend trip plan", work.text)
+                    try expect(work.botID == nil && work.model?.logo == "qwen", "shows \(work)")
+                    try expect(work.others == 1, "\(work.others) others")
+                }
+                return "the longest running chat, its title and logo, and one more"
+            }),
+            ("pill.bot", {
+                let store = ChatStore.shared
+                try store.debugWork(for: ["t-second": RunState(turnID: "1", title: "Research", startedAt: Date())], owners: ["t-second": "scout"]) { work in
+                    guard let work else { throw SampleMismatch("no pill") }
+                    try expect(work.botID == "scout" && work.chatID == "t-second" && work.place == .bot("scout"), "\(work)")
+                    try expect(work.text == "Scout is working" && work.others == 0, "\(work)")
+                }
+                store.botChat("scout").show(thread: "t-second")
+                let asked = await waitUntil { SampleBackend.lastAskedThread == "t-second" }
+                try expect(asked, "asked for \(SampleBackend.lastAskedThread ?? "no conversation")")
+                return "the bot's face, and that very conversation"
+            }),
+            ("pill.places", {
+                let store = ChatStore.shared
+                await store.refreshHome()
+                let listed = await store.place(of: "c-trip")
+                try expect(listed == .chat, "a listed chat is \(listed)")
+                let bot = await store.place(of: "t-atlas")
+                try expect(bot == .bot("atlas"), "a bot's own is \(bot)")
+                let never = await store.place(of: "c-never")
+                try expect(never == .gone, "one the desktop does not have is \(never)")
+                store.debugDeleted("check-deleted")
+                let deleted = await store.place(of: "check-deleted")
+                try expect(deleted == .gone, "a deleted one is \(deleted)")
+                return "chat, bot, not there, deleted"
+            }),
         ])
     }
 
     private static let choices = (try? KJSON.decode([ModelChoiceDTO].self, from: ChatSamples.modelChoices)) ?? []
-    private static let catalogs = ["ep_claude": (try? KJSON.decode([ModelCatalogEntryDTO].self, from: ChatSamples.modelCatalog)) ?? []]
 
-    private static func of(_ endpointID: String?, _ version: String?, _ fallback: ChatSettings = ChatSettings()) -> ChatRowModel? {
-        ChatRowModel.of(endpointID: endpointID, version: version, choices: choices, catalogs: catalogs, fallback: fallback)
+    private static func of(_ endpointID: String?, _ fallback: ChatSettings = ChatSettings()) -> ChatRowModel? {
+        ChatRowModel.of(endpointID: endpointID, choices: choices, fallback: fallback)
     }
 
     private static func named(_ row: ChatRowModel?) throws -> ChatRowModel {

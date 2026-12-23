@@ -11,5 +11,11 @@ project -kScreen project -kAppearance night
 archived -kScreen archived -kAppearance night
 archived-night -kScreen archived -kAppearance black
 archived-parchment -kScreen archived -kAppearance light
+pill -kScreen home -kAppearance night -kLiveWork new
+pill-night -kScreen home -kAppearance black -kLiveWork new
+pill-parchment -kScreen home -kAppearance light -kLiveWork new
+pill-bot -kScreen home -kAppearance night -kLiveWork scout
+pill-kip -kScreen home -kAppearance night -kLiveWork kip
 checks -kDebugView chat.row-model-checks
+checks-2 -kDebugView chat.row-model-checks-2
 decoders -kDebugView chat.decoders

@@ -801,11 +801,6 @@ struct ConversationRow: View {
     var bot: Bot? = nil
     /// A small label before the preview: the chat's project.
     var tag: String? = nil
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    /// The model answering in this chat. Where a bot answers, its face says so and its own model does the work.
-    private var model: ChatRowModel? { bot == nil && ChatRowBot.of(conversation) == nil ? conversation.model : nil }
-    private var waiting: Bool { ChatArchive.shared.waiting(conversation.id) != nil }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -823,9 +818,6 @@ struct ConversationRow: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    if let model, !waiting, !textSize.isAccessibilitySize {
-                        ChatRowModelName(model: model).font(KFont.ui(13, relativeTo: .footnote))
-                    }
                     ChatRowTime(conversation: conversation)
                         .font(KFont.ui(13, relativeTo: .footnote))
                         .foregroundStyle(conversation.unread ? Palette.goldText : Palette.inkFaint)
@@ -846,10 +838,6 @@ struct ConversationRow: View {
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(conversation.unread ? Palette.ink.opacity(0.9) : Palette.inkFaint)
                         .lineLimit(1)
-                }
-                // At the largest text sizes the name takes a line of its own, so the title keeps its width.
-                if let model, !waiting, textSize.isAccessibilitySize {
-                    ChatRowModelName(model: model, widest: .infinity).font(KFont.ui(13, relativeTo: .footnote))
                 }
             }
             if conversation.unread {

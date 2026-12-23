@@ -14,8 +14,6 @@ nonisolated struct ChatSessionRowDTO: Decodable, Hashable, Sendable {
     var updatedAt: Double?
     var messageCount: Int?
     var modelEndpointId: String?
-    /// The exact model chosen in this chat. The list left it out up to 2.4.0 beta 2.
-    var modelOverride = SentText.missing
     var projectId: String?
     var openMic: Bool?
     /// Set on a bot's conversation. GET /api/sessions leaves those out unless asked.

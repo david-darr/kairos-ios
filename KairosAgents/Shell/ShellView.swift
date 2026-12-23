@@ -39,6 +39,12 @@ struct ShellView: View {
             .environment(chrome)
             .environment(app)
         }
+        .fullScreenCover(item: Binding(get: { router.room.map(OpenRoom.init) }, set: { router.room = $0?.id })) { room in
+            NavigationStack { RoomScreen(roomID: room.id).botsDestinations() }
+                .tint(Palette.gold)
+                .environment(router)
+                .environment(chrome)
+        }
         .nativeLinks()
         .pairedAsk()
         .environment(router)
@@ -99,6 +105,8 @@ struct ShellView: View {
         }
     }
 }
+
+private struct OpenRoom: Identifiable { let id: String }
 
 struct TabRoot: View {
     let tab: AppTab
@@ -178,6 +186,9 @@ struct AreaView: View {
 /// Debug builds only: open straight onto one screen so the build can take its picture.
 enum DebugScreens {
     static func open(_ name: String?, router: AppRouter, chrome: ChromeState) {
+        #if DEBUG
+        if let which = UserDefaults.standard.string(forKey: "kLiveWork") { ChatStore.shared.debugLiveWork(which) }
+        #endif
         guard let name else { return }
         router.debugScreen = name
         switch name {

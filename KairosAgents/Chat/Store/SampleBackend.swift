@@ -28,6 +28,8 @@ final class SampleBackend: ChatBackend {
     private var runs: [String: RunState] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     private var announced = false
+    /// Checks: the bot conversation last asked for.
+    static var lastAskedThread: String?
     private var made = 0
 
     static let reply = "This is sample data. Connect your desktop to get a real answer."
@@ -167,9 +169,8 @@ final class SampleBackend: ChatBackend {
         chats["c-trip"]?.settings = Self.using("ep-qwen")
         chats["c-garden"]?.settings = Self.using("ep-claude", "claude-sonnet-5-5")
         #if DEBUG
-        // Rows that are hard to fit, for the pictures (`-kRowModels hard`): long names, no model, one whose connection is gone.
+        // A long title, a chat with no model, and a starred one waiting, for the pictures (`-kRowModels hard`).
         if UserDefaults.standard.string(forKey: "kRowModels") == "hard" {
-            chats["c-zip"]?.settings.versionName = "A connection with a very long name"
             chats["c-trip"]?.settings = ChatSettings()
             for index in conversations.indices {
                 if conversations[index].id == "c-bike" { conversations[index].title = "Everything we still have to do before the shop opens in March" }
@@ -591,6 +592,11 @@ final class SampleBackend: ChatBackend {
         SampleBackend.catalogs[modelID] ?? []
     }
 
+    func place(of id: String) async throws -> ChatPlace {
+        if id.hasPrefix("t-") { return .bot(botID(ofThread: id)) }
+        return chats[id] == nil ? .gone : .chat
+    }
+
     func rowModel(chat id: String) -> ChatRowModel? { chats[id].flatMap { ChatRowModel($0.settings) } }
 
     func rowModel(endpointID: String?) -> ChatRowModel? {
@@ -702,6 +708,7 @@ final class SampleBackend: ChatBackend {
 
     func openBotChat(botID: String, threadID: String?) async throws -> BotChatSnapshot {
         announce()
+        SampleBackend.lastAskedThread = threadID
         let thread = self.thread(botID)
         if let index = conversations.firstIndex(where: { $0.kind == .bot(botID) }) { conversations[index].unread = false }
         let bot = SampleData.bot(botID)

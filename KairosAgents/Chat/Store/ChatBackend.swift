@@ -48,7 +48,9 @@ protocol ChatBackend: AnyObject {
     // Model, effort, approval
     func modelOptions() async throws -> [ModelOption]
     func modelVersions(modelID: String) async throws -> [ModelVersion]
-    /// The model of a chat in the list, as its row names it.
+    /// What a conversation Home does not list is, to open it in the right place.
+    func place(of id: String) async throws -> ChatPlace
+    /// Whose model a chat in the list uses, for its row.
     func rowModel(chat id: String) -> ChatRowModel?
     /// The model of a chat that is not in the list (an archived one), from its connection.
     func rowModel(endpointID: String?) -> ChatRowModel?
