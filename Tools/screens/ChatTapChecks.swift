@@ -615,9 +615,9 @@ extension ChatTapChecks {
         if !row("Model: Qwen local").isHittable { app.swipeUp(velocity: .slow) }
         row("Model: Qwen local").tap()
         // The model's pill shows once the box is in use.
-        let field = app.textViews.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "The chat did not open")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not open")
         sleep(1)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         field.tap()
         let pill = app.buttons["Model: Qwen local"].firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 5), "The chat names another model than its row")
