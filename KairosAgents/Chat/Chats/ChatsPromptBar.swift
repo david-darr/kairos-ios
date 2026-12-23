@@ -1,5 +1,20 @@
 import AVFoundation
+import Observation
 import SwiftUI
+
+/// Redraws by itself: what `content` reads redraws only this. The box stands in one, so a typed letter does not redraw
+/// the whole conversation behind it.
+struct Apart<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}
+
+/// The box's selection. Held in a class, so a moved caret redraws only what shows it.
+@Observable
+final class BoxSelection {
+    var range: TextSelection?
+}
 
 /// The Chats prompt bar (spec section 3, "Prompt bar", David's photos 2026-12-19).
 /// - Not typing: one slim glass pill, 56 pt with round ends: + (40 pt circle), the box, the mic, and Call in the accent

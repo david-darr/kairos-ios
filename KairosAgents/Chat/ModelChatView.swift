@@ -61,7 +61,7 @@ private struct ModelChatScreen: View {
     /// The approval card itself is in the visible part of the conversation (not scrolled away, not under the keyboard).
     @State private var cardInView = false
     /// The composer's selection, so a whole-text replacement is known to be one the person made.
-    @State private var selection: TextSelection?
+    @State private var selection = BoxSelection()
     @State private var showModel = false
     @State private var showPhotos = false
     @State private var showCamera = false
@@ -140,7 +140,7 @@ private struct ModelChatScreen: View {
             .onChange(of: findQuery) { findAt = 0; scrollToMatch(proxy) }
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
-                                               mine: transcript.last?.role == .user, growth: transcript.last?.text.count ?? 0),
+                                               mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
                         busy: chat.isBusy,
                         arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
                         steps: transcript.last?.steps ?? []) { newReplies(since: $0) }
@@ -267,14 +267,19 @@ private struct ModelChatScreen: View {
             if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
         }
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
-        .onChange(of: showsStop, initial: true) {
-            if showsStop {
-                router.escapeStop = (hostTab, { stop() })
-            } else if router.escapeStop?.tab == hostTab {
-                router.escapeStop = nil
+        .background {
+            Apart {
+                Color.clear
+                    .onChange(of: showsStop, initial: true) {
+                        if showsStop {
+                            router.escapeStop = (hostTab, { stop() })
+                        } else if router.escapeStop?.tab == hostTab {
+                            router.escapeStop = nil
+                        }
+                    }
+                    .onChange(of: chat.composer.fills) { selection.range = nil }
             }
         }
-        .onChange(of: chat.composer.fills) { selection = nil }
         // Call B's + menu (Camera, Photos, Files): the call minimised to this chat, whose picker opens here.
         .onChange(of: CallCenter.shared.attachRequest, initial: true) {
             guard let asked = CallCenter.shared.attachRequest, asked.sessionID == chat.id else { return }
@@ -349,8 +354,8 @@ private struct ModelChatScreen: View {
 
     /// The composer's selection. Selecting all of the words, then typing or pasting, starts a fresh draft.
     private var selectionBinding: Binding<TextSelection?> {
-        Binding(get: { selection }, set: { new in
-            selection = new
+        Binding(get: { selection.range }, set: { new in
+            selection.range = new
             let text = chat.composer.text
             var all = false
             if let new, case .selection(let range) = new.indices {
@@ -1031,8 +1036,10 @@ private struct ModelChatScreen: View {
         CallCenter.shared.session.map { $0.chatCall && $0.chatID == chat.id } ?? false
     }
 
+    private var composer: some View { Apart { box } }
+
     @ViewBuilder
-    private var composer: some View {
+    private var box: some View {
         if dictation.isOn {
             DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
                 Task {
