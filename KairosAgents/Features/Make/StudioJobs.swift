@@ -3,6 +3,7 @@ import SwiftUI
 // The Jobs drawer and the pill on Make (Last screens section 3, ios-studio-handover.md). A job is what the desktop
 // records for a video being made or rendered (GET /api/studio/jobs, host feature studio_jobs). Cancel and Retry only
 // offer what really stops or starts the work: a render through the render's own routes, a creation through the job's.
+// A creation's Retry plans its shots again (POST /api/studio/jobs/{id}/retry), so it always asks the model again.
 
 nonisolated struct StudioJobDTO: Decodable, Sendable, Identifiable, Hashable {
     nonisolated struct Problem: Decodable, Sendable, Hashable {
@@ -25,6 +26,8 @@ nonisolated struct StudioJobDTO: Decodable, Sendable, Identifiable, Hashable {
     var eta: Range?
     var createdAt: Double?
     var updatedAt: Double?
+    /// The ended job this one does again.
+    var repeats: String?
 
     var isRender: Bool { kind == "render" }
     var needsYou: Bool { state == "needs_input" || state == "proposed" }
@@ -112,6 +115,37 @@ nonisolated struct StudioJobDTO: Decodable, Sendable, Identifiable, Hashable {
 }
 
 nonisolated struct StudioJobListDTO: Decodable, Sendable { var jobs: [StudioJobDTO] }
+
+/// What the drawer asks the desktop, so the checks and the tap tests can answer for it.
+struct StudioJobsDesk {
+    /// The desktop's Kairos version ("2.4.0-beta.2"), or "" when it is not known.
+    var version: () -> String
+    var list: () async throws -> [StudioJobDTO]
+    /// Do a creation again: the job that does it.
+    var again: (String) async throws -> StudioJobDTO
+
+    static func live(_ client: APIClient) -> StudioJobsDesk {
+        StudioJobsDesk(version: { Connection.shared.desktop?.serverVersion ?? "" },
+                       list: { try await client.studioJobs() }, again: { try await client.studioRetryJob($0) })
+    }
+
+    /// An older desktop takes a creation's retry too, but records a job that nothing runs, and says nothing that tells
+    /// the two apart. The first version that does the work is 2.4.0-beta.2; an unknown version counts as older.
+    nonisolated static func plansAgain(_ version: String) -> Bool {
+        let whole = version.split(separator: "+", maxSplits: 1).first.map(String.init) ?? ""
+        let halves = whole.split(separator: "-", maxSplits: 1).map(String.init)
+        guard let first = halves.first else { return false }
+        let raw = first.split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = raw.compactMap { Int($0) }
+        guard numbers.count == 3, raw.count == 3 else { return false }
+        if numbers != [2, 4, 0] { return [2, 4, 0].lexicographicallyPrecedes(numbers) }
+        guard halves.count == 2 else { return true }
+        let pre = halves[1].split(separator: ".").map(String.init)
+        if pre.first == "rc" { return true }
+        guard pre.count == 2, pre[0] == "beta", let number = Int(pre[1]) else { return false }
+        return number >= 2
+    }
+}
 nonisolated struct StudioHostDTO: Decodable, Sendable { var name: String? }
 
 /// GET /api/videos/{id}/sync: the desktop's revision, what is rendering there, and its name.
@@ -138,6 +172,10 @@ extension APIClient {
         try await call("POST", "/api/studio/jobs/\(try MakeVideoWire.pathPart(id))/cancel", json: [:])
     }
 
+    func studioRetryJob(_ id: String) async throws -> StudioJobDTO {
+        try await post("/api/studio/jobs/\(try MakeVideoWire.pathPart(id))/retry")
+    }
+
     func studioSync(video: String, seen: Int? = nil) async throws -> StudioSyncDTO {
         try await get("/api/videos/\(try MakeVideoWire.pathID(video))/sync", query: ["seen": seen.map(String.init)])
     }
@@ -161,6 +199,12 @@ extension APIClient {
     @ObservationIgnored var account = ""
     /// The screenshots: nothing is asked and nothing is sent.
     @ObservationIgnored var sample = false
+    /// A made-up desktop, for the checks and the tap tests.
+    @ObservationIgnored var standIn: StudioJobsDesk?
+
+    private var desk: StudioJobsDesk? {
+        standIn ?? (sample ? nil : Connection.shared.client.map(StudioJobsDesk.live))
+    }
 
     var on: Bool { parts.studioJobs == true }
     var waiting: [StudioJobDTO] { jobs.filter(\.needsYou) }
@@ -187,13 +231,23 @@ extension APIClient {
     }
 
     func retryLine(_ job: StudioJobDTO) -> String? {
-        canRetry(job) ? "Retry renders it again. No model is asked." : nil
+        guard canRetry(job) else { return nil }
+        return job.isRender ? "Retry renders it again. No model is asked."
+            : "Retry asks the model again, so it uses your model connection once more."
     }
 
-    /// Only a render can be started again from here: the desktop's job retry records a job that nothing runs.
+    /// A render that can be started again, or a creation on a desktop that really plans it again. Not one that is already
+    /// being done again.
     func canRetry(_ job: StudioJobDTO) -> Bool {
-        job.isRender && ["failed", "cancelled", "interrupted"].contains(job.state)
-            && ["16:9", "9:16", "1:1"].contains(job.aspect ?? "")
+        guard ["failed", "cancelled", "interrupted"].contains(job.state) else { return false }
+        if job.isRender { return ["16:9", "9:16", "1:1"].contains(job.aspect ?? "") }
+        return job.kind == "create" && plansAgain && !jobs.contains { $0.repeats == job.id && !$0.ended }
+    }
+
+    /// The parts a creation's retry needs, on a desktop new enough to do it.
+    private var plansAgain: Bool {
+        parts.studioJobs == true && parts.studioDrafts == true && parts.studioStoryboard == true
+            && StudioJobsDesk.plansAgain(desk?.version() ?? "")
     }
 
     /// A render is stopped by its own stop route, found by the sync read; without that, no Cancel is offered.
@@ -218,6 +272,10 @@ extension APIClient {
     }
 
     func refresh() async {
+        if let standIn {
+            if let list = try? await standIn.list() { jobs = list }
+            return
+        }
         if sample { return }
         follow()
         guard !Connection.shared.usesSampleData, let client = Connection.shared.client else {
@@ -282,6 +340,35 @@ extension APIClient {
     }
 
     func retry(_ job: StudioJobDTO) async {
+        if job.isRender { await renderAgain(job) } else { await planAgain(job) }
+    }
+
+    /// The new job is already running when the desktop answers, and a second press answers with that same one.
+    private func planAgain(_ job: StudioJobDTO) async {
+        guard canRetry(job), !busy.contains(job.id), let desk else { return }
+        busy.insert(job.id)
+        defer { busy.remove(job.id) }
+        problem = nil
+        let asked = account
+        do {
+            let fresh = try await desk.again(job.id)
+            guard asked == account else { return }
+            notes[fresh.id] = "Started again. This used your model connection once more."
+            // Shown at once, so Retry is gone before the next read of the list.
+            if !jobs.contains(where: { $0.id == fresh.id }) { jobs.insert(fresh, at: 0) }
+        } catch {
+            guard asked == account else { return }
+            problem = APIError.plain(error)
+        }
+        await refresh()
+        // The answer was lost but the desktop did start it.
+        if problem != nil, let fresh = jobs.first(where: { $0.repeats == job.id && !$0.ended }) {
+            problem = nil
+            notes[fresh.id] = "Started again. This used your model connection once more."
+        }
+    }
+
+    private func renderAgain(_ job: StudioJobDTO) async {
         guard !sample, canRetry(job), !busy.contains(job.id), let client = Connection.shared.client, let aspect = job.aspect else { return }
         busy.insert(job.id)
         defer { busy.remove(job.id) }
@@ -484,8 +571,9 @@ struct StudioJobsSheet: View {
         } else if job.state == "ready", let video = jobs.video(job) {
             PillButton(title: "Watch") { go(video) }
         } else if jobs.canRetry(job) {
-            PillButton(title: "Retry") { Task { await jobs.retry(job) } }
-                .disabled(jobs.busy.contains(job.id))
+            let busy = jobs.busy.contains(job.id)
+            PillButton(title: busy ? "Starting" : "Retry") { Task { await jobs.retry(job) } }
+                .disabled(busy)
         }
     }
 

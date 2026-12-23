@@ -8,6 +8,7 @@ import SwiftUI
 /// GET /api/tab-studio/features: which of Studio's parts this desktop has turned on. A part it does not name is off.
 nonisolated struct StudioPartsDTO: Decodable, Sendable, Equatable {
     var studioDrafts: Bool?
+    var studioStoryboard: Bool?
     var studioReferences: Bool?
     var studioStyleTraits: Bool?
     var studioJobs: Bool?
