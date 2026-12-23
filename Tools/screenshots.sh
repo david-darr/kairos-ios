@@ -122,19 +122,26 @@ if [ "${AREA:-}" = "pickers" ]; then
   exit 0
 fi
 
-# While a tap check runs: when the app keeps a processor full for 15 seconds, write down what it is doing (its call stacks).
+# While a tap check runs, write down what the app is doing (its call stacks) when it keeps a processor full for 15 seconds,
+# and when the check itself has said nothing for 14 seconds: the app may then be stuck without working at all.
 ROUND=0
 hangwatch() {
-  local busy=0 taken=0 pid cpu
-  while sleep 3; do
+  local busy=0 taken=0 stalls=0 still=0 size=0 last=0 pid cpu
+  while sleep 2; do
     pid=$(pgrep -f "/KairosAgents.app/KairosAgents" | head -1 || true)
-    [ -n "$pid" ] || { busy=0; continue; }
+    size=$(wc -c < "$OUT/$1.log" 2>/dev/null | tr -d ' ' || true)
+    if [ "${size:-0}" = "$last" ]; then still=$((still + 1)); else still=0; last=${size:-0}; fi
+    [ -n "$pid" ] || { busy=0; still=0; continue; }
     cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' | cut -d. -f1 || true)
     if [ "${cpu:-0}" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
-    if [ "$busy" -ge 5 ] && [ "$taken" -lt 2 ]; then
+    if [ "$busy" -ge 7 ] && [ "$taken" -lt 2 ]; then
       taken=$((taken + 1)); busy=0
       echo "BUSY $1: $cpu% (sampled)"
       sample "$pid" 3 -file "$OUT/$1-busy-$taken.txt" >/dev/null 2>&1 || true
+    elif [ "$still" -ge 7 ] && [ "$stalls" -lt 3 ]; then
+      stalls=$((stalls + 1)); still=0
+      echo "STILL $1: the app uses ${cpu:-?}%, the machine $(sysctl -n vm.loadavg) (sampled)"
+      sample "$pid" 3 -file "$OUT/$1-still-$stalls.txt" >/dev/null 2>&1 || true
     fi
   done
 }
