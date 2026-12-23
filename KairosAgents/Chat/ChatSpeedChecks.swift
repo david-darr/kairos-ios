@@ -92,6 +92,13 @@ enum ChatSpeedChecks {
                 try expect(read * 20 < whole, "read \(read) bytes of \(whole)")
                 return "read \(read / 1000) KB; whole each time is \(whole / 1000) KB"
             }),
+            ("chat.opens-with-its-end", {
+                let all = (0..<400).map(String.init)
+                let first = ChatFollow().shown(all, id: \.self)
+                try expect(first.count == 20 && first.last == "399", "it opens with \(first.count) rows")
+                try expect(ChatFollow().shown(Array(all.prefix(7)), id: \.self).count == 7, "a short chat lost a row")
+                return "the newest 20 of 400"
+            }),
             ("reply.draws-its-own-row", {
                 let store = ChatStore.shared
                 let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
@@ -101,7 +108,9 @@ enum ChatSpeedChecks {
                 window.isHidden = false
                 defer { window.isHidden = true; window.rootViewController = nil; store.debugSetRun("c-long", nil) }
                 let chat = store.modelChat("c-long")
-                try expect(await waitUntil(8) { chat.phase == .loaded && ChatRowCount.drawn >= chat.entries.count }, "the chat was not drawn")
+                // The end first; the rest of the page follows by itself.
+                try expect(await waitUntil(8) { chat.phase == .loaded && ChatRowCount.drawn >= chat.entries.count }, "the whole page was not drawn")
+                try? await Task.sleep(for: .milliseconds(400))
                 var run = RunState(turnID: "check-rows", prompt: "And on Sunday?", text: "It")
                 store.debugSetRun("c-long", run)
                 try? await Task.sleep(for: .milliseconds(600))

@@ -54,6 +54,12 @@ final class ChatFollow {
         #endif
         return 60
     }()
+    /// How many a chat opens with: more than a screen of them, so it is there sooner. The rest of the page follows in steps
+    /// of as many once the chat has slid in.
+    static let first = min(20, page)
+    /// The rest of the page came in.
+    @ObservationIgnored private var filled = false
+    @ObservationIgnored private var filling = false
     /// The first entry built. nil until something is there.
     private(set) var from: String?
     /// Every entry's id, in order. nil where the whole conversation is always built.
@@ -64,7 +70,7 @@ final class ChatFollow {
     @ObservationIgnored private var top: CGFloat = .infinity
 
     func shown<Entry>(_ all: [Entry], id: (Entry) -> String) -> ArraySlice<Entry> {
-        let start = from.flatMap { from in all.firstIndex { id($0) == from } } ?? max(0, all.count - Self.page)
+        let start = from.flatMap { from in all.firstIndex { id($0) == from } } ?? max(0, all.count - (filled ? Self.page : Self.first))
         return all[start...]
     }
 
@@ -75,9 +81,35 @@ final class ChatFollow {
     /// to a full page: a chat opens with what this phone had saved, and the rest arrives a moment later.
     fileprivate func pin() {
         guard let all = ids?(), !all.isEmpty else { return }
-        let page = max(0, all.count - Self.page)
+        if !filling { fill() }
+        let page = max(0, all.count - (filled ? Self.page : Self.first))
         if let from, let at = all.firstIndex(of: from), at <= page || !following { return }
         if from != all[page] { from = all[page] }
+    }
+
+    /// The rest of the first page, a few rows at a time, while somebody is at the end and no finger is on it. For somebody
+    /// who went to read higher up it stops: there the top brings the page before, as always.
+    private func fill() {
+        filling = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.7))
+            for _ in 0..<80 {
+                guard self?.fillStep() == false else { return }
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+        }
+    }
+
+    /// False while there is more to fill.
+    private func fillStep() -> Bool {
+        guard let from, let all = ids?(), let at = all.firstIndex(of: from), at > max(0, all.count - Self.page) else {
+            filled = true
+            return true
+        }
+        guard following else { return true }
+        guard !byHand, !jumping, distance <= 20 else { return false }
+        build(from: max(0, all.count - Self.page, at - Self.first), above: from, in: all)
+        return false
     }
 
     /// Back at the end after reading far up, or after a search went far back: the newest page again. Every row built is laid
@@ -93,12 +125,16 @@ final class ChatFollow {
     /// The top is reached: the page before it, with the row that was first kept in its place.
     private func earlier(within reach: CGFloat = 40) {
         guard top < reach, !byHand, !jumping, let from, let all = ids?(), let at = all.firstIndex(of: from), at > 0 else { return }
+        build(from: max(0, at - Self.page), above: from, in: all)
+    }
+
+    private func build(from start: Int, above from: String, in all: [String]) {
         jumpNumber += 1
         let number = jumpNumber
         jumping = true
         let hold = following ? (id: Self.end, anchor: UnitPoint.bottom) : (id: from, anchor: UnitPoint.top)
         held = hold
-        self.from = all[max(0, at - Self.page)]
+        self.from = all[start]
         note("earlier rows")
         Task {
             for _ in 0..<2 {
