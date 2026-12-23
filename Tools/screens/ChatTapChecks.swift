@@ -1161,7 +1161,12 @@ extension ChatTapChecks {
         sleep(1)
         let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5), "The picker has no Add")
-        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // Apple's picker can be too busy to hear the first tap on a slow Mac: again while it is still open.
+        for _ in 1...6 where add.exists {
+            add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if gone(add, within: 8) { break }
+        }
+        XCTAssertFalse(add.exists, "Apple's photo picker did not close")
         let staged = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', ready to send'")).firstMatch
         XCTAssertTrue(staged.waitForExistence(timeout: 20), "The photo did not go up")
         let name = String(staged.label.dropLast(", ready to send".count))
