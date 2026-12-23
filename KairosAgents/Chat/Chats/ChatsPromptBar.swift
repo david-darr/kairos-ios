@@ -49,8 +49,10 @@ struct ChatPromptBar<Tray: View>: View {
     let inCall: Bool
     /// The box's own name for the tap checks (a bot's and a room's box are found by it).
     var boxID = "kairos-composer"
-    /// A room has no + (its messages take no files) and no model of its own.
+    /// A room whose messages take no files has no +.
     var wordsOnly = false
+    /// A room has no model of its own, and no connectors.
+    var isRoom = false
     /// The bar is dimmed until a choice is made (the Limit card).
     var dimmed = false
     @ViewBuilder var tray: Tray
@@ -113,7 +115,7 @@ struct ChatPromptBar<Tray: View>: View {
     private var cardRow: some View {
         HStack(spacing: 6) {
             if !wordsOnly { plusButton }
-            if !wordsOnly { Button(action: onModel) {
+            if !isRoom { Button(action: onModel) {
                 HStack(spacing: 5) {
                     ModelLogoView(key: modelLogo).foregroundStyle(Palette.ink)
                     Text(modelName).foregroundStyle(Palette.ink)
@@ -166,7 +168,7 @@ struct ChatPromptBar<Tray: View>: View {
         }
         // One element of its own: the sign inside goes while the popup is open, and came back to VoiceOver as a bare "plus".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Add a photo, file or connector")
+        .accessibilityLabel(isRoom ? "Add a photo or file" : "Add a photo, file or connector")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onPlus() }
     }

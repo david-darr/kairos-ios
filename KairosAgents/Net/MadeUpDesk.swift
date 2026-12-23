@@ -20,7 +20,11 @@ nonisolated final class MadeUpDesk: URLProtocol, @unchecked Sendable {
         /// Designs made or changed since the app opened, as JSON.
         var designs: [String: Data] = [:]
         var made = 0
+        var room = MadeUpRoom()
     }
+
+    /// Reads or changes its room (MadeUpRoom.swift), for checks and pictures.
+    static func room<Answer>(_ work: (inout MadeUpRoom) -> Answer) -> Answer { state.withLock { work(&$0.room) } }
 
     private static let state = LockedState(State())
 
@@ -43,14 +47,16 @@ nonisolated final class MadeUpDesk: URLProtocol, @unchecked Sendable {
         guard let url = request.url else { return }
         let method = request.httpMethod ?? "GET"
         Self.state.withLock { $0.log.append(method + " " + url.path) }
-        let answer = Self.answer(method, url.path, body: Self.sent(request))
+        let sent = Self.sent(request)
+        let answer = Self.room { $0.answer(method, url.path, sent: sent) }
+            ?? Self.answer(method, url.path, body: (try? JSONSerialization.jsonObject(with: sent) as? [String: Any]) ?? [:])
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": answer.type]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: answer.data)
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    private static func sent(_ request: URLRequest) -> [String: Any] {
+    private static func sent(_ request: URLRequest) -> Data {
         var data = request.httpBody ?? Data()
         if let stream = request.httpBodyStream {
             stream.open()
@@ -58,10 +64,10 @@ nonisolated final class MadeUpDesk: URLProtocol, @unchecked Sendable {
             var buffer = [UInt8](repeating: 0, count: 16_384)
             while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { data.append(buffer, count: count) }
         }
-        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        return data
     }
 
-    private typealias Answer = (status: Int, type: String, data: Data)
+    typealias Answer = (status: Int, type: String, data: Data)
 
     private static func json(_ text: String) -> Answer { (200, "application/json", Data(text.utf8)) }
     private static func json(_ object: Any) -> Answer { (200, "application/json", (try? JSONSerialization.data(withJSONObject: object)) ?? Data()) }
@@ -151,7 +157,7 @@ nonisolated final class MadeUpDesk: URLProtocol, @unchecked Sendable {
         """
     }
 
-    private static func picture() -> Data {
+    static func picture() -> Data {
         UIGraphicsImageRenderer(size: CGSize(width: 480, height: 300)).pngData { context in
             func fill(_ hex: Int, _ box: CGRect) {
                 UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1).setFill()

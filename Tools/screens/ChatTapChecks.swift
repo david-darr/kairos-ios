@@ -1139,6 +1139,61 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Files in a room, on a made-up desktop: a real photo from the picker goes up, goes with the message, shows on it and opens.
+    @MainActor
+    func testRoomFiles() {
+        open("-kScreen", "room", "-kMadeUpDesk", "YES", "-kRoomFiles", "YES")
+        let plus = app.buttons["Add a photo or file"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 25), "The room has no +")
+        sleep(1)
+        plus.tap()
+        let photos = app.buttons["Photos"].firstMatch
+        XCTAssertTrue(photos.waitForExistence(timeout: 5), "+ did not open")
+        XCTAssertTrue(app.buttons["Camera"].exists && app.buttons["Files"].exists, "A way in is missing")
+        XCTAssertFalse(app.buttons["Connectors"].exists, "A room has no connectors")
+        sleep(1)
+        photos.tap()
+        let picture = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 90), "No photos to pick") // Slow to load on a new simulator.
+        sleep(2)
+        // The picker is another process: its photos are there, but only a tap on the place reaches them.
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "The picker has no Add")
+        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let staged = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', ready to send'")).firstMatch
+        XCTAssertTrue(staged.waitForExistence(timeout: 20), "The photo did not go up")
+        let name = String(staged.label.dropLast(", ready to send".count))
+        sleep(1)
+        app.buttons["Send"].firstMatch.tap()
+        let sent = app.buttons["Open \(name)"].firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10), "The message does not show its photo")
+        XCTAssertTrue(gone(staged, within: 5), "The photo stayed in the bar")
+        sleep(2)
+        sent.tap()
+        XCTAssertTrue(app.staticTexts["3 of 3"].waitForExistence(timeout: 8), "The viewer did not open on it")
+        sleep(2)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(sent.waitForExistence(timeout: 5), "It did not close")
+        sleep(1)
+    }
+
+    /// The same room on a desktop with the feature off: no +, and no file on a message.
+    @MainActor
+    func testRoomFilesOff() {
+        open("-kScreen", "room", "-kMadeUpDesk", "YES", "-kRoomFiles", "NO")
+        XCTAssertTrue(app.staticTexts["Here is the poster and the prices. Does it say enough?"].waitForExistence(timeout: 25), "The room did not open")
+        sleep(3)
+        XCTAssertFalse(app.buttons["Add a photo or file"].exists, "A + with the feature off")
+        XCTAssertFalse(app.buttons["Open Sale poster.png"].exists, "A file with the feature off")
+        let box = app.descendants(matching: .any)["kairos-room-composer"].firstMatch
+        box.tap()
+        box.typeText("Hi")
+        XCTAssertFalse(app.buttons["Add a photo or file"].exists, "A + while typing")
+        XCTAssertTrue(app.buttons["Send"].exists)
+    }
+
     /// A call made smaller in a bot's chat: its pill has a row of its own, and the chat's header stays free under it.
     @MainActor
     func testCallPillRow() {
