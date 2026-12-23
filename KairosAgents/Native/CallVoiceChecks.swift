@@ -388,6 +388,17 @@ enum CallVoiceChecks {
             try expect(await rig.say("confirm amber 57") == .answer && rig.approver.note?.text.hasPrefix("Not confirmed") == true, "a near miss went to the bot")
             return "other speech goes to the bot and leaves it waiting"
         }),
+        ("approve.the-bot-asked", {
+            let rig = ApproverRig(ApproverRig.approval("r1"))
+            try await rig.toListening()
+            guard let answer = rig.approver.spoken(from: rig.now, over: false, voiceEnded: nil, asked: true) else { throw CheckFailed("lost") }
+            rig.ear.will(hear: CallHeard(text: "No.", confidence: 0.99, noise: false))
+            try expect(await rig.approver.hear(Data(), answer) == .other && rig.desk.sent.isEmpty, "no to the bot's question declined the request")
+            try expect(!rig.approver.keeps("No.", answer) && rig.approver.stage == .listening, "the bot never hears the no")
+            rig.ear.will(hear: CallHeard(text: "confirm amber 47", confidence: 0.99, noise: false))
+            try expect(await rig.approver.hear(Data(), answer) == .answer && rig.approver.cardVoice?.settled == true, "the phrase itself no longer counts")
+            return "a plain yes or no answers the bot; the phrase still approves"
+        }),
         ("approve.meant-as-an-answer", {
             let phrase = "confirm amber 47"
             for words in ["Confirm amber 47.", "confirm", "yes", "Okay, go ahead.", "No thanks", "amber 47", "Don’t confirm amber 47",
