@@ -1,10 +1,10 @@
 #!/bin/bash
 # MEASURING ONLY, never to be merged: this branch against area/night-48 on the same Mac and simulator, turn about.
 set -uo pipefail
-UDID="$1"; OUT="$2"; TURNS="${TURNS:-10}"
+UDID="$1"; OUT="$2"; TURNS="${TURNS:-6}"
 BUNDLE="app.kairos-agents.mobile"
 BASE=faffdb9162233461b026286e631aee5fc7a31439
-AFTER=27b1f214876036dac8af43ef7da3fb1c79e173d8
+AFTER=5b8063403e5279de62ed37af168abc28904c57ed
 build() {
   sed -i '' 's/for round in 1\.\.\.3/for round in 1...2/' KairosAgents/Shell/SpeedBench.swift
   sed -i '' 's/sleep(for: .seconds(4))/sleep(for: .seconds(max(4, UserDefaults.standard.double(forKey: "kLead"))))/' KairosAgents/Shell/SpeedBench.swift
@@ -36,3 +36,12 @@ one() { # app, name, more launch arguments
 }
 one "$A" warm-up >/dev/null
 for turn in $(seq 1 "$TURNS"); do one "$A" "before-$turn"; one "$B" "after-$turn"; done
+film() { # app, name: a reply being written at the end of a long chat
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$2.mp4" >/dev/null 2>&1 &
+  local recorder=$!
+  sleep 1
+  begin "$1" -kScreen openlong -kStream 3
+  sleep 24
+  kill -INT "$recorder"; wait "$recorder" || true
+}
+film "$A" film-before; film "$B" film-after
