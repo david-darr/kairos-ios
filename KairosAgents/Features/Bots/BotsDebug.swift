@@ -52,6 +52,9 @@ enum BotsDebug {
         case "all-bots-reorder": return page(AllBotsScreen(startEditing: true))
         case "room": return page(RoomScreen(roomID: "launch"))
         #if DEBUG
+        case "room-files": return page(BotRoomFilesDebug(refused: false))
+        case "room-files-refused": return page(BotRoomFilesDebug(refused: true))
+        case "room-files-checks": return AnyView(ChecksPage(title: "Files in a room", run: BotRoomFilesChecks.run))
         case "room-long":
             // A made-up long room, and one more message later (real-tap checks).
             if let index = store.rooms.firstIndex(where: { $0.id == "launch" }), store.rooms[index].messages.count < 20 {

@@ -91,6 +91,7 @@ Debug names are `bots.<name>`; the picture list is `Tools/screens/bots.txt`.
 | Departments: teams grouped, move a team, new department | `DepartmentsScreen` |
 | Hand-offs and assignments: rows and chips with verb, status, done when | `HandoffRow`, `HandoffChip` |
 | Room as a group chat: faces, bubbles, @mention suggestions, replies from mentioned or auto bot, working members with Stop and Stop all, queue with Cancel, held banner with Resume, pinned bar, find with N of M, export via share, reply/copy/pin | `RoomScreen` (RoomScreen.swift) |
+| Files in a room (paired, only when GET /api/bot-pulse/features says `bot_room_files`): + with Camera, Photos and Files, files on the message, the viewer | `BotRoomLiveScreen` |
 | Room settings: name, who answers, turn limit, instructions; members (1 to 20, locked while working); room conversations | `RoomSettingsSheet` |
 | Room call | Native area (`CallView`); not wired from rooms yet |
 

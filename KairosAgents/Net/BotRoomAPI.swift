@@ -31,6 +31,24 @@ nonisolated struct BotRmMessageDTO: Decodable, Hashable, Sendable {
     var turnId: String?
     var meta: JSONValue?
     var createdAt: FlexibleDate?
+    /// Read as free JSON, so an odd row never loses the message (host feature bot_room_files; bot_room_files.py: shown).
+    var attachments: JSONValue?
+
+    /// Its files, as every chat draws them. One without the room's own address for it is left out.
+    var files: [ChatFile] {
+        (attachments?.array ?? []).compactMap { row in
+            guard let url = row["url"]?.string, url.hasPrefix(BotRoomFeaturesDTO.filePath) else { return nil }
+            let name = row["filename"]?.string ?? row["name"]?.string ?? "File"
+            return ChatFile(id: url, name: name, kind: ChatFile.kind(forName: name), size: row["size"]?.double.flatMap { Int(exactly: $0) })
+        }
+    }
+}
+
+/// GET /api/bot-pulse/features: what the desktop has switched on for bots. Only what a room asks is read.
+nonisolated struct BotRoomFeaturesDTO: Decodable, Sendable {
+    /// Where a room's files are read: /api/bot-rooms/{room}/files/{id}.
+    static let filePath = "/api/bot-rooms/"
+    var botRoomFiles: Bool?
 }
 
 /// GET /api/bot-rooms/{id}/messages: one page of one thread, oldest first. `has_more`: older rows exist.
@@ -174,11 +192,18 @@ extension APIClient {
         ])
     }
 
-    /// POST /api/bot-rooms/{id}/messages with a `send_id` of 8 to 80 characters made on this iPhone.
-    func botRoomSend(_ id: String, text: String, sendID: String, threadID: String?, replyTo: String?) async throws -> BotRmSendDTO {
+    /// GET /api/bot-pulse/features (404 on a desktop without it).
+    func botRoomFeatures() async throws -> BotRoomFeaturesDTO {
+        try await get("/api/bot-pulse/features")
+    }
+
+    /// POST /api/bot-rooms/{id}/messages with a `send_id` of 8 to 80 characters made on this iPhone. `files`: ids from
+    /// POST /api/chat/attachments, sent only when there are some.
+    func botRoomSend(_ id: String, text: String, sendID: String, threadID: String?, replyTo: String?, files: [String] = []) async throws -> BotRmSendDTO {
         var body: [String: Any] = ["text": text, "send_id": sendID]
         if let threadID { body["thread_id"] = threadID }
         if let replyTo { body["reply_to_id"] = replyTo }
+        if !files.isEmpty { body["attachment_ids"] = files }
         return try await post("/api/bot-rooms/\(id)/messages", json: body)
     }
 

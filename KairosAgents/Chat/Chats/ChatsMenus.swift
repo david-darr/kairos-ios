@@ -54,6 +54,8 @@ struct ChatMoreMenu: View {
 
 /// The + menu: Camera, Photos, Files, a line, Connectors. 52 pt rows, labels at 18. No tool tiles.
 struct ChatPlusMenu: View {
+    /// A room has no connectors of its own.
+    var connectors = true
     let choose: (Choice) -> Void
     enum Choice { case camera, photos, files, connectors }
 
@@ -62,8 +64,10 @@ struct ChatPlusMenu: View {
             PopupRow(symbol: "camera", title: "Camera", height: 52) { choose(.camera) }
             PopupRow(symbol: "photo.on.rectangle", title: "Photos", height: 52) { choose(.photos) }
             PopupRow(symbol: "paperclip", title: "Files", height: 52) { choose(.files) }
-            PopupDivider()
-            PopupRow(symbol: "square.grid.2x2", title: "Connectors", height: 52) { choose(.connectors) }
+            if connectors {
+                PopupDivider()
+                PopupRow(symbol: "square.grid.2x2", title: "Connectors", height: 52) { choose(.connectors) }
+            }
         }
         .padding(.vertical, 6)
     }

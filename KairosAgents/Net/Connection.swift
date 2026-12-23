@@ -190,6 +190,12 @@ final class Connection {
         client = makeClient(base: base, token: "made-up")
         set(.connected)
     }
+
+    /// The made-up desktop, paired as someone else (checks).
+    func debugMadeUp(as name: String) {
+        guard MadeUpDesk.isOn else { return }
+        desktop?.username = name
+    }
     #endif
 
     /// The saved pairing could not be read yet (before the first unlock after a restart).
