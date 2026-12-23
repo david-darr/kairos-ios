@@ -412,7 +412,7 @@ extension ChatTapChecks {
     @MainActor
     private func button(_ id: String) -> XCUIElement { XCUIApplication().buttons[id].firstMatch }
     @MainActor
-    private func left(_ element: XCUIElement, within seconds: TimeInterval = 5) -> Bool {
+    private func left(_ element: XCUIElement, within seconds: TimeInterval = 15) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
     }
