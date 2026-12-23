@@ -396,11 +396,12 @@ final class ChatTapChecks: XCTestCase {
         openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.7, dy: 0.3))
     }
 
-    /// + pressed twelve times over: every single tap must open it. Prints which ones did not.
+    /// + (or •••) pressed twelve times over: every single tap must open it. Prints which ones did not.
     @MainActor
-    private func plusTwelveTimes(_ screen: String, finger: Bool = false) {
+    private func plusTwelveTimes(_ screen: String, finger: Bool = false, more: Bool = false) {
         open("-kScreen", screen)
-        let plus = app.buttons["Add a photo, file or connector"], row = app.buttons["Photos"]
+        let plus = more ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch : app.buttons["Add a photo, file or connector"]
+        let row = more ? app.buttons["Archive"] : app.buttons["Photos"], dim = CGVector(dx: more ? 0.2 : 0.7, dy: more ? 0.85 : 0.3)
         XCTAssertTrue(plus.waitForExistence(timeout: 25), "No button")
         sleep(3)
         var missed: [Int] = []
@@ -413,9 +414,10 @@ final class ChatTapChecks: XCTestCase {
                 plus.tap()
             }
             if row.waitForExistence(timeout: 4) {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).tap()
+                app.coordinate(withNormalizedOffset: dim).tap()
                 XCTAssertTrue(gone(row, within: 4), "Round \(round) did not close")
             } else {
+                print("MISSED round \(round), the button at \(plus.frame), can be tapped \(plus.isHittable)")
                 missed.append(round)
             }
         }
@@ -430,6 +432,13 @@ final class ChatTapChecks: XCTestCase {
 
     @MainActor
     func testPopupPlusManyChat() { plusTwelveTimes("chatlive") }
+
+    /// ••• in a chat, with the test tool's tap and with a finger at its place: one tap lit the glass and opened nothing.
+    @MainActor
+    func testPopupMoreMany() { plusTwelveTimes("chatlive", more: true) }
+
+    @MainActor
+    func testPopupMoreManyFinger() { plusTwelveTimes("chatlive", finger: true, more: true) }
 
     /// Home's own two, recorded only to compare with.
     @MainActor
