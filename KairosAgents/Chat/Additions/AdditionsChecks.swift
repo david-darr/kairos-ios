@@ -48,6 +48,33 @@ nonisolated enum AdditionsDecodeChecks {
             try same(ArchiveWords.card(nil).state, "gone")
             return "8 states"
         },
+        DecodeCheck("setting.card") {
+            func card(_ json: String) throws -> SettingChangeWords.Card { SettingChangeWords.card(try read(SettingChangeDTO.self, json)) }
+            let made = try card(#"{"id":"a","setting":"reply_length","label":"Reply length","page":"chat","note":"","bot":"","kind":"normal","here":false,"state":"applied","device":"","before":"Direct","after":"Detailed","problem":""}"#)
+            try same(made, .init(title: "Reply length", line: "Direct to Detailed", status: "Changed", undo: true))
+            let there = try card(#"{"label":"Computer use","bot":"Pia","kind":"normal","here":true,"state":"waiting","before":"Off","after":"On","note":"It uses the screen."}"#)
+            try same(there, .init(title: "Computer use, Pia", line: "Off to On", status: "Waiting for you", note: "Press Apply in Kairos on your computer.", cancel: true))
+            // The desktop refuses these two from a phone, so the phone does not offer them.
+            try same(try card(#"{"label":"Computer use","here":true,"state":"applied","before":"Off","after":"On"}"#).undo, false)
+            try same(try card(#"{"label":"Motion","kind":"device","state":"applied","before":"On","after":"Off"}"#).undo, false)
+            try same(try card(#"{"label":"Motion","kind":"device","state":"waiting","before":"","after":"Off"}"#).line, "Off")
+            try same(try card(#"{"label":"Password","kind":"page","state":"page","before":"","after":"","note":"Its own page."}"#).open, true)
+            try same(try card(#"{"label":"Quiet hours","state":"failed","before":"Off","after":"On","problem":"It was changed since."}"#).note, "It was changed since.")
+            return "7 states"
+        },
+        DecodeCheck("setting.messages") {
+            let kept = #"{"role":"assistant","content":"Changed Reply length from Direct to Detailed.","type":"setting_change","setting_change":{"change_id":"abc"}}"#
+            let odd = #"{"role":"assistant","content":"Changed Reply length.","type":"setting_change","setting_change":7}"#
+            let chat = TranscriptParsing.entries([try read(ChatMessageDTO.self, kept), try read(ChatMessageDTO.self, odd)], modelName: "")
+            try same(chat.map(\.settingChange), ["abc", nil])
+            try same(chat.map(\.text), ["Changed Reply length from Direct to Detailed.", "Changed Reply length."])
+            try same(chat.map(\.failure), [nil, nil])
+            func bot(_ json: String, _ id: String) throws -> BotMessageDTO { try read(BotMessageDTO.self, #"{"id":"\#(id)","kind":"setting_change","# + String(json.dropFirst())) }
+            let rows = TranscriptParsing.botEntries([try bot(kept, "1"), try bot(odd, "2")], botName: "Pia")
+            try same(rows.map(\.settingChange), ["abc", nil])
+            try same(rows.map(\.text), ["Changed Reply length from Direct to Detailed.", "Changed Reply length."])
+            return "a card, or its sentence; never an empty row"
+        },
         DecodeCheck("chatbot.bars") {
             func bar(_ json: String) throws -> ChatBotWords.Bar? { ChatBotWords.bar(try read(ChatAnswererDTO.self, json)) }
             let bot = #""can_change":true,"bot":{"id":"p","name":"Pia","job":"Designer","avatar":{"shape":"cloud"}}"#

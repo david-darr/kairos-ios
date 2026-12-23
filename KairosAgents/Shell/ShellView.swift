@@ -235,6 +235,7 @@ enum DebugScreens {
         case "archived": router.push(.archive(nil), on: .home)
         case "archivedchat": router.push(.chat("k-1"), on: .home)
         case "cleanup": router.push(.chat("c-clean"), on: .home)
+        case "setting-cards": router.push(.chat("c-settings"), on: .home)
         case "botinchat", "botinchat-who", "botinchat-add", "botinchat-more": router.push(.chat("c-garden"), on: .home)
         case "quill", "quill-model", "quill-list", "quill-why": router.push(.bot("quill"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)

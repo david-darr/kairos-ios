@@ -325,6 +325,8 @@ private struct BotChatScreen: View {
                 KipIdeaCard(idea: idea, sample: chat.isSample)
             } else if let note = entry.kipNote {
                 KipChatNote(note: note)
+            } else if let change = entry.settingChange {
+                SettingChangeCard(changeID: change, text: entry.text) { router.sheet = .you }
             } else if let notice = entry.notice {
                 BotNoticeCard(notice: notice, text: entry.text, sample: chat.isSample)
             } else {

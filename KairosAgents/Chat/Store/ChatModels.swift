@@ -276,6 +276,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var control: ApprovalTextControl?
     /// The card with a proposed list of chats to archive: its batch's id.
     var archiveBatch: String?
+    /// The card for a setting changed from the chat: the change's id.
+    var settingChange: String?
     /// "Pia answers from here".
     var answererLine: ChatAnswererLineDTO?
     /// The bot that wrote this reply.
@@ -615,6 +617,8 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     /// An idea of Kip's, and his daily note.
     var idea: KipIdea?
     var kipNote: KipNote?
+    /// The card for a setting changed from the chat: the change's id.
+    var settingChange: String?
     /// The model the bot picked for this reply, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?

@@ -1,0 +1,6 @@
+# The card for a setting changed from a chat (F31). decoders holds setting.card and setting.messages.
+brown -kScreen setting-cards -kAppearance night
+night -kScreen setting-cards -kAppearance black
+parchment -kScreen setting-cards -kAppearance light
+large -kScreen setting-cards -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+decoders -kDebugView chat.decoders
