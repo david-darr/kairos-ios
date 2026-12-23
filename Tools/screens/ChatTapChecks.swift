@@ -658,12 +658,18 @@ extension ChatTapChecks {
         func card(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
         XCTAssertTrue(card("Bike shop booking page, Design").waitForExistence(timeout: 10), "The grid has no design")
         XCTAssertTrue(card("Spring ride tips, Video").exists, "The grid has no video")
+        // The Make page under the grid has a card of the same name: only one that can be tapped is on screen.
+        func onScreen(_ title: String) -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.first { $0.isHittable }
+        }
         app.buttons["Videos"].firstMatch.tap()
         sleep(1)
-        XCTAssertFalse(card("Bike shop booking page").exists, "A design under Videos")
+        XCTAssertNil(onScreen("Bike shop booking page"), "A design under Videos")
+        XCTAssertNotNil(onScreen("Spring ride tips, Video"), "No video under Videos")
         app.buttons["All"].firstMatch.tap()
         sleep(1)
-        card("Bike shop booking page").tap()
+        XCTAssertNotNil(onScreen("Bike shop booking page"), "All does not bring the design back")
+        onScreen("Bike shop booking page")?.tap()
         let more = app.buttons["More"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "The design did not open")
         XCTAssertTrue(app.buttons["Share and export"].firstMatch.exists && app.buttons["Comments, 1 open"].firstMatch.exists, "No comments or share")
@@ -948,8 +954,13 @@ extension ChatTapChecks {
     @MainActor
     func testRoomCall() {
         open("-kScreen", "room")
+        // A bot is at work in it, so its bar shows Stop where Call goes, as in every chat.
+        let busy = app.buttons["Stop Quill"].firstMatch
+        XCTAssertTrue(busy.waitForExistence(timeout: 25), "The room did not open")
+        sleep(1)
+        busy.tap()
         let call = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Call '")).firstMatch
-        XCTAssertTrue(call.waitForExistence(timeout: 25), "The room has no Call")
+        XCTAssertTrue(call.waitForExistence(timeout: 5), "The room has no Call")
         let name = String(call.label.dropFirst(5))
         sleep(1)
         call.tap()
