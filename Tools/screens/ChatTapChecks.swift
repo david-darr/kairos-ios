@@ -508,7 +508,7 @@ extension ChatTapChecks {
         let app = XCUIApplication()
         XCTAssertTrue(text("Archive 24 chats?").waitForExistence(timeout: 25), "No card")
         sleep(1)
-        app.buttons["Archive 24"].firstMatch.tap()
+        app.buttons["Apply"].firstMatch.tap()
         XCTAssertTrue(text("Archived 24 chats").waitForExistence(timeout: 5), "It was not applied")
         sleep(1)
         app.buttons["Undo"].firstMatch.tap()
