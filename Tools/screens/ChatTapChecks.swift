@@ -985,7 +985,7 @@ extension ChatTapChecks {
         sleep(1)
         photos.tap()
         let picture = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
-        XCTAssertTrue(picture.waitForExistence(timeout: 20), "No photos to pick")
+        XCTAssertTrue(picture.waitForExistence(timeout: 90), "No photos to pick") // Slow to load on a new simulator.
         sleep(2)
         // The picker is another process: its photos are there, but only a tap on the place reaches them.
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
