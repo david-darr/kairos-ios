@@ -687,7 +687,7 @@ private struct BotChatScreen: View {
     }
 
     /// The bot chooses for each job here.
-    private var picks: Bool { chat.choice?.on == true && chat.choice?.pinned != true && chat.model?.modelID == nil }
+    private var picks: Bool { chat.choice?.on == true && chat.choice?.pinned == nil && chat.model?.modelID == nil }
 
     private var modelEffort: String? {
         guard let model = chat.model, model.modelID != nil else { return nil }

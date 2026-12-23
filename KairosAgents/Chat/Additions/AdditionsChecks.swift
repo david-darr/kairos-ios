@@ -143,6 +143,55 @@ nonisolated enum AdditionsDecodeChecks {
             try same(try titles("lost", "going"), [])
             return "6 cards"
         },
+        DecodeCheck("models.in-a-chat") {
+            let bot = #""session_id":"s","can_change":true,"bot":{"id":"p","name":"Pia"},"status":"no_model""#
+            let hold = #"{"id":"h","kind":"chat","bot_id":"p","bot_name":"Pia","session_id":"s","state":"waiting","reason":"limit","until":1764633600.5,"missed":0,"job":"Write it","title":"Pia's models are used up","body":"This job starts by itself when one is free.","fix":[],"created_at":1,"index":4}"#
+            let models = #"[{"key":"e|s|","endpoint_id":"e","model":"s","effort":null,"good_for":"hard","name":"Sonnet 5.6","account":"Claude","kind":"claude_cli","mark":"claude","ok":true,"why":null},7]"#
+            let state = try read(ChatAnswererDTO.self, "{\(bot),\"model_hold\":\(hold),\"model_choice\":{\"on\":true,\"count\":1,\"usable\":1,\"models\":\(models),\"pinned\":\"e|s|\"}}")
+            try same(state.modelHold?.value?.reason, "limit")
+            try same(state.modelChoice?.value?.models?.map(\.key), ["e|s|"])
+            try same(state.modelChoice?.value?.pinnedModel?.shownName, "Sonnet 5.6")
+            try same(ChatBotWords.bar(state), nil)
+            let picks = try read(ChatAnswererDTO.self, "{\(bot),\"model_hold\":null,\"model_choice\":{\"on\":true,\"models\":\(models),\"pinned\":null}}")
+            try same([picks.modelHold == nil, picks.modelChoice?.value?.pinned == nil], [true, true])
+            try same(ChatBotWords.bar(picks)?.key, "no_model")
+            let old = try read(ChatAnswererDTO.self, "{\(bot)}"), odd = try read(ChatAnswererDTO.self, "{\(bot),\"model_hold\":7,\"model_choice\":\"odd\"}")
+            try same([old.modelChoice == nil, odd.modelChoice?.value == nil, odd.modelHold?.value == nil, odd.bot?.name == "Pia"], [true, true, true, true])
+            return "waiting, its own pick, an older desktop, odd values"
+        },
+        DecodeCheck("models.chat-buttons") {
+            func titles(_ reason: String, _ state: String = "waiting") throws -> [String] {
+                BotModelWords.chatHoldButtons(try read(BotModelHoldDTO.self, "{\"id\":\"h\",\"state\":\"\(state)\",\"reason\":\"\(reason)\",\"fix\":[{\"kind\":\"claude_cli\",\"provider\":\"Claude\",\"why\":\"signed_out\"}]}")).map(\.title)
+            }
+            let always = ["Ask Kairos", "Cancel the job"]
+            try same(try titles("lost"), ["Sign in to Claude", "Use another model"] + always)
+            try same(try titles("limit"), ["Use another model"] + always)
+            try same(try titles("none"), ["Connect a model"] + always)
+            try same(try titles("lost", "failed"), ["Try again", "Use another model"] + always)
+            try same([try titles("spend"), try titles("busy"), try titles("off")], [always, always, always])
+            try same(try titles("lost", "going"), [])
+            return "Ask Kairos and Cancel on every one that waits"
+        },
+        DecodeCheck("models.chat-messages") {
+            let messages = try read([ChatMessageDTO].self, """
+            [{"role": "user", "content": "Write it"},
+             {"role": "assistant", "content": "Here.", "run_id": "r1", "answered_by": {"id": "p", "name": "Pia"}, "model_pick": {"key": "a", "name": "Opus 5.6", "reason": "long write-up"}},
+             {"role": "assistant", "content": "Odd.", "answered_by": {"id": "p", "name": "Pia"}, "model_pick": "odd"},
+             {"role": "user", "content": "And this"},
+             {"role": "assistant", "content": "You cancelled this.", "display_only": true, "kind": "stopped"}]
+            """)
+            let entries = TranscriptParsing.entries(messages, modelName: "Sonnet")
+            try same(entries.map { $0.pick?.name }, [nil, "Opus 5.6", nil, nil, nil])
+            try same(entries[1].runID, "r1")
+            try same(entries[2].text, "Odd.")
+            try same([entries[4].role == .note, entries[4].failure == nil], [true, true])
+            return "the model under a reply, and the cancelled line"
+        },
+        DecodeCheck("models.pinned-in-bot-chat") {
+            func pinned(_ value: String) throws -> String? { try read(BotModelChoiceDTO.self, "{\"on\":true,\"models\":[],\"pinned\":\(value)}").pinned }
+            try same([try pinned("\"e|s|\""), try pinned("null"), try pinned("false")], ["e|s|", nil, nil])
+            return "a key, or none"
+        },
         DecodeCheck("models.routine-and-inbox") {
             let routine = try read(BotRoutineDTO.self, #"{"id":"r","bot_id":"p","model":null,"models":[{"key":"a","name":"Sonnet 5.6"},"odd"],"model_hold":{"id":"h","state":"waiting","reason":"limit","title":"Used up"},"recent_runs":[{"id":"x","status":"completed","model_pick":{"name":"Opus 5.6","reason":"hard job"}}]}"#)
             try same(routine.models?.compactMap(\.value).count, 1)

@@ -101,7 +101,21 @@ nonisolated struct BotModelChoiceDTO: Decodable, Hashable, Sendable {
     var count: Int?
     var usable: Int?
     var models: [BotListModelDTO]?
-    var pinned: Bool?
+    /// The key of the model the person set here, or nil while the bot picks for each job.
+    var pinned: String?
+
+    private enum CodingKeys: String, CodingKey { case on, count, usable, models, pinned }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        on = try? box.decodeIfPresent(Bool.self, forKey: .on)
+        count = try? box.decodeIfPresent(Int.self, forKey: .count)
+        usable = try? box.decodeIfPresent(Int.self, forKey: .usable)
+        models = (try? box.decodeIfPresent([BotRoutineLossy<BotListModelDTO>].self, forKey: .models))?.compactMap(\.value)
+        pinned = try? box.decodeIfPresent(String.self, forKey: .pinned)
+    }
+
+    var pinnedModel: BotListModelDTO? { pinned.flatMap { key in models?.first { $0.key == key } } }
 }
 
 nonisolated struct BotRunFactsDTO: Decodable, Sendable {
@@ -194,11 +208,20 @@ nonisolated enum BotModelWords {
 
     // MARK: A job that waits
 
-    nonisolated enum HoldAct: Hashable, Sendable { case retry, another, connect, cancel, fix, back }
+    nonisolated enum HoldAct: Hashable, Sendable { case retry, another, connect, cancel, fix, back, kairos }
     nonisolated struct HoldButton: Hashable, Sendable { var act: HoldAct; var title: String; var gold = false; var quiet = false }
 
     static func holdSymbol(_ hold: BotModelHoldDTO) -> String {
-        hold.state == "failed" ? "exclamationmark.circle" : hold.reason == "limit" ? "clock" : "powerplug"
+        if hold.state == "failed" || hold.reason == "off" { return "exclamationmark.circle" }
+        return ["limit", "spend", "busy"].contains(hold.reason) ? "clock" : "powerplug"
+    }
+
+    /// In a chat the bot answers in, Kairos can take the message, and it can always be given up.
+    static func chatHoldButtons(_ hold: BotModelHoldDTO) -> [HoldButton] {
+        guard hold.state != "going" else { return [] }
+        let nothingToFix = hold.state != "failed" && ["spend", "busy", "off"].contains(hold.reason)
+        return (nothingToFix ? [] : holdButtons(hold).filter { $0.act != .cancel })
+            + [HoldButton(act: .kairos, title: "Ask Kairos"), HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
     }
 
     static func holdButtons(_ hold: BotModelHoldDTO) -> [HoldButton] {

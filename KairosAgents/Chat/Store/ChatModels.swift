@@ -282,6 +282,9 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var answererLine: ChatAnswererLineDTO?
     /// The bot that wrote this reply.
     var answeredBy: ChatAnsweredByDTO?
+    /// The model that bot picked for it, and the run it came from.
+    var pick: BotModelPickDTO?
+    var runID: String?
 
     var isUser: Bool { role == .user }
     var isAssistant: Bool { role == .assistant }

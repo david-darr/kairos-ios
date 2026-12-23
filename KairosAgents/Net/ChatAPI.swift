@@ -69,6 +69,8 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var settingChange: JSONValue?
     /// The bot that wrote this reply, in a chat a bot answers in.
     var answeredBy: ChatAnsweredByDTO?
+    /// The model that bot picked for this reply, while it picks its own.
+    var modelPick: BotRoutineLossy<BotModelPickDTO>?
     /// `kind` "answerer": who answers from here.
     var answerer: ChatAnswererLineDTO?
 }
@@ -644,12 +646,14 @@ extension APIClient {
     /// `approvalId` names the card the person's draft was begun under (only for words answering it);
     /// `origin` says how the words came.
     func chatStart(sessionId: String, message: String, attachmentIds: [String], requestId: String,
-                   approvalId: String? = nil, origin: String = "typed", answerBy: String? = nil) async throws -> ChatStartDTO {
+                   approvalId: String? = nil, origin: String = "typed", answerBy: String? = nil, modelKey: String? = nil) async throws -> ChatStartDTO {
         var body = APIClient.chatStartBody(
             sessionId: sessionId, message: message, attachmentIds: attachmentIds, requestId: requestId,
             approvalId: approvalId, origin: origin)
         // "Ask Kairos": this one message goes to Kairos in a chat a bot answers in.
         if let answerBy { body["answer_by"] = answerBy }
+        // "Run again with": this one answer comes from this model of the bot's list.
+        if let modelKey { body["model_key"] = modelKey }
         return try await post("/api/chat/live", json: body)
     }
 

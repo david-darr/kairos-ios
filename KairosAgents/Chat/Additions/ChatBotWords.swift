@@ -64,6 +64,9 @@ nonisolated struct ChatAnswererDTO: Decodable, Hashable, Sendable {
     var model: Model?
     var approvals: String?
     var approvalMode: String?
+    /// Host feature bot_model_choice: the message here that waits for one of the bot's models, and the bot's own list.
+    var modelHold: BotRoutineLossy<BotModelHoldDTO>?
+    var modelChoice: BotRoutineLossy<BotModelChoiceDTO>?
 }
 
 /// "Pia answers from here": the line a change writes into the chat.
@@ -190,6 +193,8 @@ nonisolated enum ChatBotWords {
         if state.waiting != nil, state.bot != nil {
             return Bar(key: "busy", text: "\(name) is busy. You are next.", symbol: "clock", blocks: true, buttons: own ? [kairos] : [])
         }
+        // Its card in the chat says it.
+        if state.modelHold?.value != nil, state.bot != nil { return nil }
         if forKairos, state.bot != nil {
             return Bar(key: "once", text: "Kairos answers your next message.", symbol: "sparkle", buttons: [Button(act: .undoKairos, title: "Undo", look: .link)])
         }

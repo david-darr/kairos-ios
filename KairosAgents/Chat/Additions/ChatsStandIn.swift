@@ -47,6 +47,14 @@ final class ChatsStandIn {
     private var nothingConnected = false
     private var hold: [String: Any]?
     private var settings: [String: [String: Any]] = [:]
+    /// The model a person set in a chat, by its id (`pinned` of model_choice).
+    private var pins: [String: String] = [:]
+    /// The next message in a chat a bot answers in finds no model free, for this reason, and waits.
+    private var nextWaits: String?
+    /// The sample chat with Quill holds a reply of his, for the pictures and the tap checks.
+    private(set) var gardenAnswered = false
+    /// This person may look, not change.
+    private var guest = false
 
     static let projectNames = ["p-shop": "Bike shop", "p-home": "Home and garden"]
     static let bots = ["producer", "scout", "quill", "ledger", "atlas", "mason", "posy", "wisp"]
@@ -64,6 +72,9 @@ final class ChatsStandIn {
         choosing = ["quill"]
         nothingConnected = false
         hold = nil
+        pins = [:]
+        nextWaits = nil
+        guest = false
         schedules = ["c-inbox": "weekdays at 8:00", "k-3": "Fridays at 17:00"]
         lists = [:]
         settings = Self.seedSettings()
@@ -152,6 +163,12 @@ final class ChatsStandIn {
             case "models-none": nothingConnected = true
             case "models-refused": failing["POST /api/bots"] = 0
             case "hold-lost", "hold-limit", "hold-none", "hold-failed": hold = Self.holdRow(String(name.dropFirst(5)))
+            case "chat-hold-lost", "chat-hold-limit", "chat-hold-none", "chat-hold-failed": hold = Self.holdRow(String(name.dropFirst(10)), chat: "c-garden")
+            case "chat-waits-next": nextWaits = "limit"
+            case "chat-hold-elsewhere": hold?["id"] = "hold-other"
+            case "garden-answered": gardenAnswered = true
+            case "bot-guest": guest = true
+            case "models-gone": on.remove("bot_model_choice")
             default: break
             }
         }
@@ -226,6 +243,11 @@ final class ChatsStandIn {
             if body["hidden"] as? Bool == false { archivedBots.remove(id) }
             made = ["id": id]
         case "sessions":
+            if parts.count == 4, parts[3] == "model" {
+                try setModel(parts[2], endpoint: body["model_endpoint_id"] as? String, model: body["model_override"] as? String)
+                made = ["ok": true]
+                break
+            }
             guard parts.count == 4, parts[3] == "project" else { throw missing() }
             answerers[parts[2]]?.movedTo = nil
             answerers[parts[2]]?.movedFrom = nil
@@ -385,13 +407,19 @@ final class ChatsStandIn {
 
     func answererJSON(_ chatID: String) -> [String: Any] {
         let now = answerers[chatID] ?? Answerer()
-        var out: [String: Any] = ["session_id": chatID, "can_change": true, "status": now.bot.map(status) ?? "kairos"]
+        var out: [String: Any] = ["session_id": chatID, "can_change": !guest, "status": now.bot.map(status) ?? "kairos"]
         if let bot = now.bot {
             out["bot"] = Self.faceJSON(bot)
             out["model"] = ["endpoint_id": "ep-claude", "model": "claude-sonnet-5-6", "connected": true, "name": "Sonnet 5.6"]
             out["approvals"] = "Asks first"
             out["approval_mode"] = "ask"
             if let busy = now.busy { out["waiting"] = ["index": 1, "busy": busy] }
+            if on.contains("bot_model_choice"), choosing.contains(bot) {
+                let rows = list(bot)
+                out["model_hold"] = isWaiting(chatID) ? (hold ?? [:]) as Any : NSNull() as Any
+                out["model_choice"] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows,
+                                       "pinned": pins[chatID] ?? NSNull()] as [String: Any]
+            }
         }
         if let pending = now.pending { out["pending"] = ["bot": pending.map(Self.faceJSON) ?? NSNull()] as [String: Any] }
         if let name = now.deleted { out["deleted"] = ["name": name] }
@@ -402,8 +430,68 @@ final class ChatsStandIn {
         return out
     }
 
+    // MARK: A bot that picks its model, in a chat
+
+    /// The bot that answers here and picks its model from its own list.
+    private func chooser(_ chatID: String) -> String? {
+        guard on.contains("chat_bot"), on.contains("bot_model_choice"), let bot = answerers[chatID]?.bot, choosing.contains(bot) else { return nil }
+        return bot
+    }
+
+    /// A message here waits for one of the bot's models.
+    func isWaiting(_ chatID: String) -> Bool { chooser(chatID) != nil && hold?["session_id"] as? String == chatID }
+
+    /// What the desktop checks before it takes a message.
+    func vet(_ chatID: String, modelKey: String?) throws {
+        guard let bot = chooser(chatID) else { return }
+        if isWaiting(chatID) {
+            throw APIError.server(status: 409, detail: "Your last message is still waiting for a model. Cancel it to send another.")
+        }
+        if let modelKey, !list(bot).contains(where: { $0["key"] as? String == modelKey }) {
+            throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list.")
+        }
+    }
+
+    /// The model picker: only the bot's own list, or nil for its own pick again.
+    func setModel(_ chatID: String, endpoint: String?, model: String?) throws {
+        guard let bot = chooser(chatID) else { return }
+        guard let endpoint else {
+            pins[chatID] = nil
+            return
+        }
+        guard let row = list(bot).first(where: { $0["endpoint_id"] as? String == endpoint && (model == nil || $0["model"] as? String == model) }) else {
+            throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list. Add it in Access first.")
+        }
+        pins[chatID] = row["key"] as? String
+    }
+
+    /// The turn found no model free: its message waits. Answers whether it does.
+    func holds(_ chatID: String) -> Bool {
+        guard chooser(chatID) != nil, let reason = nextWaits else { return false }
+        nextWaits = nil
+        hold = Self.holdRow(reason, chat: chatID)
+        return true
+    }
+
+    /// The waiting message was cut out of the chat.
+    func cut(_ chatID: String) { if hold?["session_id"] as? String == chatID { hold = nil } }
+
+    /// The model this reply names: the one asked for, the one set here, or the bot's own pick.
+    func chatPick(_ chatID: String, prompt: String, key: String?) -> BotModelPickDTO? {
+        guard let bot = chooser(chatID) else { return nil }
+        if let key = key ?? pins[chatID] { return picked(key) }
+        return pick(bot: bot, prompt: prompt)
+    }
+
+    func holdNow(chat: String) -> BotModelHoldDTO? {
+        guard isWaiting(chat), let hold else { return nil }
+        return (try? JSONSerialization.data(withJSONObject: hold)).flatMap { try? KJSON.decode(BotModelHoldDTO.self, from: $0) }
+    }
+
     private func set(_ chatID: String, bot: String?) {
         let before = answerers[chatID]?.bot
+        pins[chatID] = nil
+        cut(chatID)
         answerers[chatID] = Answerer(bot: bot)
         guard before != bot else { return }
         made += 1
@@ -453,6 +541,12 @@ final class ChatsStandIn {
                     } else {
                         answerers[id]?.pending = nil
                     }
+                case "ask-kairos" where isWaiting(id):
+                    hold = nil
+                    chats?.resume(id, key: nil, byKairos: true)
+                    return ["turn_id": "sample-resumed"]
+                case "ask-kairos" where answerers[id]?.busy == nil:
+                    throw APIError.server(status: 409, detail: "That message is not waiting any more.")
                 case "ask-kairos": answerers[id]?.busy = nil
                 default:
                     let wanted = body["bot_id"] as? String
@@ -577,16 +671,16 @@ final class ChatsStandIn {
     func choice(bot: String) -> BotModelChoiceDTO? {
         guard on.contains("bot_model_choice"), choosing.contains(bot) else { return nil }
         let rows = list(bot)
-        let json: [String: Any] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows, "pinned": false]
+        let json: [String: Any] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows, "pinned": NSNull()]
         return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? KJSON.decode(BotModelChoiceDTO.self, from: $0) }
     }
 
     func holdNow(bot: String) -> BotModelHoldDTO? {
-        guard on.contains("bot_model_choice"), bot == "quill", let hold else { return nil }
+        guard on.contains("bot_model_choice"), bot == "quill", let hold, hold["session_id"] as? String == "t-quill" else { return nil }
         return (try? JSONSerialization.data(withJSONObject: hold)).flatMap { try? KJSON.decode(BotModelHoldDTO.self, from: $0) }
     }
 
-    static func holdRow(_ reason: String) -> [String: Any] {
+    static func holdRow(_ reason: String, chat: String = "t-quill") -> [String: Any] {
         let words: (String, String)
         switch reason {
         case "none": words = ("Connect a model", "Quill needs one to work. Any one will do. The job starts after.")
@@ -594,7 +688,7 @@ final class ChatsStandIn {
         case "failed": words = ("Still not connected", "Claude did not answer. Nothing was run.")
         default: words = ("None of Quill’s models is connected", "This job is waiting. Claude needs you to sign in again.")
         }
-        return ["id": "hold-1", "kind": "chat", "bot_id": "quill", "bot_name": "Quill", "session_id": "t-quill",
+        return ["id": "hold-1", "kind": "chat", "bot_id": "quill", "bot_name": "Quill", "session_id": chat, "index": 2,
                 "state": reason == "failed" ? "failed" : "waiting", "reason": reason == "failed" ? "lost" : reason, "title": words.0, "body": words.1,
                 "fix": [["endpoint_id": "ep-claude", "account": "Claude, Personal", "provider": "Claude", "kind": "claude_cli", "name": "Sonnet 5.6", "why": "signed_out"]]]
     }
@@ -602,19 +696,23 @@ final class ChatsStandIn {
     private func holds(_ method: String, _ rest: [String], _ body: [String: Any]) throws -> Any {
         guard method == "POST" else { return ["holds": hold.map { [$0] } ?? []] }
         guard rest.count == 2, hold?["id"] as? String == rest[0] else { throw missing("This job is no longer waiting.") }
+        let chat = hold?["session_id"] as? String ?? ""
         if rest[1] == "cancel" {
             hold = nil
+            if chooser(chat) != nil { chats?.gaveUp(chat) }
             return ["cancelled": true]
         }
-        var with = "Sonnet 5.6"
+        var with = "Sonnet 5.6", key: String?
         if rest[1] == "use" {
             let all = Self.every.first { $0["endpoint_id"] as? String == body["endpoint_id"] as? String && $0["model"] as? String == body["model"] as? String }
             with = all?["name"] as? String ?? with
+            key = all?["key"] as? String ?? key
             if let all, !list("quill").contains(where: { $0["key"] as? String == all["key"] as? String }) { lists["quill"]?.append(all) }
         }
         var going = hold ?? [:]
         going.merge(["state": "going", "title": "Starting with \(with)", "body": ""]) { _, new in new }
         hold = nil
+        if chooser(chat) != nil { chats?.resume(chat, key: rest[1] == "use" ? key : nil, byKairos: false) }
         return ["hold": going]
     }
 }

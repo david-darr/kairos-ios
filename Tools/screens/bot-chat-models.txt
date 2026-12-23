@@ -1,0 +1,28 @@
+# A bot that picks its model, answering in an ordinary chat: its list, a message that waits, and Run again with. All made up.
+list -kScreen botinchat-models -kAppearance night
+answered -kScreen botinchat -kAppearance night -kAdditions garden-answered
+lost -kScreen botinchat -kAppearance night -kAdditions chat-hold-lost
+limit -kScreen botinchat -kAppearance night -kAdditions chat-hold-limit
+list-night -kScreen botinchat-models -kAppearance black
+answered-night -kScreen botinchat -kAppearance black -kAdditions garden-answered
+lost-night -kScreen botinchat -kAppearance black -kAdditions chat-hold-lost
+limit-night -kScreen botinchat -kAppearance black -kAdditions chat-hold-limit
+list-parchment -kScreen botinchat-models -kAppearance light
+answered-parchment -kScreen botinchat -kAppearance light -kAdditions garden-answered
+lost-parchment -kScreen botinchat -kAppearance light -kAdditions chat-hold-lost
+limit-parchment -kScreen botinchat -kAppearance light -kAdditions chat-hold-limit
+none -kScreen botinchat -kAppearance night -kAdditions chat-hold-none
+failed -kScreen botinchat -kAppearance night -kAdditions chat-hold-failed
+other -kScreen botinchat -kAppearance night -kAdditions chat-hold-lost -kAdditionsOpen hold-other
+list-lost -kScreen botinchat-models -kAppearance night -kAdditions models-lost
+why -kScreen botinchat-why -kAppearance night -kAdditions garden-answered
+again -kScreen botinchat-why -kAppearance night -kAdditions garden-answered -kAdditionsOpen why-again
+off -kScreen botinchat -kAppearance night -kAdditions garden-answered,models-gone
+list-large -kScreen botinchat-models -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+lost-large -kScreen botinchat -kAppearance night -kAdditions chat-hold-lost -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+again-large -kScreen botinchat-why -kAppearance light -kAdditions garden-answered -kAdditionsOpen why-again -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+checks -kDebugView chat.bot-model-checks
+checks-2 -kDebugView chat.bot-model-checks-2
+additions -kDebugView chat.additions-checks
+additions-2 -kDebugView chat.additions-checks-2
+decoders -kDebugView chat.decoders
