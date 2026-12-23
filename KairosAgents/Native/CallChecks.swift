@@ -57,6 +57,7 @@ struct CallSharePage: View {
             Text(CallOrbState.listening.word).font(KFont.ui(12, .medium)).tracking(1.9).foregroundStyle(Palette.inkFaint)
             Spacer()
         }
+        .frame(maxWidth: .infinity)
         .padding(.top, 60)
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         .callCameraNotice(share)

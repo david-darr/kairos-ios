@@ -178,7 +178,7 @@ struct ForgeFileScreen: View {
                     .padding(.horizontal, 12)
                     .onChange(of: text) { ForgeDrafts.drafts[key] = text }
             } else {
-                ScrollView([.vertical, .horizontal]) {
+                TwoWayScroll {
                     let lines = text.components(separatedBy: "\n")
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
@@ -193,7 +193,6 @@ struct ForgeFileScreen: View {
                     .padding(16)
                     .textSelection(.enabled)
                 }
-                .defaultScrollAnchor(.topLeading)
                 .scrollIndicators(.hidden)
             }
         }
@@ -690,7 +689,7 @@ struct DeskChangesReaderView: View {
     @State private var ready = false
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
+        TwoWayScroll {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !ready {
                     ProgressView().padding(.top, 8)
@@ -711,7 +710,6 @@ struct DeskChangesReaderView: View {
             .padding(16)
             .textSelection(.enabled)
         }
-        .defaultScrollAnchor(.topLeading)
         .scrollIndicators(.hidden)
         .task(id: text) {
             // Another text: the old lines go before the new ones are ready.

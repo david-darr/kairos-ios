@@ -49,6 +49,9 @@ nonisolated struct MathStyle {
 }
 
 nonisolated struct MathLayout {
+    /// How far the app's text font reaches below its baseline, as a part of its size.
+    static let lineDepth: CGFloat = 0.375
+
     let size: CGFloat
     private let face = MathFace.shared
     private let fonts: [CTFont]
@@ -464,6 +467,11 @@ nonisolated struct MathLayout {
                     down -= lift
                 }
             }
+        }
+        // In a line of text a sum's lower limit stays within the depth the words have, or it would push the next line away.
+        if style.level > 0, let below, case .op(_)? = base {
+            let clear = above.map { distance(.subSupGap, style) + below.ascent - (up - $0.descent) } ?? 0
+            down = min(down, max(distance(.subDown, style), clear, size * MathLayout.lineDepth - below.descent))
         }
         var out = core
         (out.italic, out.single, out.accent) = (0, false, nil)

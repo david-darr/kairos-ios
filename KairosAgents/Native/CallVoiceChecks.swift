@@ -484,6 +484,9 @@ struct CallApprovePage: View {
     @State private var ear = MadeUpEar()
     @State private var waiting: [PendingRequest] = []
     @State private var toBot = 0
+    /// Copied from the desk and the card, which the screen does not watch.
+    @State private var sent = 0
+    @State private var tapped = 0
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
 
@@ -525,7 +528,7 @@ struct CallApprovePage: View {
                 say("Say no", sure: 0.95) { "no" }
                 say("Say other", sure: 0.95) { "what is the weather tomorrow" }
             }
-            Text("Sent \(desk.sent.count), to the bot \(toBot), tapped \(CallSession.debugAnswers.count)").font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
+            Text("Sent \(sent), to the bot \(toBot), tapped \(tapped)").font(KFont.ui(12)).foregroundStyle(Palette.inkFaint)
         }
         .padding(.horizontal, 8)
     }
@@ -558,7 +561,8 @@ struct CallApprovePage: View {
                 if look != .bot { voice.debugSpeak(words) }
                 guard look != .reading else { return }
                 Task {
-                    try? await Task.sleep(for: .seconds(look == .tryIt ? 1.2 : 0.2))
+                    // Long enough for a tap to land while it reads.
+                    try? await Task.sleep(for: .seconds(look == .tryIt ? 3 : 0.2))
                     approver.readingEnded(whole: true)
                     if look != .bot { voice.debugSpeak(nil) }
                 }
@@ -569,6 +573,8 @@ struct CallApprovePage: View {
         while !Task.isCancelled {
             approver.tick(request: look == .bot ? waiting.first : ChatStore.shared.runs[chatID]?.request,
                           canHear: !calls.muted && look != .buttons, floorFree: true)
+            if sent != desk.sent.count { sent = desk.sent.count }
+            if tapped != CallSession.debugAnswers.count { tapped = CallSession.debugAnswers.count }
             if CallSession.debugAnswers.count > answered {
                 answered = CallSession.debugAnswers.count
                 next(after: 0.8)

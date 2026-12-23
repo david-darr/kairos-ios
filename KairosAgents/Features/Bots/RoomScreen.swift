@@ -94,7 +94,7 @@ struct RoomScreen: View {
                 .padding(.vertical, 12)
                 .animation(Motion.snappy, value: room.messages.count)
             }
-            .opensAtEnd(writing: !room.working.isEmpty)
+            .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value].uuidString, anchor: .center, proxy) }
@@ -354,6 +354,9 @@ struct RoomPromptBar: View {
     let onStop: () -> Void
     @State private var selection: TextSelection?
     @State private var dictation = ChatDictation()
+    /// The room's call is on screen, shown from here: a room can itself cover the shell (opened from the working pill or
+    /// from search), and the shell's own call screen cannot come up over that.
+    @State private var calling: Bot?
 
     var body: some View {
         let has = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tray?.isEmpty == false
@@ -380,11 +383,17 @@ struct RoomPromptBar: View {
                                 .padding(.trailing, 8)
                         }
                     },
-                    onPlus: onPlus, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: { if let call { Haptics.tap(); CallCenter.shared.startRoomCall(call) } },
+                    onPlus: onPlus, onModel: {}, onMic: { Haptics.tap(); Task { await dictation.start() } }, onCall: {
+                        guard let call else { return }
+                        Haptics.tap()
+                        CallCenter.shared.startRoomCall(call, present: false)
+                        calling = call.standIn
+                    },
                     onSend: { selection = nil; onSend() }, onStop: onStop)
                     .animation(Motion.snappy, value: tray?.items.isEmpty)
             }
         }
+        .fullScreenCover(item: $calling) { CallView(bot: $0) }
         .onChange(of: dictation.phase) {
             if case .failed(let reason) = dictation.phase {
                 BotsStore.shared.say(reason)
@@ -753,7 +762,7 @@ struct BotRoomLiveScreen: View {
                 .padding(.vertical, 12)
                 .animation(Motion.snappy, value: rows.count + mine.count)
             }
-            .opensAtEnd(writing: active.contains { $0.working == true })
+            .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: hit) { _, value in
                 if matches.indices.contains(value) { follow.toEntry(matches[value], anchor: .center, proxy) }

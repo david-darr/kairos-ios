@@ -27,8 +27,9 @@ final class KipLive {
     /// Changes on their way: "note|<key>|<item>", "daily", "access|<provider>|<account>".
     private(set) var busy: Set<String> = []
 
-    /// Which desktop and account everything above was read for.
-    @ObservationIgnored private var account = "sample"
+    /// Which desktop and account everything above was read for. Watched by the screens: before the first read it is another
+    /// one, `isCurrent` says no, and a screen that asked only that would never hear that the rest has arrived.
+    private var account = "sample"
 
     /// How many of Kip's newest messages are searched for notes.
     static let notesWindow = 200

@@ -645,6 +645,21 @@ struct GlassSwitch<Item: Hashable>: View {
     }
 }
 
+/// Code and tables, which scroll both ways. What is smaller than its page starts at the top left: a scroll view of two
+/// directions puts it in the middle, whatever its anchor says.
+struct TwoWayScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { page in
+            ScrollView([.vertical, .horizontal]) {
+                content().frame(minWidth: page.size.width, minHeight: page.size.height, alignment: .topLeading)
+            }
+            .defaultScrollAnchor(.topLeading)
+        }
+    }
+}
+
 /// A sheet that is exactly as tall as what it holds (up to the full screen, where it scrolls).
 struct FittedSheet<Content: View>: View {
     var estimate: CGFloat = 520

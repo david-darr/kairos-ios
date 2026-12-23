@@ -9,6 +9,14 @@ enum MathChecks {
     private static func picture(_ tex: String, size: CGFloat = 16) throws -> MathPicture { try MathLayout(size: size).block(try MathParser.parse(tex)) }
     private static func box(_ tex: String, level: Int = 0) throws -> MathBox { try MathLayout(size: 16).box(try MathParser.parse(tex), MathStyle(level: level)) }
 
+    /// A table cell's text as it is drawn.
+    @MainActor
+    private static func cellHeight(_ text: String) throws -> CGFloat {
+        let cell = MathText(text: text, size: 14.5, style: .footnote, oneLine: true)
+        guard let image = ImageRenderer(content: cell).uiImage else { throw CheckFailed("\(text) not drawn") }
+        return image.size.height
+    }
+
     /// Every one is read and drawn with ink.
     private static func draws(_ list: [String]) throws -> String {
         for tex in list {
@@ -190,16 +198,18 @@ enum MathChecks {
                     try expect(ink.maxY <= made.ascent + 0.01 && -ink.minY <= made.descent + 0.01 && ink.maxX <= made.width - made.left + 0.01 && -ink.minX <= made.left + 0.01, tex)
                 }
                 let font = try expectFont("Jost-Regular", 16.5)
-                for tex in ["x", "x^2", "x_i", "a+b", "\\alpha", "f(x)", "x_i^2", "\\sqrt{x}", "f'(x)"] {
+                for tex in ["x", "x^2", "x_i", "a+b", "\\alpha", "f(x)", "x_i^2", "\\sqrt{x}", "\\sum_i x_i", "f'(x)", "x_j",
+                            "\\sum_{i=1}^{n} x_i", "\\sum_j x", "\\prod_{k} k", "\\int_0^1 f", "\\log_2 n"] {
                     guard let made = MathCache.inline(tex, block: false, size: 16.5, scale: 3) else { throw CheckFailed("\(tex) not drawn") }
                     let up = made.pieces.map { $0.height - $0.descent }.max() ?? 0, down = made.pieces.map(\.descent).max() ?? 0
                     try expect(up <= font.ascender + 0.5 && down <= -font.descender + 0.5, "\(tex): \(up) up, \(down) down; the line has \(font.ascender), \(-font.descender)")
                 }
-                // A sum's index hangs a little below the line, as in print: it may, by up to a point and a half.
-                guard let sum = MathCache.inline("\\sum_i x_i", block: false, size: 16.5, scale: 3) else { throw CheckFailed("the sum is not drawn") }
-                let deep = (sum.pieces.map(\.descent).max() ?? 0) + font.descender
-                try expect(deep <= 1.5 && (sum.pieces.map { $0.height - $0.descent }.max() ?? 0) <= font.ascender + 0.5, "a sum goes \(deep) pt below the line")
-                return "the line is \(Int(font.lineHeight)) pt; a sum goes \((deep * 10).rounded() / 10) pt below it"
+                return "the line is \(Int(font.lineHeight)) pt"
+            }),
+            ("A formula alone in a table's cell has the height of its row's words", {
+                let words = try cellHeight("x"), formula = try cellHeight("$x$")
+                try expect(abs(words - formula) <= 1, "words \(words), formula \(formula)")
+                return "\(Int(words)) and \(Int(formula)) pt"
             }),
             ("Formulas in words", {
                 try says([("x^2 + \\frac{1}{2}", "x squared plus 1 over 2"), ("\\frac{x^2+1}{2}", "x squared plus 1, all over 2"), ("a^2 + b^2 = c^2", "a squared plus b squared equals c squared"),

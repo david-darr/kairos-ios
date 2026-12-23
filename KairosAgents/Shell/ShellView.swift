@@ -40,7 +40,7 @@ struct ShellView: View {
             .environment(app)
         }
         .fullScreenCover(item: Binding(get: { router.room.map(OpenRoom.init) }, set: { router.room = $0?.id })) { room in
-            NavigationStack { RoomScreen(roomID: room.id).botsDestinations() }
+            NavigationStack { RoomScreen(roomID: room.id).callPillOnCover().botsDestinations() }
                 .tint(Palette.gold)
                 .environment(router)
                 .environment(chrome)

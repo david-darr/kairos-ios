@@ -120,6 +120,8 @@ struct MathText: View {
     var cursor = false
     /// In a table every formula stays on its cell's one line.
     var oneLine = false
+    /// Holding the text offers Copy and Share.
+    var copies = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var scale
@@ -127,8 +129,8 @@ struct MathText: View {
 
     private enum Segment {
         case words(AttributedString)
-        /// `source`: with its marks, as it was written. `link`: the formula is part of a link.
-        case formula(MathCache.Inline, source: String, link: URL?)
+        /// `source`: with its marks, as it was written. `heard`: its words for VoiceOver. `link`: it is part of a link.
+        case formula(MathCache.Inline, source: String, heard: String, link: URL?)
     }
 
     var body: some View {
@@ -137,8 +139,8 @@ struct MathText: View {
         if let segments = segments(of: shown) {
             // A formula with no place to break that is wider than the screen gets its own line and scrolls.
             let room = max(160, window.width - 110)
-            if !oneLine, segments.contains(where: { if case .formula(let f, _, _) = $0 { return f.widest > room } else { return false } }) {
-                VStack(alignment: .leading, spacing: 6) {
+            if !oneLine, segments.contains(where: { if case .formula(let f, _, _, _) = $0 { return f.widest > room } else { return false } }) {
+                copying(segments, VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(split(segments, room: room).enumerated()), id: \.offset) { _, part in
                         if part.wide {
                             ScrollView(.horizontal) { joined(part.segments).font(font).fixedSize() }.scrollIndicators(.hidden)
@@ -146,21 +148,45 @@ struct MathText: View {
                             joined(part.segments).font(font)
                         }
                     }
-                }
-                .accessibilityRepresentation { Text(spoken(segments)) }
+                })
             } else {
-                joined(segments).font(font)
-                    .accessibilityRepresentation { Text(spoken(segments)) }
+                copying(segments, joined(segments).font(font))
             }
         } else {
             Text(MarkdownText.inline(shown)).font(font)
         }
     }
 
+    /// The system's own Copy and Share for text give nothing at all once a picture is in it, so these stand in for them:
+    /// the whole paragraph, as they do, with each formula as it was written.
+    @ViewBuilder
+    private func copying(_ segments: [Segment], _ line: some View) -> some View {
+        if copies {
+            let whole = written(segments)
+            line.textSelection(.disabled)
+                .contextMenu {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = whole }
+                    ShareLink("Share…", item: whole)
+                }
+        } else {
+            line
+        }
+    }
+
+    private func written(_ segments: [Segment]) -> String {
+        let all = segments.map { segment in
+            switch segment {
+            case .words(let words): String(words.characters).replacingOccurrences(of: "\u{2060}", with: "")
+            case .formula(_, let source, _, _): source
+            }
+        }.joined()
+        return cursor ? all.replacingOccurrences(of: " ▍", with: "") : all
+    }
+
     private func split(_ segments: [Segment], room: CGFloat) -> [(segments: [Segment], wide: Bool)] {
         var out: [(segments: [Segment], wide: Bool)] = []
         for segment in segments {
-            if case .formula(let formula, _, _) = segment, formula.widest > room {
+            if case .formula(let formula, _, _, _) = segment, formula.widest > room {
                 out.append(([segment], true))
             } else if let last = out.last, !last.wide {
                 out[out.count - 1].segments.append(segment)
@@ -171,31 +197,24 @@ struct MathText: View {
         return out
     }
 
-    /// The same line for VoiceOver: a picture inside a `Text` is silent, so the formula's words stand in for it. Links stay.
-    private func spoken(_ segments: [Segment]) -> AttributedString {
-        segments.reduce(into: AttributedString()) { line, segment in
-            switch segment {
-            case .words(let words): line += words
-            case .formula(let formula, _, let link):
-                var words = AttributedString(formula.spoken)
-                words.link = link
-                line += words
-            }
-        }
-    }
-
     /// One `Text`: words, and pictures standing on the same baseline.
     private func joined(_ segments: [Segment]) -> Text {
         var line = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: segments.count)
         for segment in segments {
             switch segment {
             case .words(let words): line.appendInterpolation(Text(words))
-            case .formula(let formula, let source, let link):
-                // The source, too small to see, so copying the text gives the formula as it was written.
-                line.appendInterpolation(Text(verbatim: source).font(.system(size: 0.01)).foregroundStyle(.clear))
+            case .formula(let formula, _, let heard, let link):
+                // VoiceOver passes over a picture in a `Text`. The formula's words stand before it, too small to see, in
+                // the text itself: a separate text for VoiceOver would leave the links without a place on the screen.
+                var words = AttributedString(heard)
+                words.font = .system(size: 0.01)
+                words.foregroundColor = Color.clear
+                words.link = link
+                line.appendInterpolation(Text(words))
                 for piece in formula.pieces {
-                    // A tiny font: the text font's own depth would be added below the picture and push the lines apart.
-                    let picture = Text(Image(uiImage: piece.image)).font(.system(size: 1)).baselineOffset(-piece.descent)
+                    // A tiny font: the text font's own depth would be added below the picture and push the lines apart. A
+                    // table's cell has one line and keeps its font, so a formula alone in it stands level with its row.
+                    let picture = Text(Image(uiImage: piece.image)).font(oneLine ? nil : Font.system(size: 1)).baselineOffset(-piece.descent)
                     line.appendInterpolation(link == nil ? picture : picture.foregroundStyle(Palette.goldText))
                 }
             }
@@ -241,7 +260,11 @@ struct MathText: View {
                 add(start..<index, before: true)
                 let span = spans[next]
                 if let formula = MathCache.inline(span.tex, block: span.display, size: points, scale: scale) {
-                    out.append(.formula(formula, source: String(c[span.start..<span.end]), link: words[index..<after].link))
+                    // Where the formula touches a word or a mark, its hidden words must not be a place to break the line.
+                    let touches = (index > words.startIndex && !words.characters[words.characters.index(before: index)].isWhitespace)
+                        || (after < words.endIndex && !words.characters[after].isWhitespace)
+                    let heard = touches ? formula.spoken.replacingOccurrences(of: " ", with: "\u{A0}") + "\u{2060}" : formula.spoken
+                    out.append(.formula(formula, source: String(c[span.start..<span.end]), heard: heard, link: words[index..<after].link))
                 } else {
                     out.append(.words(MathText.source(span.tex)))
                 }

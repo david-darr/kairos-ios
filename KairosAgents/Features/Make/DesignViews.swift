@@ -1303,6 +1303,7 @@ struct DesignScreen: View {
                     VStack(spacing: 2) {
                         Image(systemName: item.symbol).font(.system(size: 15, weight: .semibold))
                         Text(item.rawValue).font(KFont.ui(11.5, .medium, relativeTo: .caption2))
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(on ? Palette.ink : Palette.inkDim)
                     .opacity(previewing != nil && item != .pan ? 0.45 : 1)
