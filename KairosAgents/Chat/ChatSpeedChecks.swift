@@ -105,7 +105,7 @@ enum ChatSpeedChecks {
                 var run = RunState(turnID: "check-rows", prompt: "And on Sunday?", text: "It")
                 store.debugSetRun("c-long", run)
                 try? await Task.sleep(for: .milliseconds(600))
-                let start = ChatRowCount.drawn
+                let start = ChatRowCount.drawn, screens = ChatRowCount.screens
                 for part in 1...20 {
                     run.text += " word \(part)"
                     store.debugSetRun("c-long", run)
@@ -113,11 +113,13 @@ enum ChatSpeedChecks {
                 }
                 let drawn = ChatRowCount.drawn - start
                 try expect(drawn >= 5 && drawn <= 40, "\(drawn) rows drawn for 20 words, with \(chat.entries.count) messages above")
+                let around = ChatRowCount.screens - screens
+                try expect(around <= 3, "the bars and the box were drawn \(around) times for 20 words")
                 // The end of the reply is news to every row: each may be edited or tried again now.
                 run.status = .done
                 store.debugSetRun("c-long", run)
                 try expect(await waitUntil { ChatRowCount.drawn - start - drawn >= chat.entries.count }, "the rows did not hear of the end")
-                return "\(drawn) rows drawn for 20 words, \(chat.entries.count) messages above"
+                return "\(drawn) rows drawn for 20 words, the screen around them \(around)"
             }),
             ("chat.read-beside-the-screen", {
                 let client = APIClient(base: try require(URL(string: "https://desk.example.com"), "no address"), token: nil, protocols: [LongChatDesk.self])

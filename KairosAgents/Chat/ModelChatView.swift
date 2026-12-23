@@ -124,34 +124,40 @@ private struct ModelChatScreen: View {
     private var store: ChatStore { ChatStore.shared }
 
     var body: some View {
-        let transcript = chat.transcript
-        ScrollViewReader { proxy in
-            ScrollView {
-                ChatColumn {
-                    content(transcript)
-                    ChatFollowEnd(follow: follow)
+        #if DEBUG
+        let _ = ChatRowCount.screens += 1
+        #endif
+        // By itself: a word that arrives redraws the conversation, not the bars, the box and the sheets around it.
+        Apart {
+            let transcript = chat.transcript
+            ScrollViewReader { proxy in
+                ScrollView {
+                    ChatColumn {
+                        content(transcript)
+                        ChatFollowEnd(follow: follow)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .opensAtEnd(chat.id == nil ? .top : .bottom, writing: chat.isBusy)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: findAt) { scrollToMatch(proxy) }
-            // The newest match first: the oldest would build the whole of a long chat for one letter.
-            .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
-            .followsEnd(follow, proxy,
-                        stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
-                                               mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
-                        busy: chat.isBusy,
-                        arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
-                        steps: transcript.last?.steps ?? [], ids: { chat.transcript.map(\.id) }) { newReplies(since: $0) }
-            .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
-            .onChange(of: chat.answerer.hold?.id) { if chat.answerer.hold != nil { follow.toEnd(proxy) } }
-            // A card that arrives is brought into view; its second starts only once it is actually on screen.
-            .onChange(of: chat.request?.id) {
-                guard chat.request != nil else { return }
-                follow.toEnd(proxy)
+                .opensAtEnd(chat.id == nil ? .top : .bottom, writing: chat.isBusy)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: findAt) { scrollToMatch(proxy) }
+                // The newest match first: the oldest would build the whole of a long chat for one letter.
+                .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
+                .followsEnd(follow, proxy,
+                            stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
+                                                   mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
+                            busy: chat.isBusy,
+                            arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
+                            steps: transcript.last?.steps ?? [], ids: { chat.transcript.map(\.id) }) { newReplies(since: $0) }
+                .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
+                .onChange(of: chat.answerer.hold?.id) { if chat.answerer.hold != nil { follow.toEnd(proxy) } }
+                // A card that arrives is brought into view; its second starts only once it is actually on screen.
+                .onChange(of: chat.request?.id) {
+                    guard chat.request != nil else { return }
+                    follow.toEnd(proxy)
+                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -1086,7 +1092,7 @@ private struct ModelChatScreen: View {
     /// Words or picked files (also ones still being made ready, which the send waits for).
     private var hasDraft: Bool { !chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
     private var buttons: (stop: Bool, stopBeside: Bool) {
-        ApprovalTextRule.buttons(running: chat.isBusy && chat.run?.isRunning == true, hasDraft: hasDraft, waiting: chat.waitingCard)
+        ApprovalTextRule.buttons(running: chat.isBusy && chat.turn?.isRunning == true, hasDraft: hasDraft, waiting: chat.waitingCard)
     }
     private var showsStop: Bool { buttons.stop }
 

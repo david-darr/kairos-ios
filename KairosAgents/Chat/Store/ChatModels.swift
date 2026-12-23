@@ -402,6 +402,16 @@ nonisolated struct RunState: Hashable, Sendable {
     var pick: BotModelPickDTO?
 
     var isRunning: Bool { status == .processing }
+
+    /// The turn with a mark in place of what it says: whether it has begun to, and nothing that changes with each word.
+    var withoutWords: RunState {
+        var turn = self
+        turn.text = text.isEmpty ? "" : "…"
+        turn.notes = notes.isEmpty ? "" : "…"
+        turn.boundary = 0
+        turn.revision = 0
+        return turn
+    }
 }
 
 /// A change to a running turn. Only what is set changes.

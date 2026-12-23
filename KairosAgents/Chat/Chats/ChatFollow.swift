@@ -324,8 +324,8 @@ nonisolated struct ChatRowState: Equatable, Sendable {
 }
 
 #if DEBUG
-/// How many times a row was drawn, for the checks.
-enum ChatRowCount { static var drawn = 0 }
+/// How many times a row was drawn, and the screen around a model chat's rows, for the checks.
+enum ChatRowCount { static var drawn = 0, screens = 0 }
 #endif
 
 extension View {

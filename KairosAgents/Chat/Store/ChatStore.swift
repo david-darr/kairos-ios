@@ -25,7 +25,15 @@ final class ChatStore {
     private(set) var homeError: String?
 
     /// Every turn the desktop is running (and ones that just ended), by chat or bot conversation id.
-    private(set) var runs: [String: RunState] = [:]
+    private(set) var runs: [String: RunState] = [:] {
+        didSet {
+            let now = runs.mapValues(\.withoutWords)
+            if now != turns { turns = now }
+        }
+    }
+    /// The same turns without what they are saying, so they change when a turn does and not with every word. A screen asks
+    /// these what goes on; only the conversation itself reads the words.
+    private(set) var turns: [String: RunState] = [:]
 
     @ObservationIgnored private var backend: ChatBackend
     private let connection: Connection
@@ -249,7 +257,7 @@ final class ChatStore {
     /// What the live-work pill above the tab bar says, or nil when nothing runs.
     var liveWork: LiveWork? {
         if isSample, !Self.showsRealWork { return SampleData.liveWork }
-        let active = runs.filter { $0.value.isRunning }
+        let active = turns.filter { $0.value.isRunning }
         // The one running longest, and always the same one of two that began together.
         guard let first = active.min(by: {
             ($0.value.startedAt ?? .distantPast, $0.key) < ($1.value.startedAt ?? .distantPast, $1.key)
@@ -890,15 +898,17 @@ final class ModelChatState {
 
     var isSample: Bool { store.isSample }
     var run: RunState? { id.flatMap { store.runs[$0] } }
-    var isBusy: Bool { sending || run?.isRunning == true }
-    var isStopping: Bool { run?.stopping == true }
-    var request: PendingRequest? { run?.isRunning == true ? run?.request : nil }
+    /// The turn without its words: what the screen around the conversation asks (`ChatStore.turns`).
+    var turn: RunState? { id.flatMap { store.turns[$0] } }
+    var isBusy: Bool { sending || turn?.isRunning == true }
+    var isStopping: Bool { turn?.stopping == true }
+    var request: PendingRequest? { turn?.isRunning == true ? turn?.request : nil }
     /// The approval card a typed "yes" or "no" may answer: one on the desktop's permission channel.
     var waitingCard: String? { ApprovalTextRule.answerable(request) }
     /// The chat's permission mode as the desktop names it.
     var permissionMode: String { settings.approval == "Full access" ? "auto" : "base" }
     var runningCount: Int { background.filter(\.isRunning).count }
-    var isEmpty: Bool { entries.isEmpty && run == nil && !sending }
+    var isEmpty: Bool { entries.isEmpty && turn == nil && !sending }
     /// The New chat screen. A saved chat whose read has not started is not an empty one: drawn so, it flashed "New
     /// chat" while sliding in.
     var showsEmptyState: Bool { isEmpty && !(id != nil && phase == .idle) }
@@ -957,7 +967,7 @@ final class ModelChatState {
 
     /// The live line under the title while a turn runs.
     var activity: String? {
-        guard let run, run.isRunning else { return sending ? "Sending" : nil }
+        guard let run = turn, run.isRunning else { return sending ? "Sending" : nil }
         if run.stopping { return "Stopping" }
         if run.request != nil { return "Waiting for you" }
         if let detail = run.providerDetail, !detail.isEmpty { return detail }
@@ -1541,7 +1551,7 @@ final class ModelChatState {
     /// not looked at, so a streamed token costs nothing here.
     var ownPictures: Int {
         let saved = entries.reduce(0) { $0 + $1.files.filter(PictureTools.isOwn).count }
-        guard let run, !run.isRunning, run.text.contains("/generated-images/") else { return saved }
+        guard turn?.isRunning == false, run?.text.contains("/generated-images/") == true else { return saved }
         return saved + 1
     }
 
@@ -1567,7 +1577,7 @@ final class ModelChatState {
         if entry.designs.isEmpty, !designs.hasDesigns(in: key) { return [] }
         // Worked out again only when the design list, the saved messages or the turn change, never per token.
         let stamp = ChatCardsStamp(designs: designs.stamp, count: entries.count, first: entries.first?.id, last: entries.last?.id,
-                                   turn: run?.turnID, running: run?.isRunning == true, started: run?.text.isEmpty == false)
+                                   turn: turn?.turnID, running: turn?.isRunning == true, started: turn?.text.isEmpty == false)
         if stamp != cardsStamp {
             cardsStamp = stamp
             cardsPlaced = ChatThumbPlacement.place(
@@ -1645,11 +1655,13 @@ final class BotChatState {
 
     var isSample: Bool { store.isSample }
     var run: RunState? { threadID.flatMap { store.runs[$0] } }
-    var isBusy: Bool { run?.isRunning == true }
+    /// The turn without its words, as in a model chat.
+    var turn: RunState? { threadID.flatMap { store.turns[$0] } }
+    var isBusy: Bool { turn?.isRunning == true }
 
     /// Requests waiting on the person: the running turn's own, else the cards the bot left open.
     var requests: [PendingRequest] {
-        if let run, run.isRunning, let request = run.request { return [request] }
+        if let turn, turn.isRunning, let request = turn.request { return [request] }
         return cardRequests
     }
 
@@ -1696,7 +1708,7 @@ final class BotChatState {
         let designs = ChatThumbDesigns.shared
         if entry.designs.isEmpty, !designs.hasDesigns(in: key) { return [] }
         let stamp = ChatCardsStamp(designs: designs.stamp, count: entries.count, first: entries.first?.id, last: entries.last?.id,
-                                   turn: run?.turnID, running: run?.isRunning == true, started: run?.text.isEmpty == false)
+                                   turn: turn?.turnID, running: turn?.isRunning == true, started: turn?.text.isEmpty == false)
         if stamp != cardsStamp {
             cardsStamp = stamp
             cardsPlaced = ChatThumbPlacement.place(
@@ -1710,7 +1722,7 @@ final class BotChatState {
 
     /// "Kip is reading your notes": what the bot is doing right now, or nil.
     var statusLine: String? {
-        guard let run, run.isRunning else { return sending ? "Sending" : nil }
+        guard let run = turn, run.isRunning else { return sending ? "Sending" : nil }
         if run.stopping { return "Stopping" }
         if run.request != nil { return "\(bot.name) is waiting for you" }
         if let step = run.steps.last(where: { !$0.done }) {

@@ -83,37 +83,40 @@ private struct BotChatScreen: View {
     private var store: ChatStore { ChatStore.shared }
 
     var body: some View {
-        let transcript = chat.transcript
-        ScrollViewReader { proxy in
-            ScrollView {
-                ChatColumn {
-                    content(transcript)
-                    ChatFollowEnd(follow: follow)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .opensAtEnd(writing: chat.isBusy)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: findAt) { scrollToMatch(proxy) }
-            // The newest match first: the oldest would build the whole of a long chat for one letter.
-            .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
-            .followsEnd(follow, proxy,
-                        stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
-                                               mine: transcript.last?.kind == .mine, growth: transcript.last?.text.utf8.count ?? 0),
-                        busy: chat.isBusy, arrived: chat.run?.text.isEmpty == false, steps: chat.isBusy ? chat.run?.steps ?? [] : [],
-                        ids: { chat.transcript.map(\.id) }) { index in
-                chat.transcript.dropFirst(index).filter { entry in
-                    switch entry.kind {
-                    case .theirs, .card: true
-                    default: false
+        // By itself: a word that arrives redraws the conversation, not the bars, the box and the sheets around it.
+        Apart {
+            let transcript = chat.transcript
+            ScrollViewReader { proxy in
+                ScrollView {
+                    ChatColumn {
+                        content(transcript)
+                        ChatFollowEnd(follow: follow)
                     }
-                }.map(\.id)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .opensAtEnd(writing: chat.isBusy)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: findAt) { scrollToMatch(proxy) }
+                // The newest match first: the oldest would build the whole of a long chat for one letter.
+                .onChange(of: findQuery) { findAt = max(0, findMatches.count - 1); scrollToMatch(proxy) }
+                .followsEnd(follow, proxy,
+                            stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
+                                                   mine: transcript.last?.kind == .mine, growth: transcript.last?.text.utf8.count ?? 0),
+                            busy: chat.isBusy, arrived: chat.turn?.text.isEmpty == false, steps: chat.isBusy ? chat.turn?.steps ?? [] : [],
+                            ids: { chat.transcript.map(\.id) }) { index in
+                    chat.transcript.dropFirst(index).filter { entry in
+                        switch entry.kind {
+                        case .theirs, .card: true
+                        default: false
+                        }
+                    }.map(\.id)
+                }
+                // A card that asks is brought into view, as in a model chat.
+                .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
+                .onChange(of: chat.requests.last?.id) { if chat.requests.last != nil { follow.toEnd(proxy) } }
             }
-            // A card that asks is brought into view, as in a model chat.
-            .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
-            .onChange(of: chat.requests.last?.id) { if chat.requests.last != nil { follow.toEnd(proxy) } }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
@@ -273,7 +276,7 @@ private struct BotChatScreen: View {
                 ChatRow(entry: entry, state: state) { row(entry, state) }.equatable()
                     .id(entry.id)
             }
-            if let line = workLine { BotStatusLine(text: line, waiting: chat.run?.request != nil) }
+            if let line = workLine { BotStatusLine(text: line, waiting: chat.turn?.request != nil) }
             if let hold = chat.hold {
                 ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }
                     .id("model-hold")
@@ -298,9 +301,9 @@ private struct BotChatScreen: View {
 
     /// The quiet line under the messages: "Waiting for you", or what it does while no work card says so.
     private var workLine: String? {
-        if chat.run?.isRunning == true, chat.run?.request != nil { return "Waiting for you" }
+        if chat.turn?.isRunning == true, chat.turn?.request != nil { return "Waiting for you" }
         guard let line = chat.statusLine else { return nil }
-        return chat.run?.steps.isEmpty == false && chat.run?.stopping != true ? nil : line
+        return chat.turn?.steps.isEmpty == false && chat.turn?.stopping != true ? nil : line
     }
 
     @ViewBuilder
@@ -655,7 +658,7 @@ private struct BotChatScreen: View {
     private var box: some View {
         ChatPromptBar(
             text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), selection: $selection.range, focus: $typing, placeholder: placeholder,
-            hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: chat.run?.stopping == true,
+            hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: chat.turn?.stopping == true,
             sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"),
             modelName: modelName, modelEffort: modelEffort, modelLogo: modelLogo,
             canCall: true, callLabel: "Call \(bot.name)", inCall: false, boxID: "kairos-bot-composer",
