@@ -1963,4 +1963,7 @@ extension ChatTapChecks {
     func testDecoders() { allPass("chat.decoders") }
     @MainActor
     func testCallChecks() { allPass("native.call-checks") }
+    /// Three launches: whether a word drew the whole chat again differed from one launch to the next.
+    @MainActor
+    func testReplySpeedChecks() { for _ in 1...3 { allPass("chat.speed-checks") } }
 }

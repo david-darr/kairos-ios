@@ -304,21 +304,65 @@ struct ChatColumn<Content: View>: View {
     var body: some View { VStack(alignment: .leading, spacing: spacing) { content() } }
 }
 
-/// One entry of a conversation, drawn again only when it, or what its drawing depends on (`State`), changed: not for each
-/// word of the reply under it. Whatever `content` reads that changes with every word has to come through `state`.
-struct ChatRow<Entry: Equatable & Sendable, State: Equatable & Sendable, Content: View>: View, Equatable {
-    let entry: Entry
-    let state: State
-    @ViewBuilder let content: () -> Content
+/// The entries of a conversation, each drawn again only when it, or what its drawing depends on (`Look`), changed: not for
+/// each word of the reply under them. Whatever `content` reads that changes with every word has to come through `look`.
+///
+/// An equatable row is not enough. SwiftUI asks `==` only once it has worked out the row's type in the background, and until
+/// then, up to 24 seconds into a reply on a simulator, every row was drawn again for each word. So a row is handed one object that
+/// stays the same while nothing in it changed.
+struct ChatRows<Entry: Identifiable & Equatable & Sendable, Look: Equatable & Sendable, Content: View>: View where Entry.ID == String {
+    let entries: ArraySlice<Entry>
+    let look: (Entry) -> Look
+    @ViewBuilder let content: (Entry, Look) -> Content
+    /// Here, not in the screen: what it keeps holds the screen, which would never go away.
+    @State private var kept = Kept()
 
-    var body: some View {
+    final class Row {
+        nonisolated let id: String
+        let entry: Entry
+        let look: Look
+        let content: (Entry, Look) -> Content
+        init(_ entry: Entry, _ look: Look, _ content: @escaping (Entry, Look) -> Content) {
+            (self.id, self.entry, self.look, self.content) = (entry.id, entry, look, content)
+            #if DEBUG
+            ChatRowCount.alive += 1
+            #endif
+        }
         #if DEBUG
-        let _ = ChatRowCount.drawn += 1
+        deinit { ChatRowCount.alive -= 1 }
         #endif
-        content()
     }
 
-    nonisolated static func == (one: ChatRow, other: ChatRow) -> Bool { one.entry == other.entry && one.state == other.state }
+    final class Kept {
+        private var rows: [String: Row] = [:]
+
+        func rows(_ entries: ArraySlice<Entry>, _ look: (Entry) -> Look, _ content: @escaping (Entry, Look) -> Content) -> [Row] {
+            let made = entries.map { entry in
+                let now = look(entry)
+                if let row = rows[entry.id], row.look == now, row.entry == entry { return row }
+                return Row(entry, now, content)
+            }
+            rows = Dictionary(made.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            return made
+        }
+    }
+
+    private struct Drawn: View {
+        let row: Row
+
+        var body: some View {
+            #if DEBUG
+            let _ = ChatRowCount.drawn += 1
+            #endif
+            row.content(row.entry, row.look)
+        }
+    }
+
+    var body: some View {
+        ForEach(kept.rows(entries, look, content), id: \.id) { row in
+            Drawn(row: row).id(row.id)
+        }
+    }
 }
 
 /// What a row shows that is not in its entry.
@@ -331,7 +375,11 @@ nonisolated struct ChatRowState: Equatable, Sendable {
 
 #if DEBUG
 /// How many times a row was drawn, and the screen around a model chat's rows, for the checks.
-enum ChatRowCount { static var drawn = 0, screens = 0 }
+enum ChatRowCount {
+    static var drawn = 0, screens = 0
+    /// Rows still held by a conversation: none once its screen is gone.
+    nonisolated(unsafe) static var alive = 0
+}
 #endif
 
 extension View {

@@ -271,11 +271,9 @@ private struct BotChatScreen: View {
             }
             // No entrance animation on rows: a chat opens with its messages already in place (Tools/check_chat_open.py).
             let busy = chat.isBusy, newest = transcript.last?.id
-            ForEach(follow.shown(transcript, id: \.id)) { entry in
-                let state = ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.kind == .theirs ? chat.designCards(for: entry) : [])
-                ChatRow(entry: entry, state: state) { row(entry, state) }.equatable()
-                    .id(entry.id)
-            }
+            ChatRows(entries: follow.shown(transcript, id: \.id), look: { entry in
+                ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.kind == .theirs ? chat.designCards(for: entry) : [])
+            }) { row($0, $1) }
             if let line = workLine { BotStatusLine(text: line, waiting: chat.turn?.request != nil) }
             if let hold = chat.hold {
                 ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }

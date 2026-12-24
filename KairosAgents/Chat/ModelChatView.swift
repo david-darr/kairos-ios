@@ -783,10 +783,9 @@ private struct ModelChatScreen: View {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
                 let busy = chat.isBusy, newest = transcript.last?.id
-                ForEach(follow.shown(transcript, id: \.id)) { entry in
-                    let state = ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
-                    ChatRow(entry: entry, state: state) { line(entry, state) }.equatable().id(entry.id)
-                }
+                ChatRows(entries: follow.shown(transcript, id: \.id), look: { entry in
+                    ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
+                }) { line($0, $1) }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in
                         Task { await chat.answerer.actOnHold(tail, body) }

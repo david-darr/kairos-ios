@@ -153,6 +153,36 @@ enum ChatSpeedChecks {
                 try expect(await waitUntil { ChatRowCount.drawn - told >= chat.entries.count }, "the rows did not hear of the end")
                 return "\(drawn) rows drawn for 20 words, the screen around them \(around)"
             }),
+            ("reply.draws-its-own-row-bot", {
+                let store = ChatStore.shared
+                // What a row keeps must not keep the screen: the rows of the chat before went when it closed.
+                try expect(await waitUntil(8) { ChatRowCount.alive == 0 }, "\(ChatRowCount.alive) rows stayed after a chat closed")
+                let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
+                let window = UIWindow(windowScene: scene)
+                window.windowLevel = .normal - 1
+                window.rootViewController = UIHostingController(rootView: BotChatView(botID: "quill").environment(AppRouter()).environment(ChromeState()))
+                window.isHidden = false
+                let chat = store.botChat("quill")
+                defer { window.isHidden = true; window.rootViewController = nil; if let id = chat.threadID { store.debugSetRun(id, nil) } }
+                try expect(await waitUntil(8) { chat.phase == .loaded && !chat.transcript.isEmpty && ChatRowCount.alive > 0 }, "the chat was not drawn")
+                let id = try require(chat.threadID, "no conversation"), above = chat.transcript.count
+                var run = RunState(turnID: "check-bot-rows", prompt: "And on Sunday?", text: "It")
+                store.debugSetRun(id, run)
+                try? await Task.sleep(for: .milliseconds(600))
+                let start = ChatRowCount.drawn
+                for part in 1...20 {
+                    run.text += " word \(part)"
+                    store.debugSetRun(id, run)
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                let drawn = ChatRowCount.drawn - start
+                try expect(drawn >= 5 && drawn <= 25, "\(drawn) rows drawn for 20 words, with \(above) messages above")
+                store.debugSetRun(id, nil)
+                window.isHidden = true
+                window.rootViewController = nil
+                try expect(await waitUntil(8) { ChatRowCount.alive == 0 }, "\(ChatRowCount.alive) rows stayed after the bot's chat closed")
+                return "\(drawn) rows drawn for 20 words, \(above) messages above, none kept after"
+            }),
             ("turn.changes-with-all-but-words", {
                 let chat = ChatStore.shared.modelChat("c-long"), store = ChatStore.shared
                 defer { store.debugSetRun("c-long", nil) }
