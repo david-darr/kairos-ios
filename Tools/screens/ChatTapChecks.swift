@@ -146,7 +146,7 @@ final class ChatTapChecks: XCTestCase {
     private func says(_ words: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
 
     /// The chat of the field report, made up: 116 messages, 17 of them pasted transcripts of 42,000 to 100,000 characters.
-    /// Open, all the way up, the longest one whole and through to its end, copied, back, and opened again.
+    /// Open, the longest one whole and through to its end, and copied. Its top is testPastedChatTop.
     @MainActor
     func testPastedChat() {
         open("-kScreen", "openpasted", "-kMemory", "YES")
@@ -168,7 +168,29 @@ final class ChatTapChecks: XCTestCase {
         app.staticTexts["Whole message"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
         XCTAssertTrue(gone(app.staticTexts["Whole message"], within: 5), "The page did not close")
-        XCTAssertTrue(reach(says("Question 0."), up: true), "The first message was not reached")
+    }
+
+    /// The same chat with every message built: Find goes to its first message (by hand the test tool needs an hour), then up
+    /// to the top; back, and opened again.
+    @MainActor
+    func testPastedChatTop() {
+        open("-kScreen", "openpasted", "-kMemory", "YES")
+        XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
+        sleep(3)
+        app.buttons["More: files, workspace, project, summary and more"].tap()
+        XCTAssertTrue(app.buttons["Find in chat"].waitForExistence(timeout: 10), "The menu did not open")
+        app.buttons["Find in chat"].tap()
+        let field = app.textFields["Find in chat"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Find did not open")
+        field.typeText("question 0.")
+        let first = says("Question 0.")
+        XCTAssertTrue(first.waitForExistence(timeout: 30), "Find did not go to the first message")
+        sleep(3)
+        XCTAssertTrue(first.isHittable, "The first message is not on screen")
+        app.buttons["Close find"].tap()
+        for _ in 0..<2 { flick(up: true) }
+        sleep(2)
+        XCTAssertTrue(first.isHittable, "The first message is not at the top")
         holds("at the top of the chat")
         for time in 1...2 {
             app.buttons["Back to Home"].tap()
