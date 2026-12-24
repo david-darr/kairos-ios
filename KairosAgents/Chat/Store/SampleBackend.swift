@@ -387,6 +387,9 @@ final class SampleBackend: ChatBackend {
     func openModelChat(_ id: String) async throws -> ModelChatSnapshot {
         announce()
         if chats[id] == nil, let title = ChatsStandIn.shared.seededTitle(id) { seed(id, title: title) }
+        #if DEBUG
+        if chats[id] == nil, let made = PastedChat.entries(id) { chats[id] = Chat(title: "Pasted calls", entries: made) }
+        #endif
         guard let chat = chats[id] else { throw ChatFailure("That chat is not in the sample data.") }
         // Stands in for a desktop that answers after the screen is up.
         if id == "c-long-slow" { try? await Task.sleep(for: .milliseconds(900)) }

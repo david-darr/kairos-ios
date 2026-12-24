@@ -100,6 +100,34 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertTrue(copied.label.contains("x^2 + \\frac{1}{2}"), "The paragraph copied as: \(copied.label.debugDescription)")
     }
 
+    /// The app's memory in MB as iOS counts it: now, and the most it ever was. -1 once the app is gone.
+    @MainActor
+    private func memory() -> (now: Int, peak: Int) {
+        guard app.state == .runningForeground else { return (-1, -1) }
+        let numbers = app.staticTexts["memory"].label.split { !$0.isNumber }.compactMap { Int($0) }
+        return numbers.count == 2 ? (numbers[0], numbers[1]) : (-1, -1)
+    }
+
+    /// How much memory each made-up chat takes to open and to scroll a little. It only measures.
+    @MainActor
+    func testMeasurePastedChats() {
+        var said: [String] = []
+        for chat in ["c-long", "c-prose", "c-pasted-one", "c-pasted-short", "c-pasted-reply", "c-pasted"] {
+            open("-kScreen", "openpasted", "-kPasted", chat, "-kMemory", "YES")
+            guard app.staticTexts["memory"].waitForExistence(timeout: 25) else { said.append("\(chat): never up"); continue }
+            let before = memory()
+            let there = composer.waitForExistence(timeout: 90)
+            sleep(4)
+            let opened = memory()
+            if app.state == .runningForeground { for _ in 0..<4 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) } }
+            sleep(2)
+            let scrolled = memory()
+            said.append("\(chat): home \(before.now), \(there ? "opened" : "not opened") \(opened.now) peak \(opened.peak), scrolled \(scrolled.now) peak \(scrolled.peak)")
+            print("MEASURED \(said[said.count - 1])")
+        }
+        XCTFail("MEASURED " + said.joined(separator: " | "))
+    }
+
     @MainActor
     func testScrollButtonIdleNear() {
         openLongChat()

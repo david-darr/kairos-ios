@@ -52,6 +52,8 @@ struct ShellView: View {
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
         #if DEBUG
         .overlay(alignment: .top) { if SpeedBench.on { SpeedBenchCard() } }
+        // "-kMemory YES": the app's memory now and at its highest, for the tap checks.
+        .overlay(alignment: .top) { if FootprintBadge.asked { FootprintBadge().allowsHitTesting(false) } }
         #endif
     }
 
@@ -246,8 +248,9 @@ enum DebugScreens {
                 try? await Task.sleep(for: .seconds(2))
                 router.push(.bot("kip"), on: .home)
             }
-        case "openshort", "openlong", "openslow", "opencached":
-            let id = ["openshort": "c-zip", "openslow": "c-long-slow"][name] ?? "c-long"
+        case "openshort", "openlong", "openslow", "opencached", "openpasted":
+            // "-kPasted c-prose": another of the made-up chats in `PastedChat`.
+            let id = ["openshort": "c-zip", "openslow": "c-long-slow", "openpasted": UserDefaults.standard.string(forKey: "kPasted") ?? "c-pasted"][name] ?? "c-long"
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
                 router.push(.chat(id), on: .home)

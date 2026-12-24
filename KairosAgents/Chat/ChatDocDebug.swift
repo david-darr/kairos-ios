@@ -64,6 +64,7 @@ enum DocMemoryLog {
 
 /// The app's own memory (what iOS counts against its limit), now and the highest seen while on screen.
 struct FootprintBadge: View {
+    static let asked = UserDefaults.standard.bool(forKey: "kMemory")
     @State private var now = 0
     @State private var peak = 0
 
@@ -74,23 +75,25 @@ struct FootprintBadge: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             .background(Color.black.opacity(0.75), in: Capsule())
+            .accessibilityIdentifier("memory")
             .task {
                 while !Task.isCancelled {
                     now = FootprintBadge.megabytes()
                     if now > peak { DocMemoryLog.write("viewer peak \(now) MB") }
-                    peak = max(peak, now)
+                    // The system's own highest count: a moment while the screen was busy is in it too.
+                    peak = max(peak, now, FootprintBadge.megabytes(highest: true))
                     try? await Task.sleep(for: .milliseconds(150))
                 }
             }
     }
 
-    static func megabytes() -> Int {
+    static func megabytes(highest: Bool = false) -> Int {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
-        return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+        return result == KERN_SUCCESS ? (highest ? Int(info.ledger_phys_footprint_peak / 1_048_576) : Int(info.phys_footprint / 1_048_576)) : -1
     }
 }
 
