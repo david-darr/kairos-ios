@@ -163,6 +163,7 @@ struct ChatPromptBar<Tray: View>: View {
                 .frame(width: 40, height: 40)
                 .background(Palette.ink.opacity(0.08), in: Circle())
                 .chatPopupSource(.plus)
+                .accessibilityHidden(true)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
