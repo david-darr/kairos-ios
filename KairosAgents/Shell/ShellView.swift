@@ -239,6 +239,7 @@ enum DebugScreens {
         case "botinchat", "botinchat-who", "botinchat-add", "botinchat-more", "botinchat-models", "botinchat-why": router.push(.chat("c-garden"), on: .home)
         case "quill", "quill-model", "quill-list", "quill-why": router.push(.bot("quill"), on: .home)
         case "chat": router.push(.chat("c-zip"), on: .home)
+        case "sentchips": router.push(.chat("c-chips"), on: .home)
         // Recorded openings: Home first, then the push, so the recording holds every frame of it.
         case "openbot":
             Task { @MainActor in

@@ -1804,3 +1804,51 @@ extension ChatTapChecks {
         XCTAssertFalse(app.buttons["Picture tools"].exists, "Shown on a desktop without them")
     }
 }
+
+/// What a message was sent with: chips under its words, and not also the lines the desktop writes for the model.
+extension ChatTapChecks {
+    /// Words with this in them, anywhere on screen or scrolled off it.
+    @MainActor
+    private func count(_ words: String) -> Int {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).count
+    }
+
+    @MainActor
+    func testSentChips() {
+        open("-kScreen", "sentchips")
+        let chip = app.staticTexts["Chat · Weekend trip plan"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 25), "No chip under the message")
+        sleep(1)
+        XCTAssertEqual(count("Vault note · Opening hours"), 1, "The note's chip is missing")
+        XCTAssertEqual(count("@note: Opening hours") + count("@make_change") + count("@chat:"), 0, "A chip's line shows as well")
+        let typed = text("@note: typed by me")
+        XCTAssertTrue(typed.exists, "A line the person typed is gone")
+        XCTAssertGreaterThan(chip.frame.minY, typed.frame.maxY - 1, "The chip is not under its words")
+        XCTAssertLessThanOrEqual(chip.frame.maxX, app.frame.maxX, "The chip runs off the screen")
+
+        // Edit has the words alone, and the chip goes with them again.
+        typed.press(forDuration: 1.2)
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), "No Edit")
+        edit.tap()
+        sleep(2)
+        let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        let words = box.value as? String ?? ""
+        XCTAssertTrue(words.contains("@note: typed by me"), "The box has: \(words)")
+        XCTAssertFalse(words.contains("@chat"), "The chip's line is in the box: \(words)")
+        box.typeText(" Now")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(text("@note: typed by me Now").waitForExistence(timeout: 15), "The edited message did not come")
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "It lost its chip")
+        XCTAssertEqual(count("@chat:"), 0, "The chip's line shows after the edit")
+    }
+
+    /// The rule itself, line by line as on the desktop, what Retry and Edit send, and a message asked on the desktop.
+    @MainActor
+    func testSentChipRules() {
+        open("-kDebugView", "chat.chip-checks")
+        let result = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+ pass'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 90), "The checks did not end")
+        XCTAssertEqual(result.label, "6 of 6 pass", "\(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+    }
+}

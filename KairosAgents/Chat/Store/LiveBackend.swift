@@ -197,8 +197,7 @@ final class LiveBackend: ChatBackend {
         for row in wanted.prefix(6) {
             guard let chat = try? await client.chatSession(row.id) else { continue }
             let last = (chat.messages ?? []).last { !($0.content ?? "").isEmpty }
-            let text = last.map { TranscriptParsing.body($0.content ?? "").text } ?? ""
-            previews[row.id] = (row.updatedAt ?? 0, ChatFormat.oneLine(text))
+            previews[row.id] = (row.updatedAt ?? 0, last.map(TranscriptParsing.preview) ?? "")
             keepModel(row.id, endpoint: chat.modelEndpointId)
         }
     }
@@ -482,19 +481,19 @@ final class LiveBackend: ChatBackend {
         }
     }
 
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+    func sendModel(chatID: String, text: String, references: [JSONValue], attachments: [StagedAttachment], requestID: String,
                    approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?, modelKey: String?) async throws -> ApprovalTextAnswer {
         try await desk { client in
             let ids = attachments.compactMap(\.remoteID)
             let answer: ChatStartDTO
             do {
-                answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
+                answer = try await client.chatStart(sessionId: chatID, message: text, references: references, attachmentIds: ids, requestId: requestID,
                                                     approvalId: approvalID, origin: origin.rawValue, answerBy: answerBy, modelKey: modelKey)
             } catch let error as APIError where error.isOffline {
                 // The answer may have been lost on the way back. The same request id never starts a second turn,
                 // and is never read again as words (the desktop answers a resend with what it answered first).
                 try? await Task.sleep(for: .seconds(1.2))
-                answer = try await client.chatStart(sessionId: chatID, message: text, attachmentIds: ids, requestId: requestID,
+                answer = try await client.chatStart(sessionId: chatID, message: text, references: references, attachmentIds: ids, requestId: requestID,
                                                     approvalId: approvalID, origin: origin.rawValue, answerBy: answerBy, modelKey: modelKey)
             }
             return ApprovalTextAnswer(turnID: answer.turnId, control: ApprovalTextControl(answer.textControl))

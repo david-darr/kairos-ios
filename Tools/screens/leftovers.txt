@@ -32,3 +32,6 @@ app -kDebugView chat.viewer-app
 diagram -kDebugView chat.viewer-diagram
 leftover-checks-2 -kDebugView chat.leftover-checks-2 -kSlow YES
 speed-checks -kDebugView chat.speed-checks -kSlow YES
+sent-chips -kScreen sentchips
+sent-chips-light -kScreen sentchips -kAppearance light
+chip-checks -kDebugView chat.chip-checks -kSlow YES

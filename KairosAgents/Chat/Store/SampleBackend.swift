@@ -165,6 +165,7 @@ final class SampleBackend: ChatBackend {
         for id in ["c-long", "c-long-slow"] {
             chats[id] = Chat(title: "A long chat", entries: Self.longEntries())
         }
+        chats["c-chips"] = Chat(title: "Shop notes", entries: ChatReferenceChecks.entries)
         if SpeedBench.on {
             for id in ["c-400", "c-400b"] { chats[id] = Chat(title: "400 messages", entries: Self.longEntries(200)) }
         }
@@ -412,13 +413,14 @@ final class SampleBackend: ChatBackend {
         var origin: ApprovalTextOrigin
         var answerBy: String?
         var modelKey: String?
+        var references: [JSONValue] = []
     }
     static var lastModelSend: SentModel?
 
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+    func sendModel(chatID: String, text: String, references: [JSONValue], attachments: [StagedAttachment], requestID: String,
                    approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?, modelKey: String?) async throws -> ApprovalTextAnswer {
         SampleBackend.lastModelSend = SentModel(chatID: chatID, text: text, requestID: requestID, approvalID: approvalID, origin: origin,
-                                                answerBy: answerBy, modelKey: modelKey)
+                                                answerBy: answerBy, modelKey: modelKey, references: references)
         if approvalID != nil {
             // Words answering a card, as the desktop reads them: yes or no answers, anything else keeps the words.
             let words = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
@@ -437,6 +439,7 @@ final class SampleBackend: ChatBackend {
         try ChatsStandIn.shared.vet(chatID, modelKey: answerBy == "kairos" ? nil : modelKey)
         var entry = TranscriptEntry(id: "sent-\(requestID)", role: .user, text: text, time: Date())
         entry.files = attachments.map(\.file)
+        entry.take(references)
         entry.index = (chat.entries.compactMap(\.index).max() ?? -1) + 1
         chat.entries.append(entry)
         if chat.title == "New chat" {
@@ -485,7 +488,7 @@ final class SampleBackend: ChatBackend {
     func resume(_ chatID: String, key: String?, byKairos: Bool) {
         guard let question = chats[chatID]?.entries.last(where: \.isUser), runs[chatID]?.isRunning != true else { return }
         made += 1
-        begin(chatID, turnID: "sample-resumed-\(made)", prompt: question.text, key: key, byKairos: byKairos)
+        begin(chatID, turnID: "sample-resumed-\(made)", prompt: question.wording, key: key, byKairos: byKairos)
     }
 
     /// The person cancelled the message that waited: it stays, with a line under it.

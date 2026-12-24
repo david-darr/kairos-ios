@@ -286,6 +286,10 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var pick: BotModelPickDTO?
     var runID: String?
 
+    /// What a message was sent with (a note, a file, a chat), and its whole text where the lines naming them were taken out.
+    var references: [JSONValue] = []
+    var full: String?
+
     var isUser: Bool { role == .user }
     var isAssistant: Bool { role == .assistant }
 }
@@ -436,6 +440,8 @@ nonisolated struct QueuedMessage: Identifiable, Hashable, Sendable {
     var state = "pending"
     /// How the words came: dictated words stay dictated when they leave the queue.
     var origin: ApprovalTextOrigin = .typed
+    /// What an edited message was sent with, sent again with it.
+    var references: [JSONValue] = []
 }
 
 /// Work going on behind a chat.

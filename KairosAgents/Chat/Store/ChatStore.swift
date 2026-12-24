@@ -549,7 +549,7 @@ final class ChatStore {
             learnPlaces()
         case .started(let chatID, let run):
             runs[chatID] = run
-            modelChats[chatID]?.runStarted()
+            modelChats[chatID]?.runStarted(run)
             markWorking(chatID, true)
             ConnectionSeam.runBegan(info(chatID, run))
             learnPlaces()
@@ -697,6 +697,12 @@ final class ChatStore {
 
 #if DEBUG
 extension ChatStore {
+    /// Checks only: the same chat is asked something on the desktop.
+    func debugAskElsewhere(_ id: String, _ text: String, _ references: [JSONValue]) async throws {
+        _ = try await source.sendModel(chatID: id, text: text, references: references, attachments: [], requestID: UUID().uuidString,
+                                       approvalID: nil, origin: .typed, answerBy: nil, modelKey: nil)
+    }
+
     /// Checks only: put a turn in place (or take it away) without the live stream, so no Live Activity starts.
     func debugSetRun(_ chatID: String, _ run: RunState?) { runs[chatID] = run }
 
@@ -936,7 +942,7 @@ final class ModelChatState {
         let lastTalk = result.last { $0.isUser || $0.isAssistant }
         // Work asked for in a call runs on the person's own spoken line; its prompt is the call's rewording of it.
         let spoken = result.last { $0.isUser }.map { $0.id.hasPrefix(TranscriptParsing.callLineID) && abs(($0.time ?? .distantPast).timeIntervalSince(run.startedAt ?? .distantFuture)) < 120 } == true
-        if !run.prompt.isEmpty, !spoken, !(lastTalk?.isUser == true && lastTalk?.text == run.prompt) {
+        if !run.prompt.isEmpty, !spoken, !(lastTalk?.isUser == true && lastTalk?.wording == run.prompt) {
             // A turn started somewhere else: show its question too.
             if run.isRunning || lastTalk?.isUser == true || lastTalk == nil {
                 result.append(TranscriptEntry(id: "live-user-\(run.turnID)", role: .user, text: run.prompt, time: run.startedAt))
@@ -1064,9 +1070,9 @@ final class ModelChatState {
 
     /// Send now, or wait in the queue when a reply is running. While an approval card waits, words answer it only
     /// when the draft was begun under that card (`composer`); otherwise nothing is sent or queued and the words stay.
-    func send(_ text: String, origin: ApprovalTextOrigin = .typed) {
+    func send(_ text: String, references: [JSONValue] = [], origin: ApprovalTextOrigin = .typed) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || !tray.isEmpty, !answeringInWords else { return }
+        guard !trimmed.isEmpty || !tray.isEmpty || !references.isEmpty, !answeringInWords else { return }
         switch ApprovalTextRule.decide(text: trimmed, draft: composer, waiting: waitingCard, hasFiles: !tray.isEmpty, origin: origin) {
         case .hold:
             // Dictated words that came with no box keep a place in it, still unable to answer anything.
@@ -1096,10 +1102,10 @@ final class ModelChatState {
         }
         if composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed { composer.clear() }
         if isBusy {
-            queue.append(QueuedMessage(id: UUID().uuidString, text: trimmed, attachments: ready, origin: origin))
+            queue.append(QueuedMessage(id: UUID().uuidString, text: trimmed, attachments: ready, origin: origin, references: references))
             return
         }
-        start(trimmed, attachments: ready, origin: origin)
+        start(trimmed, references: references, attachments: ready, origin: origin)
     }
 
     static let filesAwayLine = "Your desktop is offline. Send this with its files once it's back."
@@ -1146,7 +1152,7 @@ final class ModelChatState {
         Task {
             defer { answeringInWords = false }
             do {
-                let answer = try await store.source.sendModel(chatID: id, text: text, attachments: [], requestID: requestID,
+                let answer = try await store.source.sendModel(chatID: id, text: text, references: [], attachments: [], requestID: requestID,
                                                               approvalID: approvalID, origin: .typed, answerBy: nil, modelKey: nil)
                 switch ApprovalTextRule.reply(to: answer) {
                 case .sent, .answered:
@@ -1191,12 +1197,15 @@ final class ModelChatState {
         apply { $0.approval = "Full access" }
     }
 
-    private func start(_ text: String, attachments: [StagedAttachment], origin: ApprovalTextOrigin = .typed, modelKey: String? = nil) {
+    /// `references`: what a message sent again was sent with. It goes with them once more, as on the desktop.
+    private func start(_ text: String, references: [JSONValue] = [], attachments: [StagedAttachment], origin: ApprovalTextOrigin = .typed, modelKey: String? = nil) {
         sending = true
+        let wording = ChatReferenceText.adding(references, to: text)
         keptSteps = []
         let requestID = UUID().uuidString
-        var mine = TranscriptEntry(id: "local-\(requestID)", role: .user, text: text.isEmpty ? "(attachment)" : text, time: Date())
+        var mine = TranscriptEntry(id: "local-\(requestID)", role: .user, text: wording.isEmpty ? "(attachment)" : wording, time: Date())
         mine.files = attachments.map(\.file)
+        mine.take(references)
         entries.append(mine)
         let answerBy = modelKey == nil && answerer.forKairos ? "kairos" : nil
         Task {
@@ -1226,7 +1235,7 @@ final class ModelChatState {
                     settings = try await store.source.saveSettings(chatID: chatID, settings: settings)
                     fromDefault = false
                 }
-                _ = try await store.source.sendModel(chatID: chatID, text: text, attachments: attachments, requestID: requestID,
+                _ = try await store.source.sendModel(chatID: chatID, text: wording, references: references, attachments: attachments, requestID: requestID,
                                                      approvalID: nil, origin: origin, answerBy: answerBy, modelKey: modelKey)
                 if modelKey == nil { answerer.sent() }
                 if archivedAt != nil {
@@ -1253,7 +1262,8 @@ final class ModelChatState {
             } catch {
                 sending = false
                 entries.removeAll { $0.id == mine.id }
-                putBack(text)
+                // The box has no chips: the lines keep their names.
+                putBack(wording)
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(attachments)
                 notice = error.plainWords
@@ -1264,8 +1274,20 @@ final class ModelChatState {
         }
     }
 
-    fileprivate func runStarted() {
+    fileprivate func runStarted(_ run: RunState) {
+        let elsewhere = !sending
         sending = false
+        guard elsewhere, screenOpen, ChatReferenceText.mayName(run.prompt) else { return }
+        // Asked on the desktop, with chips it seems: the run has only the text, so the saved message is read for them. It is
+        // saved a moment after the turn starts.
+        Task {
+            for wait in [1.0, 2.5, 6] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard phase == .loaded, let now = self.run, now.turnID == run.turnID, now.isRunning,
+                      entries.last(where: { $0.isUser })?.wording != run.prompt else { return }
+                await load()
+            }
+        }
     }
 
     fileprivate func runEnded(_ run: RunState) {
@@ -1310,7 +1332,7 @@ final class ModelChatState {
         guard !isBusy, !queue.isEmpty else { return }
         queuePaused = false
         let next = queue.removeFirst()
-        start(next.text, attachments: next.attachments, origin: next.origin)
+        start(next.text, references: next.references, attachments: next.attachments, origin: next.origin)
     }
 
     func removeQueued(_ item: QueuedMessage) {
@@ -1321,7 +1343,7 @@ final class ModelChatState {
     /// Take a waiting message back into the composer.
     func editQueued(_ item: QueuedMessage) {
         removeQueued(item)
-        putBack(item.text)
+        putBack(ChatReferenceText.adding(item.references, to: item.text))
         tray.restore(item.attachments)
     }
 
@@ -1329,7 +1351,7 @@ final class ModelChatState {
     func retryLast() {
         guard !isBusy, let last = entries.last(where: { $0.isUser }) else { return }
         // The failed reply stays in the chat, as on the desktop when a model is switched and the turn continued.
-        start(last.text, attachments: [])
+        start(last.typed, references: last.references, attachments: [])
     }
 
     /// The question this reply answers, while "Run again with" is offered: the newest reply, by the bot that answers here
@@ -1360,7 +1382,7 @@ final class ModelChatState {
         do {
             try await store.source.rewindChat(id, keep: keep)
             entries = Array(entries.prefix { $0.id != question.id })
-            start(question.text, attachments: [], modelKey: key)
+            start(question.typed, references: question.references, attachments: [], modelKey: key)
         } catch {
             notice = error.plainWords
         }
@@ -1488,7 +1510,7 @@ final class ModelChatState {
     /// replies after it are redone. Uses POST /api/sessions/{id}/rewind {keep}, refused by the desktop while a reply runs.
     func edit(_ entry: TranscriptEntry, to text: String) async -> Bool {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let id, let index = entry.index, !words.isEmpty else { return false }
+        guard let id, let index = entry.index, !words.isEmpty || !entry.references.isEmpty else { return false }
         guard !isBusy else {
             notice = "Wait for the reply to finish before editing."
             return false
@@ -1497,7 +1519,7 @@ final class ModelChatState {
             try await store.source.rewindChat(id, keep: index)
             entries = entries.filter { ($0.index ?? Int.max) < index }
             composer.clear()
-            send(words)
+            send(words, references: entry.references)
             return true
         } catch {
             notice = error.plainWords
@@ -2182,3 +2204,10 @@ extension View {
             .onDisappear { ChatStore.shared.chatOnScreen(chatID: chat.threadID, botID: chat.botID, false) }
     }
 }
+
+#if DEBUG
+extension ModelChatState {
+    /// Checks only: the last reply is not there yet.
+    func debugDropLast() { entries.removeLast() }
+}
+#endif

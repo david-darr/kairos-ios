@@ -188,6 +188,7 @@ nonisolated enum TranscriptParsing {
                                     kind: ChatFile.kind(forName: name), size: attachment.size.map { Int($0) })
                 }
                 if content.isEmpty && entry.files.isEmpty { entry.text = "(attachment)" }
+                entry.take(message.references ?? [])
                 result.append(entry)
                 continue
             }
@@ -253,6 +254,14 @@ nonisolated enum TranscriptParsing {
             result.append(entry)
         }
         return result
+    }
+
+    /// A message in one line, for the chat's row in the list.
+    static func preview(_ message: ChatMessageDTO) -> String {
+        let content = message.content ?? ""
+        guard message.role == "user", let references = message.references, !references.isEmpty else { return ChatFormat.oneLine(body(content).text) }
+        let words = ChatReferenceText.words(content, references, drawn: true)
+        return ChatFormat.oneLine(words.isEmpty ? ChatReferenceText.chips(references).first ?? content : body(words).text)
     }
 
     static let callLineID = "call-"

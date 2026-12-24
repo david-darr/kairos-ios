@@ -550,7 +550,7 @@ private struct ModelChatScreen: View {
     private var findMatches: [String] {
         let query = findQuery.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
-        return chat.transcript.filter { $0.text.localizedCaseInsensitiveContains(query) }.map(\.id)
+        return chat.transcript.filter { $0.wording.localizedCaseInsensitiveContains(query) }.map(\.id)
     }
 
     private func scrollToMatch(_ proxy: ScrollViewProxy) {
@@ -884,6 +884,11 @@ private struct ModelChatScreen: View {
                     UserLine(text: words)
                         .contextMenu { messageMenu(entry, mine: true, state) }
                 }
+                let chips = ChatReferenceText.chips(entry.references)
+                if !chips.isEmpty {
+                    SentReferences(chips: chips)
+                        .contextMenu { messageMenu(entry, mine: true, state) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant:
@@ -964,7 +969,7 @@ private struct ModelChatScreen: View {
     /// message adds Edit: its words go into the box, and sending redoes the chat from there (ModelChatState.edit).
     @ViewBuilder
     private func messageMenu(_ entry: TranscriptEntry, mine: Bool, _ state: ChatRowState) -> some View {
-        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.copied }
         if !mine {
             Button("Read aloud", systemImage: "speaker.wave.2") { ReadAloud.shared.toggle(entry.text) }
         }
@@ -972,7 +977,7 @@ private struct ModelChatScreen: View {
             if entry.index != nil, chat.id != nil, !state.busy {
                 Button("Edit", systemImage: "pencil") {
                     editing = entry
-                    chat.beginEdit(entry.text)
+                    chat.beginEdit(entry.typed)
                     typing = true
                 }
             }
@@ -1071,7 +1076,7 @@ private struct ModelChatScreen: View {
                     remove: { chat.removeQueued($0) })
             }
             if let editing {
-                EditingStrip(words: editing.text, cancel: {
+                EditingStrip(words: editing.copied, cancel: {
                     withAnimation(Motion.snappy) { self.editing = nil }
                     chat.endEdit()
                 })

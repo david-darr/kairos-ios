@@ -30,8 +30,9 @@ protocol ChatBackend: AnyObject {
     /// Starts a turn. The same `requestID` sent twice starts it once. Answers the turn's id, and what a command
     /// typed in words did. `approvalID` names the card a draft was begun under (words answering it, step 2 of
     /// specs/phone-api.md's text controls); `origin` says whether the words were typed or dictated unread.
-    /// `modelKey` is the model of the bot's list this one answer comes from.
-    func sendModel(chatID: String, text: String, attachments: [StagedAttachment], requestID: String,
+    /// `modelKey` is the model of the bot's list this one answer comes from. `references` are what a message sent again was
+    /// sent with; `text` holds their lines.
+    func sendModel(chatID: String, text: String, references: [JSONValue], attachments: [StagedAttachment], requestID: String,
                    approvalID: String?, origin: ApprovalTextOrigin, answerBy: String?, modelKey: String?) async throws -> ApprovalTextAnswer
     func stop(chatID: String, turnID: String?) async throws
     func renameChat(_ id: String, title: String) async throws

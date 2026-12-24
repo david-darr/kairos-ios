@@ -68,6 +68,18 @@ nonisolated enum JSONValue: Decodable, Hashable, Sendable {
         return nil
     }
 
+    /// The value as JSONSerialization writes it, to send something back as it came. A whole number stays one.
+    var foundation: Any {
+        switch self {
+        case .null: return NSNull()
+        case .bool(let value): return value
+        case .number(let value): return Int(exactly: value).map { $0 as Any } ?? value
+        case .string(let value): return value
+        case .array(let values): return values.map(\.foundation)
+        case .object(let values): return values.mapValues(\.foundation)
+        }
+    }
+
     /// The value as short plain text, for showing a free-form detail.
     var plainText: String {
         switch self {

@@ -656,10 +656,10 @@ extension APIClient {
     /// POST /api/chat/live: start a server-owned turn. The same `requestId` sent twice starts it once.
     /// `approvalId` names the card the person's draft was begun under (only for words answering it);
     /// `origin` says how the words came.
-    func chatStart(sessionId: String, message: String, attachmentIds: [String], requestId: String,
+    func chatStart(sessionId: String, message: String, references: [JSONValue] = [], attachmentIds: [String], requestId: String,
                    approvalId: String? = nil, origin: String = "typed", answerBy: String? = nil, modelKey: String? = nil) async throws -> ChatStartDTO {
         var body = APIClient.chatStartBody(
-            sessionId: sessionId, message: message, attachmentIds: attachmentIds, requestId: requestId,
+            sessionId: sessionId, message: message, references: references, attachmentIds: attachmentIds, requestId: requestId,
             approvalId: approvalId, origin: origin)
         // "Ask Kairos": this one message goes to Kairos in a chat a bot answers in.
         if let answerBy { body["answer_by"] = answerBy }
@@ -668,13 +668,13 @@ extension APIClient {
         return try await post("/api/chat/live", json: body)
     }
 
-    nonisolated static func chatStartBody(sessionId: String, message: String, attachmentIds: [String], requestId: String,
+    nonisolated static func chatStartBody(sessionId: String, message: String, references: [JSONValue] = [], attachmentIds: [String], requestId: String,
                               approvalId: String?, origin: String) -> [String: Any] {
         var body: [String: Any] = [
             "session_id": sessionId,
             "message": message,
             "attachment_ids": attachmentIds,
-            "references": [[String: Any]](),
+            "references": references.map(\.foundation),
             "request_id": requestId,
             "origin": origin,
         ]
