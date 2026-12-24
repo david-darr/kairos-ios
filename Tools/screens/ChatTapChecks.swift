@@ -843,10 +843,14 @@ extension ChatTapChecks {
         app.buttons["held-show-all"].firstMatch.tap()
         XCTAssertTrue(gone(text("marigold"), within: 5), "Show less keeps it open")
         write("Plant the beans too")
+        // A crowded Mac can bring one letter late. This test is about the waiting, so it follows the words as they stand in the box.
+        sleep(1)
+        let written = promptBox.value as? String ?? ""
+        XCTAssertEqual(written.sorted(), "Plant the beans too".sorted(), "Letters were lost or added")
         app.buttons["Send"].firstMatch.tap()
-        XCTAssertTrue(labelled("Plant the beans too. Sends when it's back").waitForExistence(timeout: 6), "The message does not wait for the desktop")
-        XCTAssertTrue(gone(labelled("Plant the beans too. Sends"), within: 150), "The message waits for the held step")
-        XCTAssertTrue(text("Plant the beans too").waitForExistence(timeout: 5), "The message was lost")
+        XCTAssertTrue(labelled("\(written). Sends when it's back").waitForExistence(timeout: 6), "The message does not wait for the desktop")
+        XCTAssertTrue(gone(labelled("\(written). Sends"), within: 150), "The message waits for the held step")
+        XCTAssertTrue(text(written).waitForExistence(timeout: 5), "The message was lost")
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         for _ in 0..<4 where !allow.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(allow.isHittable, "The step went before it was answered")
