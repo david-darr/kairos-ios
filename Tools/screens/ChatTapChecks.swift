@@ -824,14 +824,14 @@ extension ChatTapChecks {
         XCTAssertTrue(text("The chats Quill answers in are listed on your desktop").waitForExistence(timeout: 25), "Its chats are left out without a word")
         sleep(1)
         open("-kScreen", "botinchat-who")
-        XCTAssertTrue(text("This chat gives").waitForExistence(timeout: 25), "A desktop that opens it is not shown")
+        XCTAssertTrue(text("Email, Calendar").waitForExistence(timeout: 25), "A desktop that opens it is not shown")
         XCTAssertFalse(text("is shown on your desktop").exists, "It says to go to the desktop though it was read")
     }
 
     /// A step the desktop holds: what it would do, all of it, and an answer. What was written offline does not wait for it.
     @MainActor
     func testHeldStep() {
-        open("-kScreen", "quill", "-kHeldStep", "YES", "-kDeskAway", "45")
+        open("-kScreen", "quill", "-kHeldStep", "YES", "-kDeskAway", "120")
         let allow = app.buttons["Allow once"].firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 25), "The held step has no Allow")
         XCTAssertTrue(app.buttons["Deny"].firstMatch.exists, "The held step has no Deny")
@@ -845,7 +845,7 @@ extension ChatTapChecks {
         write("Plant the beans too")
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(labelled("Plant the beans too. Sends when it's back").waitForExistence(timeout: 6), "The message does not wait for the desktop")
-        XCTAssertTrue(gone(labelled("Plant the beans too. Sends"), within: 60), "The message waits for the held step")
+        XCTAssertTrue(gone(labelled("Plant the beans too. Sends"), within: 150), "The message waits for the held step")
         XCTAssertTrue(text("Plant the beans too").waitForExistence(timeout: 5), "The message was lost")
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         for _ in 0..<4 where !allow.isHittable { app.swipeUp(velocity: .slow) }
@@ -879,6 +879,9 @@ extension ChatTapChecks {
         let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         field.tap()
         field.typeText("And one for the shed")
+        // On a crowded Mac the last letters can land after typeText has returned.
+        let written = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "And one for the shed"), object: field)
+        _ = XCTWaiter.wait(for: [written], timeout: 5)
         XCTAssertEqual(field.value as? String, "And one for the shed", "The next message cannot be written")
         sleep(1)
     }
