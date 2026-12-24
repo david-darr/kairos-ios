@@ -309,7 +309,7 @@ nonisolated enum AdditionsDecodeChecks {
             return "Deny and Allow once, what it would do, and all of it"
         },
         DecodeCheck("make.finished-videos") {
-            let read = try read(MakeFinishedDTO.self, MakeFinishedSamples.list(pending: false))
+            let read = try Self.read(MakeFinishedDTO.self, MakeFinishedSamples.list(pending: false))
             // One whose address leaves its folder and one without an id are not shown.
             try same([read.videos.count, read.skipped], [4, 2])
             try same(read.videos.map(\.place), [.chat, .bot("quill"), .room("launch", bot: "scout"), .chat])
