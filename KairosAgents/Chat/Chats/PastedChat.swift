@@ -34,20 +34,30 @@ nonisolated enum PastedChat {
         return out
     }()
 
+    private static let tools = ["Read", "Bash", "Grep", "WebSearch"]
+
     static func chat(pairs: Int, pasted: [Int: (characters: Int, lines: Int)], answer: Int = 3_000,
                      replies: [Int: (characters: Int, lines: Int)] = [:]) -> [[String: Any]] {
         var out: [[String: Any]] = []
         let start = 1_760_000_000.0
         for n in 0..<pairs {
             let at = start + Double(n) * 600
-            let words = pasted[n].map { transcript(n == 55 ? 54 : n, characters: $0.characters, lines: $0.lines) }
-                ?? "Question \(n). " + filler(180, from: n * 37)
-            out.append(["role": "user", "content": words, "ts": at, "status": NSNull()])
-            let steps: [[String: Any]] = (0..<(n % 26)).map { step in
-                ["name": ["Read", "Bash", "Grep", "WebSearch"][step % 4], "target": "notes/shop-\(step).md", "ok": step % 9 != 8,
-                 "started_at": at + Double(step), "ended_at": at + Double(step) + 0.8]
+            var words = "Question \(n). "
+            if let size = pasted[n] {
+                words = transcript(n == 55 ? 54 : n, characters: size.characters, lines: size.lines)
+            } else {
+                words += filler(180, from: n * 37)
             }
-            let reply = replies[n].map { transcript(n, characters: $0.characters, lines: $0.lines) } ?? prose(n, characters: answer)
+            out.append(["role": "user", "content": words, "ts": at, "status": NSNull()])
+            var steps: [[String: Any]] = []
+            for step in 0..<(n % 26) {
+                let began: Double = at + Double(step)
+                let target = "notes/shop-\(step).md"
+                let one: [String: Any] = ["name": tools[step % 4], "target": target, "ok": step % 9 != 8, "started_at": began, "ended_at": began + 0.8]
+                steps.append(one)
+            }
+            let reply: String
+            if let size = replies[n] { reply = transcript(n, characters: size.characters, lines: size.lines) } else { reply = prose(n, characters: answer) }
             var saved: [String: Any] = ["role": "assistant", "content": reply, "ts": at + 40, "status": "complete"]
             if !steps.isEmpty { saved["work"] = ["steps": steps, "seconds": 40] }
             out.append(saved)
@@ -62,7 +72,8 @@ nonisolated enum PastedChat {
         func long(_ line: Int) -> Int? { line % 50 == 7 ? 400 + (line * 37) % 901 : nil }
         let middle = count - 2
         let taken = (0..<middle).compactMap(long)
-        let short = max(8, (characters - first.count - last.count - (count - 1) - taken.reduce(0, +)) / max(1, middle - taken.count))
+        let given: Int = first.count + last.count + count - 1 + taken.reduce(0, +)
+        let short: Int = max(8, (characters - given) / max(1, middle - taken.count))
         var out = [first]
         for line in 0..<middle {
             var words = filler(long(line) ?? short, from: line * 131 + number * 17)
@@ -90,9 +101,11 @@ nonisolated enum PastedChat {
         return out + "That is all of answer \(number)."
     }
 
-    private static let source = Array(("Mechanic: the chain is worn and the back brake rubs, so I would change both before the weekend. "
-        + "Customer: how long will that take, and can I ride it home today? Mechanic: about an hour, and yes, if the new cable is in stock. "
-        + "Customer: good, then please check the lights too, one of them went out on the way here. ").utf8)
+    private static let source = Array("""
+    Mechanic: the chain is worn and the back brake rubs, so I would change both before the weekend. \
+    Customer: how long will that take, and can I ride it home today? Mechanic: about an hour, and yes, if the new cable is in stock. \
+    Customer: good, then please check the lights too, one of them went out on the way here. 
+    """.utf8)
 
     static func filler(_ length: Int, from: Int) -> String {
         guard length > 0 else { return "" }
