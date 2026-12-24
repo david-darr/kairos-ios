@@ -442,6 +442,40 @@ final class ChatTapChecks: XCTestCase {
     @MainActor
     func testPopupMoreManyFinger() { plusTwelveTimes("chatlive", finger: true, more: true) }
 
+    /// + is one stop for VoiceOver, also after its popup was open: nothing else with a name of its own lies on it.
+    @MainActor
+    private func plusIsOne(_ screen: String) {
+        open("-kScreen", screen)
+        let plus = app.buttons["Add a photo, file or connector"].firstMatch, row = app.buttons["Photos"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 25), "No button")
+        sleep(3)
+        func onIt() -> [String] {
+            let middle = CGPoint(x: plus.frame.midX, y: plus.frame.midY)
+            return app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Add'")).allElementsBoundByIndex
+                .filter { $0.frame.width < 80 && $0.frame.contains(middle) }
+                .map { "type \($0.elementType.rawValue) '\($0.label)' id '\($0.identifier)' \($0.frame)" }
+        }
+        for round in 0...2 {
+            if round > 0 {
+                let place = plus.frame
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+                XCTAssertTrue(row.waitForExistence(timeout: 6), "Round \(round) did not open")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).tap()
+                XCTAssertTrue(gone(row, within: 6), "Round \(round) did not close")
+                sleep(2)
+            }
+            let found = onIt()
+            print("ON THE PLUS round \(round): \(found)")
+            XCTAssertEqual(found.count, 1, "Round \(round): \(found)")
+        }
+    }
+
+    @MainActor
+    func testPlusIsOneChat() { plusIsOne("chatlive") }
+
+    @MainActor
+    func testPlusIsOneBot() { plusIsOne("bot") }
+
     /// Home's own two, recorded only to compare with.
     @MainActor
     func testPopupHomeForComparison() {
