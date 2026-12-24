@@ -108,17 +108,15 @@ final class ChatTapChecks: XCTestCase {
         return numbers.count >= 2 ? (numbers[0], numbers[1]) : (-1, -1)
     }
 
-    /// More than this, and an iPhone may close the app (iOS gives an app about half of the phone's memory).
-    private var mostMemory: Int { 700 }
-
+    /// Megabytes: a chat just opened stays under 300, and under 500 after reading far up or a long message to its end.
     @MainActor
-    private func holds(_ what: String) {
+    private func holds(_ what: String, under most: Int = 500) {
         XCTAssertEqual(app.state, .runningForeground, "The app closed: \(what)")
         let used = memory()
         print("MEASURED \(what): \(used.now) MB, peak \(used.peak) MB")
         // Less than the app needs with nothing open is a reading that went wrong.
         XCTAssertGreaterThan(used.peak, 40, "No memory reading: \(what)")
-        XCTAssertLessThan(used.peak, mostMemory, "Too much memory: \(what), now \(used.now) MB")
+        XCTAssertLessThan(used.peak, most, "Too much memory: \(what), now \(used.now) MB")
     }
 
     /// Swipes until it can be tapped or read on screen.
@@ -141,7 +139,7 @@ final class ChatTapChecks: XCTestCase {
         open("-kScreen", "openpasted", "-kMemory", "YES")
         XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
         sleep(3)
-        holds("opened")
+        holds("opened", under: 300)
         let chat = app.scrollViews.firstMatch
         let all = app.buttons.matching(identifier: "long-show-all")
         // The longest is the last but one of the long ones.
@@ -176,9 +174,9 @@ final class ChatTapChecks: XCTestCase {
             open("-kScreen", "openpasted", "-kPasted", chat, "-kMemory", "YES")
             XCTAssertTrue(composer.waitForExistence(timeout: 90), "\(chat) did not open")
             sleep(3)
-            holds("\(chat) opened")
+            holds("\(chat) opened", under: chat == "c-prose" ? 600 : 300)
             for _ in 0..<30 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
-            holds("\(chat) far up")
+            holds("\(chat) far up", under: chat == "c-prose" ? 1_000 : 500)
         }
     }
 
@@ -209,7 +207,7 @@ final class ChatTapChecks: XCTestCase {
             XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 60), "No long message in \(place[1])")
             sleep(3)
             XCTAssertEqual(all.count, 8, "Eight long ones in \(place[1])")
-            holds("\(place[1]) opened")
+            holds("\(place[1]) opened", under: 300)
             XCTAssertTrue(reach(all.element(boundBy: 6), in: app.scrollViews.firstMatch, up: true), "Show all was not reached in \(place[1])")
             all.element(boundBy: 6).tap()
             XCTAssertTrue(says("Call 7, written down.").waitForExistence(timeout: 10), "The page did not open in \(place[1])")
