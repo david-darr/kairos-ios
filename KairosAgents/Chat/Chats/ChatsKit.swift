@@ -262,6 +262,10 @@ struct ChatUsageRing: View {
                     .font(KFont.ui(size * 0.32, .semibold, relativeTo: .caption2))
                     .foregroundStyle(Palette.ink)
                     .monospacedDigit()
+                    // At large text the number stops growing before it touches the ring.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.3)
+                    .frame(width: size - 2 * line - 5)
             }
         }
         .frame(width: size, height: size)
