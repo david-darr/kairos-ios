@@ -11,7 +11,7 @@ struct Apart<Content: View>: View {
 }
 
 /// Where the app wants the box's caret, until the box has it there; nil leaves it to the box. Never where the box says it
-/// is: it says so late, and handed back on a redraw that put the next letters before the last one ("Plat the beans toon").
+/// is: it says so late, and handed back on a redraw that can put the next letters before the last one ("Plat the beans toon").
 /// Held in a class, so a moved caret redraws only what shows it.
 @Observable
 final class BoxSelection {

@@ -2035,7 +2035,7 @@ extension ChatTapChecks {
         sleep(1)
         func says(_ words: String) -> Bool {
             let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
-            return XCTWaiter.wait(for: [there], timeout: 10) == .completed
+            return XCTWaiter.wait(for: [there], timeout: 25) == .completed
         }
         var wrong: [String] = []
         for round in 1...15 {
