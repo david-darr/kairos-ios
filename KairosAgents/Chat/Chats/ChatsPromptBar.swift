@@ -14,6 +14,30 @@ struct Apart<Content: View>: View {
 @Observable
 final class BoxSelection {
     var range: TextSelection?
+
+    /// Behind the last letter: where somebody goes on writing.
+    static func end(of text: String) -> TextSelection? { text.isEmpty ? nil : TextSelection(insertionPoint: text.endIndex) }
+}
+
+/// Words the app puts in the box (Edit, a waiting message taken back, a send that failed, dictation) leave the caret behind
+/// them. Left to itself the field kept it near the start, and what was typed next landed inside the first word (F142). It
+/// reads the words in a view of its own, so a typed letter does not draw the bar again.
+private struct CaretAfterWords: View {
+    /// What the field itself wrote last: those words keep their own caret.
+    final class Own { var words = "" }
+
+    let text: Binding<String>
+    let selection: Binding<TextSelection?>
+    let own: Own
+
+    var body: some View {
+        // Also as the bar comes back: after dictation it is a new one, with the words already in it.
+        Color.clear.onChange(of: text.wrappedValue, initial: true) { _, words in
+            guard words != own.words else { return }
+            own.words = words
+            selection.wrappedValue = BoxSelection.end(of: words)
+        }
+    }
 }
 
 /// The Chats prompt bar (spec section 3, "Prompt bar", David's photos 2026-12-19).
@@ -62,6 +86,8 @@ struct ChatPromptBar<Tray: View>: View {
     let onCall: () -> Void
     let onSend: () -> Void
     let onStop: () -> Void
+
+    @State private var own = CaretAfterWords.Own()
 
     /// The card shows while the box has the keyboard or holds a draft; the pill only when neither.
     private var open: Bool { hasDraft || focus.wrappedValue }
@@ -146,13 +172,18 @@ struct ChatPromptBar<Tray: View>: View {
     // MARK: Pieces
 
     private func field(lines: ClosedRange<Int>) -> some View {
-        TextField(placeholder, text: text, selection: selection, axis: .vertical)
+        let typed = Binding(get: { text.wrappedValue }, set: { new in
+            own.words = new
+            text.wrappedValue = new
+        })
+        return TextField(placeholder, text: typed, selection: selection, axis: .vertical)
             .font(KFont.ui(16.5))
             .foregroundStyle(Palette.ink)
             .lineLimit(lines)
             .focused(focus)
             .accessibilityIdentifier(boxID)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background { CaretAfterWords(text: text, selection: selection, own: own) }
     }
 
     private var plusButton: some View {

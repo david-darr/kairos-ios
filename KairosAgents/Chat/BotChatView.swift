@@ -224,7 +224,7 @@ private struct BotChatScreen: View {
         .onChange(of: chat.restoredDraft) {
             // The store has put the words in the box already.
             if chat.restoredDraft != nil {
-                selection.range = nil
+                selection.range = BoxSelection.end(of: chat.draft)
                 chat.restoredDraft = nil
             }
         }

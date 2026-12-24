@@ -1854,3 +1854,79 @@ extension ChatTapChecks {
         XCTAssertEqual(result.label, "6 of 6 pass", "\(app.staticTexts.allElementsBoundByIndex.map(\.label))")
     }
 }
+
+/// Words the app puts back in the box: what is typed next lands behind them (F142).
+extension ChatTapChecks {
+    @MainActor
+    private var box: XCUIElement { app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch }
+
+    @MainActor
+    private func goesOn(after words: String) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No keyboard")
+        sleep(1)
+        XCTAssertEqual(box.value as? String, words, "The words are not in the box")
+        box.typeText(" today")
+        XCTAssertEqual(box.value as? String, words + " today", "What was typed did not land at the end")
+    }
+
+    @MainActor
+    func testEditCaret() {
+        open("-kScreen", "sentchips")
+        let mine = text("@note: typed by me")
+        XCTAssertTrue(mine.waitForExistence(timeout: 25), "The chat did not open")
+        sleep(1)
+        mine.press(forDuration: 1.2)
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), "No Edit")
+        edit.tap()
+        goesOn(after: "Tidy these up:\n\n@note: typed by me")
+        // The caret still goes where a finger puts it.
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.1)).tap()
+        sleep(1)
+        box.typeText("Please ")
+        XCTAssertNotEqual(box.value as? String, "Tidy these up:\n\n@note: typed by me todayPlease ", "A tap no longer moves the caret")
+    }
+
+    /// Sent while the desktop is away, then taken back.
+    @MainActor
+    private func takenBack(_ screen: String) {
+        open("-kScreen", screen, "-kDeskAway", "YES")
+        XCTAssertTrue(text("Your desktop is offline").waitForExistence(timeout: 25), "The chat does not say the desktop is away")
+        box.tap()
+        box.typeText("Buy chain oil")
+        app.buttons["Send"].firstMatch.tap()
+        let waits = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Buy chain oil. Sends'")).firstMatch
+        XCTAssertTrue(waits.waitForExistence(timeout: 8), "The message does not wait")
+        sleep(1)
+        waits.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)).press(forDuration: 1.2)
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), "No Edit")
+        edit.tap()
+        sleep(1)
+        if !app.keyboards.firstMatch.exists { box.tap() }
+        goesOn(after: "Buy chain oil")
+    }
+
+    @MainActor
+    func testTakenBackCaret() { takenBack("openlong") }
+    @MainActor
+    func testTakenBackCaretBot() { takenBack("bot") }
+
+    /// Queued behind a reply that is being written, then taken back.
+    @MainActor
+    func testQueuedBackCaret() {
+        open("-kScreen", "openlong", "-kStream", "2")
+        let queue = app.buttons["Add to the queue"].firstMatch
+        XCTAssertTrue(app.buttons["Stop the reply"].firstMatch.waitForExistence(timeout: 25), "No reply is being written")
+        box.tap()
+        box.typeText("Buy chain oil")
+        XCTAssertTrue(queue.waitForExistence(timeout: 5), "It cannot be queued")
+        queue.tap()
+        let back = app.buttons["Edit this queued message"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "It is not in the queue")
+        back.tap()
+        sleep(1)
+        if !app.keyboards.firstMatch.exists { box.tap() }
+        goesOn(after: "Buy chain oil")
+    }
+}

@@ -290,7 +290,7 @@ private struct ModelChatScreen: View {
                             router.escapeStop = nil
                         }
                     }
-                    .onChange(of: chat.composer.fills) { selection.range = nil }
+                    .onChange(of: chat.composer.fills) { selection.range = BoxSelection.end(of: chat.composer.text) }
             }
         }
         // Call B's + menu (Camera, Photos, Files): the call minimised to this chat, whose picker opens here.
