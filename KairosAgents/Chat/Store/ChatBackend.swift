@@ -157,7 +157,8 @@ nonisolated enum ChatFormat {
 
     /// One plain line out of a message: no line breaks, no Markdown marks, at most 140 characters.
     static func oneLine(_ text: String) -> String {
-        var line = text.replacingOccurrences(of: "\n", with: " ")
+        // One line shows 140 characters: a pasted transcript is not gone through for it.
+        var line = String(text.prefix(4_000)).replacingOccurrences(of: "\n", with: " ")
         for mark in ["**", "__", "`", "#"] { line = line.replacingOccurrences(of: mark, with: "") }
         while line.contains("  ") { line = line.replacingOccurrences(of: "  ", with: " ") }
         line = line.trimmingCharacters(in: .whitespaces)

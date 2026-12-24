@@ -24,9 +24,9 @@ struct RoomScreen: View {
     var body: some View {
         // Paired: only the desktop's room, never a sample one (BotsRoomsLive.swift).
         if BotRoomLiveStore.shared.active {
-            BotRoomLiveScreen(roomID: roomID, openSheet: openSheet)
+            BotRoomLiveScreen(roomID: roomID, openSheet: openSheet).opensSafely("room|" + roomID)
         } else {
-            sampleBody
+            sampleBody.opensSafely("room|" + roomID)
         }
     }
 
@@ -88,6 +88,7 @@ struct RoomScreen: View {
                         .padding(10)
                         .kCard(radius: Radius.field)
                     }
+                    PlainChatLine()
                     ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 16)
@@ -760,6 +761,7 @@ struct BotRoomLiveScreen: View {
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { position, item in
                         queueRow(position, item)
                     }
+                    PlainChatLine()
                     ChatFollowEnd(follow: follow)
                 }
                 .padding(.horizontal, 16)

@@ -395,7 +395,7 @@ private struct DocumentPage: View {
                 CodePage(text: text, language: "md")
             } else {
                 ScrollView {
-                    MarkdownText(text: text, streaming: false)
+                    LongPieces(text: text, sent: false)
                         .padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

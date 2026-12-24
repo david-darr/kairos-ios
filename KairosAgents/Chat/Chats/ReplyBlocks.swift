@@ -18,10 +18,10 @@ enum ReplyCache {
     private final class CodeBox { let value: AttributedString; init(_ value: AttributedString) { self.value = value } }
 
     static func parse(_ text: String, arriving: Bool = false) -> [MarkdownText.Block] {
-        if arriving { return grown(text) }
+        if arriving { return LongText.split(grown(text)) }
         let key = text as NSString
         if let hit = blocks.object(forKey: key) { return hit.value }
-        let parsed = MarkdownText.parse(text)
+        let parsed = LongText.split(MarkdownText.parse(text))
         blocks.setObject(BlocksBox(parsed), forKey: key)
         return parsed
     }
@@ -406,8 +406,13 @@ nonisolated struct FlowDiagram: Hashable, Sendable {
                 previous = id
             }
         }
-        return diagram.nodes.isEmpty ? nil : diagram
+        // One picture of thousands of points each way takes more memory than a phone has: that one shows its source.
+        guard !diagram.nodes.isEmpty, diagram.nodes.count <= FlowDiagram.most, diagram.edges.count <= FlowDiagram.most * 4 else { return nil }
+        let size = FlowDiagramView.layout(diagram).size
+        return size.width * size.height <= 4_000_000 ? diagram : nil
     }
+
+    static let most = 200
 
     /// Each node's row from the top: its longest path from a start node.
     var levels: [String: Int] {

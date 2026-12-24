@@ -134,6 +134,7 @@ private struct ModelChatScreen: View {
                 ScrollView {
                     ChatColumn {
                         content(transcript)
+                        PlainChatLine()
                         ChatFollowEnd(follow: follow)
                     }
                     .padding(.horizontal, 18)
@@ -266,6 +267,7 @@ private struct ModelChatScreen: View {
         // A design opened from one desktop or account closes when the phone unpairs or the account changes.
         .onChange(of: ChatThumbAccount.key) { openDesign = nil }
         .task { await chat.load() }
+        .opensSafely(chat.id.map { "chat|" + $0 })
         .readsWhileOpen(chat)
         // The one-second rule for answering a card in words counts from when the person can see the card.
         .onAppear {

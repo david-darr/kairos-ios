@@ -11,14 +11,18 @@ struct UserLine: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(KFont.ui(16.5))
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .frame(maxWidth: 310, alignment: .trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+        let head = LongText.head(text, over: LongText.sent, to: LongText.sentHead)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(head.map { $0 + " …" } ?? text)
+                .font(KFont.ui(16.5))
+                .foregroundStyle(Palette.ink)
+            if head != nil { ShowAll(text: text, sent: true) }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(maxWidth: 310, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -35,7 +39,7 @@ struct WaitingLine: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text(text)
+            Text(LongText.short(text))
                 .font(KFont.ui(16.5))
                 .foregroundStyle(Palette.inkDim)
                 .padding(.horizontal, 14)
@@ -56,7 +60,7 @@ struct WaitingLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(text). \(why)")
+        .accessibilityLabel("\(LongText.short(text)). \(why)")
         .accessibilityAction(named: "Edit", edit)
         .accessibilityAction(named: "Remove", remove)
     }

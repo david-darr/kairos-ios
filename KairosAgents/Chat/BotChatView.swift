@@ -90,6 +90,7 @@ private struct BotChatScreen: View {
                 ScrollView {
                     ChatColumn {
                         content(transcript)
+                        PlainChatLine()
                         ChatFollowEnd(follow: follow)
                     }
                     .padding(.horizontal, 18)
@@ -172,6 +173,7 @@ private struct BotChatScreen: View {
         // A design opened from one desktop or account closes when the phone unpairs or the account changes.
         .onChange(of: ChatThumbAccount.key) { openDesign = nil }
         .task { await chat.load() }
+        .opensSafely("bot|" + chat.botID)
         .task {
             // His page opens on Today at once, instead of changing to it under the face.
             if bot.isKip { await KipTodayModel.shared.load(sample: chat.isSample) }

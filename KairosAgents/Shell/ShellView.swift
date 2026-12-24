@@ -259,6 +259,16 @@ enum DebugScreens {
                 let wait = UserDefaults.standard.double(forKey: "kStream")
                 if wait > 0 { ChatStore.shared.debugStream(id, after: wait) }
                 #endif
+                #if DEBUG
+                // Left with Back, it opens again, three times.
+                if name == "openpasted" {
+                    for _ in 0..<3 {
+                        repeat { try? await Task.sleep(for: .milliseconds(500)) } while router.paths[.home]?.isEmpty == false
+                        try? await Task.sleep(for: .seconds(2))
+                        router.push(.chat(id), on: .home)
+                    }
+                }
+                #endif
                 guard name == "opencached" else { return }
                 try? await Task.sleep(for: .seconds(2))
                 router.paths[.home] = []

@@ -12,6 +12,7 @@ struct MarkdownText: View {
     let text: String
     var streaming = false
     var size: CGFloat = 16.5
+    @Environment(\.chatOpening) private var opening
 
     nonisolated enum Block: Hashable, Sendable {
         case paragraph(String)
@@ -34,21 +35,41 @@ struct MarkdownText: View {
     }
 
     var body: some View {
+        // A very long answer shows its beginning. One being written shows all of it: it must not get shorter while it grows.
+        let head = streaming ? nil : LongText.head(text, over: LongText.reply, to: LongText.replyHead)
+        if opening?.plain == true {
+            // Only words: whatever closed the app the last time is not drawn again.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LongText.short(text)).font(KFont.ui(size)).foregroundStyle(Palette.ink)
+                if !LongText.fits(text, LongText.sent) { ShowAll(text: text, sent: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            drawn(head ?? text, cutShort: head != nil)
+        }
+    }
+
+    private func drawn(_ words: String, cutShort: Bool) -> some View {
+        #if DEBUG
+        // "-kBreaks <words>": an answer that holds them closes the app the way iOS does, for the tap checks.
+        if let breaks = UserDefaults.standard.string(forKey: "kBreaks"), words.contains(breaks) { kill(getpid(), SIGKILL) }
+        #endif
         // Cached by text: a finished reply is parsed once, not again on every token another reply streams.
-        let blocks = ReplyCache.parse(text, arriving: streaming)
-        VStack(alignment: .leading, spacing: 9) {
+        let blocks = ReplyCache.parse(words, arriving: streaming)
+        return VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
                 view(for: block, last: offset == blocks.count - 1)
             }
             if blocks.isEmpty && streaming {
                 Text("▍").font(KFont.ui(size)).foregroundStyle(Palette.goldText)
             }
+            if cutShort { ShowAll(text: text, sent: false) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func view(for block: Block, last: Bool) -> some View {
+    func view(for block: Block, last: Bool) -> some View {
         switch block {
         case .paragraph(let text):
             MathText(text: text, size: size, arriving: last && streaming, cursor: last && streaming, copies: true)
@@ -685,7 +706,7 @@ struct QueueStrip: View {
             ForEach(items) { item in
                 HStack(spacing: 8) {
                     Image(systemName: "clock").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.inkFaint)
-                    Text(item.text.isEmpty ? "(attachment)" : item.text)
+                    Text(item.text.isEmpty ? "(attachment)" : LongText.short(item.text))
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(2)

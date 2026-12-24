@@ -270,6 +270,13 @@ final class SampleBackend: ChatBackend {
         }
         #endif
         #if DEBUG
+        // Long messages in a bot's chat, for the tap checks.
+        if botID == "kip", UserDefaults.standard.bool(forKey: "kPastedHere") {
+            for number in 1...8 {
+                entries.append(BotEntry(id: "kip-long-\(number)", kind: number % 2 == 1 ? .mine : .theirs,
+                                        text: PastedChat.transcript(number, characters: 60_000 + number * 5_000, lines: 1_500)))
+            }
+        }
         if botID == "kip", UserDefaults.standard.bool(forKey: "kKipBrief"), let brief = KipBrief(KipChecks.brief) {
             entries.append(BotEntry(id: "kip-brief", kind: .card(title: "Morning brief"), text: brief.lead, brief: brief))
         }

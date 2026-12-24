@@ -105,10 +105,145 @@ final class ChatTapChecks: XCTestCase {
     private func memory() -> (now: Int, peak: Int) {
         guard app.state == .runningForeground else { return (-1, -1) }
         let numbers = app.staticTexts["memory"].label.split { !$0.isNumber }.compactMap { Int($0) }
-        return numbers.count == 2 ? (numbers[0], numbers[1]) : (-1, -1)
+        return numbers.count >= 2 ? (numbers[0], numbers[1]) : (-1, -1)
     }
 
-    /// How much memory each made-up chat takes to open and to scroll a little. It only measures.
+    /// More than this, and an iPhone may close the app (iOS gives an app about half of the phone's memory).
+    private var mostMemory: Int { 700 }
+
+    @MainActor
+    private func holds(_ what: String) {
+        XCTAssertEqual(app.state, .runningForeground, "The app closed: \(what)")
+        let used = memory()
+        print("MEASURED \(what): \(used.now) MB, peak \(used.peak) MB")
+        XCTAssertGreaterThan(used.peak, 0, "No memory reading: \(what)")
+        XCTAssertLessThan(used.peak, mostMemory, "Too much memory: \(what), now \(used.now) MB")
+    }
+
+    /// Swipes until it can be tapped or read on screen.
+    @MainActor
+    private func reach(_ element: XCUIElement, in scroll: XCUIElement, up: Bool, most: Int = 90) -> Bool {
+        for _ in 0..<most {
+            if element.exists, element.isHittable, element.frame.minY > 130, element.frame.maxY < app.frame.maxY - 150 { return true }
+            if up { scroll.swipeDown(velocity: .fast) } else { scroll.swipeUp(velocity: .fast) }
+        }
+        return element.exists && element.isHittable
+    }
+
+    @MainActor
+    private func says(_ words: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+
+    /// The chat of the field report, made up: 116 messages, 17 of them pasted transcripts of 42,000 to 100,000 characters.
+    /// Open, all the way up, the longest one whole and through to its end, copied, back, and opened again.
+    @MainActor
+    func testPastedChat() {
+        open("-kScreen", "openpasted", "-kMemory", "YES")
+        XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
+        sleep(3)
+        holds("opened")
+        let chat = app.scrollViews.firstMatch
+        let all = app.buttons.matching(identifier: "long-show-all")
+        // The longest is the last but one of the long ones.
+        let longest = all.element(boundBy: all.count - 2)
+        XCTAssertTrue(reach(longest, in: chat, up: true), "No Show all on the longest message")
+        longest.tap()
+        XCTAssertTrue(app.staticTexts["Whole message"].waitForExistence(timeout: 10), "The whole message did not open")
+        XCTAssertTrue(says("Call 54, written down.").waitForExistence(timeout: 10), "It does not start at its start")
+        let page = app.scrollViews["long-page"]
+        XCTAssertTrue(reach(says("End of call 54."), in: page, up: false), "Its end was not reached")
+        holds("the longest message read to its end")
+        app.buttons["long-copy"].tap()
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["memory"].label.hasSuffix("copied 100000"), "Copied: \(app.staticTexts["memory"].label)")
+        app.staticTexts["Whole message"].press(forDuration: 0.1, thenDragTo: app.staticTexts["memory"].exists ? composer : page)
+        XCTAssertTrue(gone(app.staticTexts["Whole message"], within: 5), "The page did not close")
+        XCTAssertTrue(reach(says("Question 0."), in: chat, up: true), "The first message was not reached")
+        holds("at the top of the chat")
+        for time in 1...2 {
+            app.buttons["Back to Home"].tap()
+            XCTAssertTrue(gone(composer, within: 5), "Back did not close the chat")
+            XCTAssertTrue(composer.waitForExistence(timeout: 30), "The chat did not open again")
+            sleep(2)
+            holds("opened again, \(time)")
+        }
+    }
+
+    /// One pasted message among 276, among 24, a very long answer, and many long answers.
+    @MainActor
+    func testOtherLongChats() {
+        for chat in ["c-pasted-one", "c-pasted-short", "c-pasted-reply", "c-prose"] {
+            open("-kScreen", "openpasted", "-kPasted", chat, "-kMemory", "YES")
+            XCTAssertTrue(composer.waitForExistence(timeout: 90), "\(chat) did not open")
+            sleep(3)
+            holds("\(chat) opened")
+            for _ in 0..<30 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
+            holds("\(chat) far up")
+        }
+    }
+
+    /// A very long answer: its beginning, then all of it on its page.
+    @MainActor
+    func testLongAnswer() {
+        open("-kScreen", "openpasted", "-kPasted", "c-pasted-reply", "-kMemory", "YES")
+        XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
+        sleep(2)
+        let all = app.buttons.matching(identifier: "long-show-all")
+        XCTAssertEqual(all.count, 2, "One long message and one long answer")
+        let answer = all.element(boundBy: 1)
+        XCTAssertTrue(reach(answer, in: app.scrollViews.firstMatch, up: true), "No Show all under the answer")
+        answer.tap()
+        XCTAssertTrue(says("Call 4, written down.").waitForExistence(timeout: 10), "The answer's page did not open")
+        XCTAssertTrue(reach(says("End of call 4."), in: app.scrollViews["long-page"], up: false), "Its end was not reached")
+        holds("a long answer read to its end")
+    }
+
+    /// The same messages in a bot's chat and in a room.
+    @MainActor
+    func testLongMessagesElsewhere() {
+        for place in [["-kScreen", "bot", "-kPastedHere", "YES", "-kMemory", "YES"], ["-kDebugView", "bots.room-pasted", "-kMemory", "YES"]] {
+            continueAfterFailure = false
+            app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night"] + place
+            app.launch()
+            let all = app.buttons.matching(identifier: "long-show-all")
+            XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 60), "No long message in \(place[1])")
+            sleep(3)
+            XCTAssertEqual(all.count, 8, "Eight long ones in \(place[1])")
+            holds("\(place[1]) opened")
+            XCTAssertTrue(reach(all.element(boundBy: 6), in: app.scrollViews.firstMatch, up: true), "Show all was not reached in \(place[1])")
+            all.element(boundBy: 6).tap()
+            XCTAssertTrue(says("Call 7, written down.").waitForExistence(timeout: 10), "The page did not open in \(place[1])")
+        }
+    }
+
+    /// A chat that closed the app opens in plain words the next time, and as usual again when asked.
+    @MainActor
+    func testChatThatClosedTheApp() {
+        open("-kScreen", "openpasted", "-kPasted", "c-pasted-short", "-kOpensSafely", "YES", "-kBreaks", "Answer 9")
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 60), "The answer did not close the app")
+        open("-kScreen", "openpasted", "-kPasted", "c-pasted-short", "-kOpensSafely", "YES", "-kBreaks", "Answer 9")
+        XCTAssertTrue(composer.waitForExistence(timeout: 60), "The chat did not open the second time")
+        XCTAssertTrue(says("This chat closed the app last time").waitForExistence(timeout: 10), "It does not say why it is plain")
+        XCTAssertTrue(says("That is all of answer 11.").exists || says("## Answer 11").exists, "The words are not there")
+        sleep(10)
+        XCTAssertEqual(app.state, .runningForeground, "It closed the app again")
+        // Without the fault: it stays plain until it is asked, then it is as usual, also the next time.
+        open("-kScreen", "openpasted", "-kPasted", "c-pasted-short", "-kOpensSafely", "YES")
+        let usual = app.buttons["plain-show-usual"]
+        XCTAssertTrue(usual.waitForExistence(timeout: 60), "It is not plain any more")
+        usual.tap()
+        XCTAssertTrue(gone(usual, within: 5), "It stayed plain")
+        XCTAssertFalse(says("## Answer 11").exists, "The marks still show")
+        sleep(9)
+        open("-kScreen", "openpasted", "-kPasted", "c-pasted-short", "-kOpensSafely", "YES")
+        XCTAssertTrue(composer.waitForExistence(timeout: 60))
+        sleep(2)
+        XCTAssertFalse(usual.exists, "It is plain again")
+    }
+
+    @MainActor
+    func testLongChecks() { allPass("chat.long-checks") }
+
+    /// How much memory each made-up chat takes to open and to scroll a little. It only measures, and always fails: run it as an experiment.
     @MainActor
     func testMeasurePastedChats() {
         var said: [String] = []
@@ -2014,7 +2149,7 @@ extension ChatTapChecks {
 extension ChatTapChecks {
     /// A checks page ends with every check passed.
     @MainActor
-    private func allPass(_ view: String) {
+    fileprivate func allPass(_ view: String) {
         open("-kDebugView", view)
         let result = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+ pass'")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 90), "The checks did not end")

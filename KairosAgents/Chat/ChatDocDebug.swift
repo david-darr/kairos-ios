@@ -67,9 +67,12 @@ struct FootprintBadge: View {
     static let asked = UserDefaults.standard.bool(forKey: "kMemory")
     @State private var now = 0
     @State private var peak = 0
+    /// How many characters were copied last, for the checks.
+    @State private var copied = 0
+    @State private var copies = UIPasteboard.general.changeCount
 
     var body: some View {
-        Text("Memory \(now) MB, peak \(peak) MB")
+        Text("Memory \(now) MB, peak \(peak) MB\(Self.asked ? ", copied \(copied)" : "")")
             .font(.system(size: 15, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
@@ -82,6 +85,10 @@ struct FootprintBadge: View {
                     if now > peak { DocMemoryLog.write("viewer peak \(now) MB") }
                     // The system's own highest count: a moment while the screen was busy is in it too.
                     peak = max(peak, now, FootprintBadge.megabytes(highest: true))
+                    if Self.asked, UIPasteboard.general.changeCount != copies {
+                        copies = UIPasteboard.general.changeCount
+                        copied = UIPasteboard.general.string?.count ?? 0
+                    }
                     try? await Task.sleep(for: .milliseconds(150))
                 }
             }

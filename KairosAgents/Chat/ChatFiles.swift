@@ -107,6 +107,7 @@ struct FileArt: View {
     @State private var thumb: UIImage?
     @State private var thumbFile = ""
     @State private var onScreen = false
+    @Environment(\.chatOpening) private var opening
     /// A card is at most 236 points wide: three pixels a point, with room to fill a taller card.
     static let pixels = 900
 
@@ -121,10 +122,10 @@ struct FileArt: View {
         ZStack {
             if let look = file.sampleLook {
                 DocumentArt(look: look)
-            } else if let image, imageFile == file.id {
+            } else if opening?.plain != true, let image, imageFile == file.id {
                 Color(hex: 0xF4F1EC)
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let thumb = shownThumb {
+            } else if opening?.plain != true, let thumb = shownThumb {
                 Color(hex: 0xF4F1EC)
                 // A page is shown from its top; a slide or a video frame from its middle.
                 Image(uiImage: thumb).resizable().scaledToFill()
@@ -163,7 +164,7 @@ struct FileArt: View {
             }
         }
         .task(id: file.id) {
-            guard file.sampleLook == nil, file.kind == .image, imageFile != file.id, !file.missing else { return }
+            guard opening?.plain != true, file.sampleLook == nil, file.kind == .image, imageFile != file.id, !file.missing else { return }
             let reading = file.id
             if let data = file.local ?? FileCache.shared.data(file.id) {
                 image = ImageShrink.image(data, maxPixels: FileArt.pixels)
@@ -185,7 +186,7 @@ struct FileArt: View {
         .onScrollVisibilityChange(threshold: 0.1) { onScreen = $0 }
         .task(id: "\(file.id)|\(thumbChat ?? "")|\(onScreen)") {
             // Paired only, and only while this card is on screen. Leaving the screen cancels the read.
-            guard onScreen, thumbFile != file.id, let thumbChat, ChatThumbLive.wants(file) else { return }
+            guard opening?.plain != true, onScreen, thumbFile != file.id, let thumbChat, ChatThumbLive.wants(file) else { return }
             let reading = file.id
             guard let made = await ChatThumbLive.shared.thumbnail(for: file, chat: thumbChat), reading == file.id else { return }
             thumb = made
