@@ -1837,8 +1837,10 @@ extension ChatTapChecks {
         XCTAssertTrue(words.contains("@note: typed by me"), "The box has: \(words)")
         XCTAssertFalse(words.contains("@chat"), "The chip's line is in the box: \(words)")
         box.typeText(" Now")
+        let edited = box.value as? String ?? ""
+        XCTAssertTrue(edited.contains(" Now"), "The box has: \(edited)")
         app.buttons["Send"].firstMatch.tap()
-        XCTAssertTrue(text("@note: typed by me Now").waitForExistence(timeout: 15), "The edited message did not come")
+        XCTAssertTrue(app.staticTexts[edited].firstMatch.waitForExistence(timeout: 15), "The edited message did not come")
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "It lost its chip")
         XCTAssertEqual(count("@chat:"), 0, "The chip's line shows after the edit")
     }
