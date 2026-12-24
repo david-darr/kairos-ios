@@ -202,12 +202,12 @@ struct ChatPromptBar<Tray: View>: View {
         _ = BusyBox.shared.draws
         #endif
         let typed = Binding(get: { text.wrappedValue }, set: { new in
-            if new != text.wrappedValue { leaveCaret() }
+            if new != text.wrappedValue, !UserDefaults.standard.bool(forKey: "kOldCaret") { leaveCaret() }  // TRIAL
             own.words = new
             text.wrappedValue = new
         })
         let caret = Binding(get: { selection.wrappedValue }, set: { new in
-            // The box answers a caret that is left to it with nil.
+            if UserDefaults.standard.bool(forKey: "kOldCaret") { selection.wrappedValue = new; return }  // TRIAL
             guard let new else { return }
             leaveCaret()
             onSelect(new)

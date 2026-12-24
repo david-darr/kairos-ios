@@ -2026,8 +2026,8 @@ extension ChatTapChecks {
 /// Letters land where the caret is, also while the app is busy and draws the box again.
 extension ChatTapChecks {
     @MainActor
-    private func typesInOrder(_ screen: String, _ id: String) {
-        open("-kScreen", screen, "-kDeskAway", "YES", "-kBusyBox", "40")
+    private func typesInOrder(_ screen: String, _ id: String, old: String = "NO") {
+        open("-kScreen", screen, "-kDeskAway", "YES", "-kBusyBox", "40", "-kOldCaret", old)
         let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 40), "The chat did not open")
         sleep(1)
@@ -2055,5 +2055,7 @@ extension ChatTapChecks {
     }
 
     @MainActor func testTypesInOrder() { typesInOrder("openlong", "kairos-composer") }
+    @MainActor func testOldCaret() { typesInOrder("openlong", "kairos-composer", old: "YES") }
+    @MainActor func testOldCaretBot() { typesInOrder("quill", "kairos-bot-composer", old: "YES") }
     @MainActor func testTypesInOrderBot() { typesInOrder("quill", "kairos-bot-composer") }
 }
