@@ -31,7 +31,8 @@ enum LongMessageChecks {
                 for text in texts {
                     let pieces = LongText.pieces(text)
                     try expect(letters(pieces.joined()) == letters(text), "“\(text.prefix(20))” lost something")
-                    try expect(pieces.reduce(pieces.count - 1) { $0 + $1.count } >= text.count, "“\(text.prefix(20))” lost more than its cuts")
+                    // One break or space per piece at the most, the one it was cut at.
+                    try expect(pieces.reduce(pieces.count) { $0 + $1.count } >= text.count, "“\(text.prefix(20))” lost more than its cuts")
                     for piece in pieces { try expect(LongText.fits(piece, LongText.piece), "a piece of \(piece.count) characters") }
                     count += pieces.count
                 }

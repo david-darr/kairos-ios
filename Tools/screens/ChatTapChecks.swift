@@ -119,12 +119,25 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertLessThan(used.peak, most, "Too much memory: \(what), now \(used.now) MB")
     }
 
-    /// Swipes until it can be tapped or read on screen.
+    /// One hard flick, away from the header and the message box.
     @MainActor
-    private func reach(_ element: XCUIElement, in scroll: XCUIElement, up: Bool, most: Int = 90) -> Bool {
+    private func flick(up: Bool) {
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)), low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        (up ? high : low).press(forDuration: 0.02, thenDragTo: up ? low : high, withVelocity: XCUIGestureVelocity(6_000), thenHoldForDuration: 0)
+    }
+
+    /// Scrolls until its middle is on screen: hard flicks while it is far, then exactly as far as it is away.
+    @MainActor
+    private func reach(_ element: XCUIElement, up: Bool, most: Int = 60) -> Bool {
+        let screen = app.frame
         for _ in 0..<most {
-            if element.exists, element.isHittable, element.frame.minY > 130, element.frame.maxY < app.frame.maxY - 150 { return true }
-            if up { scroll.swipeDown(velocity: .fast) } else { scroll.swipeUp(velocity: .fast) }
+            guard element.exists else { flick(up: up); continue }
+            let away = element.frame.midY - screen.height * 0.5
+            if abs(away) < screen.height * 0.3, element.isHittable { return true }
+            if abs(away) > 4_000 { flick(up: away < 0); continue }
+            let move = max(-screen.height * 0.38, min(screen.height * 0.38, away))
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: move > 0 ? 0.72 : 0.32))
+            from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -move)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
         return element.exists && element.isHittable
     }
@@ -140,23 +153,22 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
         sleep(3)
         holds("opened", under: 300)
-        let chat = app.scrollViews.firstMatch
         let all = app.buttons.matching(identifier: "long-show-all")
         // The longest is the last but one of the long ones.
         let longest = all.element(boundBy: all.count - 2)
-        XCTAssertTrue(reach(longest, in: chat, up: true), "No Show all on the longest message")
+        XCTAssertTrue(reach(longest, up: true), "No Show all on the longest message")
         longest.tap()
         XCTAssertTrue(app.staticTexts["Whole message"].waitForExistence(timeout: 10), "The whole message did not open")
         XCTAssertTrue(says("Call 54, written down.").waitForExistence(timeout: 10), "It does not start at its start")
-        let page = app.scrollViews["long-page"]
-        XCTAssertTrue(reach(says("End of call 54."), in: page, up: false), "Its end was not reached")
+        XCTAssertTrue(reach(says("End of call 54."), up: false), "Its end was not reached")
         holds("the longest message read to its end")
         app.buttons["long-copy"].tap()
         sleep(2)
         XCTAssertTrue(app.staticTexts["memory"].label.hasSuffix("copied 100000"), "Copied: \(app.staticTexts["memory"].label)")
-        app.staticTexts["Whole message"].press(forDuration: 0.1, thenDragTo: app.staticTexts["memory"].exists ? composer : page)
+        app.staticTexts["Whole message"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
         XCTAssertTrue(gone(app.staticTexts["Whole message"], within: 5), "The page did not close")
-        XCTAssertTrue(reach(says("Question 0."), in: chat, up: true), "The first message was not reached")
+        XCTAssertTrue(reach(says("Question 0."), up: true), "The first message was not reached")
         holds("at the top of the chat")
         for time in 1...2 {
             app.buttons["Back to Home"].tap()
@@ -167,17 +179,26 @@ final class ChatTapChecks: XCTestCase {
         }
     }
 
-    /// One pasted message among 276, among 24, a very long answer, and many long answers.
+    /// One pasted message among 276, among 24, and a very long answer.
     @MainActor
     func testOtherLongChats() {
-        for chat in ["c-pasted-one", "c-pasted-short", "c-pasted-reply", "c-prose"] {
+        for chat in ["c-pasted-one", "c-pasted-short", "c-pasted-reply"] {
             open("-kScreen", "openpasted", "-kPasted", chat, "-kMemory", "YES")
             XCTAssertTrue(composer.waitForExistence(timeout: 90), "\(chat) did not open")
             sleep(3)
-            holds("\(chat) opened", under: chat == "c-prose" ? 600 : 300)
-            for _ in 0..<30 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
-            holds("\(chat) far up", under: chat == "c-prose" ? 1_000 : 500)
+            holds("\(chat) opened", under: 300)
+            for _ in 0..<10 { flick(up: true) }
+            holds("\(chat) far up")
         }
+    }
+
+    /// Nothing pasted, but every answer is 8,000 characters. Only opened: the test tool needs over a minute to read this much text.
+    @MainActor
+    func testManyLongAnswers() {
+        open("-kScreen", "openpasted", "-kPasted", "c-prose", "-kMemory", "YES")
+        XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
+        sleep(3)
+        holds("many long answers opened", under: 600)
     }
 
     /// A very long answer: its beginning, then all of it on its page.
@@ -189,10 +210,10 @@ final class ChatTapChecks: XCTestCase {
         let all = app.buttons.matching(identifier: "long-show-all")
         XCTAssertEqual(all.count, 2, "One long message and one long answer")
         let answer = all.element(boundBy: 1)
-        XCTAssertTrue(reach(answer, in: app.scrollViews.firstMatch, up: true), "No Show all under the answer")
+        XCTAssertTrue(reach(answer, up: true), "No Show all under the answer")
         answer.tap()
         XCTAssertTrue(says("Call 4, written down.").waitForExistence(timeout: 10), "The answer's page did not open")
-        XCTAssertTrue(reach(says("End of call 4."), in: app.scrollViews["long-page"], up: false), "Its end was not reached")
+        XCTAssertTrue(reach(says("End of call 4."), up: false), "Its end was not reached")
         holds("a long answer read to its end")
     }
 
@@ -208,7 +229,7 @@ final class ChatTapChecks: XCTestCase {
             sleep(3)
             XCTAssertEqual(all.count, 8, "Eight long ones in \(place[1])")
             holds("\(place[1]) opened", under: 300)
-            XCTAssertTrue(reach(all.element(boundBy: 6), in: app.scrollViews.firstMatch, up: true), "Show all was not reached in \(place[1])")
+            XCTAssertTrue(reach(all.element(boundBy: 6), up: true), "Show all was not reached in \(place[1])")
             all.element(boundBy: 6).tap()
             XCTAssertTrue(says("Call 7, written down.").waitForExistence(timeout: 10), "The page did not open in \(place[1])")
         }
@@ -241,26 +262,6 @@ final class ChatTapChecks: XCTestCase {
 
     @MainActor
     func testLongChecks() { allPass("chat.long-checks") }
-
-    /// How much memory each made-up chat takes to open and to scroll a little. It only measures, and always fails: run it as an experiment.
-    @MainActor
-    func testMeasurePastedChats() {
-        var said: [String] = []
-        for chat in ["c-long", "c-prose", "c-pasted-one", "c-pasted-short", "c-pasted-reply", "c-pasted"] {
-            open("-kScreen", "openpasted", "-kPasted", chat, "-kMemory", "YES")
-            guard app.staticTexts["memory"].waitForExistence(timeout: 25) else { said.append("\(chat): never up"); continue }
-            let before = memory()
-            let there = composer.waitForExistence(timeout: 90)
-            sleep(4)
-            let opened = memory()
-            if app.state == .runningForeground { for _ in 0..<4 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) } }
-            sleep(2)
-            let scrolled = memory()
-            said.append("\(chat): home \(before.now), \(there ? "opened" : "not opened") \(opened.now) peak \(opened.peak), scrolled \(scrolled.now) peak \(scrolled.peak)")
-            print("MEASURED \(said[said.count - 1])")
-        }
-        XCTFail("MEASURED " + said.joined(separator: " | "))
-    }
 
     @MainActor
     func testScrollButtonIdleNear() {

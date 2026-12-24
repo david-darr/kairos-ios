@@ -193,6 +193,8 @@ if [ "${AREA:-}" = "chat-taps" ]; then
       grep -q "Executed 1 test" "$OUT/$FILE.log" || LOST=$((LOST + 1))
       echo "| $FILE | **failed** | $(grep -m1 'error: -\[' "$OUT/$FILE.log" | sed 's/.*\] : //' | tr '|' '/' | cut -c1-200 || true) |" >> "$SUMMARY"
     fi
+    # The numbers a check took down, such as memory.
+    grep -h '^MEASURED' "$OUT/$FILE.log" || true
     kill "$WATCH" 2>/dev/null || true
     # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
     xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \
