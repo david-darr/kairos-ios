@@ -2023,39 +2023,33 @@ extension ChatTapChecks {
     func testReplySpeedChecks() { for _ in 1...3 { allPass("chat.speed-checks") } }
 }
 
-/// Letters land where the caret is, also while the app is busy and draws the box again.
+/// TRIAL ONLY, never merged.
 extension ChatTapChecks {
     @MainActor
-    private func typesInOrder(_ screen: String, _ id: String, old: String = "NO") {
-        open("-kScreen", screen, "-kDeskAway", "YES", "-kBusyBox", "40", "-kOldCaret", old)
-        let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 40), "The chat did not open")
-        sleep(1)
-        field.tap()
-        sleep(1)
-        func says(_ words: String) -> Bool {
-            let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
-            return XCTWaiter.wait(for: [there], timeout: 10) == .completed
+    private func trial(_ screen: String, _ id: String, old: String, draws: String, launches: Int, rounds: Int) {
+        var wrong: [String] = [], all = 0
+        for launch in 1...launches {
+            open("-kScreen", screen, "-kDeskAway", "YES", "-kBusyBox", "60", "-kBoxDraws", draws, "-kOldCaret", old)
+            let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
+            guard field.waitForExistence(timeout: 40) else { wrong.append("launch \(launch) did not open"); continue }
+            field.tap()
+            for round in 1...rounds {
+                let words = "Plant the beans too and water row \(round)"
+                field.typeText(words)
+                let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
+                all += 1
+                if XCTWaiter.wait(for: [there], timeout: 8) != .completed { wrong.append("\(launch).\(round) \(field.value as? String ?? "nothing")") }
+                app.buttons["Send"].firstMatch.tap()
+                sleep(1)
+            }
         }
-        var wrong: [String] = []
-        for round in 1...15 {
-            let words = "Plant the beans too and water row \(round)"
-            field.typeText(words)
-            if !says(words) { wrong.append(field.value as? String ?? "nothing") }
-            if round == 15 { break }
-            app.buttons["Send"].firstMatch.tap()
-            sleep(1)
-        }
-        XCTAssertEqual(wrong, [], "\(wrong.count) of 15 are wrong")
-        // What somebody selected stays selected while the box is drawn again: the next words take its place.
-        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
-        sleep(2)
-        field.typeText("Only this")
-        XCTAssertTrue(says("Only this"), "The selection was lost: \(field.value as? String ?? "nothing")")
+        print("TRIAL \(screen) old \(old) draws \(draws): \(wrong.count) of \(all) wrong")
+        XCTAssertEqual(wrong, [], "TRIAL \(screen) old \(old) draws \(draws): \(wrong.count) of \(all) wrong")
     }
-
-    @MainActor func testTypesInOrder() { typesInOrder("openlong", "kairos-composer") }
-    @MainActor func testOldCaret() { typesInOrder("openlong", "kairos-composer", old: "YES") }
-    @MainActor func testOldCaretBot() { typesInOrder("quill", "kairos-bot-composer", old: "YES") }
-    @MainActor func testTypesInOrderBot() { typesInOrder("quill", "kairos-bot-composer") }
+    @MainActor func testOldDraws() { trial("openlong", "kairos-composer", old: "YES", draws: "YES", launches: 2, rounds: 10) }
+    @MainActor func testOldDrawsBot() { trial("quill", "kairos-bot-composer", old: "YES", draws: "YES", launches: 2, rounds: 10) }
+    @MainActor func testOldFreshBot() { trial("quill", "kairos-bot-composer", old: "YES", draws: "NO", launches: 10, rounds: 1) }
+    @MainActor func testNewDraws() { trial("openlong", "kairos-composer", old: "NO", draws: "YES", launches: 2, rounds: 10) }
+    @MainActor func testNewDrawsBot() { trial("quill", "kairos-bot-composer", old: "NO", draws: "YES", launches: 2, rounds: 10) }
+    @MainActor func testNewFreshBot() { trial("quill", "kairos-bot-composer", old: "NO", draws: "NO", launches: 10, rounds: 1) }
 }

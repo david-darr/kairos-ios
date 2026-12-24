@@ -31,13 +31,14 @@ final class BusyBox {
     private init() {
         let most = UserDefaults.standard.double(forKey: "kBusyBox")
         guard most > 0 else { return }
-        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                Thread.sleep(forTimeInterval: .random(in: 0...most) / 1000)
-                BusyBox.shared.draws &+= 1
-            }
-        }
+        let timer = Timer(timeInterval: 0.015, repeats: true) { _ in Thread.sleep(forTimeInterval: .random(in: 0...most) / 1000) }
         RunLoop.main.add(timer, forMode: .common)
+        guard UserDefaults.standard.bool(forKey: "kBoxDraws") else { return }
+        // Just before a key is handled: the box is then drawn while its letter goes in.
+        let before = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeSources.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in
+            MainActor.assumeIsolated { BusyBox.shared.draws &+= 1 }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), before, .commonModes)
     }
 }
 #endif
