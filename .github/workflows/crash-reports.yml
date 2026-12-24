@@ -1,0 +1,19 @@
+name: Crash reports
+# Reads what testers shared from TestFlight. It changes nothing at Apple and prints only builds and code locations.
+on:
+  push:
+    branches: [area/crash-reports]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q pyjwt cryptography
+      - env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: '"$RUNNER_TEMP/v/bin/python" Tools/crash/read.py "$(grep -m1 PRODUCT_BUNDLE_IDENTIFIER project.yml | sed "s/.*: *//")"'
