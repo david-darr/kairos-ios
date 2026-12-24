@@ -164,7 +164,7 @@ final class ChatTapChecks: XCTestCase {
         holds("the longest message read to its end")
         app.buttons["long-copy"].tap()
         sleep(2)
-        XCTAssertTrue(app.staticTexts["memory"].label.hasSuffix("copied 100000"), "Copied: \(app.staticTexts["memory"].label)")
+        XCTAssertTrue(app.staticTexts["memory"].label.contains("copied 100000,"), "Copied: \(app.staticTexts["memory"].label)")
         app.staticTexts["Whole message"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
         XCTAssertTrue(gone(app.staticTexts["Whole message"], within: 5), "The page did not close")
@@ -177,6 +177,7 @@ final class ChatTapChecks: XCTestCase {
         open("-kScreen", "openpasted", "-kMemory", "YES")
         XCTAssertTrue(composer.waitForExistence(timeout: 90), "The chat did not open")
         sleep(3)
+        let back = app.buttons["Back to Home"].frame
         app.buttons["More: files, workspace, project, summary and more"].tap()
         XCTAssertTrue(app.buttons["Find in chat"].waitForExistence(timeout: 10), "The menu did not open")
         app.buttons["Find in chat"].tap()
@@ -194,12 +195,15 @@ final class ChatTapChecks: XCTestCase {
         // The aim is 500. An iPhone Pro takes 524 with all 116 messages built (run 51671810330): the ordinary answers far from
         // the screen stay drawn. Bring this back to 500 once they are let go.
         holds("at the top of the chat", under: 600)
-        for time in 1...2 {
-            app.buttons["Back to Home"].tap()
-            XCTAssertTrue(gone(composer, within: 5), "Back did not close the chat")
-            XCTAssertTrue(composer.waitForExistence(timeout: 30), "The chat did not open again")
-            sleep(2)
-            holds("opened again, \(time)", under: 600)
+        // Every look at this much text keeps the app busy for seconds, so Back is tapped where it is, and nothing is asked
+        // while the app closes the chat and opens it again two seconds later. It counts its openings itself.
+        for time in 2...3 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: back.midX, dy: back.midY)).tap()
+            sleep(12)
+            let label = app.staticTexts["memory"].label
+            XCTAssertTrue(label.hasSuffix("openings \(time)"), "Not closed and open again in 12 seconds: \(label)")
+            XCTAssertTrue(composer.exists, "The chat is not open again")
+            holds("opened again, \(time - 1)", under: 600)
         }
     }
 

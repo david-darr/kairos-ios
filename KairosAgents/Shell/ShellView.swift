@@ -262,10 +262,12 @@ enum DebugScreens {
                 #if DEBUG
                 // Left with Back, it opens again, three times.
                 if name == "openpasted" {
+                    FootprintBadge.openings = 1
                     for _ in 0..<3 {
                         repeat { try? await Task.sleep(for: .milliseconds(500)) } while router.paths[.home]?.isEmpty == false
                         try? await Task.sleep(for: .seconds(2))
                         router.push(.chat(id), on: .home)
+                        FootprintBadge.openings += 1
                     }
                 }
                 #endif

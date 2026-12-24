@@ -67,12 +67,14 @@ struct FootprintBadge: View {
     static let asked = UserDefaults.standard.bool(forKey: "kMemory")
     @State private var now = 0
     @State private var peak = 0
+    /// How often "-kScreen openpasted" opened its chat.
+    static var openings = 0
     /// How many characters were copied last, for the checks.
     @State private var copied = 0
     @State private var copies = UIPasteboard.general.changeCount
 
     var body: some View {
-        Text(verbatim: "Memory \(now) MB, peak \(peak) MB\(Self.asked ? ", copied \(copied)" : "")")
+        Text(verbatim: "Memory \(now) MB, peak \(peak) MB\(Self.asked ? ", copied \(copied), openings \(Self.openings)" : "")")
             .font(.system(size: 15, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
