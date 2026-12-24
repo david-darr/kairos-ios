@@ -58,8 +58,8 @@ enum BotsDebug {
         case "room-files-only": return page(BotRoomFilesDebug(.only))
         case "room-files-checks": return AnyView(ChecksPage(title: "Files in a room", run: BotRoomFilesChecks.run))
         case "room-pasted":
-            // Long messages in a room (real-tap checks).
-            if let index = store.rooms.firstIndex(where: { $0.id == "launch" }), store.rooms[index].messages.count < 20 {
+            // Long messages in a room (real-tap checks). This runs more than once; they are added once.
+            if let index = store.rooms.firstIndex(where: { $0.id == "launch" }), !store.rooms[index].messages.contains(where: { $0.text.count > 10_000 }) {
                 store.rooms[index].working = []
                 for number in 1...8 {
                     store.rooms[index].messages.append(RoomMessage(from: number % 2 == 1 ? "you" : "scout",

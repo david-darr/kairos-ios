@@ -18,6 +18,8 @@ nonisolated enum LongText {
     static let replyHead = Limit(characters: 6_000, lines: 150)
     /// No single `Text` is longer than this, wherever it is.
     static let piece = Limit(characters: 2_000, lines: 40)
+    /// On the page of a whole message: smaller, because each piece just off the screen is drawn too.
+    static let pagePiece = Limit(characters: 1_500, lines: 20)
     static let codePiece = Limit(characters: 6_000, lines: 80)
     static let tablePiece = 40
 
@@ -201,7 +203,6 @@ struct LongPieces: View {
                     Text(piece)
                         .font(KFont.ui(16.5))
                         .foregroundStyle(Palette.ink)
-                        .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if let blocks {
@@ -216,7 +217,7 @@ struct LongPieces: View {
         .task(id: text) {
             let text = text
             if sent || opening?.plain == true {
-                words = try? await ChatReading.aside { LongText.pieces(text) }
+                words = try? await ChatReading.aside { LongText.pieces(text, LongText.pagePiece) }
             } else {
                 blocks = try? await ChatReading.aside { LongText.split(MarkdownText.parse(text)) }
             }
