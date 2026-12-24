@@ -104,7 +104,7 @@ final class ChatTapChecks: XCTestCase {
     @MainActor
     private func memory() -> (now: Int, peak: Int) {
         guard app.state == .runningForeground else { return (-1, -1) }
-        let numbers = app.staticTexts["memory"].label.split { !$0.isNumber }.compactMap { Int($0) }
+        let numbers = app.staticTexts["memory"].label.replacingOccurrences(of: ",", with: "").split { !$0.isNumber }.compactMap { Int($0) }
         return numbers.count >= 2 ? (numbers[0], numbers[1]) : (-1, -1)
     }
 
@@ -116,7 +116,8 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "The app closed: \(what)")
         let used = memory()
         print("MEASURED \(what): \(used.now) MB, peak \(used.peak) MB")
-        XCTAssertGreaterThan(used.peak, 0, "No memory reading: \(what)")
+        // Less than the app needs with nothing open is a reading that went wrong.
+        XCTAssertGreaterThan(used.peak, 40, "No memory reading: \(what)")
         XCTAssertLessThan(used.peak, mostMemory, "Too much memory: \(what), now \(used.now) MB")
     }
 

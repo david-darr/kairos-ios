@@ -72,7 +72,7 @@ struct FootprintBadge: View {
     @State private var copies = UIPasteboard.general.changeCount
 
     var body: some View {
-        Text("Memory \(now) MB, peak \(peak) MB\(Self.asked ? ", copied \(copied)" : "")")
+        Text(verbatim: "Memory \(now) MB, peak \(peak) MB\(Self.asked ? ", copied \(copied)" : "")")
             .font(.system(size: 15, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
