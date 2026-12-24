@@ -68,13 +68,13 @@ Requests more than 2 minutes off the relay's clock are refused, so a captured re
 
 ## Limits
 
-Per phone: 30 pushes a minute, and 6 rings a minute. Per address: 10 registrations an hour. The counters live in KV, which is not instant across the world, so treat these as a brake on runaway loops, not an exact meter.
+Per phone: 30 pushes a minute, and 6 rings a minute. Per address: 10 registrations an hour. Pushes and rings are counted by Cloudflare's rate limiting binding (`PUSH_LIMIT` and `RING_LIMIT` in `wrangler.toml`), which is approximate, counts per Cloudflare location and writes nothing to KV. If a binding is missing or fails, the Worker counts in its own memory and keeps sending. Registrations are counted in KV. Treat all of these as a brake on runaway loops, not an exact meter.
 
 ## Deploy
 
-You need a Cloudflare account, Node 18 or newer, and the push key (`.p8`) from your Apple developer account. Run these from this `relay/` folder.
+You need a Cloudflare account, Node 22 or newer, wrangler 4.36.0 or newer, and the push key (`.p8`) from your Apple developer account. Run these from this `relay/` folder.
 
-1. Create the storage: `npx wrangler kv namespace create INSTALLS`. Copy the id it prints into `wrangler.toml` (`REPLACE_WITH_KV_NAMESPACE_ID`).
+1. Create the storage: `npx wrangler kv namespace create kairos-push-relay-INSTALLS`. Copy the id it prints into `wrangler.toml` (`REPLACE_WITH_KV_NAMESPACE_ID`).
 2. In `wrangler.toml`, set `BUNDLE_ID` to the iPhone app's bundle identifier. Do not commit your real values to a public repository.
 3. Set the three secrets. Each command asks you to paste the value:
    - `npx wrangler secret put APNS_KEY_P8` (paste the whole `.p8` file, including the BEGIN and END lines)
@@ -87,7 +87,7 @@ To test the code without deploying: `npm test` (Node 22, nothing to install).
 
 ## Cost at small scale
 
-Apple's push service is free. Cloudflare's free Workers plan covers 100,000 requests a day, but free KV allows only 1,000 writes a day, and every registration and every push (rate-limit counter) writes. For a few testers that is fine. Past that, Workers Paid is about 5 US dollars a month and includes millions of writes. Check Cloudflare's current pricing before you rely on these numbers.
+Apple's push service is free. Cloudflare's free Workers plan covers 100,000 requests a day, and each push uses one request and one KV read (100,000 a day as well). A push saves nothing, unless Apple says a token is gone. Free KV allows 1,000 writes a day: a registration takes two, and a phone's new token one. Past that, Workers Paid is about 5 US dollars a month and includes millions of writes. Check Cloudflare's current pricing before you rely on these numbers.
 
 ## Privacy note for the app
 
