@@ -24,6 +24,8 @@ nonisolated struct CallScreenState: Equatable, Sendable {
     var status: String?
     /// One plain sentence: a notice about the call, or why it failed.
     var line: String?
+    /// The model the call talks on, while the desktop wants it said ("Opus 5.6 · default").
+    var model: String?
 
     /// - Parameters:
     ///   - hasSession: a call with this bot is running on the phone.
@@ -31,7 +33,7 @@ nonisolated struct CallScreenState: Equatable, Sendable {
     ///   - voiceLive: the voice has started for this call.
     static func derive(hasSession: Bool, realCall: Bool, voiceLive: Bool, voiceEnding: Bool, onHold: Bool,
                        voiceStatus: String?, voiceLine: String?, voiceOpenedAt: Date?, connectedAt: Date?,
-                       failure: String?) -> CallScreenState {
+                       failure: String?, model: String? = nil) -> CallScreenState {
         guard hasSession else {
             if let failure { return CallScreenState(stage: .failed, headline: "Call failed", line: failure) }
             return CallScreenState(stage: .ended, headline: "Call ended")
@@ -41,9 +43,9 @@ nonisolated struct CallScreenState: Equatable, Sendable {
                 return CallScreenState(stage: .failed, headline: "Call failed", line: voiceLine ?? "The call could not go on.")
             }
             if let voiceOpenedAt {
-                return CallScreenState(stage: onHold ? .onHold : .live, openedAt: voiceOpenedAt, headline: "", status: voiceStatus, line: voiceLine)
+                return CallScreenState(stage: onHold ? .onHold : .live, openedAt: voiceOpenedAt, headline: "", status: voiceStatus, line: voiceLine, model: model)
             }
-            return CallScreenState(stage: .connecting, headline: voiceStatus ?? "Connecting", line: voiceLine)
+            return CallScreenState(stage: .connecting, headline: voiceStatus ?? "Connecting", line: voiceLine, model: model)
         }
         // A real call is never shown as connected before its voice is: the desktop has not taken it yet.
         if !realCall, let connectedAt { return CallScreenState(stage: .live, openedAt: connectedAt, headline: "") }
@@ -103,7 +105,7 @@ struct CallView: View {
             voiceEnding: live && voice.phase == .ending, onHold: live && voice.phase == .paused,
             voiceStatus: live ? voice.status(botName: voice.speaking?.name ?? shown.name, muted: calls.muted) : nil,
             voiceLine: live ? voice.line : nil, voiceOpenedAt: live ? voice.openedAt : nil,
-            connectedAt: session?.connectedAt, failure: failure?.message)
+            connectedAt: session?.connectedAt, failure: failure?.message, model: live ? voice.modelWords : nil)
     }
 
     private var room: CallRoom? { session?.room ?? failure?.room }
@@ -274,6 +276,14 @@ struct CallScreen: View {
                     .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
                     .contentTransition(.opacity)
                     .animation(Motion.gentle, value: word)
+                if let model = state.model {
+                    Text(model)
+                        .font(KFont.ui(12, relativeTo: .caption))
+                        .foregroundStyle(Palette.inkFaint)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityLabel("Model: \(model)")
+                }
                 if let line {
                     Text(line.text)
                         .font(KFont.ui(caption == nil || line.quiet ? 16 : CallBPrefs.captionPoints(captionSize)))

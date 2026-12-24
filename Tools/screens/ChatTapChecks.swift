@@ -1930,3 +1930,37 @@ extension ChatTapChecks {
         goesOn(after: "Buy chain oil")
     }
 }
+
+/// The model a call talks on (F144): one small line under the call's status, only when the desktop asks for it.
+extension ChatTapChecks {
+    /// A checks page ends with every check passed.
+    @MainActor
+    private func allPass(_ view: String) {
+        open("-kDebugView", view)
+        let result = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+ pass'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 90), "The checks did not end")
+        let counts = result.label.split(separator: " ")
+        XCTAssertEqual(counts[0], counts[2], "\(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+    }
+
+    @MainActor
+    func testCallModelLine() {
+        for (view, words) in [("native.call-model", "Model: Opus 5.6 · default"), ("native.call-model-long", "Model: Qwen 3.8 Coder"), ("native.call-model-room", "Model: Sonnet 5.6")] {
+            open("-kDebugView", view)
+            let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 25), "No model on \(view)")
+            XCTAssertGreaterThanOrEqual(line.frame.minX, 0, "It runs off the screen on \(view)")
+            XCTAssertLessThanOrEqual(line.frame.maxX, app.frame.maxX, "It runs off the screen on \(view)")
+            XCTAssertLessThan(line.frame.height, 24, "It is more than one line on \(view)")
+        }
+        open("-kDebugView", "native.call-live")
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 25), "No call")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Model: '")).firstMatch.exists, "A desktop that does not ask for it gets the line")
+    }
+
+    /// What the desktop sends, through the real decoders: the call's record too, with and without the new fields.
+    @MainActor
+    func testDecoders() { allPass("chat.decoders") }
+    @MainActor
+    func testCallChecks() { allPass("native.call-checks") }
+}

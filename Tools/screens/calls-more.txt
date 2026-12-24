@@ -15,3 +15,9 @@ room-parchment -kDebugView bots.room -kAppearance light
 checks -kDebugView native.call-checks
 checks-2 -kDebugView native.call-checks-2
 decoders -kDebugView chat.decoders
+# The model a call talks on (shown only when the desktop says model_line).
+model -kDebugView native.call-model -kAppearance night
+model-parchment -kDebugView native.call-model -kAppearance light
+model-long -kDebugView native.call-model-long -kAppearance night
+model-room -kDebugView native.call-model-room -kAppearance night
+model-large -kDebugView native.call-model-long -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL

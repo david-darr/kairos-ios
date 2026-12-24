@@ -41,6 +41,8 @@ final class CallSession {
     private(set) var phase: Phase = .idle
     /// One plain sentence: what went wrong, or a notice about this call.
     private(set) var line: String?
+    /// The model it talks on, as the desktop last said it. nil: the screen says nothing about it.
+    private(set) var modelWords: String?
     /// The microphone's level while listening, the bot's voice while it speaks. 0 to 1.
     private(set) var level: Double = 0
     /// When the call was really open (the microphone listening). The call screen's timer starts here.
@@ -222,6 +224,7 @@ final class CallSession {
         info = start
         audioAllowed = true
         line = nil
+        modelWords = nil
         level = 0
         openedAt = nil
         mode = .preparing
@@ -237,6 +240,7 @@ final class CallSession {
         info = nil
         phase = .idle
         line = nil
+        modelWords = nil
         level = 0
         openedAt = nil
     }
@@ -415,6 +419,7 @@ final class CallSession {
                 return
             }
             recordID = record.id
+            modelWords = record.modelWords
             if CallCenter.shared.session?.chatCall == true { tellTranscript(changed: false) }
             recordEnded = false
             // The desktop ends a call it has not seen for 90 seconds, and loading a cold model can take that long:
@@ -664,6 +669,7 @@ final class CallSession {
                 guard current(mine) else { return }
                 lastContact = Date()
                 misses = 0
+                if modelWords != record.modelWords { modelWords = record.modelWords }
                 if record.ended == true {
                     endedByDesktop()
                     return

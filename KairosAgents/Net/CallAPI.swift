@@ -93,6 +93,16 @@ nonisolated struct CallRecordDTO: Decodable, Hashable, Sendable {
     var summaryState: String?
     var liveError: String?
     var jobs: [CallJobDTO]?
+    /// The model that talks on this call, `{name, reason}`; null while it is not known. Read loosely: a line of its own is
+    /// never worth a call. Shown only when the desktop says `model_line` (2.4.0, while bots may pick their models).
+    var runsOn: JSONValue?
+    var modelLine: JSONValue?
+
+    /// "Opus 5.6 · default", in the words of the line under a reply. nil: nothing is drawn.
+    var modelWords: String? {
+        guard modelLine?.bool == true, let name = runsOn?["name"]?.string, !name.isEmpty else { return nil }
+        return [name, runsOn?["reason"]?.string ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 /// GET /api/bot-voice/live-settings (services/bot_voice.py: live_settings): a call with nothing said for this
@@ -898,7 +908,16 @@ nonisolated enum CallSamples {
               record.parentId == "s_bikeshop" else { throw SampleMismatch("record fields") }
         let live = try KJSON.decode(CallLiveSettingsDTO.self, from: #"{"voice": "marin", "read_typed": false, "idle_minutes": 7}"#)
         guard live.idleMinutes == 7 else { throw SampleMismatch("idle minutes") }
-        return "record, jobs and idle minutes"
+        // The model's line: only when the desktop says so, and nothing it sends there can fail the call.
+        func words(_ more: String) throws -> String? { try KJSON.decode(CallRecordDTO.self, from: #"{"id": "c1""# + more + "}").modelWords }
+        let named = #", "runs_on": {"name": "Opus 5.6", "reason": "default"}"#
+        guard try words(named + #", "model_line": true"#) == "Opus 5.6 · default",
+              try words(#", "model_line": true, "runs_on": {"name": "fast-2", "reason": ""}"#) == "fast-2",
+              record.modelWords == nil, try words(named) == nil, try words(named + #", "model_line": false"#) == nil,
+              try words(#", "model_line": true"#) == nil, try words(#", "model_line": true, "runs_on": null"#) == nil,
+              try words(#", "model_line": 1, "runs_on": "Opus""#) == nil, try words(#", "model_line": true, "runs_on": {"name": null}"#) == nil
+        else { throw SampleMismatch("the model's line") }
+        return "record, jobs, idle minutes and the model's line"
     }
 
     static func checkChoices() throws -> String {

@@ -72,11 +72,12 @@ struct CallSharePage: View {
 /// A room's call: its name on top, the bot answering in the sky.
 struct CallRoomPage: View {
     let speaking: Bool
+    var model: String? = nil
 
     var body: some View {
         let bots = Array(SampleData.allBots.filter { !$0.isKip }.prefix(3))
         let room = CallRoom(id: "launch", name: "Launch room", members: bots)
-        CallScreen(bot: room?.standIn ?? bots[0], face: speaking ? bots[1] : nil, hint: room?.hint, state: CallChecks.listening, muted: false,
+        CallScreen(bot: room?.standIn ?? bots[0], face: speaking ? bots[1] : nil, hint: room?.hint, state: model.map(CallChecks.model) ?? CallChecks.listening, muted: false,
                    speaker: true, level: speaking ? 0.5 : nil, orb: speaking ? .speaking : .listening,
                    caption: speaking ? "The brief is ready. Shall I post it here?" : nil, type: { _ in true },
                    minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
@@ -95,6 +96,14 @@ enum CallChecks {
                                voiceStatus: "Listening", voiceLine: nil, voiceOpenedAt: Date().addingTimeInterval(-83),
                                connectedAt: Date().addingTimeInterval(-90), failure: nil)
     }
+
+    /// A desktop that says which model talks: `long` is one that does not fit.
+    static func model(_ words: String) -> CallScreenState {
+        var state = listening
+        state.model = words
+        return state
+    }
+    static let longModel = "Qwen 3.8 Coder 32B Instruct on the desktop in the workshop · picked for short answers"
 
     static var failed: CallScreenState {
         CallScreenState.derive(hasSession: false, realCall: true, voiceLive: false, voiceEnding: false, onHold: false,
@@ -136,6 +145,16 @@ enum CallChecks {
                 let state = screen(live: true, status: "Listening", opened: now, connected: now)
                 try expect(state.stage == .live && state.status == "Listening" && state.openedAt == now, "\(state)")
                 return "live, the timer from the open microphone"
+            }),
+            ("screen.model-line", {
+                func state(_ live: Bool, opened: Date?, ending: Bool = false) -> CallScreenState {
+                    CallScreenState.derive(hasSession: true, realCall: true, voiceLive: live, voiceEnding: ending, onHold: false, voiceStatus: "Listening",
+                                           voiceLine: nil, voiceOpenedAt: opened, connectedAt: now, failure: nil, model: "Opus 5.6 · default")
+                }
+                try expect(state(true, opened: now).model == "Opus 5.6 · default" && state(true, opened: nil).model != nil, "a call with a model says nothing")
+                try expect(state(false, opened: nil).model == nil && state(true, opened: now, ending: true).model == nil, "it says a model with no call there")
+                try expect(listening.model == nil, "an older desktop's call says one")
+                return "while the call is there, and never by itself"
             }),
             ("screen.on-hold", {
                 let state = screen(live: true, hold: true, status: "On hold", opened: now)
