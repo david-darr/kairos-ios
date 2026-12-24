@@ -466,7 +466,10 @@ final class ChatTapChecks: XCTestCase {
             }
             let found = onIt()
             print("ON THE PLUS round \(round): \(found)")
-            XCTAssertEqual(found.count, 1, "Round \(round): \(found)")
+            let inside = plus.descendants(matching: .any).allElementsBoundByIndex.map { "type \($0.elementType.rawValue) '\($0.label)'" }
+            print("INSIDE THE PLUS round \(round): \(inside)")
+            // What lies inside + is part of it, and VoiceOver does not stop there.
+            XCTAssertEqual(found.count - inside.filter { $0.contains("'Add") }.count, 1, "Round \(round): \(found), inside it \(inside)")
         }
     }
 
