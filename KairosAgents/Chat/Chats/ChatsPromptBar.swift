@@ -10,7 +10,9 @@ struct Apart<Content: View>: View {
     var body: some View { content() }
 }
 
-/// The box's selection. Held in a class, so a moved caret redraws only what shows it.
+/// Where the app wants the box's caret, until the box has it there; nil leaves it to the box. Never where the box says it
+/// is: it says so late, and handed back on a redraw that put the next letters before the last one ("Plat the beans toon").
+/// Held in a class, so a moved caret redraws only what shows it.
 @Observable
 final class BoxSelection {
     var range: TextSelection?
@@ -18,6 +20,27 @@ final class BoxSelection {
     /// Behind the last letter: where somebody goes on writing.
     static func end(of text: String) -> TextSelection? { text.isEmpty ? nil : TextSelection(insertionPoint: text.endIndex) }
 }
+
+#if DEBUG
+/// For the tap checks (`-kBusyBox <milliseconds>`): the app is kept busy and the box drawn again and again while somebody types.
+@Observable
+final class BusyBox {
+    static let shared = BusyBox()
+    private(set) var draws = 0
+
+    private init() {
+        let most = UserDefaults.standard.double(forKey: "kBusyBox")
+        guard most > 0 else { return }
+        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                Thread.sleep(forTimeInterval: .random(in: 0...most) / 1000)
+                BusyBox.shared.draws &+= 1
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+}
+#endif
 
 /// Words the app puts in the box (Edit, a waiting message taken back, a send that failed, dictation) leave the caret behind
 /// them. Left to itself the field kept it near the start, and what was typed next landed inside the first word (F142). It
@@ -50,7 +73,10 @@ private struct CaretAfterWords: View {
 /// The screen owns the words and decides what Send, Stop and Call do; this view only draws them.
 struct ChatPromptBar<Tray: View>: View {
     let text: Binding<String>
+    /// Where the app wants the caret (`BoxSelection`).
     let selection: Binding<TextSelection?>
+    /// What the person selected.
+    var onSelect: (TextSelection) -> Void = { _ in }
     var focus: FocusState<Bool>.Binding
     let placeholder: String
     /// Words or attachments: the bar is the card.
@@ -172,11 +198,21 @@ struct ChatPromptBar<Tray: View>: View {
     // MARK: Pieces
 
     private func field(lines: ClosedRange<Int>) -> some View {
+        #if DEBUG
+        _ = BusyBox.shared.draws
+        #endif
         let typed = Binding(get: { text.wrappedValue }, set: { new in
+            if new != text.wrappedValue { leaveCaret() }
             own.words = new
             text.wrappedValue = new
         })
-        return TextField(placeholder, text: typed, selection: selection, axis: .vertical)
+        let caret = Binding(get: { selection.wrappedValue }, set: { new in
+            // The box answers a caret that is left to it with nil.
+            guard let new else { return }
+            leaveCaret()
+            onSelect(new)
+        })
+        return TextField(placeholder, text: typed, selection: caret, axis: .vertical)
             .font(KFont.ui(16.5))
             .foregroundStyle(Palette.ink)
             .lineLimit(lines)
@@ -184,6 +220,10 @@ struct ChatPromptBar<Tray: View>: View {
             .accessibilityIdentifier(boxID)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background { CaretAfterWords(text: text, selection: selection, own: own) }
+    }
+
+    private func leaveCaret() {
+        if selection.wrappedValue != nil { selection.wrappedValue = nil }
     }
 
     private var plusButton: some View {

@@ -2022,3 +2022,38 @@ extension ChatTapChecks {
     @MainActor
     func testReplySpeedChecks() { for _ in 1...3 { allPass("chat.speed-checks") } }
 }
+
+/// Letters land where the caret is, also while the app is busy and draws the box again.
+extension ChatTapChecks {
+    @MainActor
+    private func typesInOrder(_ screen: String, _ id: String) {
+        open("-kScreen", screen, "-kDeskAway", "YES", "-kBusyBox", "40")
+        let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 40), "The chat did not open")
+        sleep(1)
+        field.tap()
+        sleep(1)
+        func says(_ words: String) -> Bool {
+            let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
+            return XCTWaiter.wait(for: [there], timeout: 10) == .completed
+        }
+        var wrong: [String] = []
+        for round in 1...15 {
+            let words = "Plant the beans too and water row \(round)"
+            field.typeText(words)
+            if !says(words) { wrong.append(field.value as? String ?? "nothing") }
+            if round == 15 { break }
+            app.buttons["Send"].firstMatch.tap()
+            sleep(1)
+        }
+        XCTAssertEqual(wrong, [], "\(wrong.count) of 15 are wrong")
+        // What somebody selected stays selected while the box is drawn again: the next words take its place.
+        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        sleep(2)
+        field.typeText("Only this")
+        XCTAssertTrue(says("Only this"), "The selection was lost: \(field.value as? String ?? "nothing")")
+    }
+
+    @MainActor func testTypesInOrder() { typesInOrder("openlong", "kairos-composer") }
+    @MainActor func testTypesInOrderBot() { typesInOrder("quill", "kairos-bot-composer") }
+}

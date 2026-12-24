@@ -377,17 +377,13 @@ private struct ModelChatScreen: View {
         Binding(get: { chat.composer.text }, set: { chat.typed($0) })
     }
 
-    /// The composer's selection. Selecting all of the words, then typing or pasting, starts a fresh draft.
-    private var selectionBinding: Binding<TextSelection?> {
-        Binding(get: { selection.range }, set: { new in
-            selection.range = new
-            let text = chat.composer.text
-            var all = false
-            if let new, case .selection(let range) = new.indices {
-                all = ApprovalTextSelection.isWhole(range, of: text)
-            }
-            chat.selectionChanged(coversAll: all)
-        })
+    /// Selecting all of the words, then typing or pasting, starts a fresh draft.
+    private func selected(_ new: TextSelection) {
+        var all = false
+        if case .selection(let range) = new.indices {
+            all = ApprovalTextSelection.isWhole(range, of: chat.composer.text)
+        }
+        chat.selectionChanged(coversAll: all)
     }
 
     // MARK: Header
@@ -1139,7 +1135,7 @@ private struct ModelChatScreen: View {
             })
         } else {
             ChatPromptBar(
-                text: draftBinding, selection: selectionBinding, focus: $typing, placeholder: placeholder,
+                text: draftBinding, selection: $selection.range, onSelect: selected, focus: $typing, placeholder: placeholder,
                 hasDraft: hasDraft, showsStop: showsStop, stopBeside: buttons.stopBeside, stopping: chat.isStopping,
                 sendDisabled: chat.isStopping || chat.answeringInWords || chat.answerer.blocks,
                 sendLabel: ApprovalTextRule.sendLabel(stop: showsStop, busy: chat.isBusy, waiting: chat.waitingCard),
