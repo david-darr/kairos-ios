@@ -231,6 +231,8 @@ nonisolated struct ChatPermissionDTO: Decodable, Hashable, Sendable {
     var choices: [ChatPermissionChoiceDTO]?
     var questions: [ChatQuestionDTO]?
     var expiresAt: Double?
+    /// What the description shortens, in full (core/permissions.py: Request.payload), for Show all.
+    var whole: [BotCardLineDTO]?
 }
 
 /// A server-owned turn (services/chat_live.py: start, _visible).

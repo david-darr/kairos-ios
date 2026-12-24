@@ -348,7 +348,7 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
     /// A bot card's live request on the desktop, when the desktop names it.
     var liveID: String?
 
-    /// One part of what a held step would do, in full.
+    /// One part of what a request would do, in full.
     nonisolated struct Part: Hashable, Sendable {
         var label: String
         var value: String
@@ -356,7 +356,7 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
 
     /// A step the desktop holds while the rest of the work goes on, so nothing else waits for its answer.
     var held = false
-    /// What its lines shorten, for Show all.
+    /// What its text shortens, for Show all.
     var whole: [Part] = []
 
     /// The id a voice approval names: the desktop's own request, never a card's.

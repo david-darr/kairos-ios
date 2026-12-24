@@ -311,8 +311,10 @@ nonisolated enum TranscriptParsing {
             return PendingRequest.Choice(id: choiceID, label: choice.label ?? choiceID.capitalized,
                                          allows: choice.behavior == "allow", scope: choice.scope ?? "once")
         }
-        return PendingRequest(id: id, kind: .approval, channel: .permission, title: dto.title ?? "Allow this?",
-                              detail: dto.description ?? "", target: dto.target, choices: choices, expiresAt: expires)
+        var request = PendingRequest(id: id, kind: .approval, channel: .permission, title: dto.title ?? "Allow this?",
+                                     detail: dto.description ?? "", target: dto.target, choices: choices, expiresAt: expires)
+        request.whole = whole(dto.whole)
+        return request
     }
 
     static func run(_ dto: ChatRunDTO) -> RunState? {
@@ -536,8 +538,8 @@ nonisolated enum TranscriptParsing {
     ]
 
     /// What a card shortens, in full, without the empty parts.
-    static func whole(_ details: BotCardDetailsDTO?) -> [PendingRequest.Part] {
-        (details?.whole ?? []).compactMap { line in
+    static func whole(_ lines: [BotCardLineDTO]?) -> [PendingRequest.Part] {
+        (lines ?? []).compactMap { line in
             guard let value = line.value, !value.isEmpty else { return nil }
             return PendingRequest.Part(label: line.label ?? "", value: value)
         }
@@ -555,7 +557,7 @@ nonisolated enum TranscriptParsing {
                                      title: card.title ?? "Waiting for you", detail: detail,
                                      target: lines.isEmpty ? nil : lines.joined(separator: "\n"), choices: heldChoices)
         request.held = true
-        request.whole = whole(card.details)
+        request.whole = whole(card.details?.whole)
         return request
     }
 
@@ -584,8 +586,10 @@ nonisolated enum TranscriptParsing {
                 guard let id = choice.id else { return nil }
                 return PendingRequest.Choice(id: id, label: choice.label ?? id.capitalized, allows: choice.behavior == "allow", scope: choice.scope ?? "once")
             }
-            return PendingRequest(id: card.id, kind: .approval, channel: channel, title: title, detail: detail,
-                                  target: card.details?.target, choices: choices, expiresAt: expires, liveID: card.requestId)
+            var request = PendingRequest(id: card.id, kind: .approval, channel: channel, title: title, detail: detail,
+                                         target: card.details?.target, choices: choices, expiresAt: expires, liveID: card.requestId)
+            request.whole = whole(card.details?.whole)
+            return request
         default:
             // A sign-in, a connector or a computer step: it is finished on the desktop, then marked here.
             let choices = [

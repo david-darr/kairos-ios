@@ -341,10 +341,11 @@ nonisolated struct RequestChoices: Equatable, Sendable {
     }
 }
 
-/// Show all under a held step: what its lines shorten, in full, so nobody allows what they could not read to the end.
+/// Show all on a request: what its text shortens, in full, so nobody allows what they could not read to the end.
 struct WholeStep: View {
     let parts: [PendingRequest.Part]
     @State private var open = false
+    @State private var page = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -365,7 +366,7 @@ struct WholeStep: View {
             }
             Button {
                 Haptics.tap()
-                withAnimation(Motion.snappy) { open.toggle() }
+                if WholeText.opensInPlace(parts) { withAnimation(Motion.snappy) { open.toggle() } } else { page = true }
             } label: {
                 Text(open ? "Show less" : "Show all")
                     .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
@@ -377,6 +378,7 @@ struct WholeStep: View {
             .accessibilityIdentifier("held-show-all")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $page) { WholeRequestPage(parts: parts) }
     }
 
     private var box: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
@@ -461,13 +463,15 @@ struct RequestCard: View {
                     .onTapGesture { withAnimation(Motion.snappy) { wholeTarget.toggle() } }
                     .accessibilityHint(wholeTarget ? "" : "Tap to read all of it")
             }
-            if !sent, !request.whole.isEmpty { WholeStep(parts: request.whole).id(request.id) }
             if !request.detail.isEmpty {
-                Text(request.detail)
+                Text(LongText.head(request.detail, over: WholeText.detail, to: WholeText.detail).map { $0 + " …" } ?? request.detail)
                     .font(KFont.ui(15, relativeTo: .subheadline))
                     .foregroundStyle(Palette.inkDim)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            let whole = WholeText.parts(request)
+            if !sent, !whole.isEmpty { WholeStep(parts: whole).id(request.id) }
 
             if let voice, !sent, voice.settled == nil { spoken(voice) }
 

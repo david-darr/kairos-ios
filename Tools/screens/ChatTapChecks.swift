@@ -288,6 +288,27 @@ final class ChatTapChecks: XCTestCase {
         XCTAssertFalse(usual.exists, "It is plain again")
     }
 
+    /// A mailing that waits for a yes: Show all opens everyone in To and Cc and every text, a very long one too, before the answer.
+    @MainActor
+    func testApprovalShowAll() {
+        open("-kScreen", "quill", "-kMailing", "YES", "-kMemory", "YES")
+        let allow = app.buttons["Allow once"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 40), "The mailing has no Allow")
+        XCTAssertFalse(says("board40@garden.example").exists, "The card already shows everyone")
+        let all = app.buttons["held-show-all"].firstMatch
+        XCTAssertTrue(reach(all, up: false), "No Show all on the mailing")
+        all.tap()
+        XCTAssertTrue(app.staticTexts["The whole request"].waitForExistence(timeout: 10), "It did not open")
+        XCTAssertTrue(says("gardener1@garden.example").waitForExistence(timeout: 10), "It does not start with the first person")
+        XCTAssertTrue(reach(says("board40@garden.example"), up: false), "Not everyone on Cc is there")
+        XCTAssertTrue(reach(says("End of call 40."), up: false), "The last text does not go to its end")
+        holds("a mailing read to its end")
+        app.staticTexts["The whole request"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
+        XCTAssertTrue(gone(app.staticTexts["The whole request"], within: 6), "The page did not close")
+        XCTAssertTrue(allow.isHittable, "Allow is not there after reading")
+    }
+
     @MainActor
     func testLongChecks() { allPass("chat.long-checks") }
 

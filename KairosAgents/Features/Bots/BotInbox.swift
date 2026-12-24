@@ -842,6 +842,9 @@ struct InboxRowCard: View {
                     .foregroundStyle(Palette.inkDim)
                     .lineLimit(8)
             }
+            // Read to its end before it is approved.
+            let whole = (LongText.fits(detail, WholeText.row) ? [] : [PendingRequest.Part(label: "", value: detail)]) + TranscriptParsing.whole(row.whole)
+            if settled == nil, !whole.isEmpty { WholeStep(parts: whole) }
 
             if let settled {
                 Label(settled, systemImage: "checkmark.circle.fill")

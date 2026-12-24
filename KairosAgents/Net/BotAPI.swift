@@ -766,7 +766,7 @@ nonisolated struct BotCardDetailsDTO: Decodable, Hashable, Sendable {
     /// What an "always" answer would cover.
     var target: String?
     var tool: String?
-    /// What a held step's lines shorten or leave out, in full (parked_steps.py: _whole), for Show all.
+    /// What the card's text shortens or leaves out, in full (parked_steps.py: _whole; bot_cards.py: open_card), for Show all.
     var whole: [BotCardLineDTO]?
 }
 
@@ -931,6 +931,8 @@ nonisolated struct BotInboxRowDTO: Decodable, Hashable, Sendable {
     var bucket: String?
     /// Only on a row of kind "skill": a bot asking to share a skill (SkillShareAPI.swift).
     var skill: SkillRequestDTO?
+    /// What the row's text shortens, in full (bot_attention.py: _add_whole).
+    var whole: [BotCardLineDTO]?
     /// Only on a row of kind "model-hold": a job that waits for one of the bot's models.
     var modelHold: BotModelHoldDTO?
 }

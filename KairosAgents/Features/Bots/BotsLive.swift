@@ -618,7 +618,7 @@ extension BotsStore {
     static func needsCard(_ card: BotCardDTO, botID: String) -> NeedsCard? {
         let age = card.createdAt.map { ChatFormat.listTime(Date(timeIntervalSince1970: $0)) } ?? ""
         var ref = LiveCardRef(id: card.id, revision: card.revision)
-        ref.whole = TranscriptParsing.whole(card.details)
+        ref.whole = TranscriptParsing.whole(card.details?.whole)
         for choice in card.choices ?? [] {
             guard let id = choice.id else { continue }
             if choice.behavior == "deny" {

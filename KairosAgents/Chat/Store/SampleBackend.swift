@@ -298,12 +298,31 @@ final class SampleBackend: ChatBackend {
         if botID == "quill", UserDefaults.standard.bool(forKey: "kHeldStep") {
             thread.requests = [(try? KJSON.decode(BotCardDTO.self, from: Self.heldStep)).flatMap(TranscriptParsing.request(card:))].compactMap { $0 }
         }
+        // A mailing that waits for a yes: its text says "Show all opens every one", and one text is very long.
+        if botID == "quill", UserDefaults.standard.bool(forKey: "kMailing") {
+            thread.requests = [(try? KJSON.decode(BotCardDTO.self, from: Self.mailing)).flatMap(TranscriptParsing.request(card:))].compactMap { $0 }
+        }
         #endif
         threads[botID] = thread
         return thread
     }
 
     #if DEBUG
+    /// services/bot_cards.py: open_from_payload, with services/email_batches.py: describe and whole. Forty people, two on Cc.
+    static var mailing: Data {
+        var people: [String] = []
+        for n in 1...40 { people.append("\(n). gardener\(n)@garden.example" + (n % 20 == 0 ? " (Cc board\(n)@garden.example)" : "") + ": Plot \(n)") }
+        let asked = (people.joined(separator: "\n") + "\nThey have different texts. Show all opens every one.").prefix(400)
+        var whole: [[String: Any]] = []
+        for (n, person) in people.enumerated() {
+            whole.append(["label": person, "value": n == 39 ? PastedChat.transcript(40, characters: 150_000, lines: 3_000) : "Dear gardener \(n + 1), your plot is ready on Monday."])
+        }
+        let card: [String: Any] = ["id": "mail-1", "bot_id": "quill", "thread_id": "t-quill", "kind": "approval", "status": "pending", "revision": 1,
+                                   "title": "Send 40 emails from hello@garden.example, 5 min apart", "details": ["summary": String(asked), "target": "", "whole": whole],
+                                   "choices": [["id": "once", "label": "Allow once", "behavior": "allow", "scope": "once"], ["id": "deny", "label": "Deny", "behavior": "deny", "scope": "once"]]]
+        return (try? JSONSerialization.data(withJSONObject: card)) ?? Data()
+    }
+
     /// services/parked_steps.py: as_card.
     static let heldStep = Data(#"{"id":"step-1","bot_id":"quill","thread_id":"t-quill","kind":"approval","parked":true,"status":"pending","waiting":true,"title":"Send an email","details":{"summary":"Quill wants to send the weekly plan.","lines":[{"label":"To","value":"sam@garden.example"},{"label":"Body","value":"Hello Sam, here is the plan for the raised beds…"}],"target":"","whole":[{"label":"Body","value":"Hello Sam, here is the plan for the raised beds. Monday: compost. Tuesday: the west bed.\nWednesday: seedlings. The last word is marigold."}]},"choices":[],"created_at":1764633600.5,"settled_at":null,"expires_at":null,"outcome":{}}"#.utf8)
     #endif
