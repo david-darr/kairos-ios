@@ -51,7 +51,9 @@ final class ChatTapChecks: XCTestCase {
     @MainActor
     private func gone(_ element: XCUIElement, within seconds: TimeInterval) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        return XCTWaiter.wait(for: [gone], timeout: seconds) == .completed
+        if XCTWaiter.wait(for: [gone], timeout: seconds) == .completed { return true }
+        // On a crowded Mac one look can take the whole wait, and its answer is then thrown away: look once more.
+        return !element.exists
     }
 
     /// A paragraph with a formula: VoiceOver has it in words, the links beside and around one open, and the source is not on screen.
@@ -396,11 +398,12 @@ final class ChatTapChecks: XCTestCase {
         openAndClose(app.buttons["Add a photo, file or connector"], row: app.buttons["Photos"], dim: CGVector(dx: 0.7, dy: 0.3))
     }
 
-    /// + pressed twelve times over: every single tap must open it. Prints which ones did not.
+    /// + (or •••) pressed twelve times over: every single tap must open it. Prints which ones did not.
     @MainActor
-    private func plusTwelveTimes(_ screen: String, finger: Bool = false) {
+    private func plusTwelveTimes(_ screen: String, finger: Bool = false, more: Bool = false) {
         open("-kScreen", screen)
-        let plus = app.buttons["Add a photo, file or connector"], row = app.buttons["Photos"]
+        let plus = more ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch : app.buttons["Add a photo, file or connector"]
+        let row = more ? app.buttons["Archive"] : app.buttons["Photos"], dim = CGVector(dx: more ? 0.2 : 0.7, dy: more ? 0.85 : 0.3)
         XCTAssertTrue(plus.waitForExistence(timeout: 25), "No button")
         sleep(3)
         var missed: [Int] = []
@@ -413,9 +416,10 @@ final class ChatTapChecks: XCTestCase {
                 plus.tap()
             }
             if row.waitForExistence(timeout: 4) {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).tap()
+                app.coordinate(withNormalizedOffset: dim).tap()
                 XCTAssertTrue(gone(row, within: 4), "Round \(round) did not close")
             } else {
+                print("MISSED round \(round), the button at \(plus.frame), can be tapped \(plus.isHittable)")
                 missed.append(round)
             }
         }
@@ -430,6 +434,13 @@ final class ChatTapChecks: XCTestCase {
 
     @MainActor
     func testPopupPlusManyChat() { plusTwelveTimes("chatlive") }
+
+    /// ••• in a chat, with the test tool's tap and with a finger at its place: one tap lit the glass and opened nothing.
+    @MainActor
+    func testPopupMoreMany() { plusTwelveTimes("chatlive", more: true) }
+
+    @MainActor
+    func testPopupMoreManyFinger() { plusTwelveTimes("chatlive", finger: true, more: true) }
 
     /// Home's own two, recorded only to compare with.
     @MainActor
@@ -1536,9 +1547,11 @@ extension ChatTapChecks {
         sleep(1)
         app.buttons["Back to Home"].firstMatch.tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Raised bed layout'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "No chat on Home")
+        XCTAssertTrue(app.staticTexts["Home"].firstMatch.waitForExistence(timeout: 10), "Back did not go to Home")
         sleep(1)
-        for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        // On a small iPhone the row is further down, and a row out of sight is not there yet.
+        for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No chat on Home")
         row.tap()
         XCTAssertTrue(cancel.waitForExistence(timeout: 10), "The card is gone after opening the chat again")
         sleep(1)
