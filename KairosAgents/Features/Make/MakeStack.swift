@@ -7,6 +7,10 @@ nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
     /// Studio's Create screen: a new video from an idea.
     case studioCreate
     case editor(String)
+    /// A finished video from a chat.
+    case finished(MakeFinishedVideo)
+    /// The Forge chat one came from.
+    case forgeChat(String)
     case designs
     case design(String)
     case made(MadeKind)
@@ -20,6 +24,8 @@ nonisolated enum MakeRoute: Hashable, Identifiable, Sendable {
         case .studio: "studio"
         case .studioCreate: "studio-create"
         case .editor(let id): "editor-\(id)"
+        case .finished(let video): video.itemID
+        case .forgeChat(let id): "forge-\(id)"
         case .designs: "designs"
         case .design(let id): "design-\(id)"
         case .made(let kind): "made-\(kind.rawValue)"
@@ -37,6 +43,8 @@ struct MakeRouteView: View {
         case .studio: StudioScreen()
         case .studioCreate: StudioCreateScreen()
         case .editor(let id): VideoEditorScreen(projectID: id)
+        case .finished(let video): MakeFinishedScreen(video: video)
+        case .forgeChat(let id): ForgeSessionScreen(sessionID: id)
         case .designs: DesignListScreen()
         case .design(let id): DesignScreen(designID: id)
         case .made(let kind): MadeListScreen(kind: kind)

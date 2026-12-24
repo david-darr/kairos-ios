@@ -212,6 +212,8 @@ nonisolated enum MakeHomeOpen: Hashable, Sendable {
     case design(String)
     case video(String)
     case file(sessionID: String, url: String, name: String)
+    /// A finished video from a chat: a file, not a project.
+    case finished(MakeFinishedVideo)
 }
 
 nonisolated enum MakeHomeWire {

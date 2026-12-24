@@ -82,6 +82,9 @@ struct MakeView: View {
                 }
             }
         }
+        .onAppear { store.openChat = openChat }
+        // The desktop's features can be read after its list.
+        .onChange(of: DeskFeatures.shared.has(.chatVideos)) { live.readFinished() }
         // Which jobs are going, read while Make is on screen.
         .task(id: MakeHomeLive.connectionKey) {
             while !Task.isCancelled {
@@ -591,6 +594,19 @@ struct MakeView: View {
         chrome.say("Making it on your desktop")
     }
 
+    /// The chat a finished video came from, once Make's cover has closed.
+    private func openChat(_ video: MakeFinishedVideo) {
+        guard !video.isForge else {
+            cover = .forgeChat(video.chat.id)
+            return
+        }
+        cover = nil
+        Task {
+            try? await Task.sleep(for: .seconds(0.45))
+            router.open(chat: video.chat.id, place: video.place, chrome: chrome)
+        }
+    }
+
     private func openLive(_ item: MakeItem) {
         switch live.opens[item.id] {
         case .some(.design(let id)):
@@ -599,6 +615,9 @@ struct MakeView: View {
         case .some(.video(let id)):
             Haptics.tap()
             cover = .editor(id)
+        case .some(.finished(let video)):
+            Haptics.tap()
+            cover = .finished(video)
         case .some(.file):
             Haptics.tap()
             liveFile = live.fileViewing(item)
@@ -700,7 +719,7 @@ struct MadeCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(alignment: .topTrailing) { if item.fresh { JustMadeMark().padding(7) } }
             Text(item.title).font(KFont.ui(15, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
-            Text("\(item.kind.title) · \(item.when)").font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).lineLimit(1)
+            Text("\(item.fromChat ? MakeFinishedVideo.line : item.kind.title) · \(item.when)").font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).lineLimit(1)
         }
         .padding(10)
         .frame(width: width, alignment: .leading)
@@ -736,14 +755,16 @@ struct MadeArt: View {
                     .foregroundStyle(Palette.night)
                     .frame(width: 38, height: 38)
                     .background(Palette.cream.opacity(0.9), in: Circle())
-                Text(item.detail.components(separatedBy: " ").first ?? "")
-                    .font(KFont.ui(11.5, .semibold, relativeTo: .caption2))
-                    .foregroundStyle(Palette.cream)
-                    .padding(.horizontal, 6)
-                    .frame(height: 20)
-                    .background(Color.black.opacity(0.45), in: Capsule())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(8)
+                if item.detail != MakeFinishedVideo.line {
+                    Text(item.detail.components(separatedBy: " ").first ?? "")
+                        .font(KFont.ui(11.5, .semibold, relativeTo: .caption2))
+                        .foregroundStyle(Palette.cream)
+                        .padding(.horizontal, 6)
+                        .frame(height: 20)
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(8)
+                }
             case .image:
                 LinearGradient(colors: [Color(hex: 0xD9B260), Color(hex: 0x8C5A2E)], startPoint: .top, endPoint: .bottom)
                 Circle().fill(Palette.cream.opacity(0.85)).frame(width: 54, height: 54)

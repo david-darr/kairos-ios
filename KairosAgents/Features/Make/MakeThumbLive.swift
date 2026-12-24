@@ -38,6 +38,7 @@ final class MakeThumbLive {
     static let shared = MakeThumbLive()
 
     private static let slotCount = 3
+    private static let finished = "/api/videos/finished/"
     private static let imageLimit = 60
     private static let missSeconds: TimeInterval = 60
     private static let failSeconds: TimeInterval = 15
@@ -224,6 +225,8 @@ final class MakeThumbLive {
             let paths = MakeThumbWire.videoPaths(id: source.id, aspects: aspects)
             guard !paths.isEmpty else { return .failed }
             return await fetch(paths, client: client, account: key, video: true)
+        case .finished(let picture):
+            return await fetch([picture], client: client, account: key, video: false)
         }
     }
 
@@ -234,7 +237,7 @@ final class MakeThumbLive {
         for path in paths {
             guard !Task.isCancelled, stillLive(key) else { return .cancelled }
             do {
-                let data = try await client.makeThumbBytes(path)
+                let data = path.hasPrefix(Self.finished) ? try await client.send(client.makeFinishedRequest(path, under: Self.finished)) : try await client.makeThumbBytes(path)
                 guard !Task.isCancelled, stillLive(key) else { return .cancelled }
                 if data.count <= Self.sizeLimit {
                     // Decoded and shrunk off the main thread, never held at full size.

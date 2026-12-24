@@ -86,6 +86,9 @@ nonisolated final class MakeVideoFetch: NSObject, URLSessionDataDelegate, @unche
                 configuration.waitsForConnectivity = false
                 configuration.httpCookieStorage = nil
                 configuration.httpShouldSetCookies = false
+                #if DEBUG
+                MadeUpDesk.join(configuration)
+                #endif
                 let queue = OperationQueue()
                 queue.maxConcurrentOperationCount = 1
                 let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
@@ -229,6 +232,8 @@ struct MakeVideoLocalFile: Identifiable, Equatable {
     let folder: URL
     let file: String
     let aspect: String
+    /// What the player says over it. nil is a render of this aspect.
+    var title: String? = nil
 }
 
 /// One per open editor, owned by the live session: dies with the account it was made for.
@@ -455,7 +460,8 @@ struct MakeVideoPlayerScreen: View {
             HStack(spacing: 12) {
                 GlassIconButton(symbol: "xmark", label: "Close the video") { close() }
                 Spacer(minLength: 6)
-                Text("\(file.aspect) render")
+                Text(file.title ?? "\(file.aspect) render")
+                    .lineLimit(1)
                     .font(KFont.ui(15, .medium, relativeTo: .subheadline))
                     .foregroundStyle(Palette.inkDim)
                 Spacer(minLength: 6)

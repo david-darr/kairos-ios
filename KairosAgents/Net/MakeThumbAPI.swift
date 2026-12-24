@@ -47,6 +47,8 @@ nonisolated struct MakeThumbDesignRow: Hashable, Sendable {
 nonisolated enum MakeThumbKind: Hashable, Sendable {
     case design(board: String)
     case video(aspects: [String])
+    /// A finished video from a chat: the picture's own address.
+    case finished(picture: String)
 }
 
 /// One thing that has a picture on the desktop. `stamp` is when it last changed there, so a changed
@@ -57,14 +59,15 @@ nonisolated struct MakeThumbSource: Hashable, Sendable {
     let stamp: Double
 
     var isVideo: Bool {
-        if case .video = kind { return true }
-        return false
+        if case .design = kind { return false }
+        return true
     }
 
     var key: String {
         switch kind {
         case .design(let board): "design/\(id)/\(board)/\(stamp)"
         case .video(let aspects): "video/\(id)/\(aspects.joined(separator: ","))/\(stamp)"
+        case .finished(let picture): picture
         }
     }
 }

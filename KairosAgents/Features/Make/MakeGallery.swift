@@ -216,6 +216,8 @@ struct MakeGalleryScreen: View {
             NavigationLink(value: MakeRoute.design(id)) { card(item, linked: true) }
         case .some(.video(let id)):
             NavigationLink(value: MakeRoute.editor(id)) { card(item, linked: true) }
+        case .some(.finished(let video)):
+            NavigationLink(value: MakeRoute.finished(video)) { card(item, linked: true) }
         case .some(.file):
             Button {
                 Haptics.tap()

@@ -432,9 +432,14 @@ extension AppRouter {
     /// Open what the pill names: that chat, that conversation of that bot, or the room the bot is working in.
     func open(_ work: LiveWork, chrome: ChromeState?) {
         guard let id = work.chatID else { return show(.bot(work.botID ?? "kip")) }
+        open(chat: id, place: work.place, chrome: chrome)
+    }
+
+    /// Open a conversation where it belongs.
+    func open(chat id: String, place known: ChatPlace, chrome: ChromeState?) {
         let store = ChatStore.shared
         Task {
-            switch await store.place(of: id, known: work.place) {
+            switch await store.place(of: id, known: known) {
             case .chat: show(.chat(id))
             case .bot(let botID):
                 store.botChat(botID).show(thread: id)

@@ -106,6 +106,9 @@ final class MakeHomeLive {
     /// Every design of GET /api/designs, as last read.
     @ObservationIgnored private var designRows: [MakeThumbDesignRow] = []
     @ObservationIgnored private var designSkipped = 0
+    /// Finished videos from chats, as last read.
+    @ObservationIgnored private var finished: [MakeFinishedVideo] = []
+    @ObservationIgnored private var finishedTask: Task<Void, Never>?
     /// The most designs the shelf on Make home draws. The full list is one tap away.
     static let designShelfLimit = 12
     /// The desktop's own page keeps a refused tap's send id for the same text, so a second tap of it can never
@@ -170,6 +173,8 @@ final class MakeHomeLive {
         thumbSources = [:]
         designRows = []
         designSkipped = 0
+        finished = []
+        finishedTask?.cancel()
         MakeThumbLive.shared.clear()
         making = []
         tracked = []
@@ -280,6 +285,11 @@ final class MakeHomeLive {
                         detail: parts.joined(separator: " · "), size: "", fresh: false, source: "Video editor")
     }
 
+    nonisolated static func finishedItem(_ video: MakeFinishedVideo) -> MakeItem {
+        MakeItem(id: video.itemID, title: video.name, kind: .video, when: when(video.date),
+                 detail: [video.length, MakeFinishedVideo.line].compactMap(\.self).joined(separator: " · "), size: "", fresh: false, source: MakeFinishedVideo.line)
+    }
+
     nonisolated static func job(_ dto: MakeHomeTaskDTO) -> MakeHomeJob {
         let title = (dto.title).flatMap { $0.isEmpty ? nil : $0 } ?? "Making something for you"
         return MakeHomeJob(id: dto.id, title: title, ask: dto.ask, kind: MakeHomeKind.from(dto.makeKind),
@@ -299,7 +309,7 @@ final class MakeHomeLive {
     /// Read the made list and the videos. Already read, they stay on screen while this runs. An older read never
     /// replaces a newer one, and a read that was on its way while a Make tap finished is read again.
     @discardableResult
-    func loadLive() async -> Bool {
+    func loadLive(finished: Bool = true) async -> Bool {
         guard isLive else { return false }
         let key = account
         readSerial += 1
@@ -347,6 +357,7 @@ final class MakeHomeLive {
                 designsProblem = designError.map { "Your designs could not be read. " + $0.plainWords }
                 videosProblem = videoError.map { "Your videos could not be read. " + $0.plainWords }
                 load = .loaded
+                if finished { readFinished() }
                 return true
             } catch {
                 if error is CancellationError || Task.isCancelled {
@@ -442,6 +453,70 @@ final class MakeHomeLive {
         itemTimes = times
         skipped = skippedNow
         making = list.making.map(Self.job)
+        placeFinished()
+    }
+
+    /// Reads the finished videos from chats, and again a few times while the desktop makes their lengths and pictures.
+    /// Nothing is asked of a desktop that does not have them.
+    func readFinished() {
+        finishedTask?.cancel()
+        guard isLive else { return }
+        let key = account
+        finishedTask = Task { [weak self] in
+            await DeskFeatures.shared.refresh()
+            for wait in [1.5, 2.5, 4, 6, 10, 15, 0] {
+                guard let self, !Task.isCancelled, self.stillLive(key) else { return }
+                guard DeskFeatures.shared.has(.chatVideos) else { return self.take([]) }
+                do {
+                    let read = try await self.client().makeFinishedVideos()
+                    guard !Task.isCancelled, self.stillLive(key) else { return }
+                    self.take(read.videos)
+                    guard read.pending, wait > 0 else { return }
+                } catch {
+                    guard !Task.isCancelled, self.stillLive(key), !(error is CancellationError) else { return }
+                    if Self.status(error) == 404 { return self.take([]) }
+                    if self.videosProblem == nil { self.videosProblem = "The videos from your chats could not be read. " + error.plainWords }
+                    return
+                }
+                try? await Task.sleep(for: .seconds(wait))
+            }
+        }
+    }
+
+    private func take(_ videos: [MakeFinishedVideo]) {
+        guard videos != finished else { return }
+        finished = videos
+        placeFinished()
+    }
+
+    /// The finished videos among the projects, newest first.
+    private func placeFinished() {
+        var all = items.filter { !$0.fromChat }
+        var links = opens, sources = thumbSources
+        for old in items where old.fromChat {
+            links[old.id] = nil
+            sources[old.id] = nil
+            itemTimes[old.id] = nil
+        }
+        var seen = Set<String>()
+        for video in finished where seen.insert(video.id).inserted {
+            let item = Self.finishedItem(video)
+            all.append(item)
+            links[item.id] = .finished(video)
+            itemTimes[item.id] = video.date
+            if let picture = video.picture { sources[item.id] = MakeThumbSource(id: video.id, kind: .finished(picture: picture), stamp: 0) }
+        }
+        if !finished.isEmpty {
+            let videos = all.filter { $0.kind == .video }.enumerated().sorted { first, second in
+                let a = itemTimes[first.element.id] ?? .distantPast, b = itemTimes[second.element.id] ?? .distantPast
+                return a == b ? first.offset < second.offset : a > b
+            }.map(\.element)
+            all = all.filter { $0.kind != .video } + videos
+        }
+        guard all != items || links != opens || sources != thumbSources else { return }
+        items = all
+        opens = links
+        thumbSources = sources
     }
 
     /// Read every task this phone is following that is still being made.
@@ -476,7 +551,7 @@ final class MakeHomeLive {
     /// One poll while something is being made: the list, then each followed task.
     func poll() async {
         guard isLive else { return }
-        await loadLive()
+        await loadLive(finished: false)
         await refreshTracked()
     }
 

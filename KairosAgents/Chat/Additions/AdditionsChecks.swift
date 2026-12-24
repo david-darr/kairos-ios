@@ -308,6 +308,27 @@ nonisolated enum AdditionsDecodeChecks {
             try same(usual.map { LiveBackend.cardAnswer($0, $0.choices[0], revision: 2) }, LiveBackend.CardAnswer(action: "allow", choiceID: "once", remember: "once", revision: 2))
             return "Deny and Allow once, what it would do, and all of it"
         },
+        DecodeCheck("make.finished-videos") {
+            let read = try read(MakeFinishedDTO.self, MakeFinishedSamples.list(pending: false))
+            // One whose address leaves its folder and one without an id are not shown.
+            try same([read.videos.count, read.skipped], [4, 2])
+            try same(read.videos.map(\.place), [.chat, .bot("quill"), .room("launch", bot: "scout"), .chat])
+            try same(read.videos.map(\.isForge), [false, false, false, true])
+            try same(read.videos.map(\.plays), [true, true, true, false])
+            try same(read.videos.map(\.fileName), ["garden tour.mp4", "news.mov", "x.mp4", "run.webm"])
+            try same(read.videos.map { MakeHomeLive.finishedItem($0).detail }, ["0:04 · From a chat", "1:15 · From a chat", "From a chat", "0:12 · From a chat"])
+            guard let base = APIClient.baseURL(from: "https://desk.example.com/kairos") else { throw SampleMismatch("no address") }
+            let client = APIClient(base: base, token: "made-up")
+            // The address is encoded already: once more would ask for a file that is not there.
+            try same(client.makeFinishedRequest(read.videos[0].url, under: "/generated-files/").url?.absoluteString,
+                     "https://desk.example.com/kairos/generated-files/1a2b3c4d5e6f_garden%20tour%20%231.mp4")
+            try same(client.makeFinishedRequest(read.videos[0].picture ?? "", under: "/api/videos/finished/").url?.absoluteString,
+                     "https://desk.example.com/kairos/api/videos/finished/0123456789abcdef01234567/picture?v=1793000300")
+            for bad in ["https://else.example.com/generated-files/a.mp4", "/generated-files/../a.mp4", "/generated-files/a b.mp4", "/generated-files/a%zz.mp4", "/generated-files/"] {
+                try same(MakeFinishedWire.path(bad, under: "/generated-files/") == nil, true)
+            }
+            return "four videos, their chats and their addresses"
+        },
         DecodeCheck("approve.show-all") {
             // A bot's live card (bot_cards.py: open_card) and a model chat's request (core/permissions.py: Request.payload).
             guard let mailing = TranscriptParsing.request(card: try read(BotCardDTO.self, String(decoding: SampleBackend.mailing, as: UTF8.self))) else { throw SampleMismatch("no card") }

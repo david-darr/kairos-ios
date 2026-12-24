@@ -175,6 +175,8 @@ struct MadeListScreen: View {
             NavigationLink(value: MakeRoute.design(id)) { liveRowBody(item, linked: true) }
         case .some(.video(let id)):
             NavigationLink(value: MakeRoute.editor(id)) { liveRowBody(item, linked: true) }
+        case .some(.finished(let video)):
+            NavigationLink(value: MakeRoute.finished(video)) { liveRowBody(item, linked: true) }
         case .some(.file):
             Button {
                 Haptics.tap()

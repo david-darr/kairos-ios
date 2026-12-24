@@ -1152,6 +1152,47 @@ extension ChatTapChecks {
         XCTAssertTrue(app.staticTexts["Design · 1 board"].firstMatch.waitForExistence(timeout: 12), "The blank design did not open")
     }
 
+    /// A finished video from a chat in Make, beside the projects: it plays, can be shared, and its chat opens. A desktop without it shows none.
+    @MainActor
+    func testVideoFromChat() {
+        open("-kScreen", "make", "-kMadeUpDesk", "YES", "-kChatVideos", "YES")
+        let app = XCUIApplication()
+        let all = app.buttons["Everything you made"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 25), "No way to everything made")
+        sleep(1)
+        all.tap()
+        func onScreen(_ start: String) -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.first { $0.isHittable }
+        }
+        _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden tour, Video'")).firstMatch.waitForExistence(timeout: 15)
+        app.buttons["Videos"].firstMatch.tap()
+        sleep(1)
+        XCTAssertNotNil(onScreen("Spring ride tips, Video"), "The project is gone")
+        XCTAssertNotNil(onScreen("Garden tour, Video"), "No video from a chat")
+        onScreen("Garden tour, Video")?.tap()
+        XCTAssertTrue(app.buttons["Play"].firstMatch.waitForExistence(timeout: 8), "It did not open")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '0:04 · From a chat'")).firstMatch.waitForExistence(timeout: 12), "No length and no line")
+        sleep(1)
+        app.buttons["Play"].firstMatch.tap()
+        let close = app.buttons["Close the video"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15), "It does not play")
+        XCTAssertTrue(app.staticTexts["Garden tour"].firstMatch.exists, "The player does not name it")
+        sleep(3)
+        close.tap()
+        let chat = app.buttons["Open chat"].firstMatch
+        XCTAssertTrue(chat.waitForExistence(timeout: 8), "Close did not go back")
+        sleep(1)
+        chat.tap()
+        XCTAssertTrue(gone(app.buttons["Save or share"].firstMatch, within: 8), "Make is still in front")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Make it shorter.'")).firstMatch.waitForExistence(timeout: 12), "The chat did not open")
+        sleep(1)
+
+        open("-kScreen", "make", "-kMadeUpDesk", "YES")
+        XCTAssertTrue(all.waitForExistence(timeout: 25))
+        sleep(4)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden tour'")).firstMatch.exists, "Shown without the desktop's switch")
+    }
+
     /// Kip's Today: a note answered, his Inbox opened from there and a notice put off, and a draft opened from his brief.
     @MainActor
     func testKipNotesInbox() {

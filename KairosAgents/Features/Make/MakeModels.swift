@@ -162,6 +162,8 @@ nonisolated struct SampleMake: MakeProviding {
 final class MakeStore {
     var items: [MakeItem]
     var jobs: [MakeJob] = []
+    /// Leaves Make for the chat a finished video came from. Make itself sets it.
+    @ObservationIgnored var openChat: (MakeFinishedVideo) -> Void = { _ in }
     let studio = StudioStore()
     private var runners: [String: Task<Void, Never>] = [:]
 
