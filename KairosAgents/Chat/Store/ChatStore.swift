@@ -1893,7 +1893,7 @@ final class BotChatState {
         guard phase == .loaded else { return }
         for item in WaitingText.shared.items(at: place) where !isAway {
             if item.thread == threadID || item.thread == nil {
-                guard requests.isEmpty, let threadID else { continue }
+                guard requests.allSatisfy(\.held), let threadID else { continue }
                 WaitingText.shared.remove(item.id, at: place)
                 await post(item.text, attachments: [], in: threadID).value
             } else if let thread = item.thread {

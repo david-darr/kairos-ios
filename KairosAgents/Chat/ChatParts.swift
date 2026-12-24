@@ -320,6 +320,58 @@ nonisolated struct RequestChoices: Equatable, Sendable {
     }
 }
 
+/// Show all under a held step: what its lines shorten, in full, so nobody allows what they could not read to the end.
+struct WholeStep: View {
+    let parts: [PendingRequest.Part]
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if open {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !part.label.isEmpty {
+                            Text(part.label).font(KFont.ui(13.5, .medium, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                        }
+                        // A long one scrolls in its own box, so Allow and Deny stay near.
+                        if Self.long(part.value) {
+                            ScrollView { words(part.value) }.frame(height: 260).background(Palette.ground, in: box)
+                        } else {
+                            words(part.value).background(Palette.ground, in: box)
+                        }
+                    }
+                }
+            }
+            Button {
+                Haptics.tap()
+                withAnimation(Motion.snappy) { open.toggle() }
+            } label: {
+                Text(open ? "Show less" : "Show all")
+                    .font(KFont.ui(15, .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.goldText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityIdentifier("held-show-all")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13, design: .monospaced))
+            .foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func long(_ text: String) -> Bool { text.count > 500 || text.filter { $0 == "\n" }.count > 12 }
+}
+
 /// What an approval's card says while a call can take the answer by voice.
 struct RequestVoice: Equatable {
     /// The words that approve it. nil: this one is answered with the buttons.
@@ -388,6 +440,7 @@ struct RequestCard: View {
                     .onTapGesture { withAnimation(Motion.snappy) { wholeTarget.toggle() } }
                     .accessibilityHint(wholeTarget ? "" : "Tap to read all of it")
             }
+            if !sent, !request.whole.isEmpty { WholeStep(parts: request.whole).id(request.id) }
             if !request.detail.isEmpty {
                 Text(request.detail)
                     .font(KFont.ui(15, relativeTo: .subheadline))

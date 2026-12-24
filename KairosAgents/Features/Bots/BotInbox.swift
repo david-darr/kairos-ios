@@ -368,6 +368,7 @@ private struct ApprovalBody: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
+            if card.settled == nil, let whole = card.live?.whole, !whole.isEmpty { WholeStep(parts: whole) }
 
             if let settled = card.settled {
                 CardSettledLine(card: card, settled: settled)

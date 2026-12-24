@@ -766,6 +766,8 @@ nonisolated struct BotCardDetailsDTO: Decodable, Hashable, Sendable {
     /// What an "always" answer would cover.
     var target: String?
     var tool: String?
+    /// What a held step's lines shorten or leave out, in full (parked_steps.py: _whole), for Show all.
+    var whole: [BotCardLineDTO]?
 }
 
 /// One answer an approval card offers (bot_cards.py: open_card).
@@ -839,6 +841,9 @@ nonisolated struct BotCardDTO: Decodable, Hashable, Sendable {
     var outcome: BotCardOutcomeDTO?
     /// true while the card is "pending" or "settling".
     var waiting: Bool?
+    /// A step held for the person while the rest of the work goes on (parked_steps.py: as_card). It has no revision and no
+    /// choices: it is allowed once or denied.
+    var parked: Bool?
 }
 
 /// GET /api/bot-cards (bot_card_routes.py: list_cards). Oldest first.

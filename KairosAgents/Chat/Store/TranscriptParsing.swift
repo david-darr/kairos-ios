@@ -529,12 +529,43 @@ nonisolated enum TranscriptParsing {
         }
     }
 
+    /// The choices of a held step, which the desktop's card does not list. It takes no choice id (LiveBackend.answer).
+    static let heldChoices = [
+        PendingRequest.Choice(id: "held:deny", label: "Deny", allows: false),
+        PendingRequest.Choice(id: "held:allow", label: "Allow once", allows: true),
+    ]
+
+    /// What a card shortens, in full, without the empty parts.
+    static func whole(_ details: BotCardDetailsDTO?) -> [PendingRequest.Part] {
+        (details?.whole ?? []).compactMap { line in
+            guard let value = line.value, !value.isEmpty else { return nil }
+            return PendingRequest.Part(label: line.label ?? "", value: value)
+        }
+    }
+
+    /// A step the desktop holds: what it would do, and yes once or no.
+    private static func held(_ card: BotCardDTO) -> PendingRequest {
+        let lines = (card.details?.lines ?? []).compactMap { line -> String? in
+            guard let value = line.value, !value.isEmpty else { return nil }
+            guard let label = line.label, !label.isEmpty else { return value }
+            return "\(label): \(value)"
+        }
+        let detail = [card.details?.summary ?? "", "The rest of the work goes on without it."].filter { !$0.isEmpty }.joined(separator: "\n")
+        var request = PendingRequest(id: card.id, kind: .approval, channel: .botCard(revision: card.revision ?? 0),
+                                     title: card.title ?? "Waiting for you", detail: detail,
+                                     target: lines.isEmpty ? nil : lines.joined(separator: "\n"), choices: heldChoices)
+        request.held = true
+        request.whole = whole(card.details)
+        return request
+    }
+
     /// A bot's card as something the person can answer inline.
     static func request(card: BotCardDTO) -> PendingRequest? {
         let expires = card.expiresAt.map { Date(timeIntervalSince1970: $0) }
         let channel = PendingRequest.Channel.botCard(revision: card.revision ?? 0)
         let title = card.title ?? "Waiting for you"
         let detail = card.details?.summary ?? ""
+        if card.parked == true { return held(card) }
         switch card.kind {
         case "question":
             let questions = (card.questions ?? []).compactMap { question -> PendingRequest.Question? in

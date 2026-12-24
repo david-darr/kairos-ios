@@ -258,6 +258,8 @@ nonisolated struct LiveCardRef: Hashable, Sendable {
     /// An allow choice's id by its scope: "once", "session", "forever" or "team".
     var allowScopes: [String: String] = [:]
     var denyChoice: String?
+    /// What the card's lines shorten, for Show all (a held step).
+    var whole: [PendingRequest.Part] = []
 }
 
 nonisolated struct WorkItem: Identifiable, Hashable, Sendable {

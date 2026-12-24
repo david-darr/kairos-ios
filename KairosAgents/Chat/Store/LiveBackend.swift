@@ -741,6 +741,10 @@ final class LiveBackend: ChatBackend {
                 if choice.id.hasPrefix("resume:") {
                     let result = try await client.botCardResume(request.id, outcome: String(choice.id.dropFirst(7)))
                     if result.ok == false { throw ChatFailure(result.message ?? "That request is no longer waiting.") }
+                } else if request.held {
+                    // Yes once or no. The desktop refuses a choice, a longer yes or a revision for a held step.
+                    let result = try await client.botCardRespond(request.id, action: choice.allows ? "allow" : "deny")
+                    if result.ok == false { throw ChatFailure(result.message ?? "That request is no longer waiting.") }
                 } else {
                     let remember = choice.scope == "once" ? "once" : (choice.scope == "session" ? "session" : "always")
                     let result = try await client.botCardRespond(

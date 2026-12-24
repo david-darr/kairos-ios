@@ -288,7 +288,7 @@ private struct BotChatScreen: View {
                     .id(request.id)
             }
             ForEach(chat.waiting) { item in
-                WaitingLine(text: item.text, away: chat.isAway, asks: !chat.requests.isEmpty,
+                WaitingLine(text: item.text, away: chat.isAway, asks: !chat.requests.allSatisfy(\.held),
                             edit: { withAnimation(Motion.snappy) { chat.editWaiting(item) } },
                             remove: { withAnimation(Motion.snappy) { chat.removeWaiting(item) } },
                             send: { Task { await chat.sendWaiting() } })

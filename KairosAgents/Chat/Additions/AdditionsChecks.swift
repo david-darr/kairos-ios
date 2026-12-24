@@ -292,6 +292,20 @@ nonisolated enum AdditionsDecodeChecks {
             try same(BotsInboxWire.noticeLook(row.kind).needsYou, true)
             return "a routine's model, and the Inbox row"
         },
+        DecodeCheck("approve.held-step") {
+            // services/parked_steps.py: as_card. No choices, no revision, an empty target, and the text its lines shorten.
+            let card = try read(BotCardDTO.self, #"{"id":"step-1","bot_id":"p","thread_id":"t","kind":"approval","parked":true,"status":"pending","waiting":true,"title":"Write a note","details":{"summary":"For Monday","lines":[{"label":"Text","value":"word word"},{"label":"","value":""}],"target":"","tool":"","whole":[{"label":"Text","value":"word word word"},{"label":"Odd","value":""}]},"choices":[],"created_at":1764633600.5,"expires_at":null,"outcome":{}}"#)
+            guard let held = TranscriptParsing.request(card: card) else { throw SampleMismatch("no card") }
+            let row = RequestChoices(held.choices)
+            try same([row.no.map(\.label), [row.yes?.label ?? "none"], row.lasting.map(\.label)], [["Deny"], ["Allow once"], []])
+            try same([held.held, held.target == "Text: word word", held.detail == "For Monday\nThe rest of the work goes on without it."], [true, true, true])
+            try same(held.whole, [PendingRequest.Part(label: "Text", value: "word word word")])
+            // An ordinary card is as before.
+            let plain = try read(BotCardDTO.self, #"{"id":"c1","kind":"approval","status":"pending","revision":2,"title":"Run it?","details":{"summary":"","target":"ls"},"choices":[{"id":"once","label":"Allow once","behavior":"allow","scope":"once"}]}"#)
+            let usual = TranscriptParsing.request(card: plain)
+            try same([usual?.held == false, usual?.target == "ls", usual?.choices.map(\.id) == ["once"], usual?.whole.isEmpty == true], [true, true, true, true])
+            return "Deny and Allow once, what it would do, and all of it"
+        },
     ]
 }
 
