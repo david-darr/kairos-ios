@@ -2006,6 +2006,10 @@ extension ChatTapChecks {
     @MainActor
     func testDecoders() { allPass("chat.decoders") }
     @MainActor
+    func testAdditionsChecks() { allPass("chat.additions-checks") }
+    @MainActor
+    func testApprovalChecks() { allPass("chat.approval-checks") }
+    @MainActor
     func testCallChecks() { allPass("native.call-checks") }
     /// Three launches: whether a word drew the whole chat again differed from one launch to the next.
     @MainActor
