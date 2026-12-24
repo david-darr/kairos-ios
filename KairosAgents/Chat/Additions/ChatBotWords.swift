@@ -126,6 +126,10 @@ nonisolated enum ChatBotWords {
 
     nonisolated struct Row: Hashable, Sendable { var symbol: String; var name: String; var value: String }
 
+    /// The desktop shows these on its own screen only.
+    static func accessOnDesktop(_ name: String) -> String { "What \(name) may use in this chat is shown on your desktop, in Kairos. You can change it there." }
+    static func chatsOnDesktop(_ name: String) -> String { "The chats \(name) answers in are listed on your desktop, in Kairos." }
+
     static func brings(_ access: ChatBotAccessDTO) -> [Row] {
         let connections = access.brings?.connections ?? []
         return [Row(symbol: "checkmark.shield", name: "Approvals", value: access.brings?.approvals ?? "Asks first"),

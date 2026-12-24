@@ -30,6 +30,30 @@ enum ChatsWire {
         return detail.hasSuffix(".") || detail.hasSuffix("?") ? detail : detail + "."
     }
 
+    /// What a desktop shows on its own screen only: it answers a paired phone 403 (core/phone_devices.py).
+    enum DeskOnly: String { case access, chats }
+    private static var kept: Set<String> = []
+
+    /// This desktop has refused it, so it is not asked for again until the app starts again. A desktop that opens it later is
+    /// then read as any other.
+    static func keeps(_ what: DeskOnly) -> Bool { kept.contains("\(what.rawValue)|\(SearchLiveModel.accountKey)") }
+
+    /// Reads it, or nil where the desktop keeps it to itself.
+    static func askUnlessKept<T: Decodable>(_ what: DeskOnly, _ path: String, query: [String: String?] = [:]) async throws -> T? {
+        guard !keeps(what) else { return nil }
+        let account = SearchLiveModel.accountKey
+        do {
+            return try await ask("GET", path, query: query)
+        } catch APIError.server(let status, _) where status == 403 {
+            kept.insert("\(what.rawValue)|\(account)")
+            return nil
+        }
+    }
+
+    #if DEBUG
+    static func forgetKept() { kept = [] }
+    #endif
+
     static func isMissing(_ error: Error) -> Bool {
         if let error = error as? APIError, case .server(let status, _) = error { return status == 404 }
         return false

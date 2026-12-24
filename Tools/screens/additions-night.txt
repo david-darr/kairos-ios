@@ -45,3 +45,6 @@ hold-other -kScreen quill -kAppearance black -kAdditionsOpen hold-other -kAdditi
 hold-limit -kScreen quill -kAppearance black -kAdditions hold-limit
 hold-none -kScreen quill -kAppearance black -kAdditions hold-none
 hold-failed -kScreen quill -kAppearance black -kAdditions hold-failed
+bot-desk-only -kScreen botinchat-who -kAppearance black -kAdditions bot-desk-only
+bot-chats-desk-only -kScreen quill-list -kAppearance black -kAdditions bot-desk-only
+held-step -kScreen quill -kAppearance black -kHeldStep YES

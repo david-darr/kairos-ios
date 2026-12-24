@@ -286,9 +286,20 @@ final class SampleBackend: ChatBackend {
                         PendingRequest.Option(label: "Bike lanes in small towns", detail: ""),
                     ])])]
         }
+        #if DEBUG
+        // A step the desktop holds, for the pictures and the tap checks.
+        if botID == "quill", UserDefaults.standard.bool(forKey: "kHeldStep") {
+            thread.requests = [(try? KJSON.decode(BotCardDTO.self, from: Self.heldStep)).flatMap(TranscriptParsing.request(card:))].compactMap { $0 }
+        }
+        #endif
         threads[botID] = thread
         return thread
     }
+
+    #if DEBUG
+    /// services/parked_steps.py: as_card.
+    static let heldStep = Data(#"{"id":"step-1","bot_id":"quill","thread_id":"t-quill","kind":"approval","parked":true,"status":"pending","waiting":true,"title":"Send an email","details":{"summary":"Quill wants to send the weekly plan.","lines":[{"label":"To","value":"sam@garden.example"},{"label":"Body","value":"Hello Sam, here is the plan for the raised beds…"}],"target":"","whole":[{"label":"Body","value":"Hello Sam, here is the plan for the raised beds. Monday: compost. Tuesday: the west bed.\nWednesday: seedlings. The last word is marigold."}]},"choices":[],"created_at":1764633600.5,"settled_at":null,"expires_at":null,"outcome":{}}"#.utf8)
+    #endif
 
     private func threadID(_ botID: String) -> String { "t-" + botID }
     private func botID(ofThread id: String) -> String { String(id.dropFirst(2)) }
@@ -759,6 +770,11 @@ final class SampleBackend: ChatBackend {
     // MARK: Approvals and questions
 
     func answer(_ request: PendingRequest, choice: PendingRequest.Choice) async throws {
+        if let botID = threads.first(where: { $0.value.requests.contains { $0.id == request.id } })?.key {
+            threads[botID]?.requests.removeAll { $0.id == request.id }
+            onEvent?(.botRequest(threadID: threadID(botID), request: request, open: false))
+            return
+        }
         guard let chatID = runs.first(where: { $0.value.request?.id == request.id })?.key, let run = runs[chatID] else { return }
         runs[chatID]?.request = nil
         var change = RunChange()

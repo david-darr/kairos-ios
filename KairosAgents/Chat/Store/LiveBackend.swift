@@ -732,6 +732,17 @@ final class LiveBackend: ChatBackend {
 
     // MARK: Approvals and questions
 
+    nonisolated struct CardAnswer: Equatable, Sendable { var action: String; var choiceID: String?; var remember: String?; var revision: Int? }
+
+    /// What the desktop is sent for a tap on a bot's card. A held step takes yes once or no and nothing else: the desktop
+    /// refuses a choice, a longer yes or a revision for it (routes/bot_card_routes.py: _answer_parked).
+    nonisolated static func cardAnswer(_ request: PendingRequest, _ choice: PendingRequest.Choice, revision: Int) -> CardAnswer {
+        let action = choice.allows ? "allow" : "deny"
+        if request.held { return CardAnswer(action: action) }
+        let remember = choice.scope == "once" ? "once" : (choice.scope == "session" ? "session" : "always")
+        return CardAnswer(action: action, choiceID: choice.id, remember: choice.allows ? remember : nil, revision: revision)
+    }
+
     func answer(_ request: PendingRequest, choice: PendingRequest.Choice) async throws {
         try await desk { client in
             switch request.channel {
@@ -741,15 +752,10 @@ final class LiveBackend: ChatBackend {
                 if choice.id.hasPrefix("resume:") {
                     let result = try await client.botCardResume(request.id, outcome: String(choice.id.dropFirst(7)))
                     if result.ok == false { throw ChatFailure(result.message ?? "That request is no longer waiting.") }
-                } else if request.held {
-                    // Yes once or no. The desktop refuses a choice, a longer yes or a revision for a held step.
-                    let result = try await client.botCardRespond(request.id, action: choice.allows ? "allow" : "deny")
-                    if result.ok == false { throw ChatFailure(result.message ?? "That request is no longer waiting.") }
                 } else {
-                    let remember = choice.scope == "once" ? "once" : (choice.scope == "session" ? "session" : "always")
+                    let said = LiveBackend.cardAnswer(request, choice, revision: revision)
                     let result = try await client.botCardRespond(
-                        request.id, action: choice.allows ? "allow" : "deny", choiceId: choice.id,
-                        remember: choice.allows ? remember : nil, reviewedRevision: revision)
+                        request.id, action: said.action, choiceId: said.choiceID, remember: said.remember, reviewedRevision: said.revision)
                     if result.ok == false { throw ChatFailure(result.message ?? "That request is no longer waiting.") }
                 }
             case .sample:

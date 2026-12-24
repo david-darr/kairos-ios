@@ -335,6 +335,8 @@ private struct BotAccessPart: View {
     let face: ChatBotFace
     @State private var access: ChatBotAccessDTO?
     @State private var failed = false
+    /// The desktop shows it on its own screen only.
+    @State private var kept = ChatsWire.keeps(.access)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -346,6 +348,8 @@ private struct BotAccessPart: View {
             .frame(maxWidth: .infinity)
             if failed {
                 DrawerUnavailable(line: "Could not read its access.", action: ("Try again", { Task { await load() } }))
+            } else if kept {
+                HintLine(text: ChatBotWords.accessOnDesktop(face.shownName), symbol: "desktopcomputer").padding(.horizontal, 4)
             } else {
                 SectionLabel(text: "\(face.shownName) brings").padding(.leading, 4)
                 rows(access.map(ChatBotWords.brings) ?? ChatBotWords.brings(ChatBotAccessDTO()))
@@ -385,7 +389,8 @@ private struct BotAccessPart: View {
         guard let chatID = answerer.chatID else { return }
         failed = false
         do {
-            access = try await ChatsWire.ask("GET", "/api/chat-bot/chats/\(ChatsWire.part(chatID))/access", query: ["bot_id": face.id])
+            access = try await ChatsWire.askUnlessKept(.access, "/api/chat-bot/chats/\(ChatsWire.part(chatID))/access", query: ["bot_id": face.id])
+            kept = access == nil
         } catch { if !Task.isCancelled { failed = true } }
     }
 }
@@ -398,6 +403,8 @@ struct ChatsWithBotSheet: View {
     let open: (String) -> Void
     let openChat: (String) -> Void
     @State private var mine: [ChatBotChatsDTO.Chat] = []
+    /// The desktop shows them on its own screen only.
+    @State private var kept = ChatsWire.keeps(.chats)
 
     var body: some View {
         PartSheet(title: "Chats with \(chat.bot.name)") {
@@ -418,11 +425,15 @@ struct ChatsWithBotSheet: View {
                     }
                 }
                 .kDrawerCard()
+            } else if kept {
+                HintLine(text: ChatBotWords.chatsOnDesktop(chat.bot.name), symbol: "desktopcomputer").padding(.horizontal, 4).padding(.top, 4)
             }
         }
         .task {
-            guard let read: ChatBotChatsDTO = try? await ChatsWire.ask("GET", "/api/chat-bot/bots/\(ChatsWire.part(chat.botID))/chats") else { return }
-            withAnimation(Motion.snappy) { mine = read.chats ?? [] }
+            do {
+                let read: ChatBotChatsDTO? = try await ChatsWire.askUnlessKept(.chats, "/api/chat-bot/bots/\(ChatsWire.part(chat.botID))/chats")
+                withAnimation(Motion.snappy) { mine = read?.chats ?? []; kept = read == nil }
+            } catch {}
         }
     }
 

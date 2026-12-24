@@ -300,10 +300,12 @@ nonisolated enum AdditionsDecodeChecks {
             try same([row.no.map(\.label), [row.yes?.label ?? "none"], row.lasting.map(\.label)], [["Deny"], ["Allow once"], []])
             try same([held.held, held.target == "Text: word word", held.detail == "For Monday\nThe rest of the work goes on without it."], [true, true, true])
             try same(held.whole, [PendingRequest.Part(label: "Text", value: "word word word")])
+            try same(held.choices.map { LiveBackend.cardAnswer(held, $0, revision: 0) }, [LiveBackend.CardAnswer(action: "deny"), LiveBackend.CardAnswer(action: "allow")])
             // An ordinary card is as before.
             let plain = try read(BotCardDTO.self, #"{"id":"c1","kind":"approval","status":"pending","revision":2,"title":"Run it?","details":{"summary":"","target":"ls"},"choices":[{"id":"once","label":"Allow once","behavior":"allow","scope":"once"}]}"#)
             let usual = TranscriptParsing.request(card: plain)
             try same([usual?.held == false, usual?.target == "ls", usual?.choices.map(\.id) == ["once"], usual?.whole.isEmpty == true], [true, true, true, true])
+            try same(usual.map { LiveBackend.cardAnswer($0, $0.choices[0], revision: 2) }, LiveBackend.CardAnswer(action: "allow", choiceID: "once", remember: "once", revision: 2))
             return "Deny and Allow once, what it would do, and all of it"
         },
     ]
@@ -317,6 +319,7 @@ enum AdditionsChecks {
 
     private static func fresh(_ arrange: String = "") async {
         desk.reset()
+        ChatsWire.forgetKept()
         desk.on = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"]
         desk.delay = 0
         desk.arrange(arrange)
@@ -471,6 +474,23 @@ enum AdditionsChecks {
                 await answerer.press(.turnOn)
                 try expect(answerer.bar == nil, "still \(answerer.bar?.text ?? "")")
                 return "off, Ask Kairos, Turn on"
+            }),
+            ("bot.kept-on-the-desktop", {
+                await fresh("bot-desk-only")
+                let access = "/api/chat-bot/chats/c-trip/access", chats = "/api/chat-bot/bots/quill/chats"
+                func asked(_ path: String) -> Int { desk.calls.filter { $0 == "GET \(path)" }.count }
+                let was = (asked(access), asked(chats))
+                for _ in 1...2 {
+                    let one: ChatBotAccessDTO? = try await ChatsWire.askUnlessKept(.access, access)
+                    let list: ChatBotChatsDTO? = try await ChatsWire.askUnlessKept(.chats, chats)
+                    try expect(one == nil && list == nil, "it was read")
+                }
+                try expect(asked(access) == was.0 + 1 && asked(chats) == was.1 + 1, "asked again for what a phone may not open")
+                // A desktop that opens it is read as before.
+                await fresh()
+                let open: ChatBotAccessDTO? = try await ChatsWire.askUnlessKept(.access, access)
+                try expect(open?.brings != nil && !ChatsWire.keeps(.access), "an open desktop is not read")
+                return "asked once, then not again; an open one is read"
             }),
             ("bot.refused", {
                 await fresh("bot-refused")

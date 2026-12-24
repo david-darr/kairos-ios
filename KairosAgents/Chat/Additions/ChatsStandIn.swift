@@ -17,6 +17,8 @@ final class ChatsStandIn {
     /// Calls in a chat: on, off, or nil for a desktop too old to say. `-kChatCalls off|old` for the pictures.
     var chatCalls: Bool? = UserDefaults.standard.string(forKey: "kChatCalls") == "old" ? nil : UserDefaults.standard.string(forKey: "kChatCalls") != "off"
     var delay = 0.12
+    /// A bot's access and its chats answer a phone 403, as Kairos 2.4.0 does.
+    var deskOnly = false
 
     private init() {
         reset()
@@ -61,6 +63,7 @@ final class ChatsStandIn {
 
     func reset() {
         failing = [:]
+        deskOnly = false
         calls = []
         lastBody = [:]
         waiting = [:]
@@ -149,6 +152,7 @@ final class ChatsStandIn {
             case "card-fails": failing["POST /api/chat-archive/batches"] = 0
             case "bots-none": noBots = true
             case "bots-error": failing["GET /api/chat-bot/bots"] = 0
+            case "bot-desk-only": deskOnly = true
             case "bot-refused": failing["POST /api/chat-bot/chats"] = 0
             case "bot-busy": answerers["c-garden"]?.busy = 2
             case "bot-off": answerers["c-garden"] = Answerer(bot: "ledger")
@@ -220,6 +224,9 @@ final class ChatsStandIn {
         if let status = failing.filter({ "\(method) \(path)".hasPrefix($0.key) }).max(by: { $0.key.count < $1.key.count })?.value,
            !(path.hasSuffix("/counts") || path.hasSuffix("/chats") && method == "GET") {
             throw status == 0 ? APIError.offline("Your desktop did not answer.") : APIError.server(status: status, detail: "")
+        }
+        if deskOnly, method == "GET", path.hasSuffix("/access") || path.hasPrefix("/api/chat-bot/bots/") {
+            throw APIError.server(status: 403, detail: "Do this in Kairos on your desktop. A paired phone cannot.")
         }
         let parts = path.split(separator: "/").map(String.init)
         let body = json ?? [:]

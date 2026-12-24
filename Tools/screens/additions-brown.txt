@@ -51,3 +51,6 @@ decoders -kDebugView chat.decoders
 off-home -kScreen home -kDeskFeatures off -kAppearance night
 off-more -kScreen botinchat-more -kDeskFeatures off -kAppearance night
 off-access -kScreen quill-model -kDeskFeatures off -kAppearance night
+bot-desk-only -kScreen botinchat-who -kAppearance night -kAdditions bot-desk-only
+bot-chats-desk-only -kScreen quill-list -kAppearance night -kAdditions bot-desk-only
+held-step -kScreen quill -kAppearance night -kHeldStep YES

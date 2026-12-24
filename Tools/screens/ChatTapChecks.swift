@@ -811,6 +811,50 @@ extension ChatTapChecks {
         XCTAssertTrue(left(text("Kairos answers from here")), "Undo did nothing")
     }
 
+    /// Kairos 2.4.0 shows a bot's access and its chats on its own screen only: one line says so, and nothing to try again.
+    @MainActor
+    func testChatBotKeptOnDesktop() {
+        open("-kScreen", "botinchat-who", "-kAdditions", "bot-desk-only")
+        XCTAssertTrue(text("What Quill may use in this chat is shown on your desktop").waitForExistence(timeout: 25), "It does not say where")
+        XCTAssertFalse(app.buttons["Try again"].exists, "There is a Try again that cannot work")
+        XCTAssertFalse(text("Could not read").exists, "It says it failed")
+        XCTAssertTrue(app.buttons["Remove"].exists && app.buttons["Switch bot"].exists, "Remove or Switch bot is gone")
+        sleep(1)
+        open("-kScreen", "quill-list", "-kAdditions", "bot-desk-only")
+        XCTAssertTrue(text("The chats Quill answers in are listed on your desktop").waitForExistence(timeout: 25), "Its chats are left out without a word")
+        sleep(1)
+        open("-kScreen", "botinchat-who")
+        XCTAssertTrue(text("This chat gives").waitForExistence(timeout: 25), "A desktop that opens it is not shown")
+        XCTAssertFalse(text("is shown on your desktop").exists, "It says to go to the desktop though it was read")
+    }
+
+    /// A step the desktop holds: what it would do, all of it, and an answer. What was written offline does not wait for it.
+    @MainActor
+    func testHeldStep() {
+        open("-kScreen", "quill", "-kHeldStep", "YES", "-kDeskAway", "45")
+        let allow = app.buttons["Allow once"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 25), "The held step has no Allow")
+        XCTAssertTrue(app.buttons["Deny"].firstMatch.exists, "The held step has no Deny")
+        XCTAssertTrue(text("sam@garden.example").exists, "It does not say who gets it")
+        XCTAssertFalse(text("marigold").exists, "The whole text shows before it is asked for")
+        app.buttons["held-show-all"].firstMatch.tap()
+        XCTAssertTrue(text("marigold").waitForExistence(timeout: 5), "Show all does not show all")
+        sleep(1)
+        app.buttons["held-show-all"].firstMatch.tap()
+        XCTAssertTrue(gone(text("marigold"), within: 5), "Show less keeps it open")
+        write("Plant the beans too")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(labelled("Plant the beans too. Sends when it's back").waitForExistence(timeout: 6), "The message does not wait for the desktop")
+        XCTAssertTrue(gone(labelled("Plant the beans too. Sends"), within: 60), "The message waits for the held step")
+        XCTAssertTrue(text("Plant the beans too").waitForExistence(timeout: 5), "The message was lost")
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        for _ in 0..<4 where !allow.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(allow.isHittable, "The step went before it was answered")
+        allow.tap()
+        XCTAssertTrue(gone(allow, within: 6), "The answered step stayed")
+        sleep(1)
+    }
+
     @MainActor
     func testChatBotOff() {
         open("-kScreen", "botinchat", "-kAdditions", "bot-off")
