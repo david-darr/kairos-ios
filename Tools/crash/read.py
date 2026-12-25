@@ -23,6 +23,10 @@ apps = get("/v1/apps?filter[bundleId]=" + sys.argv[1] + "&fields[apps]=bundleId"
 if not apps or not apps["data"]:
     sys.exit("The key does not read the app.")
 app = apps["data"][0]["id"]
+for one in (get(f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=3&include=buildBetaDetail&fields[builds]=version,processingState,uploadedDate,buildBetaDetail&fields[buildBetaDetails]=internalBuildState") or {}).get("data", []):
+    detail = get(f"/v1/builds/{one['id']}/buildBetaDetail?fields[buildBetaDetails]=internalBuildState") or {}
+    facts = one["attributes"]
+    print("build", facts.get("version"), facts.get("processingState"), "uploaded", (facts.get("uploadedDate") or "")[:16], "testers:", ((detail.get("data") or {}).get("attributes") or {}).get("internalBuildState"))
 found = get(f"/v1/apps/{app}/betaFeedbackCrashSubmissions?limit=50&sort=-createdDate&fields[betaFeedbackCrashSubmissions]=createdDate,build&include=build&fields[builds]=version")
 if found is None:
     sys.exit("The key does not read crash reports.")
