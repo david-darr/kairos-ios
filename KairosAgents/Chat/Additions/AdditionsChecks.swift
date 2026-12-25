@@ -331,12 +331,14 @@ nonisolated enum AdditionsDecodeChecks {
         },
         DecodeCheck("approve.show-all") {
             // A bot's live card (bot_cards.py: open_card) and a model chat's request (core/permissions.py: Request.payload).
+            #if DEBUG
             guard let mailing = TranscriptParsing.request(card: try read(BotCardDTO.self, String(decoding: SampleBackend.mailing, as: UTF8.self))) else { throw SampleMismatch("no card") }
             try same([mailing.held, mailing.detail.contains("board40")], [false, false])
             let parts = WholeText.parts(mailing), rows = WholeText.rows(parts)
             try same(parts.count, 40)
             try same([parts[19].label.contains("(Cc board20@garden.example)"), parts[39].label.contains("(Cc board40@garden.example)")], [true, true])
             try same([rows.contains { $0.text.contains("End of call 40.") }, rows.allSatisfy { LongText.fits($0.text, LongText.pagePiece) }, WholeText.opensInPlace(parts)], [true, true, false])
+            #endif
             let live = try read(ChatPermissionDTO.self, #"{"id":"p1","kind":"permission","title":"Send an email","description":"To: sam@garden.example\nCc: ana@garden.example","whole":[{"label":"The whole text","value":"Dear Sam"},{"label":"Empty","value":""}],"choices":[]}"#)
             try same(TranscriptParsing.request(live).map(WholeText.parts), [PendingRequest.Part(label: "The whole text", value: "Dear Sam")])
             // An older desktop sends none: only what the card itself cuts is behind Show all.
@@ -347,7 +349,7 @@ nonisolated enum AdditionsDecodeChecks {
             try same(WholeText.parts(old).map(\.value), [old.detail, old.target ?? ""])
             let row = try read(BotInboxRowDTO.self, #"{"id":"review:1","kind":"review","whole":[{"label":"The whole text","value":"Dear Sam"}]}"#)
             try same(TranscriptParsing.whole(row.whole).map(\.value), ["Dear Sam"])
-            return "everyone in To and Cc, every text, in \(rows.count) short rows"
+            return "everyone in To and Cc, and every text"
         },
     ]
 }
