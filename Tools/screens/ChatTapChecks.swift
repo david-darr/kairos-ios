@@ -300,7 +300,13 @@ final class ChatTapChecks: XCTestCase {
         all.tap()
         XCTAssertTrue(app.staticTexts["The whole request"].waitForExistence(timeout: 10), "It did not open")
         XCTAssertTrue(says("gardener1@garden.example").waitForExistence(timeout: 10), "It does not start with the first person")
-        XCTAssertTrue(reach(says("board40@garden.example"), up: false), "Not everyone on Cc is there")
+        // Slowly: a swipe can throw past the last person into the very long text behind them.
+        let last = says("board40@garden.example")
+        for _ in 0..<40 where !(last.exists && last.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -app.frame.height * 0.45)), withVelocity: .default, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(last.exists && last.isHittable, "Not everyone on Cc is there")
         XCTAssertTrue(reach(says("End of call 40."), up: false), "The last text does not go to its end")
         holds("a mailing read to its end")
         app.staticTexts["The whole request"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
