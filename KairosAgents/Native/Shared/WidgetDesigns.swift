@@ -126,16 +126,21 @@ struct MoodFace: View {
                 .fill(MoodStyle.tint(mood, island: island).opacity(mood == .idle || mood == .offline ? 0.18 : (island ? 0.42 : 0.3)))
                 .frame(width: size * 1.2, height: size * 1.2)
                 .blur(radius: size * 0.2)
+                .animation(MoodStyle.animation(reduceMotion), value: mood)
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if showsMark, mood != .idle {
-                MoodMark(mood: mood, size: max(11, size * 0.34), island: island)
-                    .offset(x: size * 0.06, y: size * 0.02)
-                    .transition(.opacity)
+            ZStack {
+                if showsMark, mood != .idle {
+                    MoodMark(mood: mood, size: max(11, size * 0.34), island: island)
+                        .offset(x: size * 0.06, y: size * 0.02)
+                        .transition(.opacity)
+                }
             }
+            .animation(MoodStyle.animation(reduceMotion), value: mood)
         }
-        .animation(MoodStyle.animation(reduceMotion), value: mood)
+        // A figure in motion has a time of its own for each move; this one would cut it short.
+        .animation(news == nil ? MoodStyle.animation(reduceMotion) : nil, value: mood)
         .accessibilityHidden(true)
     }
 }

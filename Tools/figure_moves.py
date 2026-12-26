@@ -40,10 +40,14 @@ def hops(found):
     if not seen:
         return None
     rest = int(np.median(seen))
-    count, up, last = [], False, None
+    count, up, last, since = [], False, None, None
     for at, top in found:
         if top is None:
-            up, last = False, None
+            up, last, since = False, None, None
+            continue
+        # The island opens with a swing of its own.
+        since = at if since is None else since
+        if at - since < 1.5:
             continue
         if not up and last is not None and abs(last - rest) <= 2 and top <= rest - 3:
             up = True

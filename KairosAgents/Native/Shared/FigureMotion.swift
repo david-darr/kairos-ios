@@ -113,7 +113,10 @@ struct LiveFigure: View {
             drawing.body(size, around: news.step && !still)
             drawing.eyes(size, since: still ? nil : since)
         }
+        // Another expression is there quickly, however long the move takes.
+        .animation(still ? nil : .easeOut(duration: 0.2), value: drawing.pose)
         // One picture from here on, or the eyes stay behind when they change while the body hops.
+        .geometryGroup()
         .compositingGroup()
         .modifier(FigureLoop(on: news.step && !still, move: .step, size: size))
         .modifier(FigureLoop(on: news.waiting && !still, move: news.wait, size: size))
