@@ -114,6 +114,14 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(CGRect(x: 14, y: 14, width: 90, height: 90), for: 17, "expanded, a bot")
     }
 
+    /// What cuts a move short when the expression changes (FigureProbe.swift). To be looked at in the recording.
+    @MainActor
+    func testProbe() {
+        start("-kFigure", "probe")
+        pullDown()
+        sleep(26)
+    }
+
     @MainActor
     func testLockCardKipFailed() { lockCard("kip", "failed") }
 

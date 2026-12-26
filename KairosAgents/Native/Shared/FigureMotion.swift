@@ -133,7 +133,7 @@ struct LiveFigure: View {
 /// Goes around when `on` turns over, and is back at the same place. To turn about a point above and turn back about its
 /// own middle takes a figure around a circle upright; a second circle the other way round leaves of the two only the way
 /// up, or only the way across, by how large each is.
-private struct FigureLoop: ViewModifier {
+struct FigureLoop: ViewModifier {
     let on: Bool
     let move: FigureMove
     let size: CGFloat
