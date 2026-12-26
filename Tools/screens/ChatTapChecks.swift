@@ -2425,8 +2425,14 @@ extension ChatTapChecks {
     /// Swipes at a fixed place: looking for the list before each would make the app read out its whole screen each time.
     @MainActor
     private func fling(_ times: Int, up: Bool) {
-        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)), low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.75))
-        for _ in 0..<times { (up ? low : high).press(forDuration: 0.02, thenDragTo: up ? high : low, withVelocity: .fast, thenHoldForDuration: 0) }
+        // Aimed by the Home Screen's app, at the same points of the glass: aimed by this app, the test tool reads every element
+        // of the chat before each swipe, on the app's main thread, and half of what is measured is that.
+        let glass = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let high = glass.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)), low = glass.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.75))
+        for _ in 0..<times {
+            (up ? low : high).press(forDuration: 0.02, thenDragTo: up ? high : low, withVelocity: .fast, thenHoldForDuration: 0)
+            usleep(600_000)
+        }
     }
 
     /// What it uses: a chat of thirty replies with ninety posters, ten clips and ten tunes, with the switch off and on in
