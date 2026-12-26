@@ -781,7 +781,7 @@ struct BotRoomLiveScreen: View {
             .followsEnd(follow, proxy,
                         stamp: ChatFollowStamp(count: rows.count + mine.count, first: rows.first?.id ?? mine.first?.sendID, last: lastID,
                                                mine: !mine.isEmpty, growth: active.count + waiting.count + (rows.last?.text?.count ?? 0)),
-                        busy: active.contains { $0.working == true }, ids: { [live, roomID] in live.shownMessages(roomID).map(\.id) }) { index in
+                        busy: active.contains { $0.working == true }, ids: { live.shownMessages(roomID).map(\.id) }) { index in
                 rows.dropFirst(index).filter { $0.role == "bot" }.map(\.id)
             }
             .safeAreaInset(edge: .top, spacing: 0) { header(room, matches: matches.count) }

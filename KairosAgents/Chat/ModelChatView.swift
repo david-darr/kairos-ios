@@ -151,7 +151,7 @@ private struct ModelChatScreen: View {
                                                    mine: transcript.last?.role == .user, growth: transcript.last?.text.utf8.count ?? 0),
                             busy: chat.isBusy,
                             arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
-                            steps: transcript.last?.steps ?? [], ids: { [chat] in chat.transcript.map(\.id) }) { newReplies(since: $0) }
+                            steps: transcript.last?.steps ?? [], ids: { chat.transcript.map(\.id) }) { newReplies(since: $0) }
                 .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
                 .onChange(of: chat.answerer.hold?.id) { if chat.answerer.hold != nil { follow.toEnd(proxy) } }
                 // A card that arrives is brought into view; its second starts only once it is actually on screen.

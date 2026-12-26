@@ -106,7 +106,7 @@ private struct BotChatScreen: View {
                             stamp: ChatFollowStamp(count: transcript.count, first: transcript.first?.id, last: transcript.last?.id,
                                                    mine: transcript.last?.kind == .mine, growth: transcript.last?.text.utf8.count ?? 0),
                             busy: chat.isBusy, arrived: chat.turn?.text.isEmpty == false, steps: chat.isBusy ? chat.turn?.steps ?? [] : [],
-                            ids: { [chat] in chat.transcript.map(\.id) }) { index in
+                            ids: { chat.transcript.map(\.id) }) { index in
                     chat.transcript.dropFirst(index).filter { entry in
                         switch entry.kind {
                         case .theirs, .card: true
