@@ -162,6 +162,25 @@ hangwatch() {
   done
 }
 
+# A test named *Profile says when to look at the app: an activity "MARK sample <name>" takes its call stacks for 20 s, and
+# "MARK memory <name>" what its memory is made of.
+marks() {
+  local seen=0 mark what name pid
+  while sleep 0.5; do
+    mark=$(grep -oE "MARK (sample|memory) [a-z0-9-]+" "$OUT/$1.log" 2>/dev/null | awk '!s[$0]++' | sed -n "$((seen + 1))p" || true)
+    [ -n "$mark" ] || continue
+    seen=$((seen + 1)); what=$(echo "$mark" | cut -d' ' -f2); name=$(echo "$mark" | cut -d' ' -f3)
+    pid=$(pgrep -f "/KairosAgents.app/KairosAgents" | head -1 || true)
+    [ -n "$pid" ] || continue
+    if [ "$what" = sample ]; then
+      sample "$pid" 20 5 -file "$OUT/$1-$name-sample.txt" >/dev/null 2>&1 || true
+    else
+      vmmap -summary "$pid" > "$OUT/$1-$name-vmmap.txt" 2>&1 || true
+      heap "$pid" > "$OUT/$1-$name-heap.txt" 2>&1 || true
+    fi
+  done
+}
+
 # AREA=chat-taps taps real controls in a chat (Tools/screens/ChatTapChecks.swift), one test at a time, each recorded.
 # TESTS="testA testB" runs only those. AREA=live-activity does the same with the real Live Activity (LiveActivityChecks.swift).
 if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
@@ -192,6 +211,8 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     RECORDER=$!
     hangwatch "$FILE" &
     WATCH=$!
+    MARKS=""
+    case "$name" in *Profile) marks "$FILE" & MARKS=$! ;; esac
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
       -only-testing:"KairosIPadScreenshots/$CHECKS/$name" -destination "platform=iOS Simulator,id=$UDID" \
       -derivedDataPath build -parallel-testing-enabled NO $SIGNING > "$OUT/$FILE.log" 2>&1; then
@@ -203,7 +224,7 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     fi
     # The numbers a check took down, such as memory.
     grep -h '^MEASURED' "$OUT/$FILE.log" || true
-    kill "$WATCH" 2>/dev/null || true
+    kill "$WATCH" $MARKS 2>/dev/null || true
     case "$name" in testCost*) python3 Tools/cost.py report "$OUT/$FILE-cost.txt" "$OUT/$FILE.log" || true ;; esac
     # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
     xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \

@@ -2467,4 +2467,25 @@ extension ChatTapChecks {
             XCTAssertTrue(line.label.hasSuffix("pictures 0 players 0"), "Something is left: \(line.label)")
         }
     }
+
+    /// Where the work and the memory go (Tools/screenshots.sh looks at the app at each MARK). For reading, no limits.
+    @MainActor
+    func testAppResultsProfile() {
+        func mark(_ words: String, _ wait: UInt32) { XCTContext.runActivity(named: "MARK \(words)") { _ in sleep(wait) } }
+        for (name, on, chat) in [("on", true, "long"), ("words", false, "words")] {
+            openAppResults(on, chat: "chat.app-results-\(chat)", ["-kCost", "YES"])
+            sleep(3)
+            mark("sample \(name)", 1)
+            for _ in 0..<14 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
+            sleep(20)
+        }
+        openAppResults(true, chat: "chat.app-results-long", ["-kCost", "YES"])
+        app.buttons["Shut"].firstMatch.tap()
+        sleep(4)
+        mark("memory before", 25)
+        app.buttons["Thirty"].firstMatch.tap()
+        XCTAssertTrue(says(app.staticTexts["cost"].firstMatch, "label BEGINSWITH 'thirty'", 200), "It did not end")
+        print("MEASURED \(app.staticTexts["cost"].firstMatch.label)")
+        mark("memory after", 25)
+    }
 }
