@@ -32,7 +32,6 @@ struct LiveFigurePage: View {
             attributes.botShape = MascotShape.ghost.rawValue
         }
         // The figure as it was, for the cost of the new one (testCostStill).
-        if who == "probe" { attributes.title = "probe" }
         if asked.bool(forKey: "kFigureStill") { attributes.link = "still" }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
@@ -53,11 +52,7 @@ struct LiveFigurePage: View {
             change(&state)
             live.update(attributes.id, state)
         }
-        if who == "probe" {
-            try? await Task.sleep(for: .seconds(8))
-            for _ in 0..<5 { await send { $0.stage += 1 } }
-            return
-        } else if who == "call" {
+        if who == "call" {
             await send { $0.step = "Kip is speaking" }
             await send { $0.step = "Listening" }
             await send { $0.muted = true }
@@ -86,8 +81,7 @@ enum LiveFigureChecks {
             ("figure.moves-fit", {
                 for (name, move) in FigureMove.all {
                     try expect(move.lasts <= 2, "\(name) takes \(move.lasts) s, iOS cuts it off after 2")
-                    try expect(abs(move.rise) >= 0.03 && abs(move.rise) <= 0.2, "\(name) rises \(move.rise): not seen, or out of the island")
-                    try expect(move.rise * move.stretch >= 0, "\(name) rises and shrinks: one spring cannot do both")
+                    try expect(move.rise >= 0.03 && move.rise <= 0.2, "\(name) rises \(move.rise): not seen, or out of the island")
                 }
                 return FigureMove.all.map { "\($0) \(($1.lasts * 10).rounded() / 10)" }.joined(separator: ", ")
             }),
@@ -104,31 +98,19 @@ enum LiveFigureChecks {
                 return "to the top once, at rest after two seconds"
             }),
             ("figure.every-news-moves", {
-                let was = State(step: "Reading", beat: 4)
-                func next(_ change: (inout State) -> Void) -> (State, FigureNews) {
-                    var state = was
-                    change(&state)
-                    if state.isStep(after: was) { state.beat = 5 }
-                    return (state, state.news(for: .reply))
+                // Each change takes it to another place, up for good news, and never much further than the move is meant.
+                func news(_ phase: ActivityPhase, _ beat: Int?) -> FigureNews { State(phase: phase, step: "", beat: beat).news(for: .reply) }
+                for beat in [nil, 4, 5] as [Int?] {
+                    let works = news(.running, beat), waits = news(.waiting, beat)
+                    try expect(abs(news(.running, (beat ?? 0) + 1).place - works.place) == works.way && works.move == .step, "a step")
+                    try expect(waits.place - works.place == waits.way && waits.move == .needsYou, "needs you: \(waits)")
+                    for (phase, move) in [(ActivityPhase.done, FigureMove.done), (.failed, .failed), (.stopped, .stopped)] {
+                        let end = news(phase, beat)
+                        try expect(end.move == move && end.ended && abs(end.place - works.place) == end.way, "\(phase): \(end)")
+                        try expect(end.place != waits.place && abs(end.place - waits.place) <= 2 * end.way, "\(phase) after waiting: \(end)")
+                    }
                 }
-                let old = was.news(for: .reply)
-                let step = next { $0.step = "Writing" }.1, waits = next { $0.phase = .waiting }.1
-                try expect(step.step != old.step && step.stepMove == .step, "step: \(step)")
-                try expect(waits.waiting != old.waiting && waits.waitingMove == .needsYou && waits.stepMove == nil && waits.step == old.step, "needs you: \(waits)")
-                for (phase, move) in [(ActivityPhase.done, FigureMove.done), (.failed, .failed), (.stopped, .stopped)] {
-                    let end = next { $0.phase = phase }.1
-                    try expect(end.ended != old.ended && end.endedMove == move && end.stepMove == nil && end.waitingMove == nil, "\(phase): \(end)")
-                }
-                return "a step, needs you and every end"
-            }),
-            ("figure.pushes-move", {
-                // The desktop sends the phase only, and nothing the phone counts.
-                let works = State(step: "Working").news(for: .reply)
-                let waits = State(phase: .waiting, step: "Waiting for you").news(for: .reply)
-                try expect(waits.waiting && waits.waitingMove == .needsYou, "\(waits)")
-                try expect(!works.waiting && works.waitingMove == .nod, "back to work: \(works)")
-                try expect(State(phase: .done, step: "Done").news(for: .reply).endedMove == .done, "done")
-                return "needs you, back to work, done"
+                return "a step, needs you, back to work and every end, also from a push that knows no steps"
             }),
             ("figure.numbers-do-not", {
                 let first = State(step: "Filing", progress: 0.4)
