@@ -132,7 +132,7 @@ enum AppResultChecks {
                 for result in results {
                     for width in [288.0, 343, 361, 408, 700] {
                         for size in [DynamicTypeSize.small, .large, .accessibility2] {
-                            func height(_ near: Bool) -> CGFloat {
+                            @MainActor func height(_ near: Bool) -> CGFloat {
                                 let view = AppResultView(result: result, live: false, files: files, thumbChat: nil, open: { _ in }, fixed: near).dynamicTypeSize(size)
                                 return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
                             }
@@ -163,7 +163,7 @@ enum AppResultChecks {
                 backend.onEvent = { store.apply($0) }
                 store.debugSetRun(id, RunState(turnID: "t1", prompt: "Make a poster", startedAt: Date()))
                 defer { store.debugSetRun(id, nil) }
-                func arrives(_ type: String, _ extra: [String: Any], turn: String = "t1") {
+                @MainActor func arrives(_ type: String, _ extra: [String: Any], turn: String = "t1") {
                     backend.handle(packet: AppResultSamples.packet(type, AppResultSamples.record("ar_1", extra), chat: id, turn: turn))
                 }
                 arrives("app_result", ["state": "running", "makes": true])
