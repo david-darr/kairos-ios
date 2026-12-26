@@ -237,7 +237,9 @@ struct AppResultPage: View {
 /// `-kCost YES` a line says what the app has used, for the measurements, and the chat can be closed and opened again.
 struct AppResultChat: View {
     let chat: String
-    @State private var shown = true
+    /// `-kClosed YES`: nothing is opened before the first press.
+    @State private var shown = !UserDefaults.standard.bool(forKey: "kClosed")
+    @State private var times = 0
     @State private var line = "not measured"
     @State private var ready = false
     @State private var frames = AppResultFrames()
@@ -248,7 +250,7 @@ struct AppResultChat: View {
             if ready, shown { ModelChatView(chatID: chat) } else { Palette.ground.ignoresSafeArea() }
             if costs, ready {
                 VStack(alignment: .trailing, spacing: 6) {
-                    ForEach(["Measure", "Shut", "Thirty"], id: \.self) { name in
+                    ForEach(["Measure", "Shut", "Five"], id: \.self) { name in
                         Button { press(name) } label: {
                             Text(verbatim: name).font(.system(size: 13)).foregroundStyle(.white).frame(width: 76, height: 48).background(.black, in: .rect(cornerRadius: 10))
                         }
@@ -261,33 +263,35 @@ struct AppResultChat: View {
             await DeskFeatures.shared.refresh(force: true)
             if costs { await AppResultSamples.layLong() }
             ready = true
+            if !shown {
+                try? await Task.sleep(for: .seconds(5))
+                tell()
+            }
         }
     }
 
     private func press(_ name: String) {
         switch name {
         case "Shut": shown = false
-        case "Thirty": Task { await thirty() }
+        case "Five": Task { await five() }
         default: measure()
         }
     }
 
-    /// Opened and closed thirty times: the memory with the chat closed, before, after each fifth, and after 20 s of rest.
-    private func thirty() async {
-        shown = false
-        try? await Task.sleep(for: .seconds(4))
-        var found = [FootprintBadge.megabytes()]
-        for time in 1...30 {
+    /// Opened and closed five times more; then the memory iOS counts, with the chat closed.
+    private func five() async {
+        for _ in 1...5 {
             shown = true
             try? await Task.sleep(for: .seconds(1.5))
             shown = false
             try? await Task.sleep(for: .seconds(1))
-            if time % 5 == 0 { found.append(FootprintBadge.megabytes()) }
         }
-        try? await Task.sleep(for: .seconds(20))
-        found.append(FootprintBadge.megabytes())
-        line = "thirty \(found.map(String.init).joined(separator: " ")) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive)"
+        times += 5
+        try? await Task.sleep(for: .seconds(3))
+        tell()
     }
+
+    private func tell() { line = "opened \(times) memory \(FootprintBadge.megabytes()) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive)" }
 
     /// The frames are watched from one press to the next, so nothing runs for it while the chat is left alone.
     private func measure() {

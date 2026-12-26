@@ -2467,20 +2467,40 @@ extension ChatTapChecks {
         }
     }
 
-    /// The same chat opened and closed thirty times, the switch off and on in turn: the memory goes back and does not climb.
+    /// The same chat opened and closed 65 times, the switch off and on in turn, five rounds: the memory iOS counts before any
+    /// opening and after each five. The start is after the first five: what iOS and the app load once is
+    /// no leak. In the first round the app's own objects are listed at 5, 35 and 65 (Tools/screenshots.sh, "MARK memory").
+    /// The limits are worked out over all rounds by the reader; here only what may never be: a picture or player left.
     @MainActor
-    func testAppResultsThirty() {
-        for on in [false, true, true, false] {
-            openAppResults(on, chat: "chat.app-results-long", ["-kCost", "YES"])
-            app.buttons["Thirty"].firstMatch.tap()
-            let line = app.staticTexts["cost"].firstMatch
-            XCTAssertTrue(says(line, "label BEGINSWITH 'thirty'", 200), "It did not end")
-            print("MEASURED \(on ? "on" : "off") \(line.label)")
-            XCTAssertTrue(line.label.hasSuffix("pictures 0 players 0"), "Something is left: \(line.label)")
+    func testAppResultsMemoryProfile() {
+        continueAfterFailure = false
+        for round in 1...5 {
+            for on in round % 2 == 1 ? [false, true] : [true, false] {
+                let name = on ? "on" : "off"
+                app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-long", "-kMadeUpDesk", "YES",
+                                       "-kAppResults", on ? "YES" : "NO", "-kCost", "YES", "-kClosed", "YES"]
+                app.launch()
+                let line = app.staticTexts["cost"].firstMatch, button = app.buttons["Five"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 150) && says(line, "label BEGINSWITH 'opened 0 '", 30), "It did not begin")
+                var found: [String] = []
+                func note() {
+                    let words = line.label.split(separator: " ")
+                    found.append(String(words[3]))
+                    XCTAssertTrue(line.label.hasSuffix("pictures 0 players 0"), "Something is left: \(line.label)")
+                }
+                note()
+                for times in stride(from: 5, through: 65, by: 5) {
+                    button.tap()
+                    XCTAssertTrue(says(line, "label BEGINSWITH 'opened \(times) '", 90), "It did not end: \(line.label)")
+                    note()
+                    if round == 1, [5, 35, 65].contains(times) { XCTContext.runActivity(named: "MARK memory \(name)-\(times)") { _ in sleep(25) } }
+                }
+                print("MEASURED memory round \(round) \(name): \(found.joined(separator: " "))")
+            }
         }
     }
 
-    /// Where the work and the memory go (Tools/screenshots.sh looks at the app at each MARK). For reading, no limits.
+    /// Where the work goes (Tools/screenshots.sh looks at the app at each MARK). For reading, no limits.
     @MainActor
     func testAppResultsProfile() {
         func mark(_ words: String, _ wait: UInt32) { XCTContext.runActivity(named: "MARK \(words)") { _ in sleep(wait) } }
@@ -2491,13 +2511,5 @@ extension ChatTapChecks {
             fling(14, up: false)
             sleep(20)
         }
-        openAppResults(true, chat: "chat.app-results-long", ["-kCost", "YES"])
-        app.buttons["Shut"].firstMatch.tap()
-        sleep(4)
-        mark("memory before", 25)
-        app.buttons["Thirty"].firstMatch.tap()
-        XCTAssertTrue(says(app.staticTexts["cost"].firstMatch, "label BEGINSWITH 'thirty'", 200), "It did not end")
-        print("MEASURED \(app.staticTexts["cost"].firstMatch.label)")
-        mark("memory after", 25)
     }
 }
