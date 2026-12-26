@@ -1,0 +1,8 @@
+A small repair in the background. Nothing looks different.
+
+What was wrong:
+- Every time you closed a chat, a little of its screen stayed in the iPhone's memory until the app was closed. Now it is let go of at once, in your own chats and in chats with a bot.
+
+Please try:
+- Open and close a few chats and bots' chats, and go back to one you had open before. It should open as usual.
+- In a long chat, scroll up while new words come in. The text should stay where it is, and the button to the newest message should still work.
