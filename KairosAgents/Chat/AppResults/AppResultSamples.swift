@@ -219,16 +219,17 @@ struct AppResultChat: View {
     @State private var ready = false
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .trailing) {
             if ready, shown { ModelChatView(chatID: chat) } else { Palette.ground.ignoresSafeArea() }
             if UserDefaults.standard.bool(forKey: "kCost") {
-                HStack(spacing: 8) {
-                    Button("Measure") { measure() }
-                    Button("Shut") { shown = false }
-                    Text(verbatim: line).accessibilityIdentifier("cost")
+                VStack(alignment: .trailing, spacing: 6) {
+                    ForEach(["Measure", "Shut"], id: \.self) { name in
+                        Button { if name == "Shut" { shown = false } else { measure() } } label: {
+                            Text(verbatim: name).font(.system(size: 13)).foregroundStyle(.white).frame(width: 76, height: 48).background(.black, in: .rect(cornerRadius: 10))
+                        }
+                    }
+                    Text(verbatim: line).font(.system(size: 9)).foregroundStyle(.white).frame(width: 76).background(.black).accessibilityIdentifier("cost")
                 }
-                .font(.system(size: 9))
-                .foregroundStyle(Palette.inkFaint)
             }
         }
         .task {

@@ -2424,11 +2424,13 @@ extension ChatTapChecks {
                 sleep(3)
                 func measure(_ what: String) -> [String: Double] {
                     app.buttons["Measure"].firstMatch.tap()
+                    let line = app.staticTexts["cost"].firstMatch
+                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 8), "Nothing was measured: \(line.label)")
                     sleep(1)
-                    let words = app.staticTexts["cost"].firstMatch.label.split(separator: " ").map(String.init)
+                    let words = line.label.split(separator: " ").map(String.init)
                     var found: [String: Double] = [:]
                     for index in stride(from: 0, to: words.count - 1, by: 2) { found[words[index]] = Double(words[index + 1]) }
-                    table.append("COST round \(round) \(on ? "on " : "off") \(what): \(words.joined(separator: " "))")
+                    table.append("MEASURED round \(round) \(on ? "on " : "off") \(what): \(words.joined(separator: " "))")
                     print(table.last ?? "")
                     return found
                 }
