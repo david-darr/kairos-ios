@@ -150,6 +150,12 @@ final class DeskFeatures {
 
     func has(_ feature: Feature) -> Bool { on.contains(feature.rawValue) }
 
+    #if DEBUG
+    func debugSwitch(_ feature: Feature, _ isOn: Bool) {
+        if isOn { on.insert(feature.rawValue) } else { on.remove(feature.rawValue) }
+    }
+    #endif
+
     /// Read again on each load of Home and each reconnect. Another desktop's answer is dropped at once.
     func refresh(force: Bool = false) async {
         let account = SearchLiveModel.accountKey

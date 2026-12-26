@@ -54,6 +54,13 @@ enum ChatDebug {
         case "media-checks-3": return AnyView(ChecksPage(title: "Chat media", page: 3, run: ChatMediaChecks.run))
         case "media-checks-4": return AnyView(ChecksPage(title: "Chat media", page: 4, run: ChatMediaChecks.run))
 
+        // What connected apps returned: the rules, each look, and the chat with all of them on the made-up desktop.
+        case "app-results-checks": return AnyView(ChecksPage(title: "Results of connected apps", run: AppResultChecks.run))
+        case "app-results-checks-2": return AnyView(ChecksPage(title: "Results of connected apps", page: 2, run: AppResultChecks.run))
+        case "app-results": return AnyView(AppResultChat(chat: AppResultSamples.chat))
+        case "app-results-long": return AnyView(AppResultChat(chat: AppResultSamples.long))
+        case let name where name.hasPrefix("app-results-"): return AnyView(AppResultPage(look: String(name.dropFirst(12))))
+
         // Answering an approval in words, and permission or model changes typed in words.
         case "approval-checks": return AnyView(ApprovalTextChecksPage())
         case "approval-checks-2": return AnyView(ApprovalTextChecksPage(page: 2))

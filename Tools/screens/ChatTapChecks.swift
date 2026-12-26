@@ -2317,3 +2317,142 @@ extension ChatTapChecks {
     @MainActor func testTypesInOrder() { typesInOrder("openlong", "kairos-composer") }
     @MainActor func testTypesInOrderBot() { typesInOrder("quill", "kairos-bot-composer") }
 }
+
+/// What connected apps returned, in a chat of the made-up desktop: looked at, played and saved.
+extension ChatTapChecks {
+    @MainActor
+    func testAppResultChecks() { allPass("chat.app-results-checks") }
+
+    @MainActor
+    private func openAppResults(_ on: Bool, chat: String = "chat.app-results", _ more: [String] = []) {
+        continueAfterFailure = false
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", chat, "-kMadeUpDesk", "YES", "-kAppResults", on ? "YES" : "NO"] + more
+        app.launch()
+        XCTAssertTrue(composer.waitForExistence(timeout: 40), "The chat did not open")
+        sleep(2)
+    }
+
+    /// Slowly up the chat until it can be tapped, clear of the header and the bar.
+    @MainActor
+    private func bring(_ element: XCUIElement, _ what: String, tall: CGFloat = 0) {
+        for _ in 0..<14 {
+            if element.exists, element.isHittable, element.frame.minY > 130, element.frame.maxY - tall < composer.frame.minY - 10 { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.42))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.66)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTFail("\(what) cannot be reached: \(element.exists ? "\(element.frame)" : "not there")")
+    }
+
+    @MainActor
+    private func says(_ element: XCUIElement, _ format: String, _ seconds: TimeInterval = 12) -> Bool {
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)], timeout: seconds) == .completed
+    }
+
+    @MainActor
+    func testAppResults() {
+        openAppResults(true)
+        XCTAssertTrue(app.staticTexts["It may still be made, and paid for."].waitForExistence(timeout: 10), "The last call's state is missing")
+        XCTAssertFalse(app.buttons["Try again"].exists, "A call that got no answer can be sent again")
+
+        // Files: one opens, one says why it is not here, and one is saved.
+        let paper = app.buttons["Open Market poster, print.pdf, PDF, 4 MB"].firstMatch
+        bring(paper, "The file")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Too large to keep here, 3 GB'")).firstMatch.exists, "The refused file does not say why")
+        app.buttons["Save Market poster, print.pdf"].firstMatch.tap()
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "Save opens nothing")
+        app.buttons.matching(NSPredicate(format: "identifier == 'header.closeButton' OR label == 'Close'")).firstMatch.tap()
+        XCTAssertTrue(gone(sheet, within: 8), "The share sheet stays")
+        app.buttons["Open in Pixel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Open pixel.example?"].waitForExistence(timeout: 5), "It does not say where it goes")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(1)
+
+        // The tune: nothing plays before it is pressed, and its time moves on.
+        let tune = app.buttons["Play Market tune.wav"].firstMatch
+        bring(tune, "The sound")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Pixel, Studio North, 1 sound, 1 credit'")).firstMatch.exists, "The line does not say what it cost")
+        tune.tap()
+        XCTAssertTrue(app.buttons["Pause Market tune.wav"].firstMatch.waitForExistence(timeout: 15), "It does not play")
+        let place = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Position' AND value CONTAINS '0:06'")).firstMatch
+        XCTAssertTrue(says(place, "value BEGINSWITH '0:02' OR value BEGINSWITH '0:03'"), "Its time stands still: \(place.value ?? "")")
+
+        // The clip takes over from it.
+        let clip = app.buttons["Play Slow snow.mp4"].firstMatch
+        bring(clip, "The video")
+        clip.tap()
+        XCTAssertTrue(app.buttons["Pause Slow snow.mp4"].firstMatch.waitForExistence(timeout: 15), "The video does not play")
+        XCTAssertFalse(app.buttons["Pause Market tune.wav"].exists, "Two play at once")
+        XCTAssertTrue(clip.waitForExistence(timeout: 12), "It does not stop at its end")
+
+        // The posters: a small one is chosen, and the large one opens it.
+        let second = app.buttons["Picture 2: Winter market 2.png"].firstMatch
+        bring(second, "The small pictures")
+        XCTAssertTrue(app.buttons["Picture 1: Winter market 1.png"].firstMatch.isSelected, "The first is not the chosen one")
+        second.tap()
+        XCTAssertTrue(says(second, "isSelected == true", 5), "The second is not chosen")
+        let large = app.buttons["Winter market 2.png"].firstMatch
+        XCTAssertTrue(large.waitForExistence(timeout: 5), "The large one is another")
+        sleep(1)
+        large.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Winter market 2'")).firstMatch
+        XCTAssertTrue(gone(composer, within: 6) || !composer.isHittable, "The viewer did not open")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "The viewer shows another file: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        sleep(2)
+    }
+
+    /// The same chat on a desktop with the switch off: the replies' words, and nothing else.
+    @MainActor
+    func testAppResultsOff() {
+        openAppResults(false)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Pixel did not answer.'")).firstMatch.waitForExistence(timeout: 10), "The chat has no words")
+        XCTAssertFalse(app.staticTexts["It may still be made, and paid for."].exists, "Shown with the switch off")
+        for _ in 0..<3 { app.scrollViews.firstMatch.swipeDown() }
+        XCTAssertFalse(app.buttons["Play Slow snow.mp4"].exists || app.buttons["Picture 1: Winter market 1.png"].exists, "Shown with the switch off")
+    }
+
+    /// What it uses: a chat of thirty replies with ninety posters, ten clips and ten tunes, with the switch on and off in
+    /// turn. Opened, scrolled to its top and back, left alone for 20 s, and closed. The numbers are for reading, with the
+    /// limits that must hold in any round.
+    @MainActor
+    func testAppResultsCost() {
+        let rounds = 5
+        var table: [String] = []
+        for round in 1...rounds {
+            for on in round % 2 == 1 ? [false, true] : [true, false] {
+                openAppResults(on, chat: "chat.app-results-long", ["-kCost", "YES"])
+                sleep(3)
+                func measure(_ what: String) -> [String: Double] {
+                    app.buttons["Measure"].firstMatch.tap()
+                    sleep(1)
+                    let words = app.staticTexts["cost"].firstMatch.label.split(separator: " ").map(String.init)
+                    var found: [String: Double] = [:]
+                    for index in stride(from: 0, to: words.count - 1, by: 2) { found[words[index]] = Double(words[index + 1]) }
+                    table.append("COST round \(round) \(on ? "on " : "off") \(what): \(words.joined(separator: " "))")
+                    print(table.last ?? "")
+                    return found
+                }
+                let opened = measure("opened")
+                for _ in 0..<14 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
+                for _ in 0..<14 { app.scrollViews.firstMatch.swipeUp(velocity: .fast) }
+                sleep(2)
+                let scrolled = measure("scrolled")
+                sleep(20)
+                let rested = measure("rested")
+                app.buttons["Shut"].firstMatch.tap()
+                sleep(4)
+                let shut = measure("shut")
+                XCTAssertLessThan(rested["cpu", default: 99] - scrolled["cpu", default: 0], 2, "It works at rest")
+                if on { XCTAssertGreaterThan(opened["pictures", default: 0], 0, "No picture was shown") }
+                // Within a screen of what is seen: about three screens of replies, four pictures each.
+                XCTAssertLessThan(scrolled["pictures", default: 999], 41, "Pictures far from the screen are held")
+                XCTAssertEqual(shut["pictures"], 0, "Pictures are left after the chat")
+                XCTAssertEqual(shut["players"], 0, "Players are left after the chat")
+            }
+        }
+        let all = XCTAttachment(string: table.joined(separator: "\n"))
+        all.name = "cost"
+        all.lifetime = .keepAlways
+        add(all)
+    }
+}

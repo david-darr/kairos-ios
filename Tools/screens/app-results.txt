@@ -1,0 +1,18 @@
+# What connected apps returned in a chat (made-up app, made-up files): one line per picture (name, then launch arguments).
+checks -kDebugView chat.app-results-checks
+checks-2 -kDebugView chat.app-results-checks-2
+pictures -kDebugView chat.app-results-pictures
+pictures-light -kDebugView chat.app-results-pictures -kAppearance light
+one -kDebugView chat.app-results-one
+many -kDebugView chat.app-results-many
+video -kDebugView chat.app-results-video
+video-light -kDebugView chat.app-results-video -kAppearance light
+files -kDebugView chat.app-results-files
+files-light -kDebugView chat.app-results-files -kAppearance light
+working -kDebugView chat.app-results-working
+counting -kDebugView chat.app-results-counting
+states -kDebugView chat.app-results-states
+states-light -kDebugView chat.app-results-states -kAppearance light
+states-night -kDebugView chat.app-results-states -kAppearance night
+chat -kDebugView chat.app-results -kMadeUpDesk YES -kAppResults YES
+chat-off -kDebugView chat.app-results -kMadeUpDesk YES
