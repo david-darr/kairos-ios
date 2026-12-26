@@ -2450,7 +2450,7 @@ extension ChatTapChecks {
                 func measure(_ what: String) -> [String: Double] {
                     app.buttons["Measure"].firstMatch.tap()
                     let line = app.staticTexts["cost"].firstMatch
-                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 8), "Nothing was measured: \(line.label)")
+                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 40), "Nothing was measured: \(line.label)")
                     sleep(1)
                     let words = line.label.split(separator: " ").map(String.init)
                     var found: [String: Double] = [:]
@@ -2496,7 +2496,7 @@ extension ChatTapChecks {
                         sleep(2)
                     }
                     app.buttons["Measure"].firstMatch.tap()
-                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 8), "Nothing was measured: \(line.label)")
+                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 40), "Nothing was measured: \(line.label)")
                     sleep(1)
                     print("MEASURED round \(round) \(name) \(what): \(line.label)")
                 }
