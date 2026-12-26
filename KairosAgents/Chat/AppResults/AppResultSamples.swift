@@ -272,7 +272,7 @@ struct AppResultChat: View {
             if ready, shown { ModelChatView(chatID: chat) } else { Palette.ground.ignoresSafeArea() }
             if costs, ready {
                 VStack(alignment: .trailing, spacing: 6) {
-                    ForEach(["Measure", "Shut", "Five"], id: \.self) { name in
+                    ForEach(["Measure", "Shut", "Five", "Alone"], id: \.self) { name in
                         Button { press(name) } label: {
                             Text(verbatim: name).font(.system(size: 13)).foregroundStyle(.white).frame(width: 76, height: 48).background(.black, in: .rect(cornerRadius: 10))
                         }
@@ -297,6 +297,7 @@ struct AppResultChat: View {
         switch name {
         case "Shut": shown = false
         case "Five": Task { await five() }
+        case "Alone": Task { await alone() }
         default: measure()
         }
     }
@@ -313,6 +314,19 @@ struct AppResultChat: View {
         times += 5
         try? await Task.sleep(for: .seconds(3))
         tell()
+    }
+
+    /// Sixty-five openings with nobody looking: what a test asks for while a chat is open makes the app list all of it for
+    /// VoiceOver, and that takes memory too. All the readings are shown at the end.
+    private func alone() async {
+        var found = [FootprintBadge.megabytes()], left = 0
+        for _ in 1...13 {
+            await five()
+            found.append(FootprintBadge.megabytes())
+            left += AppResultPicture.held + AppResultPlayer.alive + ChatRowCount.places
+            line = "opening"
+        }
+        line = "alone left \(left) memory \(found.map { "\($0)" }.joined(separator: " "))"
     }
 
     private func tell() { line = "opened \(times) memory \(FootprintBadge.megabytes()) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) screens \(ChatRowCount.places)" }

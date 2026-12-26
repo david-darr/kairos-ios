@@ -2507,6 +2507,28 @@ extension ChatTapChecks {
         }
     }
 
+    /// The same three as `testAppResultsPlayerProfile`, and nothing asks the app for anything from the press until all 65
+    /// openings are done.
+    @MainActor
+    func testAppResultsAloneProfile() {
+        continueAfterFailure = false
+        for round in 1...5 {
+            let kinds = ["off", "on", "off-player"]
+            for name in (0..<3).map({ kinds[($0 + round) % 3] }) {
+                app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-long", "-kMadeUpDesk", "YES",
+                                       "-kAppResults", name == "on" ? "YES" : "NO", "-kCost", "YES", "-kClosed", "YES"] + (name == "off-player" ? ["-kPlayerFirst", "YES"] : [])
+                app.launch()
+                let line = app.staticTexts["cost"].firstMatch, button = app.buttons["Alone"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 150) && says(line, "label BEGINSWITH 'opened 0 '", 30), "It did not begin")
+                button.tap()
+                sleep(230)
+                XCTAssertTrue(says(line, "label BEGINSWITH 'alone '", 120), "It did not end: \(line.label)")
+                XCTAssertTrue(line.label.hasPrefix("alone left 0 "), "Something is left: \(line.label)")
+                print("MEASURED memory round \(round) \(name): \(line.label.split(separator: " ").dropFirst(4).joined(separator: " "))")
+            }
+        }
+    }
+
     /// Does the one jump stay one? The switch on, 150 openings, three rounds. For reading.
     @MainActor
     func testAppResultsLongMemoryProfile() {
