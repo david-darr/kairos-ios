@@ -81,33 +81,32 @@ enum LiveFigureChecks {
             ("figure.moves-fit", {
                 for (name, move) in FigureMove.all {
                     try expect(move.lasts <= 2, "\(name) takes \(move.lasts) s, iOS cuts it off after 2")
-                    try expect(move.rise >= 0.03 && move.rise <= 0.2, "\(name) rises \(move.rise): not seen, or out of the island")
+                    // As the two circles really go: seen, inside the island, and back at the start.
+                    let first = move.rise / 4 - move.across / 2, second = move.rise / 4 + move.across / 2
+                    var far = 0.0
+                    for part in 0...36 {
+                        let angle = Double(part) / 36 * 2 * Double.pi
+                        let x = (second - first) * sin(angle), up = (first + second) * (1 - cos(angle)), told = move.place(at: Double(part) / 36)
+                        try expect(abs(x - told.across) < 0.001 && abs(up - told.up) < 0.001, "\(name) is at \(x), \(up), not at \(told)")
+                        far = max(far, abs(x), abs(up))
+                    }
+                    let last = move.place(at: 1)
+                    try expect(abs(last.across) < 0.001 && abs(last.up) < 0.001, "\(name) does not come back")
+                    try expect(far >= 0.06 && far <= 0.25, "\(name) goes \(far): not seen, or out of the island")
                 }
-                return FigureMove.all.map { "\($0) \(($1.lasts * 10).rounded() / 10)" }.joined(separator: ", ")
-            }),
-            ("figure.kick-reaches", {
-                // The spring itself, worked out step by step: it goes as far as the move says, then rests.
-                let spring = FigureMove.needsYou.hop, pace = 2 * Double.pi / spring.response
-                var place = 0.0, speed = 1 / spring.reach, top = 0.0
-                for _ in 0..<20_000 {
-                    speed += (-pace * pace * place - 2 * spring.damping * pace * speed) * 0.0001
-                    place += speed * 0.0001
-                    top = max(top, place)
-                }
-                try expect(abs(top - 1) < 0.01 && abs(place) < 0.05, "\(top) at most, \(place) after 2 s")
-                return "to the top once, at rest after two seconds"
+                return FigureMove.all.map { "\($0) \($1.lasts)" }.joined(separator: ", ")
             }),
             ("figure.every-news-moves", {
-                // Each change takes it to another place, up for good news, and never much further than the move is meant.
                 func news(_ phase: ActivityPhase, _ beat: Int?) -> FigureNews { State(phase: phase, step: "", beat: beat).news(for: .reply) }
                 for beat in [nil, 4, 5] as [Int?] {
                     let works = news(.running, beat), waits = news(.waiting, beat)
-                    try expect(abs(news(.running, (beat ?? 0) + 1).place - works.place) == works.way && works.move == .step, "a step")
-                    try expect(waits.place - works.place == waits.way && waits.move == .needsYou, "needs you: \(waits)")
+                    try expect(news(.running, (beat ?? 0) + 1).step != works.step, "a step")
+                    try expect(waits.waiting != works.waiting && waits.wait == .needsYou && works.wait == .nod, "needs you: \(waits)")
+                    try expect(waits.step == works.step, "two moves at once: \(waits)")
                     for (phase, move) in [(ActivityPhase.done, FigureMove.done), (.failed, .failed), (.stopped, .stopped)] {
                         let end = news(phase, beat)
-                        try expect(end.move == move && end.ended && abs(end.place - works.place) == end.way, "\(phase): \(end)")
-                        try expect(end.place != waits.place && abs(end.place - waits.place) <= 2 * end.way, "\(phase) after waiting: \(end)")
+                        try expect(end.ended && !works.ended && !waits.ended && end.end == move && end.lasts == move.lasts, "\(phase): \(end)")
+                        try expect(end.wait.rise == 0 && end.wait.across == 0, "two moves at once: \(end)")
                     }
                 }
                 return "a step, needs you, back to work and every end, also from a push that knows no steps"
