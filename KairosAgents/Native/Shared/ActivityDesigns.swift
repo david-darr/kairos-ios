@@ -83,12 +83,13 @@ struct ActivityFace: View {
     var stage: Color = .black
     var showsMark = true
     var glow = true
-    var looksAround = true
+    var looksAround = LiveFigure.eyesMove
 
     var body: some View {
         #if DEBUG
-        // The figure as it was before it moved, to compare what both cost (testCostStill).
+        // The figure as it was before it moved, and one whose eyes look around, to compare what each costs (testCost…).
         let news = attributes.link == "still" ? nil : state.news(for: attributes.kind)
+        let looksAround = looksAround || attributes.link == "eyes" && size > 16
         #else
         let news: FigureNews? = state.news(for: attributes.kind)
         #endif

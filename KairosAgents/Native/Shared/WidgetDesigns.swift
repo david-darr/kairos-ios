@@ -105,7 +105,7 @@ struct MoodFace: View {
     var glow = true
     /// A Live Activity's figure moves with every update (`LiveFigure`); a widget's only changes its expression.
     var news: FigureNews? = nil
-    var looksAround = true
+    var looksAround = LiveFigure.eyesMove
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

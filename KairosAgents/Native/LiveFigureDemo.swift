@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// A real Live Activity with made-up work, for the checks in Tools/screens/LiveActivityChecks.swift: it starts here,
-/// and once the app has left the screen it takes the updates a chat gets, three seconds apart.
+/// and once the check sees it in the island it takes the updates a chat gets, three seconds apart.
 /// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update.
 struct LiveFigurePage: View {
     @State private var line = "Starting"
@@ -33,6 +33,7 @@ struct LiveFigurePage: View {
         }
         // The figure as it was, for the cost of the new one (testCostStill).
         if asked.bool(forKey: "kFigureStill") { attributes.link = "still" }
+        if asked.bool(forKey: "kFigureEyes") { attributes.link = "eyes" }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
         while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
@@ -40,12 +41,18 @@ struct LiveFigurePage: View {
             line = "Off: enabled \(live.enabled), iOS \(ActivityAuthorizationInfo().areActivitiesEnabled) \(live.refused)"
             return
         }
+        FigureSignal.listen()
         line = "Ready"
 
         for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification).map({ _ in }) { break }
         let hold = UIApplication.shared.beginBackgroundTask(withName: "Live Activity check")
         defer { UIApplication.shared.endBackgroundTask(hold) }
         guard !asked.bool(forKey: "kFigureQuiet") else { try? await Task.sleep(for: .seconds(24)); return }
+
+        // The simulator can take many seconds to show the island: no update before the check has seen it.
+        let left = Date()
+        while !FigureSignal.came, Date().timeIntervalSince(left) < 9 { try? await Task.sleep(for: .milliseconds(100)) }
+        guard FigureSignal.came else { return }
 
         func send(_ change: (inout LiveActivities.State) -> Void) async {
             try? await Task.sleep(for: .seconds(3))
@@ -69,6 +76,16 @@ struct LiveFigurePage: View {
         if end == .failed { state.detail = "model offline" }
         live.finish(attributes.id, state)
         try? await Task.sleep(for: .seconds(4))
+    }
+}
+
+/// The check's word that it sees the figure. It comes from another process, so by a Darwin notification.
+private enum FigureSignal {
+    nonisolated(unsafe) static var came = false
+
+    static func listen() {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in FigureSignal.came = true },
+                                        "kairos.figure.seen" as CFString, nil, .deliverImmediately)
     }
 }
 

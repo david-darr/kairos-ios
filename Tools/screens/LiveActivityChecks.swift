@@ -3,7 +3,7 @@ import XCTest
 
 /// The real Live Activity on the Home Screen, in the Dynamic Island and on the Lock Screen's list (run with
 /// AREA=live-activity; each test is recorded). The work is made up (Native/LiveFigureDemo.swift): the updates come at
-/// 3, 6, 9 and 12 seconds after the app left the screen, the end at 15.
+/// 3, 6, 9 and 12 seconds after the island showed the figure, the end at 15.
 final class LiveActivityChecks: XCTestCase {
     private let app = XCUIApplication()
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -14,6 +14,33 @@ final class LiveActivityChecks: XCTestCase {
     @MainActor
     private func start(_ arguments: [String]) {
         continueAfterFailure = false
+        // The app waits a few seconds for the word that the island is there. When the simulator is slower: once more.
+        for _ in 0..<4 {
+            open(arguments)
+            let left = Date()
+            while Date().timeIntervalSince(left) < 8 {
+                guard islandShows else { usleep(200_000); continue }
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("kairos.figure.seen" as CFString), nil, nil, true)
+                return
+            }
+            print("MEASURED island: not there after 8 s, once more")
+            app.terminate()
+        }
+        XCTFail("The island never showed the figure")
+    }
+
+    /// The compact island is open: black beside the camera, where the wallpaper is otherwise, and the wallpaper below it.
+    @MainActor
+    private var islandShows: Bool {
+        let middle = springboard.frame.width / 2, screen = XCUIScreen.main.screenshot().image
+        let island = Self.greys(screen, CGRect(x: middle - 75, y: 24, width: 6, height: 16))
+        let wallpaper = Self.greys(screen, CGRect(x: 10, y: 70, width: 40, height: 10))
+        guard !island.isEmpty, !wallpaper.isEmpty else { return false }
+        return island.allSatisfy { $0 < 16 } && wallpaper.reduce(0) { $0 + Int($1) } / wallpaper.count > 60
+    }
+
+    @MainActor
+    private func open(_ arguments: [String]) {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure"] + arguments
         app.launch()
         // After an earlier check iOS may bring the app back by itself, without its arguments: once more then.
@@ -86,6 +113,12 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(compactFace, for: 19, "compact, a bot")
     }
 
+    @MainActor
+    func testIslandKipStopped() {
+        start("-kFigure", "kip", "-kFigureEnd", "stopped")
+        _ = watch(compactFace, for: 19, "compact, stopped")
+    }
+
     /// With Reduce Motion (the name's ending switches it on) nothing hops and the eyes stay still.
     @MainActor
     func testIslandReduceMotion() {
@@ -133,6 +166,10 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testCostMoving() { cost() }
+
+    /// With eyes that look around once a second, which the app has switched off (LiveFigure.eyesMove).
+    @MainActor
+    func testCostEyes() { cost("-kFigureEyes", "YES") }
 
     @MainActor
     private func cost(_ arguments: String...) {

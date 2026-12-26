@@ -106,8 +106,11 @@ struct LiveFigure: View {
     let drawing: FigureDrawing
     let news: FigureNews
     var size: CGFloat
-    /// Off where the figure is too small for it to be seen (the island's small circle).
-    var looksAround = true
+    /// Whether the eyes look around once a second while work runs. Off: it costs about a quarter more drawing while
+    /// nothing arrives, against the limit that a figure at rest costs what it did.
+    nonisolated static let eyesMove = false
+    /// Always off where the figure is too small for it to be seen (the island's small circle).
+    var looksAround = LiveFigure.eyesMove
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var alwaysOn
 
