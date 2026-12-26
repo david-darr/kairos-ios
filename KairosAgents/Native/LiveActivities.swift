@@ -190,6 +190,14 @@ final class LiveActivities {
         }
     }
 
+    #if DEBUG
+    /// For the checks: nothing of an earlier run is left on the island.
+    func clearAll() async {
+        for activity in Activity<KairosActivityAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+        running = [:]
+    }
+    #endif
+
     // MARK: Pieces
 
     private func activity(_ id: String) -> Activity<KairosActivityAttributes>? {

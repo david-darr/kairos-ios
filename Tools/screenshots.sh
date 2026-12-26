@@ -163,8 +163,10 @@ hangwatch() {
 }
 
 # AREA=chat-taps taps real controls in a chat (Tools/screens/ChatTapChecks.swift), one test at a time, each recorded.
-# TESTS="testA testB" runs only those.
-if [ "${AREA:-}" = "chat-taps" ]; then
+# TESTS="testA testB" runs only those. AREA=live-activity does the same with the real Live Activity (LiveActivityChecks.swift).
+if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
+  CHECKS=ChatTapChecks
+  [ "$AREA" = "live-activity" ] && CHECKS=LiveActivityChecks
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b
   xcodebuild build-for-testing -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
@@ -175,7 +177,7 @@ if [ "${AREA:-}" = "chat-taps" ]; then
   SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
   if [ "${EXPERIMENT:-}" = "true" ]; then echo "**An experiment: green means it ran to its end, not that the tests passed.**" >> "$SUMMARY"; fi
   printf '\n| Test | Result | |\n|---|---|---|\n' >> "$SUMMARY"
-  for name in ${TESTS:-$(grep -oE 'func test[A-Za-z0-9]+' Tools/screens/ChatTapChecks.swift | cut -d' ' -f2)}; do
+  for name in ${TESTS:-$(grep -oE 'func test[A-Za-z0-9]+' "Tools/screens/$CHECKS.swift" | cut -d' ' -f2)}; do
     case "$name" in *ReduceMotion) STILL=true ;; *) STILL=false ;; esac
     xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$STILL"
     # The same test named again keeps its own files.
@@ -185,7 +187,7 @@ if [ "${AREA:-}" = "chat-taps" ]; then
     hangwatch "$FILE" &
     WATCH=$!
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
-      -only-testing:"KairosIPadScreenshots/ChatTapChecks/$name" -destination "platform=iOS Simulator,id=$UDID" \
+      -only-testing:"KairosIPadScreenshots/$CHECKS/$name" -destination "platform=iOS Simulator,id=$UDID" \
       -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$OUT/$FILE.log" 2>&1; then
       echo "PASS $name"; echo "| $FILE | passed | |" >> "$SUMMARY"
     else

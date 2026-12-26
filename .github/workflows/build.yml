@@ -19,7 +19,7 @@ on:
         required: false
         default: ""
       tests:
-        description: "Area chat-taps only: the tests to run, by name with spaces. Empty for all."
+        description: "Areas chat-taps and live-activity only: the tests to run, by name with spaces. Empty for all."
         required: false
         default: ""
       device:
@@ -28,7 +28,7 @@ on:
         options: [both, iphone, ipad]
         default: both
       experiment:
-        description: "Area chat-taps only: a trial that is meant to fail or to provoke a fault. It ends green once every test ran; the summary says what failed. Never for a build that is to be merged."
+        description: "Areas chat-taps and live-activity only: a trial that is meant to fail or to provoke a fault. It ends green once every test ran; the summary says what failed. Never for a build that is to be merged."
         type: boolean
         default: false
 
@@ -60,7 +60,10 @@ jobs:
       - name: Generate the Xcode project
         run: |
           which xcodegen || brew install xcodegen
-          xcodegen generate
+          # The Live Activity checks need the widget extension, which only the full app has.
+          if [ "$AREA" = "live-activity" ]; then xcodegen generate --spec project-live.yml; else xcodegen generate; fi
+        env:
+          AREA: ${{ inputs.area }}
 
       - name: Build
         run: |
@@ -87,7 +90,7 @@ jobs:
           grep -E "warning:" build.log | sort -u | head -60 || true
 
       - name: Release build check (unsigned)
-        if: inputs.area != 'chat-taps'
+        if: inputs.area != 'chat-taps' && inputs.area != 'live-activity'
         run: |
           set -o pipefail
           if ! xcodebuild \

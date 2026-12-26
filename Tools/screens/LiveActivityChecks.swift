@@ -1,0 +1,109 @@
+import UIKit
+import XCTest
+
+/// The real Live Activity on the Home Screen, in the Dynamic Island and on the Lock Screen's list (run with
+/// AREA=live-activity; each test is recorded). The work is made up (Native/LiveFigureDemo.swift): the updates come at
+/// 3, 6, 9 and 12 seconds after the app left the screen, the end at 15.
+final class LiveActivityChecks: XCTestCase {
+    private let app = XCUIApplication()
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    @MainActor
+    private func start(_ arguments: String...) {
+        continueAfterFailure = false
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure"] + arguments
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 30), "No activity: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        sleep(1)
+        XCUIDevice.shared.press(.home)
+    }
+
+    /// Looks at one part of the screen for a while: when each look was, and how much it differs from the one before.
+    @MainActor
+    private func watch(_ part: CGRect, for seconds: TimeInterval, _ name: String) -> [(at: TimeInterval, moved: Double)] {
+        let began = Date()
+        var last: [UInt8]?, found: [(at: TimeInterval, moved: Double)] = []
+        while Date().timeIntervalSince(began) < seconds {
+            let at = Date().timeIntervalSince(began)
+            let now = Self.greys(XCUIScreen.main.screenshot().image, part)
+            if let last, last.count == now.count, !now.isEmpty {
+                let difference = zip(last, now).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+                found.append((at, Double(difference) / Double(now.count)))
+            }
+            last = now
+        }
+        print("MEASURED \(name): " + found.map { String(format: "%.1f:%.1f", $0.at, $0.moved) }.joined(separator: " "))
+        return found
+    }
+
+    private static func greys(_ image: UIImage, _ part: CGRect) -> [UInt8] {
+        let scale = image.scale
+        guard let cut = image.cgImage?.cropping(to: part.applying(CGAffineTransform(scaleX: scale, y: scale))) else { return [] }
+        var bytes = [UInt8](repeating: 0, count: cut.width * cut.height)
+        let drawn = bytes.withUnsafeMutableBytes { memory in
+            CGContext(data: memory.baseAddress, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+                .map { $0.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height)) } != nil
+        }
+        return drawn ? bytes : []
+    }
+
+    /// The face's side of the compact island, without the timer on the other side.
+    @MainActor
+    private var compactFace: CGRect {
+        let middle = springboard.frame.width / 2
+        return CGRect(x: middle - 116, y: 10, width: 52, height: 44)
+    }
+
+    @MainActor
+    func testIslandKipDone() {
+        start("-kFigure", "kip", "-kFigureEnd", "done")
+        _ = watch(compactFace, for: 19, "compact, Kip")
+    }
+
+    @MainActor
+    func testIslandBotFailed() {
+        start("-kFigure", "bot", "-kFigureEnd", "failed")
+        _ = watch(compactFace, for: 19, "compact, a bot")
+    }
+
+    @MainActor
+    func testIslandQuiet() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES")
+        sleep(3)
+        _ = watch(compactFace, for: 14, "compact, no update")
+    }
+
+    @MainActor
+    func testExpandedBotDone() {
+        start("-kFigure", "bot", "-kFigureEnd", "done")
+        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: springboard.frame.width / 2, dy: 32)).press(forDuration: 1.2)
+        _ = watch(CGRect(x: 14, y: 14, width: 90, height: 90), for: 17, "expanded, a bot")
+    }
+
+    @MainActor
+    func testLockCardKipFailed() { lockCard("kip", "failed") }
+
+    @MainActor
+    func testLockCardBotDone() { lockCard("bot", "done") }
+
+    @MainActor
+    func testCall() {
+        start("-kFigure", "call")
+        _ = watch(compactFace, for: 19, "compact, a call")
+    }
+
+    /// The list the Lock Screen shows, pulled down over the Home Screen.
+    @MainActor
+    private func lockCard(_ who: String, _ end: String) {
+        start("-kFigure", who, "-kFigureEnd", end)
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.005))
+        top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.9)))
+        let title = springboard.staticTexts["Bike shop launch"].firstMatch
+        let shown = title.waitForExistence(timeout: 3)
+        print("MEASURED title: \(shown ? "\(title.frame)" : "not found")")
+        let face = shown ? CGRect(x: max(0, title.frame.minX - 72), y: title.frame.midY - 44, width: 66, height: 72)
+            : CGRect(x: 16, y: springboard.frame.height - 260, width: 90, height: 160)
+        _ = watch(face, for: 15, "lock card, \(who)")
+    }
+}

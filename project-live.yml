@@ -1,0 +1,28 @@
+# The full app with its widget extension, plus the checks that watch the real Live Activity in the simulator
+# (Build workflow, area live-activity). The checks for everything else use project.yml.
+include:
+  - project-widgets.yml
+targets:
+  KairosIPadScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tools/screens/LiveActivityChecks.swift
+    dependencies:
+      - target: KairosAgents
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kairos-agents.mobile.ipadscreenshots
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  KairosIPadScreenshots:
+    build:
+      targets:
+        KairosAgents: [test]
+        KairosIPadScreenshots: [test]
+    test:
+      config: Debug
+      captureScreenshotsAutomatically: false
+      targets:
+        - KairosIPadScreenshots
