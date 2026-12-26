@@ -101,8 +101,7 @@ enum BotRoomFilesChecks {
             }),
             ("room.closed-nothing-stays", {
                 try await open(MadeUpRoom.on)
-                let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
-                try await ChatSpeedChecks.closes("a room", scene, rows: false) { AnyView(RoomScreen(roomID: room).environment(AppRouter()).environment(ChromeState())) }
+                try await ChatSpeedChecks.closes("a room", rows: false) { AnyView(RoomScreen(roomID: room).environment(AppRouter()).environment(ChromeState())) }
                 return "a room, opened three times"
             }),
             ("room-files.retry", {
