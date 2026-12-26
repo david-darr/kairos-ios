@@ -86,15 +86,15 @@ struct ActivityFace: View {
     var looksAround = true
 
     var body: some View {
-        let beat = state.beat(for: attributes.kind)
+        let news = state.news(for: attributes.kind)
         Group {
             if attributes.kind == .call {
                 LiveFigure(drawing: FigureDrawing(color: attributes.botColor, shape: attributes.botShape,
                                                   pose: state.mood == .offline ? .sleeping : .idle, stage: stage),
-                           beat: beat, size: size, looksAround: looksAround)
+                           news: news, size: size, looksAround: looksAround)
             } else {
                 MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: state.mood, size: size, stage: stage,
-                         island: true, showsMark: showsMark, glow: glow, beat: beat, looksAround: looksAround)
+                         island: true, showsMark: showsMark, glow: glow, news: news, looksAround: looksAround)
             }
         }
         .environment(\.colorScheme, .dark)

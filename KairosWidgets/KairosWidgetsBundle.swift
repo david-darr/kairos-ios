@@ -25,7 +25,7 @@ struct KairosWidgetsBundle: WidgetBundle {
 struct KairosLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KairosActivityAttributes.self) { context in
-            card(context)
+            ActivityLockView(attributes: context.attributes, state: shown(context))
                 .activityBackgroundTint(IslandInk.card.opacity(0.92))
                 .activitySystemActionForegroundColor(IslandInk.cream)
                 .widgetURL(context.attributes.url)
@@ -54,19 +54,6 @@ struct KairosLiveActivity: Widget {
             .widgetURL(context.attributes.url)
             .keylineTint(IslandInk.gold)
         }
-    }
-
-    @ViewBuilder
-    private func card(_ context: ActivityViewContext<KairosActivityAttributes>) -> some View {
-        #if DEBUG
-        if context.attributes.title == "probe" {
-            FigureProbe(n: context.state.stage)
-        } else {
-            ActivityLockView(attributes: context.attributes, state: shown(context))
-        }
-        #else
-        ActivityLockView(attributes: context.attributes, state: shown(context))
-        #endif
     }
 
     /// A stale activity says so instead of showing an old step as if it were current. A call is not: the phone

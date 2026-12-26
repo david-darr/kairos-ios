@@ -69,6 +69,8 @@ final class LiveActivities {
     func update(_ id: String, _ state: State) {
         guard let activity = activity(id) else { return }
         var state = state
+        let shown = activity.content.state
+        state.beat = state.isNews(after: shown) ? (shown.beat ?? 0) + 1 : shown.beat
         state.hello = nil
         // The step line moves on: the step it replaces stays, dimmed, above it.
         if let old = running[id], !old.step.isEmpty, old.step != state.step, state.phase == .running {
@@ -96,7 +98,8 @@ final class LiveActivities {
             // What it shows now: a push may have changed it since.
             var state = activity.content.state
             guard state.phase == .running else { continue }
-            state.hello = Int(Date().timeIntervalSince1970)
+            state.beat = (state.beat ?? 0) + 1
+            state.hello = true
             await activity.update(ActivityContent(state: state, staleDate: activity.content.staleDate,
                                                   relevanceScore: activity.content.relevanceScore))
         }

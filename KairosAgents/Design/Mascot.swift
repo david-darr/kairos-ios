@@ -38,6 +38,8 @@ struct Mascot: View {
     var part: MascotPart = .whole
     /// With a time, the eyes look around once a second, moved on by a timer text counting from it.
     var looksSince: Date? = nil
+    /// Degrees the gold point has gone around the body, beyond where its pose puts it.
+    var turned = 0.0
 
     @State private var eyesShut = false
     @State private var breathing = false
@@ -252,7 +254,7 @@ struct Mascot: View {
         .offset(x: pose == .sleeping ? -2 : 0, y: pose == .sleeping ? 10 : (bobbing ? -3 : 0))
         .scaleEffect(pose == .sleeping ? 0.75 : 1, anchor: pointSpot)
         .opacity(pose == .sleeping ? 0.5 : 1)
-        .rotationEffect(.degrees(pose == .thinking ? 40 + orbit : 0), anchor: middle)
+        .rotationEffect(.degrees((pose == .thinking ? 40 + orbit : 0) + turned), anchor: middle)
     }
 
     // MARK: Accessories
