@@ -247,6 +247,9 @@ nonisolated final class ChatThumbFetcher: NSObject, URLSessionDataDelegate, @unc
                 configuration.waitsForConnectivity = false
                 configuration.httpCookieStorage = nil
                 configuration.httpShouldSetCookies = false
+                #if DEBUG
+                MadeUpDesk.join(configuration)
+                #endif
                 let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                 let task = session.dataTask(with: request)
                 self.session = session

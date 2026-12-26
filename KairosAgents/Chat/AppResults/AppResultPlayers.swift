@@ -201,6 +201,9 @@ struct AppResultVideo: View {
                         AppResultVideoLayer(player: made)
                     } else if let poster {
                         Image(uiImage: poster).resizable().scaledToFit()
+                    } else if player.phase == .idle {
+                        // No still could be read (the file is large, say): the place says it is a video.
+                        Image(systemName: "film").font(.system(size: 26)).foregroundStyle(Color.white.opacity(0.35))
                     }
                     if player.phase == .fetching {
                         AppResultRing(turning: true).frame(width: 26, height: 26)
@@ -257,7 +260,7 @@ struct AppResultVideo: View {
                 return
             }
             guard opening?.plain != true, poster == nil, let thumbChat else { return }
-            poster = await ChatThumbLive.shared.thumbnail(for: item.file, chat: thumbChat)
+            poster = await ChatThumbLive.shared.thumbnail(for: item.file, chat: thumbChat, wide: true)
         }
         .onDisappear { player.free() }
     }

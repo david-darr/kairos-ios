@@ -146,10 +146,11 @@ final class ChatThumbLive {
     // MARK: A file
 
     /// The thumbnail of one file of a chat, or nil to keep the drawn card. Cancelled when the row leaves the screen.
-    func thumbnail(for file: ChatFile, chat: String) async -> UIImage? {
+    /// `wide`: a video's still as wide as the chat, not as a card.
+    func thumbnail(for file: ChatFile, chat: String, wide: Bool = false) async -> UIImage? {
         guard ChatThumbLive.wants(file), let plan = ChatThumbLive.plan(for: file.kind),
               let account = current(), let client = Connection.shared.client else { return nil }
-        let key = cacheKey(account, chat, file)
+        let key = cacheKey(account, chat, file) + (wide ? "|wide" : "")
         if let hit = pictures.object(forKey: key as NSString) { return hit }
         if blocked(key) { return nil }
         // The transcript knows the size of a file the person sent: over the cap there is nothing to ask.
@@ -180,7 +181,7 @@ final class ChatThumbLive {
             fail(key, permanent: false)
             return nil
         case .bytes(let data):
-            let image = await ChatThumbLive.render(data, name: file.name, kind: file.kind)
+            let image = await ChatThumbLive.render(data, name: file.name, kind: file.kind, wide: wide)
             guard !Task.isCancelled, ChatThumbAccount.key == account else { return nil }
             guard let image else {
                 fail(key, permanent: true)
@@ -213,9 +214,9 @@ final class ChatThumbLive {
 
     /// Write the bytes where the system can read them, ask the system for the first page or frame, and delete the
     /// copy at once. Runs off the main thread and stops when the row leaves the screen.
-    private static func render(_ data: Data, name: String, kind: ChatFile.Kind) async -> UIImage? {
+    private static func render(_ data: Data, name: String, kind: ChatFile.Kind, wide: Bool = false) async -> UIImage? {
         let work = Task.detached(priority: .utility) { () -> UIImage? in
-            await ChatThumbLive.draw(data, name: name, kind: kind)
+            await ChatThumbLive.draw(data, name: name, kind: kind, wide: wide)
         }
         return await withTaskCancellationHandler {
             await work.value
@@ -224,7 +225,7 @@ final class ChatThumbLive {
         }
     }
 
-    private nonisolated static func draw(_ data: Data, name: String, kind: ChatFile.Kind) async -> UIImage? {
+    private nonisolated static func draw(_ data: Data, name: String, kind: ChatFile.Kind, wide: Bool) async -> UIImage? {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-thumbs", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -246,7 +247,7 @@ final class ChatThumbLive {
             return nil
         }
         if Task.isCancelled { return nil }
-        if kind == .video { return await frame(of: url) }
+        if kind == .video { return await frame(of: url, wide ? CGSize(width: 1080, height: 1080) : CGSize(width: 472, height: 356)) }
         return await firstPage(of: url)
     }
 
@@ -263,10 +264,10 @@ final class ChatThumbLive {
     }
 
     /// The first frame of a video (or the one half a second in, when the first cannot be read).
-    private nonisolated static func frame(of url: URL) async -> UIImage? {
+    private nonisolated static func frame(of url: URL, _ size: CGSize) async -> UIImage? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 472, height: 356)
+        generator.maximumSize = size
         for seconds in [0.0, 0.5] {
             if Task.isCancelled { return nil }
             if let result = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) {
