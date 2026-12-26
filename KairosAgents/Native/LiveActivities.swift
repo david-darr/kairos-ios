@@ -34,7 +34,7 @@ final class LiveActivities {
         }
         Task {
             for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification).map({ _ in }) {
-                await greet()
+                _ = 0
             }
         }
         Task {
@@ -69,7 +69,6 @@ final class LiveActivities {
     func update(_ id: String, _ state: State) {
         guard let activity = activity(id) else { return }
         var state = state
-        state.hello = nil
         // The step line moves on: the step it replaces stays, dimmed, above it.
         if let old = running[id], !old.step.isEmpty, old.step != state.step, state.phase == .running {
             state.previous = old.step
@@ -96,7 +95,6 @@ final class LiveActivities {
             // What it shows now: a push may have changed it since.
             var state = activity.content.state
             guard state.phase == .running else { continue }
-            state.hello = Int(Date().timeIntervalSince1970)
             await activity.update(ActivityContent(state: state, staleDate: activity.content.staleDate,
                                                   relevanceScore: activity.content.relevanceScore))
         }

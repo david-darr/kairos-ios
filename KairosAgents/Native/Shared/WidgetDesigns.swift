@@ -10,8 +10,7 @@ import WidgetKit
 // One state language for every widget, Live Activity and island view: the bot's face changes expression,
 // a soft wash behind it takes the state's colour, a small mark names the state, and step lines move on.
 // WidgetKit animates these when a timeline entry or a Live Activity update changes them (two seconds at most);
-// nothing here loops. With Reduce Motion on, every change is a cross-fade. A Live Activity's figure has more to do:
-// see FigureMotion.swift.
+// nothing here loops. With Reduce Motion on, every change is a cross-fade.
 
 /// What a bot is doing, as every native surface shows it.
 nonisolated enum BotMood: String, CaseIterable, Hashable, Sendable {
@@ -103,21 +102,13 @@ struct MoodFace: View {
     /// The soft coloured glow behind the face. Off in the island's compact and minimal views: the system clips
     /// each to its own small box, so a glow wider than the face shows as a grey square.
     var glow = true
-    /// A Live Activity's figure moves with every update (`LiveFigure`); a widget's only changes its expression.
-    var beat: FigureBeat? = nil
-    var looksAround = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            if let beat {
-                LiveFigure(drawing: FigureDrawing(color: color, shape: shape, pose: MoodStyle.pose(mood), stage: stage),
-                           beat: beat, size: size, looksAround: looksAround)
-            } else {
-                Mascot(shape: MascotShape(rawValue: shape) ?? .round, colorHex: color, pose: MoodStyle.pose(mood), size: size, stage: stage)
-                    .id(mood)
-                    .transition(MoodStyle.swap(reduceMotion))
-            }
+            Mascot(shape: MascotShape(rawValue: shape) ?? .round, colorHex: color, pose: MoodStyle.pose(mood), size: size, stage: stage)
+                .id(mood)
+                .transition(MoodStyle.swap(reduceMotion))
         }
         .frame(width: size, height: size)
         .background {

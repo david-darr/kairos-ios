@@ -74,27 +74,28 @@ struct NativeControl<Label: View>: View {
 // MARK: - Small pieces
 
 /// The bot's own face, never redrawn: Kip or the bot's pastel and shape. For work it wears the state:
-/// its expression, a wash in the state's colour and a small mark, all of which ease to the next state. It moves with
-/// every update (FigureMotion.swift).
+/// its expression, a wash in the state's colour and a small mark, all of which ease to the next state.
 struct ActivityFace: View {
     let attributes: KairosActivityAttributes
-    let state: KairosActivityAttributes.ContentState
+    var mood: BotMood = .working
     var size: CGFloat
     var stage: Color = .black
     var showsMark = true
     var glow = true
-    var looksAround = true
 
     var body: some View {
-        let beat = state.beat(for: attributes.kind)
         Group {
             if attributes.kind == .call {
-                LiveFigure(drawing: FigureDrawing(color: attributes.botColor, shape: attributes.botShape,
-                                                  pose: state.mood == .offline ? .sleeping : .idle, stage: stage),
-                           beat: beat, size: size, looksAround: looksAround)
+                Mascot(
+                    shape: MascotShape(rawValue: attributes.botShape) ?? .round,
+                    colorHex: attributes.botColor,
+                    pose: mood == .offline ? .sleeping : .idle,
+                    size: size,
+                    stage: stage
+                )
             } else {
-                MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: state.mood, size: size, stage: stage,
-                         island: true, showsMark: showsMark, glow: glow, beat: beat, looksAround: looksAround)
+                MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: mood, size: size, stage: stage,
+                         island: true, showsMark: showsMark, glow: glow)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -397,68 +398,55 @@ struct ActivityLockView: View {
     var hidingTitles: Bool = NativeSettings.hidesTitles
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isEnded: Bool { state.phase.ended }
-
-    /// One face for all three layouts, so it moves from the last step into the end instead of being faded out and in.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: isEnded ? 12 : 14) {
-                ActivityFace(attributes: attributes, state: state, size: isEnded ? 38 : 52, stage: IslandInk.card)
-                if isEnded {
-                    ended.transition(.opacity)
-                } else if attributes.kind == .call {
-                    call.transition(.opacity)
-                } else {
-                    running.transition(.opacity)
-                }
-            }
-            if !isEnded, attributes.kind != .call { below.transition(.opacity) }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, isEnded ? 12 : 14)
-        .background(alignment: .bottom) {
-            // The wash takes the state's colour and eases to the next one.
-            if isEnded {
-                LinearGradient(colors: [endTint.opacity(0), endTint.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-                    .transition(.opacity)
-            } else if attributes.kind != .call {
-                LinearGradient(colors: [washTint.opacity(0), washTint.opacity(0.2)], startPoint: .top, endPoint: .bottom)
-                    .animation(MoodStyle.animation(reduceMotion), value: state.mood)
-                    .transition(.opacity)
+        Group {
+            if state.phase.ended {
+                ended.transition(.opacity)
+            } else if attributes.kind == .call {
+                call
+            } else {
+                running.transition(.opacity)
             }
         }
-        .animation(MoodStyle.animation(reduceMotion), value: isEnded)
+        .animation(MoodStyle.animation(reduceMotion), value: state.phase.ended)
         .environment(\.colorScheme, .dark)
     }
 
     private var running: some View {
-        HStack(alignment: .center, spacing: 14) {
-            ActivityTexts(attributes: attributes, state: state, hidingTitles: hidingTitles)
-            Spacer(minLength: 4)
-            ActivityFigure(attributes: attributes, state: state)
-        }
-    }
-
-    private var below: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Group {
-                if !attributes.stages.isEmpty {
-                    StageTrack(stages: attributes.stages, current: state.stage, progress: state.progress, phase: state.phase)
-                } else if let first = state.helpers.first {
-                    HStack(spacing: 6) {
-                        HelperChip(helper: first)
-                        if state.helpers.count > 1 {
-                            Text("+\(state.helpers.count - 1)").font(KFont.ui(12.5, .medium)).foregroundStyle(IslandInk.dim)
-                        }
-                    }
-                } else if let progress = state.progress {
-                    WorkBar(progress: progress)
-                } else {
-                    Text(attributes.kind.label).font(KFont.ui(12.5)).foregroundStyle(IslandInk.faint)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 14) {
+                ActivityFace(attributes: attributes, mood: state.mood, size: 52, stage: IslandInk.card)
+                ActivityTexts(attributes: attributes, state: state, hidingTitles: hidingTitles)
+                Spacer(minLength: 4)
+                ActivityFigure(attributes: attributes, state: state)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            StopButton(attributes: attributes, height: 32)
+            HStack(alignment: .center, spacing: 10) {
+                Group {
+                    if !attributes.stages.isEmpty {
+                        StageTrack(stages: attributes.stages, current: state.stage, progress: state.progress, phase: state.phase)
+                    } else if let first = state.helpers.first {
+                        HStack(spacing: 6) {
+                            HelperChip(helper: first)
+                            if state.helpers.count > 1 {
+                                Text("+\(state.helpers.count - 1)").font(KFont.ui(12.5, .medium)).foregroundStyle(IslandInk.dim)
+                            }
+                        }
+                    } else if let progress = state.progress {
+                        WorkBar(progress: progress)
+                    } else {
+                        Text(attributes.kind.label).font(KFont.ui(12.5)).foregroundStyle(IslandInk.faint)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                StopButton(attributes: attributes, height: 32)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(alignment: .bottom) {
+            // The wash takes the state's colour and eases to the next one.
+            LinearGradient(colors: [washTint.opacity(0), washTint.opacity(0.2)], startPoint: .top, endPoint: .bottom)
+                .animation(MoodStyle.animation(reduceMotion), value: state.mood)
         }
     }
 
@@ -466,6 +454,7 @@ struct ActivityLockView: View {
 
     private var call: some View {
         HStack(spacing: 14) {
+            ActivityFace(attributes: attributes, mood: state.mood, size: 52, stage: IslandInk.card)
             VStack(alignment: .leading, spacing: 2) {
                 Text(attributes.botName).font(KFont.display(28)).foregroundStyle(IslandInk.cream).lineLimit(1)
                 HStack(spacing: 6) {
@@ -482,10 +471,13 @@ struct ActivityLockView: View {
             RoundCallKey(action: .mute, symbol: state.muted ? "mic.slash.fill" : "mic.fill", label: state.muted ? "Unmute" : "Mute", on: state.muted, size: 44)
             RoundCallKey(action: .endCall, symbol: "phone.down.fill", label: "End call", red: true, size: 44)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private var ended: some View {
         HStack(spacing: 12) {
+            ActivityFace(attributes: attributes, mood: state.mood, size: 38, stage: IslandInk.card)
             Text(state.headline(for: attributes, hidingTitles: hidingTitles))
                 .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
                 .foregroundStyle(IslandInk.cream)
@@ -511,6 +503,11 @@ struct ActivityLockView: View {
                 }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(alignment: .bottom) {
+            LinearGradient(colors: [endTint.opacity(0), endTint.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+        }
     }
 
     private var endTint: Color {
@@ -530,10 +527,10 @@ struct IslandCompactLeading: View {
 
     var body: some View {
         // The system clips the leading side to its own box: no glow, and room on both sides for the face's
-        // antenna dot, which sits a little outside the face itself; above and below, room for a hop.
-        ActivityFace(attributes: attributes, state: state, size: 22, showsMark: false, glow: false)
+        // antenna dot, which sits a little outside the face itself.
+        ActivityFace(attributes: attributes, mood: state.mood, size: 22, showsMark: false, glow: false)
             .padding(.horizontal, 4)
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
     }
 }
 
@@ -578,7 +575,7 @@ struct IslandMinimal: View {
             if attributes.kind != .call, !state.phase.ended {
                 ProgressRing(progress: state.progress ?? stageProgress, color: MoodStyle.tint(state.mood, island: true), lineWidth: 2)
             }
-            ActivityFace(attributes: attributes, state: state, size: 16, showsMark: false, glow: false, looksAround: false)
+            ActivityFace(attributes: attributes, mood: state.mood, size: 16, showsMark: false, glow: false)
         }
         .frame(width: 24, height: 24)
         .accessibilityElement()
@@ -597,7 +594,7 @@ struct IslandExpandedLeading: View {
     let state: KairosActivityAttributes.ContentState
 
     var body: some View {
-        ActivityFace(attributes: attributes, state: state, size: 46)
+        ActivityFace(attributes: attributes, mood: state.mood, size: 46)
             .padding(.leading, 4)
             .padding(.top, 2)
     }
