@@ -113,12 +113,6 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(compactFace, for: 19, "compact, a bot")
     }
 
-    @MainActor
-    func testIslandKipStopped() {
-        start("-kFigure", "kip", "-kFigureEnd", "stopped")
-        _ = watch(compactFace, for: 19, "compact, stopped")
-    }
-
     /// With Reduce Motion (the name's ending switches it on) nothing hops and the eyes stay still.
     @MainActor
     func testIslandReduceMotion() {
@@ -149,6 +143,10 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testLockCardKipFailed() { lockCard("kip", "failed") }
+
+    /// An end is only seen here: iOS takes the activity out of the island at once.
+    @MainActor
+    func testLockCardKipStopped() { lockCard("kip", "stopped") }
 
     @MainActor
     func testLockCardBotDone() { lockCard("bot", "done") }
