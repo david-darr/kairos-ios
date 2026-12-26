@@ -33,10 +33,8 @@ nonisolated struct FigureMove: Equatable, Sendable {
 
     /// A new step, or a call's own changes: a small hop, and the gold point goes once around the body.
     static let step = FigureMove(rise: 0.13)
-    /// It needs the person: two high hops.
+    /// It needs the person: two high hops. The same when the answer came and it goes back to work.
     static let needsYou = FigureMove(rise: 0.24, times: 2, lasts: 1.6)
-    /// The answer came, back to work: a nod.
-    static let nod = FigureMove(rise: -0.08, times: 2, lasts: 1.3)
     /// Done: hops in a loop to both sides.
     static let done = FigureMove(rise: 0.2, across: 0.1, times: 2, lasts: 1.7)
     /// Could not finish: shakes its head.
@@ -45,7 +43,7 @@ nonisolated struct FigureMove: Equatable, Sendable {
     static let stopped = FigureMove(rise: -0.1, lasts: 1.2)
 
     static let all: [(String, FigureMove)] = [
-        ("step", step), ("needs you", needsYou), ("nod", nod), ("done", done), ("failed", failed), ("stopped", stopped),
+        ("step", step), ("needs you", needsYou), ("done", done), ("failed", failed), ("stopped", stopped),
     ]
 
     /// Where it is after a share of one turn, as `FigureLoop` puts it together.
@@ -56,6 +54,7 @@ nonisolated struct FigureMove: Equatable, Sendable {
 }
 
 /// What the figure is to do with this update. Each kind of news turns something over; the move beside it is played then.
+/// iOS slides the size of a move from the old picture's to the new one's while it plays, so each is there beforehand.
 nonisolated struct FigureNews: Equatable, Sendable {
     /// Every other step the phone sent. No desktop push carries steps.
     var step = false
@@ -67,6 +66,10 @@ nonisolated struct FigureNews: Equatable, Sendable {
     var lasts = FigureMove.step.lasts
     /// Set while work runs: the eyes look around on this timer. nil: they stay.
     var since: Date?
+
+    /// What sets the move off. iOS keeps an animation's own time only for a plain number or a yes or no: with this whole
+    /// value it falls back to half a second.
+    var key: Int { (step ? 1 : 0) + (waiting ? 2 : 0) + (ended ? 4 : 0) }
 }
 
 extension KairosActivityAttributes.ContentState {
@@ -75,8 +78,9 @@ extension KairosActivityAttributes.ContentState {
         switch phase {
         case .running:
             news.since = stale == true && kind != .call ? nil : startedAt
-            news.wait = .nod
-        case .waiting: news.lasts = FigureMove.needsYou.lasts
+            // Without a step of the phone's own this can only be the way back from a wait.
+            if beat == nil { news.lasts = news.wait.lasts }
+        case .waiting: news.lasts = news.wait.lasts
         case .done: news.end = .done
         case .failed: news.end = .failed
         case .stopped: news.end = .stopped
@@ -114,14 +118,14 @@ struct LiveFigure: View {
             drawing.eyes(size, since: still ? nil : since)
         }
         // Another expression is there quickly, however long the move takes.
-        .animation(still ? nil : .easeOut(duration: 0.2), value: drawing.pose)
+        .animation(still ? nil : .easeOut(duration: 0.2), value: drawing.pose.rawValue)
         // One picture from here on, or the eyes stay behind when they change while the body hops.
         .geometryGroup()
         .compositingGroup()
         .modifier(FigureLoop(on: news.step && !still, move: .step, size: size))
         .modifier(FigureLoop(on: news.waiting && !still, move: news.wait, size: size))
         .modifier(FigureLoop(on: news.ended && !still, move: news.end, size: size))
-        .animation(still ? nil : .easeInOut(duration: news.lasts), value: news)
+        .animation(still ? nil : .easeInOut(duration: news.lasts), value: news.key)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -133,7 +137,7 @@ struct LiveFigure: View {
 /// Goes around when `on` turns over, and is back at the same place. To turn about a point above and turn back about its
 /// own middle takes a figure around a circle upright; a second circle the other way round leaves of the two only the way
 /// up, or only the way across, by how large each is.
-struct FigureLoop: ViewModifier {
+private struct FigureLoop: ViewModifier {
     let on: Bool
     let move: FigureMove
     let size: CGFloat

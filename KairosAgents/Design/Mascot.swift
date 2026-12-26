@@ -6,7 +6,7 @@ nonisolated enum MascotShape: String, Hashable, Sendable, CaseIterable {
     case round, squircle, tall, dome, wide, hex, scallop, ghost
 }
 nonisolated enum MascotAccessory: String, Hashable, Sendable { case none, laurel, spectacles, quill, rays, scarf }
-enum MascotPose { case idle, thinking, needs, sleeping }
+enum MascotPose: Int { case idle, thinking, needs, sleeping }
 /// The whole mascot, or its two layers apart (they lie exactly on each other).
 enum MascotPart { case whole, body, eyes }
 
