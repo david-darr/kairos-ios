@@ -60,7 +60,9 @@ struct AppResultView: View {
     @State private var sharing: AppResultShare?
     @State private var saving = false
     @State private var notice: String?
-    @State private var leaving = false
+    /// How often it was asked to open the app's page. The question is only there once it was: SwiftUI works a dialog out
+    /// again for every frame of a scroll, for each result of the chat.
+    @State private var asked = 0
 
     var body: some View {
         let layout = result.layout
@@ -94,8 +96,8 @@ struct AppResultView: View {
             if live, let words = result.announcement(after: before) { AccessibilityNotification.Announcement(words).post() }
         }
         .sheet(item: $sharing) { FilesShareSheet(urls: [$0.url]).presentationDetents([.medium, .large]) }
-        .confirmationDialog(result.link?.host().map { "Open \($0)?" } ?? "", isPresented: $leaving, titleVisibility: .visible) {
-            Button("Open in \(result.appName)") { leave() }
+        .background {
+            if asked > 0 { AppResultAsk(asked: asked, host: result.link?.host() ?? "", app: result.appName) { leave() } }
         }
     }
 
@@ -236,7 +238,7 @@ struct AppResultView: View {
             } else {
                 words(item).accessibilityElement(children: .combine)
                 if item.refused, result.link != nil {
-                    Button { leaving = true } label: {
+                    Button { asked += 1 } label: {
                         Text(verbatim: "Open in \(result.appName)")
                             .font(KFont.ui(14, .medium, relativeTo: .footnote))
                             .foregroundStyle(Palette.ink)
@@ -324,6 +326,23 @@ struct AppResultView: View {
 
     private func leave() {
         if let link = result.link { UIApplication.shared.open(link) }
+    }
+}
+
+/// "Open pixel.example?", each time it is asked.
+private struct AppResultAsk: View {
+    let asked: Int
+    let host: String
+    let app: String
+    let leave: () -> Void
+    @State private var shown = false
+
+    var body: some View {
+        Color.clear
+            .confirmationDialog("Open \(host)?", isPresented: $shown, titleVisibility: .visible) {
+                Button("Open in \(app)") { leave() }
+            }
+            .onChange(of: asked, initial: true) { shown = true }
     }
 }
 

@@ -2367,6 +2367,11 @@ extension ChatTapChecks {
         XCTAssertTrue(app.staticTexts["Open pixel.example?"].waitForExistence(timeout: 5), "It does not say where it goes")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         sleep(1)
+        XCTAssertFalse(app.staticTexts["Open pixel.example?"].exists, "The question stays")
+        app.buttons["Open in Pixel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Open pixel.example?"].waitForExistence(timeout: 5), "It cannot be asked again")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(1)
 
         // The tune: nothing plays before it is pressed, and its time moves on.
         let tune = app.buttons["Play Market tune.wav"].firstMatch
@@ -2411,6 +2416,13 @@ extension ChatTapChecks {
         XCTAssertFalse(app.buttons["Play Slow snow.mp4"].exists || app.buttons["Picture 1: Winter market 1.png"].exists, "Shown with the switch off")
     }
 
+    /// Swipes at a fixed place: looking for the list before each would make the app read out its whole screen each time.
+    @MainActor
+    private func fling(_ times: Int, up: Bool) {
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)), low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.75))
+        for _ in 0..<times { (up ? low : high).press(forDuration: 0.02, thenDragTo: up ? high : low, withVelocity: .fast, thenHoldForDuration: 0) }
+    }
+
     /// What it uses: a chat of thirty replies with ninety posters, ten clips and ten tunes, with the switch off and on in
     /// turn, and a chat as long with words only (the switch off makes the same chat a quarter as long, so it cannot be
     /// compared while scrolling). Opened, scrolled to its top and back, left alone for 20 s, and closed.
@@ -2436,8 +2448,8 @@ extension ChatTapChecks {
                     return found
                 }
                 let opened = measure("opened")
-                for _ in 0..<14 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
-                for _ in 0..<14 { app.scrollViews.firstMatch.swipeUp(velocity: .fast) }
+                fling(14, up: false)
+                fling(14, up: true)
                 sleep(2)
                 let scrolled = measure("scrolled")
                 sleep(20)
@@ -2476,7 +2488,7 @@ extension ChatTapChecks {
             openAppResults(on, chat: "chat.app-results-\(chat)", ["-kCost", "YES"])
             sleep(3)
             mark("sample \(name)", 1)
-            for _ in 0..<14 { app.scrollViews.firstMatch.swipeDown(velocity: .fast) }
+            fling(14, up: false)
             sleep(20)
         }
         openAppResults(true, chat: "chat.app-results-long", ["-kCost", "YES"])
