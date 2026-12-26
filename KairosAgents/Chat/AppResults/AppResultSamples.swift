@@ -280,6 +280,7 @@ struct AppResultChat: View {
 
     /// Opened and closed five times more; then the memory iOS counts, with the chat closed.
     private func five() async {
+        line = "opening"
         for _ in 1...5 {
             shown = true
             try? await Task.sleep(for: .seconds(1.5))

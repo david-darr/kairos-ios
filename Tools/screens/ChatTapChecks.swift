@@ -2469,12 +2469,13 @@ extension ChatTapChecks {
 
     /// The same chat opened and closed 65 times, the switch off and on in turn, five rounds: the memory iOS counts before any
     /// opening and after each five. The start is after the first five: what iOS and the app load once is
-    /// no leak. In the first round the app's own objects are listed at 5, 35 and 65 (Tools/screenshots.sh, "MARK memory").
+    /// no leak. In a sixth round the app's
+    /// own objects are listed after each five (Tools/screenshots.sh, "MARK memory"); that disturbs the numbers, so it does not count.
     /// The limits are worked out over all rounds by the reader; here only what may never be: a picture or player left.
     @MainActor
     func testAppResultsMemoryProfile() {
         continueAfterFailure = false
-        for round in 1...5 {
+        for round in 1...6 {
             for on in round % 2 == 1 ? [false, true] : [true, false] {
                 let name = on ? "on" : "off"
                 app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-long", "-kMadeUpDesk", "YES",
@@ -2491,9 +2492,11 @@ extension ChatTapChecks {
                 note()
                 for times in stride(from: 5, through: 65, by: 5) {
                     button.tap()
+                    // A tap a busy Mac did not deliver: once more.
+                    if !says(line, "label == 'opening' OR label BEGINSWITH 'opened \(times) '", 8) { button.tap() }
                     XCTAssertTrue(says(line, "label BEGINSWITH 'opened \(times) '", 90), "It did not end: \(line.label)")
                     note()
-                    if round == 1, [5, 35, 65].contains(times) { XCTContext.runActivity(named: "MARK memory \(name)-\(times)") { _ in sleep(25) } }
+                    if round == 6 { XCTContext.runActivity(named: "MARK memory \(name)-\(times)") { _ in sleep(25) } }
                 }
                 print("MEASURED memory round \(round) \(name): \(found.joined(separator: " "))")
             }
