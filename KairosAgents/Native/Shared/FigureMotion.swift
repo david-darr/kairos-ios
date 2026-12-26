@@ -157,7 +157,7 @@ struct LiveFigure: View {
 }
 
 /// Takes the figure to its other resting place when `on` turns over, by way of the move. Without a move it is just there.
-private struct FigureKick: ViewModifier {
+struct FigureKick: ViewModifier {
     let on: Bool
     let move: FigureMove?
     let size: CGFloat

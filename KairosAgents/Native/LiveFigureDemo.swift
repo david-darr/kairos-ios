@@ -31,6 +31,7 @@ struct LiveFigurePage: View {
             attributes.botColor = NativeSample.quillColor
             attributes.botShape = MascotShape.ghost.rawValue
         }
+        if who == "probe" { attributes.title = "probe" }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
         while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
@@ -50,7 +51,11 @@ struct LiveFigurePage: View {
             change(&state)
             live.update(attributes.id, state)
         }
-        if who == "call" {
+        if who == "probe" {
+            try? await Task.sleep(for: .seconds(4))
+            for _ in 0..<7 { await send { $0.stage += 1 } }
+            return
+        } else if who == "call" {
             await send { $0.step = "Kip is speaking" }
             await send { $0.step = "Listening" }
             await send { $0.muted = true }
