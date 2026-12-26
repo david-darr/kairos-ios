@@ -13,6 +13,11 @@ final class LiveActivityChecks: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure"] + arguments
         app.launch()
+        // After an earlier check iOS may bring the app back by itself, without its arguments: once more then.
+        if !app.staticTexts["Ready"].waitForExistence(timeout: 15) {
+            app.terminate()
+            app.launch()
+        }
         XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 30), "No activity: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
         sleep(1)
         XCUIDevice.shared.press(.home)
@@ -99,6 +104,14 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(CGRect(x: 14, y: 14, width: 90, height: 90), for: 17, "expanded, a bot")
     }
 
+    /// Which ways of moving a view iOS plays (FigureProbe.swift). To be looked at in the recording.
+    @MainActor
+    func testProbe() {
+        start("-kFigure", "probe")
+        pullDown()
+        sleep(20)
+    }
+
     @MainActor
     func testLockCardKipFailed() { lockCard("kip", "failed") }
 
@@ -111,12 +124,17 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(compactFace, for: 19, "compact, a call")
     }
 
+    @MainActor
+    private func pullDown() {
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.005))
+        top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.9)))
+    }
+
     /// The list the Lock Screen shows, pulled down over the Home Screen.
     @MainActor
     private func lockCard(_ who: String, _ end: String) {
         start("-kFigure", who, "-kFigureEnd", end)
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.005))
-        top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.9)))
+        pullDown()
         let title = springboard.staticTexts["Bike shop launch"].firstMatch
         let shown = title.waitForExistence(timeout: 3)
         print("MEASURED title: \(shown ? "\(title.frame)" : "not found")")
