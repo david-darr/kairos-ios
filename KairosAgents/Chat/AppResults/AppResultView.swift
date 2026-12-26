@@ -67,7 +67,8 @@ struct AppResultView: View {
     /// again for every frame of a scroll, for each result of the chat.
     @State private var asked = 0
 
-    private var near: Bool { fixed ?? here }
+    private var near: Bool { AppResultTrial.no == "near" ? false : fixed ?? here }
+    private var plays: Bool { near && AppResultTrial.no != "media" }
 
     init(result: AppResult, live: Bool, files: AppResultFiles, thumbChat: String?, open: @escaping (ChatFile) -> Void, fixed: Bool? = nil) {
         self.result = result
@@ -88,7 +89,7 @@ struct AppResultView: View {
                 let shape = self.shape(item) ?? 16.0 / 9
                 if item.empty {
                     AppResultFrame(shape: shape) { AppResultEmpty() }
-                } else if near {
+                } else if plays {
                     AppResultVideo(item: item, shape: shape, files: files, thumbChat: thumbChat, open: open, learned: { learn(item, $0) }) { chosen = item.key }
                 } else {
                     AppResultFrame(shape: shape, under: AppResultVideo.controls) { place(Palette.surfaceRaised) }
@@ -96,7 +97,7 @@ struct AppResultView: View {
             }
             if let bar = result.counted { AppResultBar(part: bar.part) }
             ForEach(layout.sounds) { item in
-                if near {
+                if plays {
                     AppResultSound(item: item, files: files) { chosen = item.key }
                 } else {
                     place(Palette.surface).frame(height: AppResultSound.height)
@@ -440,7 +441,7 @@ struct AppResultPicture: View {
     }
 
     private func read() async {
-        guard opening?.plain != true, image == nil || shown != item.url else { return }
+        guard AppResultTrial.no != "pictures", opening?.plain != true, image == nil || shown != item.url else { return }
         let reading = item.url, pixels = Int(side * scale)
         do {
             let url = try await files.url(item.file)
@@ -463,6 +464,7 @@ struct AppResultPicture: View {
         #if DEBUG
         Self.held += (next == nil ? 0 : 1) - (image == nil ? 0 : 1)
         #endif
+        if next != nil { AppResultTrial.note("picture") }
         image = next
     }
 }
@@ -663,11 +665,58 @@ private struct AppResultNear: ViewModifier {
             } action: { close = $0 }
             .onAppear { here = true }
             .onDisappear { here = false }
-            .onChange(of: close && here) { _, now in if !now { near = false } }
+            .onChange(of: close && here) { _, now in
+                if !now {
+                    if near { AppResultTrial.note("out") }
+                    near = false
+                }
+            }
             .task(id: close && here) {
                 guard close, here, !near else { return }
                 try? await Task.sleep(for: .milliseconds(100))
-                if !Task.isCancelled { near = true }
+                if AppResultTrial.no == "rush" { await AppResultTurn.next() }
+                if !Task.isCancelled {
+                    AppResultTrial.note("in")
+                    near = true
+                }
             }
+    }
+}
+
+/// Trial only, never merged: one part switched off (`-kNo near|pictures|media`, or `rush` for the repair), and what happened between two frames.
+@MainActor
+enum AppResultTrial {
+    static let no = UserDefaults.standard.string(forKey: "kNo") ?? ""
+    static var now: [String: Int] = [:]
+    static func note(_ what: String) { now[what, default: 0] += 1 }
+}
+
+/// How fast the chat moves, in points a second.
+@MainActor
+enum ChatPace {
+    private static var place = 0.0, at = 0.0, pace = 0.0
+
+    static func moved(to next: Double) {
+        let now = CACurrentMediaTime(), gone = now - at
+        if gone > 0.001 {
+            pace = gone < 0.25 ? abs(next - place) / gone : 0
+            (place, at) = (next, now)
+        }
+    }
+
+    static var slow: Bool { CACurrentMediaTime() - at > 0.12 || pace < 900 }
+}
+
+/// One card after the other, and none while the chat flies past.
+@MainActor
+enum AppResultTurn {
+    private static var last = 0.0
+
+    static func next() async {
+        while !Task.isCancelled {
+            let now = CACurrentMediaTime()
+            if ChatPace.slow, now - last >= 0.05 { last = now; return }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
     }
 }

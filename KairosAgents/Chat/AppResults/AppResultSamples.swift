@@ -330,15 +330,18 @@ struct AppResultChat: View {
 private final class AppResultFrames: NSObject {
     private var link: CADisplayLink?
     private var last = 0.0, late = 0, worst = 0.0
+    private var why: [String: Int] = [:], all: [String: Int] = [:], sum = 0.0
 
     /// Starts watching, or stops and says what it saw.
     func turn() -> String {
         if let link {
             link.invalidate()
             self.link = nil
-            return "late \(late) longest \(Int(worst * 1000))"
+            func words(_ d: [String: Int]) -> String { d.isEmpty ? "-" : d.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",") }
+            return "late \(late) longest \(Int(worst * 1000)) sum \(Int(sum * 1000)) why \(words(why)) all \(words(all))"
         }
-        (last, late, worst) = (0, 0, 0)
+        (last, late, worst, sum) = (0, 0, 0, 0)
+        (why, all, AppResultTrial.now) = ([:], [:], [:])
         let made = CADisplayLink(target: self, selector: #selector(tick))
         made.add(to: .main, forMode: .common)
         link = made
@@ -349,8 +352,15 @@ private final class AppResultFrames: NSObject {
         let now = CACurrentMediaTime()
         if last > 0 {
             worst = max(worst, now - last)
-            if now - last > 0.05 { late += 1 }
+            let what = AppResultTrial.now
+            if !what.isEmpty { all.merge(what) { $0 + $1 } }
+            if now - last > 0.05 {
+                late += 1
+                sum += now - last
+                why[what.isEmpty ? "none" : what.keys.sorted().joined(separator: "+"), default: 0] += 1
+            }
         }
+        AppResultTrial.now = [:]
         last = now
     }
 }

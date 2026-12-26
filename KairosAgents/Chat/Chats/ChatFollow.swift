@@ -441,6 +441,7 @@ private struct ChatFollowModifier: ViewModifier {
                       offset: geometry.contentOffset.y.rounded(),
                       top: (geometry.contentOffset.y + geometry.contentInsets.top).rounded())
             } action: { old, new in
+                ChatPace.moved(to: new.offset)
                 follow.moved(from: old, to: new, proxy)
             }
             .onChange(of: stamp, initial: true) {

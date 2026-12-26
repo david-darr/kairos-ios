@@ -2473,6 +2473,31 @@ extension ChatTapChecks {
         }
     }
 
+    /// Trial only: what makes frames late. The whole of it, one part off at a time, words only, and the repair, in turn.
+    @MainActor
+    func testAppResultsLate() {
+        let kinds = [("words", ""), ("on", ""), ("no-near", "near"), ("no-pictures", "pictures"), ("no-media", "media"), ("turns", "rush")]
+        for round in 1...5 {
+            for index in 0..<kinds.count {
+                let (name, no) = kinds[(index + round) % kinds.count]
+                openAppResults(name != "words", chat: "chat.app-results-\(name == "words" ? "words" : "long")", ["-kCost", "YES"] + (no.isEmpty ? [] : ["-kNo", no]))
+                sleep(3)
+                let line = app.staticTexts["cost"].firstMatch
+                for what in ["opened", "scrolled"] {
+                    if what == "scrolled" {
+                        fling(14, up: false)
+                        fling(14, up: true)
+                        sleep(2)
+                    }
+                    app.buttons["Measure"].firstMatch.tap()
+                    XCTAssertTrue(says(line, "label BEGINSWITH 'cpu'", 8), "Nothing was measured: \(line.label)")
+                    sleep(1)
+                    print("MEASURED round \(round) \(name) \(what): \(line.label)")
+                }
+            }
+        }
+    }
+
     /// The same chat opened and closed 65 times, the switch off and on in turn, five rounds: the memory iOS counts before any
     /// opening and after each five. The start is after the first five: what iOS and the app load once is
     /// no leak. In a sixth round the app's

@@ -272,6 +272,7 @@ struct AppResultVideo: View {
         .task(id: "\(item.url) \(opening?.plain == true)") {
             guard opening?.plain != true, poster == nil, let thumbChat else { return }
             poster = await ChatThumbLive.shared.thumbnail(for: item.file, chat: thumbChat, wide: true)
+            AppResultTrial.note("poster")
             if let size = poster?.size, size.height > 0 { learned(size.width / size.height) }
         }
         .onAppear { player.recall(item.key, files) }
@@ -420,6 +421,7 @@ struct AppResultSound: View {
             // Small enough to read for its wave, or here already because it was played.
             guard player.phase == .ready || (item.size.map { $0 <= Self.waveSize } ?? false) || FileCache.placed(file) != nil else { return }
             wave = await AppResultWave.of(file, files)
+            AppResultTrial.note("wave")
         }
         .onAppear { player.recall(item.key, files) }
         .onDisappear { player.leave(item.key, files) }
