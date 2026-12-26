@@ -90,6 +90,7 @@ enum LiveFigureChecks {
                         try expect(abs(x - told.across) < 0.001 && abs(up - told.up) < 0.001, "\(name) is at \(x), \(up), not at \(told)")
                         far = max(far, abs(x), abs(up))
                     }
+                    try expect(move.rise <= 0.13, "\(name) rises \(move.rise): the island cuts its head off")
                     let last = move.place(at: 1)
                     try expect(abs(last.across) < 0.001 && abs(last.up) < 0.001, "\(name) does not come back")
                     try expect(far >= 0.06 && far <= 0.25, "\(name) goes \(far): not seen, or out of the island")

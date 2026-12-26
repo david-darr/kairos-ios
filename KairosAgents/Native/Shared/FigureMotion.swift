@@ -32,11 +32,11 @@ nonisolated struct FigureMove: Equatable, Sendable {
     var lasts = 0.8
 
     /// A new step, or a call's own changes: a small hop, and the gold point goes once around the body.
-    static let step = FigureMove(rise: 0.13)
-    /// It needs the person: two high hops. The same when the answer came and it goes back to work.
-    static let needsYou = FigureMove(rise: 0.24, times: 2, lasts: 1.6)
+    static let step = FigureMove(rise: 0.09)
+    /// It needs the person: two hops, as high as the island lets a head go before it cuts it off. The same when the answer came and it goes back to work.
+    static let needsYou = FigureMove(rise: 0.13, times: 2, lasts: 1.6)
     /// Done: hops in a loop to both sides.
-    static let done = FigureMove(rise: 0.2, across: 0.1, times: 2, lasts: 1.7)
+    static let done = FigureMove(rise: 0.13, across: 0.1, times: 2, lasts: 1.7)
     /// Could not finish: shakes its head.
     static let failed = FigureMove(across: 0.09, times: 3, lasts: 1.7)
     /// Stopped: sinks once and comes back slowly.
