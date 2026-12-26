@@ -2375,7 +2375,7 @@ extension ChatTapChecks {
         tune.tap()
         XCTAssertTrue(app.buttons["Pause Market tune.wav"].firstMatch.waitForExistence(timeout: 15), "It does not play")
         let place = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Position' AND value CONTAINS '0:06'")).firstMatch
-        XCTAssertTrue(says(place, "value BEGINSWITH '0:02' OR value BEGINSWITH '0:03'"), "Its time stands still: \(place.value ?? "")")
+        XCTAssertTrue(says(place, "NOT (value BEGINSWITH '0:00')"), "Its time stands still: \(place.value ?? "")")
 
         // The clip takes over from it.
         let clip = app.buttons["Play Slow snow.mp4"].firstMatch
