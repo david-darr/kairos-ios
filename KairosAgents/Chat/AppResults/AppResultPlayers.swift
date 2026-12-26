@@ -460,7 +460,7 @@ private struct AppResultBars: View {
     var body: some View {
         Canvas { context, size in
             let count = max(1, Int((size.width + 3) / 6))
-            let quiet = context.resolve(Palette.ink.opacity(0.26)), gold = context.resolve(Palette.gold)
+            let quiet = context.resolve(.color(Palette.ink.opacity(0.26))), gold = context.resolve(.color(Palette.gold))
             for bar in 0..<count {
                 // As many as fit, each the highest of the ones it stands for.
                 let from = bar * heights.count / count, to = max(from + 1, (bar + 1) * heights.count / count)
