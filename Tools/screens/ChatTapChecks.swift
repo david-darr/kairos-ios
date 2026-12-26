@@ -2281,6 +2281,7 @@ extension ChatTapChecks {
     /// A chat, a bot's chat and a room, each opened three times: their screens are let go.
     @MainActor
     func testNothingStaysOfAClosedChat() {
+        continueAfterFailure = true
         allPass("chat.speed-checks")
         allPass("bots.room-files-checks", desk: true)
     }

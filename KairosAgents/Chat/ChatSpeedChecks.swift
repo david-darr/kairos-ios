@@ -59,19 +59,21 @@ enum ChatSpeedChecks {
     /// Opens a conversation three times and expects that nothing of its screen is kept once it is closed.
     static func closes(_ what: String, rows: Bool = true, _ screen: () -> AnyView) async throws {
         let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
-        let before = ChatRowCount.places
+        // One of an earlier check may still be closing: counted from there, it would hide what opens and what stays.
+        try expect(await waitUntil(8) { ChatRowCount.places == 0 }, "\(ChatRowCount.places) screens were still there before \(what) was opened")
         for _ in 1...3 {
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .normal - 1
             window.rootViewController = UIHostingController(rootView: screen())
             window.isHidden = false
-            let opened = await waitUntil(8) { ChatRowCount.places > before && (!rows || ChatRowCount.alive > 0) }
+            let opened = await waitUntil(8) { ChatRowCount.places > 0 && (!rows || ChatRowCount.alive > 0) }
+            let seen = "\(ChatRowCount.places) screens, \(ChatRowCount.alive) rows"
             try? await Task.sleep(for: .milliseconds(800))
             window.isHidden = true
             window.rootViewController = nil
-            try expect(opened, "\(what) was not drawn")
+            try expect(opened, "\(what) was not drawn: \(seen)")
         }
-        try expect(await waitUntil(8) { ChatRowCount.places <= before }, "\(ChatRowCount.places - before) screens of \(what) stayed after 3 were closed")
+        try expect(await waitUntil(8) { ChatRowCount.places == 0 }, "\(ChatRowCount.places) screens of \(what) stayed after 3 were closed")
     }
 
     static func run() async -> [CheckOutcome] {
