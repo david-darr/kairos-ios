@@ -141,12 +141,12 @@ final class AppResultPlayer {
         clock = made.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, self.playing, time.seconds.isFinite else { return }
-                self.at = min(time.seconds, max(self.total, time.seconds))
+                self.at = self.total > 0 ? min(time.seconds, self.total) : time.seconds
             }
         }
         // Headphones taken out, another app's sound, a call: the button follows what is.
         rate = made.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] _, _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, let player = self.player, self.playing, player.timeControlStatus == .paused else { return }
                 self.playing = false
             }
