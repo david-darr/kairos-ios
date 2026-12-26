@@ -5,12 +5,12 @@ import SwiftUI
 /// (scripts/test_chat_app_result.cjs), then how records arrive.
 @MainActor
 enum AppResultChecks {
-    private static func one(_ extra: [String: Any] = [:]) throws -> AppResult {
+    private nonisolated static func one(_ extra: [String: Any] = [:]) throws -> AppResult {
         guard let made = AppResultSamples.list([AppResultSamples.record("ar_1", extra)]).first else { throw CheckFailed("not read") }
         return made
     }
 
-    private static func file(_ number: Int, _ extra: [String: Any] = [:]) -> [String: Any] {
+    private nonisolated static func file(_ number: Int, _ extra: [String: Any] = [:]) -> [String: Any] {
         AppResultSamples.media("f\(number)", "image", "Poster \(number).png", size: 2048, extra)
     }
 
