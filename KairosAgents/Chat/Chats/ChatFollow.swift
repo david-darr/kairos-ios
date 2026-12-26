@@ -61,7 +61,8 @@ final class ChatFollow {
     }()
     /// The first entry built. nil until something is there.
     private(set) var from: String?
-    /// Every entry's id, in order. nil where the whole conversation is always built.
+    /// Every entry's id, in order. nil where the whole conversation is always built. It names what it reads (`[chat] in`):
+    /// with the screen itself in it, the screen and this would hold each other for good.
     @ObservationIgnored fileprivate var ids: (() -> [String])?
     /// What stays where it is while earlier rows come in above: the row that was first, or the end for somebody at the end
     /// (a conversation shorter than the screen).
@@ -401,7 +402,7 @@ extension View {
     }
 
     /// On the ScrollView, inside its ScrollViewReader and before the bars. Its content ends with `ChatFollowEnd(follow:)`.
-    /// - ids: every entry's id, for a conversation whose rows come from `follow.shown`.
+    /// - ids: every entry's id, for a conversation whose rows come from `follow.shown`. It is kept, so it must not hold the screen.
     /// - replies: how many replies there are from an entry on, and the first one's id.
     func followsEnd(_ follow: ChatFollow, _ proxy: ScrollViewProxy, stamp: ChatFollowStamp, busy: Bool = false,
                     arrived: Bool = false, steps: [StepLine] = [], ids: (() -> [String])? = nil,
