@@ -99,6 +99,12 @@ enum BotRoomFilesChecks {
                 try expect(try await live.fileData(shown[0]) == Data("Tune-up 45".utf8), "its bytes are not the file's")
                 return "two files and no words: ids sent, shown on the message, and read back"
             }),
+            ("room.closed-nothing-stays", {
+                try await open(MadeUpRoom.on)
+                let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
+                try await ChatSpeedChecks.closes("a room", scene, rows: false) { AnyView(RoomScreen(roomID: room).environment(AppRouter()).environment(ChromeState())) }
+                return "a room, opened three times"
+            }),
             ("room-files.retry", {
                 try await open(MadeUpRoom.on)
                 let picked = try await pick("Prices.txt")

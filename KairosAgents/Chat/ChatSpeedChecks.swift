@@ -56,6 +56,23 @@ enum ChatSpeedChecks {
                                  "> said\n", "> [!NOTE] so\n", "> $$\n", "- item\n", "  - [ ] deeper\n", "- [x] ", "1. one\n", "## Head\n", "---\n", "`$", "`",
                                  "**", "[shop][1] ", "\n[1]: https://example.com\n", "é", "👩‍🔧", "\r\n"]
 
+    /// Opens a conversation three times and expects that nothing of its screen is kept once it is closed.
+    static func closes(_ what: String, _ scene: UIWindowScene, rows: Bool = true, _ screen: () -> AnyView) async throws {
+        let before = ChatRowCount.places
+        for _ in 1...3 {
+            let window = UIWindow(windowScene: scene)
+            window.windowLevel = .normal - 1
+            window.rootViewController = UIHostingController(rootView: screen())
+            window.isHidden = false
+            let opened = await waitUntil(8) { ChatRowCount.places > before && (!rows || ChatRowCount.alive > 0) }
+            try? await Task.sleep(for: .milliseconds(800))
+            window.isHidden = true
+            window.rootViewController = nil
+            try expect(opened, "\(what) was not drawn")
+        }
+        try expect(await waitUntil(8) { ChatRowCount.places <= before }, "\(ChatRowCount.places - before) screens of \(what) stayed after 3 were closed")
+    }
+
     static func run() async -> [CheckOutcome] {
         await runChecks([
             ("arriving.reads-as-the-whole", {
@@ -182,6 +199,14 @@ enum ChatSpeedChecks {
                 window.rootViewController = nil
                 try expect(await waitUntil(8) { ChatRowCount.alive == 0 }, "\(ChatRowCount.alive) rows stayed after the bot's chat closed")
                 return "\(drawn) rows drawn for 20 words, \(above) messages above, none kept after"
+            }),
+            ("closed.nothing-stays", {
+                let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
+                let screens: [(String, () -> AnyView)] = [("a chat", { AnyView(ModelChatView(chatID: "c-long")) }), ("a bot's chat", { AnyView(BotChatView(botID: "quill")) })]
+                for (what, screen) in screens {
+                    try await closes(what, scene) { AnyView(screen().environment(AppRouter()).environment(ChromeState())) }
+                }
+                return "a chat and a bot's chat, each opened three times"
             }),
             ("turn.changes-with-all-but-words", {
                 let chat = ChatStore.shared.modelChat("c-long"), store = ChatStore.shared
