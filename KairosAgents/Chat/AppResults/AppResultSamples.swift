@@ -1,4 +1,5 @@
 #if DEBUG
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -108,6 +109,27 @@ nonisolated enum AppResultSamples {
                 }
             }.value
         }
+    }
+
+    /// For the measurements (`-kPlayerFirst YES`): iOS's own player used once on a film and a sound and let go, with nothing
+    /// of a chat. What it leaves is what iOS loads for any app that plays something.
+    static func playerOnce() async {
+        let layer = AVPlayerLayer()
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        layer.frame = CGRect(x: 0, y: 0, width: 2, height: 2)
+        window?.layer.addSublayer(layer)
+        for name in ["video1.mp4", "sound1.wav"] {
+            let place = FileManager.default.temporaryDirectory.appending(path: name)
+            guard let data = file("/chat-files/" + name)?.data, (try? data.write(to: place)) != nil else { continue }
+            let item = AVPlayerItem(url: place), player = AVPlayer(playerItem: item)
+            layer.player = player
+            _ = try? await item.asset.load(.duration)
+            if name.hasPrefix("sound") { _ = await Task.detached { AppResultWave(place) }.value }
+            try? await Task.sleep(for: .seconds(1.5))
+            layer.player = nil
+            try? FileManager.default.removeItem(at: place)
+        }
+        layer.removeFromSuperlayer()
     }
 
     /// The made-up desktop's answer for what is asked here, or nil.
@@ -262,6 +284,7 @@ struct AppResultChat: View {
         .task {
             await DeskFeatures.shared.refresh(force: true)
             if costs { await AppResultSamples.layLong() }
+            if UserDefaults.standard.bool(forKey: "kPlayerFirst") { await AppResultSamples.playerOnce() }
             ready = true
             if !shown {
                 try? await Task.sleep(for: .seconds(5))
