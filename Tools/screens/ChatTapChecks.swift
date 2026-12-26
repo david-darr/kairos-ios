@@ -2512,8 +2512,15 @@ extension ChatTapChecks {
         }
     }
 
+    /// Does the one jump stay one? The switch on, 150 openings, three rounds. For reading.
     @MainActor
-    private func memoryOfOpenings(_ round: Int, _ name: String, _ on: Bool, _ more: [String] = [], listed: Bool = false) {
+    func testAppResultsLongMemoryProfile() {
+        continueAfterFailure = false
+        for round in 1...3 { memoryOfOpenings(round, "on", true, last: 150) }
+    }
+
+    @MainActor
+    private func memoryOfOpenings(_ round: Int, _ name: String, _ on: Bool, _ more: [String] = [], listed: Bool = false, last: Int = 65) {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-long", "-kMadeUpDesk", "YES",
                                "-kAppResults", on ? "YES" : "NO", "-kCost", "YES", "-kClosed", "YES"] + more
         app.launch()
@@ -2527,7 +2534,7 @@ extension ChatTapChecks {
             took.append(words.suffix(3).joined(separator: " "))
         }
         note()
-        for times in stride(from: 5, through: 65, by: 5) {
+        for times in stride(from: 5, through: last, by: 5) {
             button.tap()
             // A tap a busy Mac did not deliver: once more.
             if !says(line, "label == 'opening' OR label BEGINSWITH 'opened \(times) '", 8) { button.tap() }
