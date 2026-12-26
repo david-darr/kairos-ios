@@ -29,20 +29,20 @@ nonisolated struct FigureMove: Equatable, Sendable {
     var across = 0.0
     /// So many times, in so many seconds.
     var times = 1
-    var lasts = 0.6
+    var lasts = 0.8
 
     /// A new step, or a call's own changes: a small hop, and the gold point goes once around the body.
     static let step = FigureMove(rise: 0.13)
     /// It needs the person: two high hops.
-    static let needsYou = FigureMove(rise: 0.24, times: 2, lasts: 1.1)
+    static let needsYou = FigureMove(rise: 0.24, times: 2, lasts: 1.6)
     /// The answer came, back to work: a nod.
-    static let nod = FigureMove(rise: -0.07, times: 2, lasts: 0.8)
+    static let nod = FigureMove(rise: -0.08, times: 2, lasts: 1.3)
     /// Done: hops in a loop to both sides.
-    static let done = FigureMove(rise: 0.2, across: 0.1, times: 2, lasts: 1.3)
+    static let done = FigureMove(rise: 0.2, across: 0.1, times: 2, lasts: 1.7)
     /// Could not finish: shakes its head.
-    static let failed = FigureMove(across: 0.09, times: 3, lasts: 1.1)
+    static let failed = FigureMove(across: 0.09, times: 3, lasts: 1.7)
     /// Stopped: sinks once and comes back slowly.
-    static let stopped = FigureMove(rise: -0.1, lasts: 0.9)
+    static let stopped = FigureMove(rise: -0.1, lasts: 1.2)
 
     static let all: [(String, FigureMove)] = [
         ("step", step), ("needs you", needsYou), ("nod", nod), ("done", done), ("failed", failed), ("stopped", stopped),
@@ -113,6 +113,8 @@ struct LiveFigure: View {
             drawing.body(size, around: news.step && !still)
             drawing.eyes(size, since: still ? nil : since)
         }
+        // One picture from here on, or the eyes stay behind when they change while the body hops.
+        .compositingGroup()
         .modifier(FigureLoop(on: news.step && !still, move: .step, size: size))
         .modifier(FigureLoop(on: news.waiting && !still, move: news.wait, size: size))
         .modifier(FigureLoop(on: news.ended && !still, move: news.end, size: size))

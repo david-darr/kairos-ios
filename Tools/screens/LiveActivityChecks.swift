@@ -93,6 +93,13 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(compactFace, for: 19, "compact, Reduce Motion")
     }
 
+    /// The figure as it was: its film shows no hop, so the count of hops (Tools/figure_moves.py) can fail.
+    @MainActor
+    func testIslandStill() {
+        start("-kFigure", "kip", "-kFigureEnd", "done", "-kFigureStill", "YES")
+        _ = watch(compactFace, for: 19, "compact, as it was")
+    }
+
     @MainActor
     func testIslandQuiet() {
         start("-kFigure", "kip", "-kFigureQuiet", "YES")

@@ -211,6 +211,19 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     # A process started with & ignores INT in a script, unless it asks for it as simctl does.
     case "$name" in testCost*) kill "$RECORDER" || true ;; *) kill -INT "$RECORDER" || true ;; esac
     wait "$RECORDER" 2>/dev/null || true
+    # The film must show it hop: at two steps and when it needs the person. With Reduce Motion never, nor without news.
+    case "$name" in
+      testIslandKipDone|testCall) HOPS="3" ;;
+      testIslandReduceMotion|testIslandQuiet|testIslandStill) HOPS="0 0" ;;
+      *) HOPS="" ;;
+    esac
+    if [ -n "$HOPS" ]; then
+      if python3 -c "import cv2" 2>/dev/null || [ -n "${FILMS:-}" ]; then :; else
+        python3 -m venv films && films/bin/pip install -q opencv-python-headless==4.12.0.88 numpy || true; FILMS=films/bin/python3
+      fi
+      if ${FILMS:-python3} Tools/figure_moves.py "$OUT/$FILE.mp4" $HOPS; then echo "| $FILE, the film | passed | |" >> "$SUMMARY"
+      else echo "FAIL $name, the film"; echo "| $FILE, the film | **failed** | hops |" >> "$SUMMARY"; BAD=$((BAD + 1)); fi
+    fi
   done
   printf '\n%s failed.\n' "$BAD" >> "$SUMMARY"
   # An experiment is only red when a test never ran: then it says nothing.
