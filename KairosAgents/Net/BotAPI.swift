@@ -601,6 +601,8 @@ nonisolated struct BotMessageDTO: Decodable, Hashable, Sendable {
     var callDetails: JSONValue?
     /// Which model answered, where the bot picks one for each job.
     var modelPick: BotModelPickDTO?
+    /// What connected apps returned in this reply (host feature `chat_app_results`).
+    var appResults: JSONValue?
     var goalStep: JSONValue?
     var goalRoot: String?
     var digest: JSONValue?

@@ -357,7 +357,10 @@ private struct BotChatScreen: View {
     }
 
     private func reply(_ entry: BotEntry, _ state: ChatRowState) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let results = AppResult.seen(entry.appResults), theirs = Set(AppResult.files(entry.appResults).map(\.id))
+        // A file the reply also links stands in its app's result, once.
+        let files = theirs.isEmpty ? entry.files : entry.files.filter { !theirs.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 12) {
             if !entry.steps.isEmpty {
                 if !entry.running {
                     WorkStrip(steps: entry.steps, notes: entry.workNotes, running: false)
@@ -368,8 +371,11 @@ private struct BotChatScreen: View {
                 }
             }
             if !entry.text.isEmpty { MarkdownText(text: entry.text, streaming: entry.running) }
-            if !entry.files.isEmpty {
-                SentMedia(files: entry.files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
+            if !results.isEmpty {
+                AppResultList(results: results, live: entry.running, thumbChat: chat.isSample ? nil : chat.threadID, fetch: chat.fileURL) { openMedia($0) }
+            }
+            if !files.isEmpty {
+                SentMedia(files: files, load: chat.fileData, thumbChat: chat.isSample ? nil : chat.threadID, mine: false) { openMedia($0) }
             }
             if let key = chat.threadID, !state.designs.isEmpty { ChatThumbCards(designs: state.designs, chat: key) { openDesign = ChatThumbOpen(id: $0) } }
             if let pick = entry.pick, !entry.running, !entry.text.isEmpty {

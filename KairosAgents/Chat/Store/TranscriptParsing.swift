@@ -238,6 +238,7 @@ nonisolated enum TranscriptParsing {
             entry.answeredBy = message.answeredBy
             entry.pick = message.modelPick?.value
             entry.runID = message.runId
+            entry.appResults = AppResult.list(message.appResults)
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
             }
@@ -249,7 +250,7 @@ nonisolated enum TranscriptParsing {
             case "interrupted":
                 entry.failure = content.isEmpty ? "The response was interrupted." : "The response was interrupted. The partial reply was saved."
             default:
-                if content.isEmpty && parsed.files.isEmpty && parsed.designs.isEmpty { entry.failure = "No text response was returned." }
+                if content.isEmpty && parsed.files.isEmpty && parsed.designs.isEmpty { entry.failure = nothingSaid }
             }
             result.append(entry)
         }
@@ -274,6 +275,9 @@ nonisolated enum TranscriptParsing {
         line.designs = made.designs
         return line
     }
+
+    /// A reply without a word. Not said where a connected app's result is the answer.
+    static let nothingSaid = "No text response was returned."
 
     static func failureLine(kind: String?, model: String, partial: Bool) -> String {
         let name = model.isEmpty ? "The model" : model
@@ -333,6 +337,7 @@ nonisolated enum TranscriptParsing {
         run.revision = dto.revision ?? 0
         run.answeredBy = dto.answeredBy
         run.pick = dto.modelPick
+        run.appResults = AppResult.list(dto.appResults)
         for step in dto.toolSteps ?? [] {
             apply(step: step, to: &run.steps)
         }
@@ -491,9 +496,10 @@ nonisolated enum TranscriptParsing {
                 if failed && text.isEmpty {
                     text = failureLine(kind: message.failureKind, model: message.failureModelName ?? botName, partial: false)
                 }
-                guard !text.isEmpty || !parsed.files.isEmpty || !parsed.designs.isEmpty else { continue }
+                let results = AppResult.list(message.appResults)
+                guard !text.isEmpty || !parsed.files.isEmpty || !parsed.designs.isEmpty || !results.isEmpty else { continue }
                 result.append(BotEntry(id: message.id, kind: .theirs, text: text, time: time, files: parsed.files, failed: failed,
-                                       designs: parsed.designs, pick: message.modelPick, runID: message.runId))
+                                       designs: parsed.designs, pick: message.modelPick, runID: message.runId, appResults: results))
             }
         }
         return result

@@ -73,6 +73,8 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var modelPick: BotRoutineLossy<BotModelPickDTO>?
     /// `kind` "answerer": who answers from here.
     @Lenient var answerer: ChatAnswererLineDTO?
+    /// What connected apps returned in this reply (host feature `chat_app_results`; Chat/AppResults/AppResult.swift).
+    var appResults: JSONValue?
 }
 
 /// What the archive card's message carries (host feature chat_archive_from_chat).
@@ -257,6 +259,8 @@ nonisolated struct ChatRunDTO: Decodable, Hashable, Sendable {
     var providerDetail: String?
     var answeredBy: ChatAnsweredByDTO?
     var modelPick: BotModelPickDTO?
+    /// What connected apps have returned so far.
+    var appResults: JSONValue?
 }
 
 /// `changes` of an update packet (services/chat_live.py: _update): only the fields that changed.
@@ -348,9 +352,12 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
     var designId: String?
     /// "call_line": the call the line was said in.
     var callId: String?
+    /// "app_result" and "app_result_saved": the record, and the run whose saved reply it belongs to.
+    var appResult: JSONValue?
+    var runId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case type, sessionId, turnId, revision, chunk, run, runs, changes, value, items, message, designId, callId
+        case type, sessionId, turnId, revision, chunk, run, runs, changes, value, items, message, designId, callId, runId
     }
 
     init(from decoder: Decoder) throws {
@@ -380,6 +387,9 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
             callId = try? container.decodeIfPresent(String.self, forKey: .callId)
         case "design_changed":
             designId = try? container.decodeIfPresent(String.self, forKey: .designId)
+        case "app_result", "app_result_saved":
+            appResult = try? container.decodeIfPresent(JSONValue.self, forKey: .value)
+            runId = try? container.decodeIfPresent(String.self, forKey: .runId)
         default:
             break
         }

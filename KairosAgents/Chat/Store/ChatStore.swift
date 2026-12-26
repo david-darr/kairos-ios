@@ -591,6 +591,13 @@ final class ChatStore {
             } else {
                 ConnectionSeam.runChanged(info(chatID, run))
             }
+        case .appResult(let chatID, let turnID, let result):
+            guard var run = runs[chatID], run.turnID == turnID else { return }
+            run.appResults = AppResult.with(result, in: run.appResults)
+            runs[chatID] = run
+        case .appResultSaved(let chatID, let result):
+            modelChats[chatID]?.appResultSaved(result)
+            botChat(forThread: chatID)?.appResultSaved(result)
         case .background(let chatID, let items):
             modelChats[chatID]?.background = items
         case .followup(let chatID, let entry):
@@ -963,6 +970,7 @@ final class ModelChatState {
         live.control = run.control
         live.answeredBy = run.answeredBy
         live.pick = run.pick
+        live.appResults = run.appResults
         switch run.status {
         case .failed: live.failure = run.error ?? "The reply failed. Check the model's connection, or pick another model."
         case .stopped: live.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
@@ -1312,6 +1320,11 @@ final class ModelChatState {
         if !known { followup(line) }
     }
 
+    fileprivate func appResultSaved(_ result: AppResult) {
+        guard let place = entries.lastIndex(where: { $0.appResults.contains { $0.id == result.id } }) else { return }
+        entries[place].appResults = AppResult.with(result, in: entries[place].appResults)
+    }
+
     fileprivate func followup(_ entry: TranscriptEntry) {
         if !entries.contains(where: { $0.id == entry.id }) { entries.append(entry) }
     }
@@ -1565,7 +1578,7 @@ final class ModelChatState {
     /// Every file in the chat, in order, for the viewer: the ones its messages show, then the rest the desktop holds.
     var files: [ChatFile] {
         var seen = Set<String>()
-        let shown = pictures.placed(transcript.flatMap(\.files).filter { seen.insert($0.id).inserted })
+        let shown = pictures.placed(transcript.flatMap { $0.files + AppResult.files($0.appResults) }.filter { seen.insert($0.id).inserted })
         seen = Set(shown.map(\.id))
         return shown + library.files.filter { seen.insert($0.id).inserted }
     }
@@ -1573,7 +1586,7 @@ final class ModelChatState {
     /// Read when Files in this chat opens. Nothing on a desktop without the route.
     func readLibrary() async {
         guard let id, let read = try? await store.source.chatLibrary(id) else { return }
-        library = ChatLibrary.more(read, shown: transcript.flatMap(\.files))
+        library = ChatLibrary.more(read, shown: transcript.flatMap { $0.files + AppResult.files($0.appResults) })
     }
 
     /// How many pictures the chat made: the tools are asked for only when there are some. A reply still being written is
@@ -1724,9 +1737,9 @@ final class BotChatState {
         // live copy is compared in that same form, or a reply that links a design would show twice. While the
         // reply is still being written nothing extra is parsed.
         let savedForm = run.isRunning ? text : TranscriptParsing.body(run.text, takeDesigns: true).text
-        if (!text.isEmpty && result.last(where: { $0.kind == .theirs })?.text != savedForm) || (text.isEmpty && run.isRunning && !run.steps.isEmpty) {
+        if (!text.isEmpty && result.last(where: { $0.kind == .theirs })?.text != savedForm) || (text.isEmpty && run.isRunning && !(run.steps.isEmpty && run.appResults.isEmpty)) {
             result.append(BotEntry(id: "live-\(run.turnID)", kind: .theirs, text: text, time: run.startedAt,
-                                   steps: run.steps, workNotes: run.notes, running: run.isRunning, pick: run.pick))
+                                   steps: run.steps, workNotes: run.notes, running: run.isRunning, pick: run.pick, appResults: run.appResults))
         }
         return result
     }
@@ -1821,6 +1834,11 @@ final class BotChatState {
         } catch {
             notice = error.plainWords
         }
+    }
+
+    fileprivate func appResultSaved(_ result: AppResult) {
+        guard let place = entries.lastIndex(where: { $0.appResults.contains { $0.id == result.id } }) else { return }
+        entries[place].appResults = AppResult.with(result, in: entries[place].appResults)
     }
 
     fileprivate func refreshNewest() {
@@ -2172,7 +2190,7 @@ final class BotChatState {
 
     var files: [ChatFile] {
         var seen = Set<String>()
-        return transcript.flatMap(\.files).filter { seen.insert($0.id).inserted }
+        return transcript.flatMap { $0.files + AppResult.files($0.appResults) }.filter { seen.insert($0.id).inserted }
     }
 
     func fileData(_ file: ChatFile) async throws -> Data {

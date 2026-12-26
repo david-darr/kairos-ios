@@ -1,0 +1,605 @@
+import SwiftUI
+import UIKit
+
+// What a connected app made, in the reply that asked for it (Designs/Chats/Connected apps, the P boards): the app line with
+// its state or what it cost, what there is to know, then the pictures, videos, sounds and files. This part is for looking
+// and saving: the buttons that send the chat something (Make another, Check, Try again) are not here yet.
+
+enum AppResultLook {
+    static let corner: CGFloat = 12
+}
+
+extension AppResult {
+    /// What a reply shows of its records: nothing while the desktop has this off.
+    static func seen(_ records: [AppResult]) -> [AppResult] {
+        records.isEmpty || !DeskFeatures.shared.has(.appResults) ? [] : shown(records)
+    }
+
+    /// The files among them, for the chat's viewer and its list of files.
+    static func files(_ records: [AppResult]) -> [ChatFile] { seen(records).flatMap { $0.readyMedia.map(\.file) } }
+}
+
+/// Every result of one reply, in the order of its calls.
+struct AppResultList: View {
+    let results: [AppResult]
+    /// The reply is still being written here: its clock runs, and what changes is said aloud.
+    let live: Bool
+    let thumbChat: String?
+    let open: (ChatFile) -> Void
+    @State private var files: AppResultFiles
+
+    init(results: [AppResult], live: Bool, thumbChat: String?, fetch: @escaping (ChatFile) async throws -> URL, open: @escaping (ChatFile) -> Void) {
+        self.results = results
+        self.live = live
+        self.thumbChat = thumbChat
+        self.open = open
+        _files = State(initialValue: AppResultFiles(fetch: fetch))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(results) { AppResultView(result: $0, live: live, files: files, thumbChat: thumbChat, open: open) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onDisappear { files.end() }
+    }
+}
+
+struct AppResultView: View {
+    let result: AppResult
+    let live: Bool
+    let files: AppResultFiles
+    let thumbChat: String?
+    let open: (ChatFile) -> Void
+
+    @State private var chosen: String?
+    /// Within a screen of what is seen. Further away nothing is read, and no picture or player is held.
+    @State private var near = false
+    /// The shapes of pictures whose size the app did not give, once they are here.
+    @State private var shapes: [String: Double] = [:]
+    @State private var sharing: AppResultShare?
+    @State private var saving = false
+    @State private var notice: String?
+    @State private var leaving = false
+
+    var body: some View {
+        let layout = result.layout
+        let pictures = layout.seen.filter { $0.kind == .image }, videos = layout.seen.filter { $0.kind == .video }
+        VStack(alignment: .leading, spacing: 10) {
+            head
+            if !pictures.isEmpty { seen(pictures) }
+            ForEach(videos) { item in
+                if item.empty {
+                    AppResultFrame(shape: result.shape(item) ?? 16.0 / 9) { AppResultEmpty() }
+                } else {
+                    AppResultVideo(item: item, shape: result.shape(item), near: near, files: files, thumbChat: thumbChat, open: open) { chosen = item.key }
+                }
+            }
+            if let bar = result.counted { AppResultBar(part: bar.part) }
+            ForEach(layout.sounds) { item in
+                AppResultSound(item: item, near: near, files: files) { chosen = item.key }
+            }
+            ForEach(layout.rows) { row($0) }
+            if let notice {
+                Text(notice)
+                    .font(KFont.ui(13, relativeTo: .footnote))
+                    .foregroundStyle(Palette.inkFaint)
+            }
+            if result.state != .running, let picked { foot(picked) }
+        }
+        .frame(maxWidth: AppResultSizes.widest, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .appResultNear($near)
+        .onChange(of: result.line) { before, _ in
+            if live, let words = result.announcement(after: before) { AccessibilityNotification.Announcement(words).post() }
+        }
+        .sheet(item: $sharing) { FilesShareSheet(urls: [$0.url]).presentationDetents([.medium, .large]) }
+        .confirmationDialog(result.link?.host().map { "Open \($0)?" } ?? "", isPresented: $leaving, titleVisibility: .visible) {
+            Button("Open in \(result.appName)") { leave() }
+        }
+    }
+
+    /// What the buttons are for: the one chosen, else the first picture, else the first that is not a file.
+    private var picked: AppResult.Media? {
+        let ready = result.readyMedia
+        return ready.first { $0.key == chosen } ?? ready.first { $0.kind == .image } ?? ready.first { $0.kind != .file }
+    }
+
+    // MARK: The app line
+
+    @ViewBuilder
+    private var head: some View {
+        if let text = result.cardText {
+            VStack(alignment: .leading, spacing: 8) {
+                line
+                Text(verbatim: text)
+                    .font(KFont.ui(16, relativeTo: .body))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(12)
+                    .textSelection(.enabled)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .kCard(radius: 14)
+        } else {
+            line
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: 9) {
+            AppResultMark(app: result.app, name: result.appName)
+            Text(verbatim: result.appName)
+                .font(KFont.ui(16, .semibold, relativeTo: .body))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if !result.app.account.isEmpty {
+                Text(verbatim: result.app.account)
+                    .font(KFont.ui(14, relativeTo: .footnote))
+                    .foregroundStyle(Palette.inkDim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            state
+        }
+        .frame(minHeight: 30)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(result.lineLabel)
+    }
+
+    private var state: some View {
+        HStack(spacing: 7) {
+            if result.line == .working, result.counted?.words.isEmpty != false {
+                AppResultRing(turning: live && near).frame(width: 14, height: 14)
+            }
+            if result.line == .working, live, let at = result.at {
+                // Its words only when the app counts: "2 of 3 · 20 s", else the ring and the time.
+                let counts = result.counted.map { $0.words.isEmpty ? "" : $0.words + " · " } ?? ""
+                if near {
+                    TimelineView(.periodic(from: Date(timeIntervalSince1970: at), by: 1)) { context in
+                        Text(verbatim: counts + AppResult.elapsedWords(context.date.timeIntervalSince1970 - at))
+                    }
+                }
+            } else if !result.lineWords.isEmpty {
+                Text(verbatim: result.lineWords)
+            }
+        }
+        .font(KFont.ui(14, relativeTo: .footnote).monospacedDigit())
+        .foregroundStyle(result.tone == .gold ? Palette.goldText : result.tone == .bad ? Palette.danger : Palette.inkDim)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    // MARK: Pictures
+
+    private func shape(_ item: AppResult.Media) -> Double? { result.shape(item) ?? AppResultPicture.shapes[item.url] ?? shapes[item.url] }
+
+    /// One large, and the others small beside it. A small one is chosen by a tap, the large one opens the chat's viewer.
+    private func seen(_ pictures: [AppResult.Media]) -> some View {
+        let now = pictures.first { !$0.empty && $0.key == chosen } ?? pictures.first { !$0.empty } ?? pictures[0]
+        return AppResultSeen(shape: shape(now)) {
+            if now.empty {
+                AppResultEmpty()
+            } else {
+                Button { open(now.file) } label: {
+                    AppResultPicture(item: now, side: AppResultSizes.tallest, near: near, files: files) { shapes[now.url] = $0 }
+                }
+                .buttonStyle(PressStyle(scale: 0.985))
+                .accessibilityLabel(now.name.isEmpty ? "Picture" : now.name)
+                .accessibilityHint("Opens it larger")
+            }
+            if pictures.count > 1 {
+                ForEach(Array(pictures.enumerated()), id: \.element.key) { index, item in
+                    if item.empty {
+                        AppResultEmpty()
+                    } else {
+                        Button {
+                            Haptics.select()
+                            chosen = item.key
+                        } label: {
+                            AppResultPicture(item: item, side: 100, near: near, files: files, ring: item.key == now.key) { _ in }
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("Picture \(index + 1)\(item.name.isEmpty ? "" : ": \(item.name)")")
+                        .accessibilityAddTraits(item.key == now.key ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Files
+
+    private func row(_ item: AppResult.Media) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: item.refused ? "exclamationmark.circle" : "doc")
+                .font(.system(size: 17))
+                .foregroundStyle(item.refused ? Palette.goldText : Palette.inkDim)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            if item.ready {
+                Button { open(item.file) } label: { words(item) }
+                    .buttonStyle(PressStyle(scale: 0.985))
+                    .accessibilityLabel("Open \(item.name), \(item.facts)")
+                Button { save(item) } label: {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Palette.inkDim)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .disabled(saving)
+                .accessibilityLabel("Save \(item.name)")
+            } else {
+                words(item).accessibilityElement(children: .combine)
+                if item.refused, result.link != nil {
+                    Button { leaving = true } label: {
+                        Text(verbatim: "Open in \(result.appName)")
+                            .font(KFont.ui(14, .medium, relativeTo: .footnote))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .padding(.horizontal, 13)
+                            .frame(height: 34)
+                            .overlay(Capsule().strokeBorder(Palette.lineStrong, lineWidth: 1))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .padding(.trailing, 6)
+                }
+            }
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
+        .frame(minHeight: 56)
+        .kCard(radius: AppResultLook.corner)
+    }
+
+    private func words(_ item: AppResult.Media) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: item.name.isEmpty ? "File" : item.name)
+                .font(KFont.ui(15.5, .medium, relativeTo: .subheadline))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(verbatim: item.facts)
+                .font(KFont.ui(14, relativeTo: .footnote))
+                .foregroundStyle(Palette.inkDim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Save, and the app itself
+
+    private func foot(_ item: AppResult.Media) -> some View {
+        HStack {
+            Spacer()
+            Menu {
+                Button("Save", systemImage: "arrow.down.to.line") { save(item) }
+                if let host = result.link?.host() {
+                    Button { leave() } label: {
+                        Text(verbatim: "Open in \(result.appName)")
+                        Text(verbatim: host)
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                }
+            } label: {
+                ZStack {
+                    Circle().fill(Palette.surface)
+                    Circle().strokeBorder(Palette.line, lineWidth: 1)
+                    if saving {
+                        AppResultRing(turning: true).frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+            }
+            .disabled(saving)
+            .accessibilityLabel("Save, or open in \(result.appName)")
+        }
+    }
+
+    private func save(_ item: AppResult.Media) {
+        guard !saving else { return }
+        saving = true
+        notice = nil
+        Task {
+            do {
+                sharing = AppResultShare(url: try await files.url(item.file))
+            } catch is CancellationError {
+            } catch {
+                notice = error.plainWords
+            }
+            saving = false
+        }
+    }
+
+    private func leave() {
+        if let link = result.link { UIApplication.shared.open(link) }
+    }
+}
+
+private struct AppResultShare: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+// MARK: - Parts
+
+/// A picture of the result, decoded at the size it is shown and let go of when it is far from the screen.
+struct AppResultPicture: View {
+    let item: AppResult.Media
+    /// The longest side it is shown at, in points.
+    let side: CGFloat
+    let near: Bool
+    let files: AppResultFiles
+    /// Gold for the chosen small one, a quiet line for the others.
+    var ring = false
+    let learned: (Double) -> Void
+
+    /// Shapes learned earlier, so a chat that is opened again does not move.
+    static var shapes: [String: Double] = [:]
+    #if DEBUG
+    /// The pictures held now, for the checks.
+    static var held = 0
+    #endif
+
+    @State private var image: UIImage?
+    @State private var shown = ""
+    @State private var failed = false
+    @Environment(\.chatOpening) private var opening
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        Palette.surfaceRaised
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else if failed {
+                    Image(systemName: "photo").font(.system(size: 20)).foregroundStyle(Palette.inkFaint)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(ring ? Palette.gold : Palette.line, lineWidth: ring ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
+            .task(id: "\(item.url) \(near) \(opening?.plain == true)") { await read() }
+            .onDisappear { hold(nil) }
+    }
+
+    private func read() async {
+        guard near else { return hold(nil) }
+        guard opening?.plain != true, image == nil || shown != item.url else { return }
+        let reading = item.url, pixels = Int(side * scale)
+        do {
+            let url = try await files.url(item.file)
+            let made = await Task.detached(priority: .userInitiated) { ImageShrink.image(at: url, maxPixels: pixels) }.value
+            guard !Task.isCancelled, reading == item.url else { return }
+            hold(made)
+            failed = made == nil
+            shown = reading
+            guard let size = made?.size, size.width > 0, size.height > 0, item.width == nil else { return }
+            let shape = Double(size.width / size.height)
+            guard (0.2...5).contains(shape) else { return }
+            if Self.shapes.count > 500 { Self.shapes = [:] }
+            Self.shapes[reading] = shape
+            learned(shape)
+        } catch {
+            guard !Task.isCancelled, reading == item.url else { return }
+            hold(nil)
+            failed = true
+        }
+    }
+
+    private func hold(_ next: UIImage?) {
+        #if DEBUG
+        Self.held += (next == nil ? 0 : 1) - (image == nil ? 0 : 1)
+        #endif
+        image = next
+    }
+}
+
+/// The place of something still on its way.
+struct AppResultEmpty: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).fill(Palette.surface)
+            .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+            .accessibilityHidden(true)
+    }
+}
+
+/// How far the app says it is.
+private struct AppResultBar: View {
+    let part: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(Palette.ink.opacity(0.14))
+                .overlay(alignment: .leading) { Capsule().fill(Palette.gold).frame(width: proxy.size.width * part) }
+        }
+        .frame(height: 4)
+        .accessibilityElement()
+        .accessibilityLabel("How far it is")
+        .accessibilityValue("\(Int((part * 100).rounded())) percent")
+    }
+}
+
+/// The app's logo on a white tile, or its first letter on its own colour.
+struct AppResultMark: View {
+    let app: AppResult.App
+    let name: String
+
+    var body: some View {
+        let logo = BrandLogo.of(app.mark, app.product, name)
+        let back = app.color.flatMap(ConnectorMark.hex) ?? 0x26262B
+        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(logo == nil ? Color(hex: back) : Color.white)
+            .overlay {
+                if let logo {
+                    Image(logo.asset).renderingMode(.template).resizable().scaledToFit().foregroundStyle(Color(hex: logo.color)).padding(5)
+                } else {
+                    Text(verbatim: String(name.prefix(1)).uppercased())
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Self.light(back) ? Color.black : Color.white)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+            .frame(width: 25, height: 25)
+            .accessibilityHidden(true)
+    }
+
+    nonisolated static func light(_ hex: UInt32) -> Bool {
+        let red = Double(hex >> 16 & 255), green = Double(hex >> 8 & 255), blue = Double(hex & 255)
+        return red * 0.299 + green * 0.587 + blue * 0.114 > 160
+    }
+}
+
+/// The ring of work going on. The system turns it, not the app, and with Reduce Motion it stands still.
+struct AppResultRing: UIViewRepresentable {
+    let turning: Bool
+    /// On gold.
+    var dark = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    final class Ring: UIView {
+        private let track = CAShapeLayer(), arc = CAShapeLayer()
+        var turning = false { didSet { if turning != oldValue { turn() } } }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+            for one in [track, arc] {
+                one.fillColor = nil
+                one.lineCap = .round
+                layer.addSublayer(one)
+            }
+            arc.strokeEnd = 0.25
+        }
+
+        required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+        func paint(dark: Bool) {
+            let ink = dark ? UIColor(Palette.onGold) : UIColor(Palette.gold)
+            arc.strokeColor = ink.resolvedColor(with: traitCollection).cgColor
+            track.strokeColor = (dark ? UIColor(Palette.onGold) : UIColor(Palette.ink)).withAlphaComponent(0.2).resolvedColor(with: traitCollection).cgColor
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let line = max(1.5, bounds.width / 8)
+            let path = UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: max(1, (bounds.width - line) / 2),
+                                    startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath
+            for one in [track, arc] {
+                one.frame = bounds
+                one.path = path
+                one.lineWidth = line
+            }
+        }
+
+        /// A layer's animation is dropped when its window or the app goes away: put on again when it is back.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            turn()
+        }
+
+        private func turn() {
+            arc.removeAnimation(forKey: "turn")
+            guard turning, window != nil else { return }
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = 0
+            turn.toValue = Double.pi * 2
+            turn.duration = 1
+            turn.repeatCount = .infinity
+            turn.isRemovedOnCompletion = false
+            arc.add(turn, forKey: "turn")
+        }
+    }
+
+    func makeUIView(context: Context) -> Ring { Ring() }
+
+    func updateUIView(_ ring: Ring, context: Context) {
+        ring.paint(dark: dark)
+        ring.turning = turning && !still
+    }
+}
+
+// MARK: - Placing
+
+/// The large picture first, then the small ones: beside it while they fit its height, else in rows under it.
+struct AppResultSeen: Layout {
+    var shape: Double?
+
+    private func sizes(_ proposal: ProposedViewSize, _ subviews: Subviews) -> AppResultSizes {
+        AppResultSizes(shape: shape, count: max(1, subviews.count - 1), room: proposal.width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358)
+    }
+
+    private func columns(_ sizes: AppResultSizes) -> Int {
+        max(1, Int((sizes.width + AppResultSizes.gap) / (AppResultSizes.small + AppResultSizes.gap)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = sizes(proposal, subviews), small = subviews.count - 1
+        guard small > 0, !sizes.beside else { return CGSize(width: sizes.width, height: sizes.large.height) }
+        let rows = CGFloat((small + columns(sizes) - 1) / columns(sizes))
+        return CGSize(width: sizes.width, height: sizes.large.height + rows * (sizes.small.height + AppResultSizes.gap))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = sizes(proposal, subviews), columns = columns(sizes)
+        let gap = AppResultSizes.gap
+        for (index, view) in subviews.enumerated() {
+            guard index > 0 else {
+                view.place(at: bounds.origin, proposal: ProposedViewSize(sizes.large))
+                continue
+            }
+            let small = index - 1
+            let x = sizes.beside ? sizes.large.width + gap : CGFloat(small % columns) * (sizes.small.width + gap)
+            let y = sizes.beside ? CGFloat(small) * (sizes.small.height + gap)
+                : sizes.large.height + gap + CGFloat(small / columns) * (sizes.small.height + gap)
+            view.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sizes.small))
+        }
+    }
+}
+
+/// As wide as there is room, and as tall as its shape makes it, up to the tallest a result stands.
+struct AppResultFrame: Layout {
+    var shape: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let wide = min(AppResultSizes.widest, proposal.width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358)
+        return CGSize(width: wide, height: min(AppResultSizes.tallest, wide / max(0.2, shape)).rounded())
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews { view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
+extension View {
+    /// Whether this is within a screen's height of what the chat shows, while the chat itself is shown. Told only when that changes.
+    func appResultNear(_ near: Binding<Bool>) -> some View { modifier(AppResultNear(near: near)) }
+}
+
+private struct AppResultNear: ViewModifier {
+    @Binding var near: Bool
+    @State private var close = false
+    @State private var here = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let seen = proxy.bounds(of: .scrollView(axis: .vertical)) else { return true }
+                return proxy.size.height >= seen.minY - seen.height && 0 <= seen.maxY + seen.height
+            } action: { close = $0 }
+            .onAppear { here = true }
+            .onDisappear { here = false }
+            .onChange(of: close && here, initial: true) { _, now in near = now }
+    }
+}

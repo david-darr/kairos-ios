@@ -347,6 +347,12 @@ final class LiveBackend: ChatBackend {
                 sessionsDirty = true
             }
             onEvent?(.changed(chatID: chatID, turnID: turnID, change: change))
+        case "app_result":
+            guard let chatID = packet.sessionId, let turnID = packet.turnId, let result = AppResult(packet.appResult) else { return }
+            onEvent?(.appResult(chatID: chatID, turnID: turnID, result: result))
+        case "app_result_saved":
+            guard let chatID = packet.sessionId, let result = AppResult(packet.appResult) else { return }
+            onEvent?(.appResultSaved(chatID: chatID, result: result))
         case "bg_tasks":
             guard let chatID = packet.sessionId else { return }
             onEvent?(.background(chatID: chatID, items: (packet.items ?? []).map(TranscriptParsing.background)))
@@ -359,6 +365,7 @@ final class LiveBackend: ChatBackend {
             entry.sources = parsed.sources
             entry.designs = parsed.designs
             entry.caption = "After background work"
+            entry.appResults = AppResult.list(message.appResults)
             onEvent?(.followup(chatID: chatID, entry: entry))
         case "call_line":
             // What is said in a Chats call is written into its chat as it is said (agent_calls.py: _chat_line).

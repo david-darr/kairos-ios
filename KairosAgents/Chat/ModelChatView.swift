@@ -922,7 +922,10 @@ private struct ModelChatScreen: View {
     }
 
     private func answer(_ entry: TranscriptEntry, _ state: ChatRowState) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let results = AppResult.seen(entry.appResults), theirs = Set(AppResult.files(entry.appResults).map(\.id))
+        // A file the reply also links stands in its app's result, once.
+        let files = theirs.isEmpty ? entry.files : entry.files.filter { !theirs.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 12) {
             if let by = entry.answeredBy { AnsweredHead(by: by, face: chat.answerer.face(by.id)) }
             if let caption = entry.caption {
                 Text(caption)
@@ -939,8 +942,11 @@ private struct ModelChatScreen: View {
             if !entry.text.isEmpty {
                 MarkdownText(text: entry.text, streaming: entry.streaming)
             }
-            if !entry.files.isEmpty {
-                FileStack(files: chat.pictures.placed(entry.files), load: chat.fileData, thumbChat: chat.thumbKey) { open($0) }
+            if !results.isEmpty {
+                AppResultList(results: results, live: entry.streaming, thumbChat: chat.thumbKey, fetch: chat.fileURL) { open($0) }
+            }
+            if !files.isEmpty {
+                FileStack(files: chat.pictures.placed(files), load: chat.fileData, thumbChat: chat.thumbKey) { open($0) }
             }
             if let key = chat.thumbKey, !state.designs.isEmpty {
                 ChatThumbCards(designs: state.designs, chat: key) { openDesign = ChatThumbOpen(id: $0) }
@@ -951,7 +957,7 @@ private struct ModelChatScreen: View {
             if let pick = entry.pick, entry.answeredBy?.id != nil, DeskFeatures.shared.has(.modelChoice), !entry.streaming, !entry.text.isEmpty {
                 ModelLine(pick: pick) { showWhy(entry) }.padding(.top, -6)
             }
-            if let failure = entry.failure {
+            if let failure = entry.failure, results.isEmpty || failure != TranscriptParsing.nothingSaid {
                 FailedCard(reason: failure, canRetry: !state.busy && state.newest,
                            retry: { chat.retryLast() }, otherModel: openModel)
             } else if !entry.streaming && !entry.text.isEmpty {

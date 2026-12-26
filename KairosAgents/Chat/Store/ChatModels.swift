@@ -285,6 +285,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     /// The model that bot picked for it, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?
+    /// What connected apps returned for this reply, drawn while the desktop has `chat_app_results` on.
+    var appResults: [AppResult] = []
 
     /// What a message was sent with (a note, a file, a chat), and its whole text where the lines naming them were taken out.
     var references: [JSONValue] = []
@@ -415,6 +417,8 @@ nonisolated struct RunState: Hashable, Sendable {
     var answeredBy: ChatAnsweredByDTO?
     /// The model a bot picked for this job.
     var pick: BotModelPickDTO?
+    /// What connected apps have returned so far.
+    var appResults: [AppResult] = []
 
     var isRunning: Bool { status == .processing }
 
@@ -652,6 +656,8 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     /// The model the bot picked for this reply, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?
+    /// What connected apps returned for this reply.
+    var appResults: [AppResult] = []
 }
 
 /// What a gold notice card says above its words, and the reminder its buttons answer.
@@ -724,6 +730,10 @@ nonisolated enum StoreEvent: Sendable {
     case interim(chatID: String, turnID: String)
     case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
+    /// A connected app's call began, moved on or ended in a running turn.
+    case appResult(chatID: String, turnID: String, result: AppResult)
+    /// A record changed after its reply was saved: a file that took long, or an answer asked for later.
+    case appResultSaved(chatID: String, result: AppResult)
     case background(chatID: String, items: [BackgroundItem])
     case followup(chatID: String, entry: TranscriptEntry)
     /// Something said in a call in this chat.
