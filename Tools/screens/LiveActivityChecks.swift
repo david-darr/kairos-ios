@@ -107,6 +107,14 @@ final class LiveActivityChecks: XCTestCase {
         _ = watch(CGRect(x: 14, y: 14, width: 90, height: 90), for: 17, "expanded, a bot")
     }
 
+    /// How a figure hops while its expression changes (FigureProbe.swift). To be looked at in the recording.
+    @MainActor
+    func testProbe() {
+        start("-kFigure", "probe")
+        pullDown()
+        sleep(26)
+    }
+
     @MainActor
     func testLockCardKipFailed() { lockCard("kip", "failed") }
 
