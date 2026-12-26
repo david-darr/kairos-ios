@@ -136,7 +136,7 @@ struct LiveFigure: View {
         let still = reduceMotion || alwaysOn
         // A small figure moves a little further for its size, or nothing of it is seen.
         let reach: Double = Double(size) * (size < 30 ? 1.3 : 1)
-        let height = Double(news.place) * FigureNews.unit
+        let move: FigureMove? = still ? nil : news.move
         ZStack {
             drawing.body(size, around: news.step && !still)
                 .animation(still ? nil : .easeInOut(duration: FigureMove.turn), value: news.step)
@@ -144,18 +144,39 @@ struct LiveFigure: View {
         }
         // Another expression fades in quickly. Without a time of its own it would come and go with every bounce.
         .animation(still ? nil : .easeOut(duration: 0.15), value: drawing.pose)
-        .modifier(FigureSway(on: news.ended, way: 1, move: still ? nil : news.move, reach: reach))
-        .modifier(FigureSway(on: news.ended, way: -1, move: still ? nil : news.move, reach: reach))
-        .geometryGroup()
-        .scaleEffect(x: 1 - height / reach / 2, y: 1 + height / reach / 2, anchor: FigureDrawing.feet)
-        .offset(y: -height)
-        .animation(still ? nil : news.move.hop.kick(news.move.rise * reach / (Double(news.way) * FigureNews.unit)), value: news.place)
+        .modifier(FigureSway(on: news.ended, way: 1, move: move, reach: reach))
+        .modifier(FigureSway(on: news.ended, way: -1, move: move, reach: reach))
+        .modifier(FigureHop(place: news.place, way: news.way, move: move, reach: reach))
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
     /// Low Power Mode keeps the eyes still too, from the next update on.
     private var since: Date? { looksAround && !ProcessInfo.processInfo.isLowPowerModeEnabled ? news.since : nil }
+}
+
+/// Up or down to its new place, by way of the hop.
+private struct FigureHop: ViewModifier {
+    let place: Int
+    let way: Int
+    let move: FigureMove?
+    let reach: Double
+
+    func body(content: Content) -> some View {
+        let height: Double = Double(place) * FigureNews.unit
+        let taller: CGFloat = height / reach / 2
+        content
+            .geometryGroup()
+            .scaleEffect(x: 1 - taller, y: 1 + taller, anchor: FigureDrawing.feet)
+            .offset(x: 0, y: -height)
+            .animation(kick, value: place)
+    }
+
+    private var kick: Animation? {
+        guard let move else { return nil }
+        let apart: Double = Double(way) * FigureNews.unit
+        return move.hop.kick(move.rise * reach / apart)
+    }
 }
 
 /// At an end, to one side and back: a spring swings to one side only, so a second one swings to the other side, half a
@@ -168,12 +189,19 @@ private struct FigureSway: ViewModifier {
     private let apart = 0.01
 
     func body(content: Content) -> some View {
-        let there = on ? way * apart : 0
+        let there: Double = on ? way * apart : 0
+        let tilt: Double = there * (move?.tilt ?? 0)
+        let across: Double = there * (move?.across ?? 0) * reach
         content
             .geometryGroup()
-            .rotationEffect(.degrees(there * (move?.tilt ?? 0)), anchor: FigureDrawing.feet)
-            .offset(x: there * (move?.across ?? 0) * reach)
-            .animation(move.map { way > 0 ? $0.sway.kick(1 / apart) : $0.sway.kick($0.sway.left / apart).delay($0.sway.half) }, value: on)
+            .rotationEffect(.degrees(tilt), anchor: FigureDrawing.feet)
+            .offset(x: across)
+            .animation(swing, value: on)
+    }
+
+    private var swing: Animation? {
+        guard let sway = move?.sway else { return nil }
+        return way > 0 ? sway.kick(1 / apart) : sway.kick(sway.left / apart).delay(sway.half)
     }
 }
 
