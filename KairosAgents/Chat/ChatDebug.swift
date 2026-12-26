@@ -59,6 +59,7 @@ enum ChatDebug {
         case "app-results-checks-2": return AnyView(ChecksPage(title: "Results of connected apps", page: 2, run: AppResultChecks.run))
         case "app-results": return AnyView(AppResultChat(chat: AppResultSamples.chat))
         case "app-results-long": return AnyView(AppResultChat(chat: AppResultSamples.long))
+        case "app-results-words": return AnyView(AppResultChat(chat: AppResultSamples.words))
         case let name where name.hasPrefix("app-results-"): return AnyView(AppResultPage(look: String(name.dropFirst(12))))
 
         // Answering an approval in words, and permission or model changes typed in words.

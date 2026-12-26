@@ -4,7 +4,7 @@ import UIKit
 
 /// What a made-up app returned, for pictures and checks: posters, a clip, a tune, files, and every state. Nothing is real.
 nonisolated enum AppResultSamples {
-    static let chat = "s-apps", long = "s-apps-long"
+    static let chat = "s-apps", long = "s-apps-long", words = "s-apps-words"
 
     // MARK: Records
 
@@ -88,6 +88,28 @@ nonisolated enum AppResultSamples {
         }
     }
 
+    /// As long on the screen as `longTalk`, with words only: what scrolling that far costs without any picture.
+    private static var wordTalk: [[String: Any]] {
+        (0..<30).flatMap { number -> [[String: Any]] in
+            let part = "The market opens at nine and the lights go on at dusk. Every stall brings its own table, and the harbour keeps the pier free of snow."
+            return [message("user", "Make set \(number + 1) for the winter market.", number * 2),
+                    message("assistant", (["Set \(number + 1) is ready."] + Array(repeating: part, count: 5)).joined(separator: "\n\n"), number * 2 + 1)]
+        }
+    }
+
+    /// Every file of the long chat, laid where the app keeps a chat's files, so a measurement holds no drawing of samples.
+    static func layLong() async {
+        let files = longTalk.flatMap { list($0["app_results"] as? [[String: Any]] ?? []) }.flatMap(\.media).map(\.file)
+        for file in files {
+            let place = await FileCache.place(for: file)
+            await Task.detached {
+                autoreleasepool {
+                    if let data = AppResultSamples.file(file.id)?.data { try? data.write(to: place, options: .atomic) }
+                }
+            }.value
+        }
+    }
+
     /// The made-up desktop's answer for what is asked here, or nil.
     static func answer(_ method: String, _ url: URL) -> (status: Int, type: String, data: Data)? {
         func json(_ value: Any) -> (status: Int, type: String, data: Data) { (200, "application/json", (try? JSONSerialization.data(withJSONObject: value)) ?? Data()) }
@@ -97,6 +119,7 @@ nonisolated enum AppResultSamples {
             return json(["server": ["features": ["chat_app_results": true]]])
         case "/api/sessions/\(chat)": return json(["id": chat, "title": "Winter market", "updated_at": 1_794_300_020.0, "messages": talk])
         case "/api/sessions/\(long)": return json(["id": long, "title": "Many posters", "updated_at": 1_794_300_020.0, "messages": longTalk])
+        case "/api/sessions/\(words)": return json(["id": words, "title": "Many words", "updated_at": 1_794_300_020.0, "messages": wordTalk])
         case "/api/chat/artifacts/content":
             let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value ?? ""
             return file(asked)
@@ -211,20 +234,22 @@ struct AppResultPage: View {
 }
 
 /// The chat with everything in it, on the made-up desktop (`-kMadeUpDesk YES`; its switch is `-kAppResults YES`). With
-/// `-kCost YES` a line says what the app has used, for the measurements, and the chat can be closed.
+/// `-kCost YES` a line says what the app has used, for the measurements, and the chat can be closed and opened again.
 struct AppResultChat: View {
     let chat: String
     @State private var shown = true
     @State private var line = "not measured"
     @State private var ready = false
+    @State private var frames = AppResultFrames()
+    private let costs = UserDefaults.standard.bool(forKey: "kCost")
 
     var body: some View {
         ZStack(alignment: .trailing) {
             if ready, shown { ModelChatView(chatID: chat) } else { Palette.ground.ignoresSafeArea() }
-            if UserDefaults.standard.bool(forKey: "kCost") {
+            if costs, ready {
                 VStack(alignment: .trailing, spacing: 6) {
-                    ForEach(["Measure", "Shut"], id: \.self) { name in
-                        Button { if name == "Shut" { shown = false } else { measure() } } label: {
+                    ForEach(["Measure", "Shut", "Thirty"], id: \.self) { name in
+                        Button { press(name) } label: {
                             Text(verbatim: name).font(.system(size: 13)).foregroundStyle(.white).frame(width: 76, height: 48).background(.black, in: .rect(cornerRadius: 10))
                         }
                     }
@@ -234,15 +259,71 @@ struct AppResultChat: View {
         }
         .task {
             await DeskFeatures.shared.refresh(force: true)
+            if costs { await AppResultSamples.layLong() }
             ready = true
         }
     }
 
+    private func press(_ name: String) {
+        switch name {
+        case "Shut": shown = false
+        case "Thirty": Task { await thirty() }
+        default: measure()
+        }
+    }
+
+    /// Opened and closed thirty times: the memory with the chat closed, before, after each fifth, and after 20 s of rest.
+    private func thirty() async {
+        shown = false
+        try? await Task.sleep(for: .seconds(4))
+        var found = [FootprintBadge.megabytes()]
+        for time in 1...30 {
+            shown = true
+            try? await Task.sleep(for: .seconds(1.5))
+            shown = false
+            try? await Task.sleep(for: .seconds(1))
+            if time % 5 == 0 { found.append(FootprintBadge.megabytes()) }
+        }
+        try? await Task.sleep(for: .seconds(20))
+        found.append(FootprintBadge.megabytes())
+        line = "thirty \(found.map(String.init).joined(separator: " ")) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive)"
+    }
+
+    /// The frames are watched from one press to the next, so nothing runs for it while the chat is left alone.
     private func measure() {
         var used = rusage()
         getrusage(RUSAGE_SELF, &used)
         let seconds = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1_000_000
-        line = "cpu \(String(format: "%.2f", seconds)) memory \(FootprintBadge.megabytes()) peak \(FootprintBadge.megabytes(highest: true)) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive)"
+        line = "cpu \(String(format: "%.2f", seconds)) memory \(FootprintBadge.megabytes()) peak \(FootprintBadge.megabytes(highest: true)) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) \(frames.turn())"
+    }
+}
+
+/// How often the screen waited for the app: gaps of more than 50 ms between two frames, and the longest.
+private final class AppResultFrames: NSObject {
+    private var link: CADisplayLink?
+    private var last = 0.0, late = 0, worst = 0.0
+
+    /// Starts watching, or stops and says what it saw.
+    func turn() -> String {
+        if let link {
+            link.invalidate()
+            self.link = nil
+            return "late \(late) longest \(Int(worst * 1000))"
+        }
+        (last, late, worst) = (0, 0, 0)
+        let made = CADisplayLink(target: self, selector: #selector(tick))
+        made.add(to: .main, forMode: .common)
+        link = made
+        return "late 0 longest 0"
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if last > 0 {
+            worst = max(worst, now - last)
+            if now - last > 0.05 { late += 1 }
+        }
+        last = now
     }
 }
 #endif

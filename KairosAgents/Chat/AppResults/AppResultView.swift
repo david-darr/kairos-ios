@@ -380,6 +380,7 @@ struct AppResultPicture: View {
         let reading = item.url, pixels = Int(side * scale)
         do {
             let url = try await files.url(item.file)
+            guard !Task.isCancelled else { return }
             let made = await Task.detached(priority: .userInitiated) { ImageShrink.image(at: url, maxPixels: pixels) }.value
             guard !Task.isCancelled, reading == item.url else { return }
             hold(made)
@@ -583,7 +584,8 @@ struct AppResultFrame: Layout {
 }
 
 extension View {
-    /// Whether this is within a screen's height of what the chat shows, while the chat itself is shown. Told only when that changes.
+    /// Whether this is within a screen's height of what the chat shows, while the chat itself is shown. Told only when that
+    /// changes, and only once it stayed there a moment: what flies past in a fast scroll is neither fetched nor decoded.
     func appResultNear(_ near: Binding<Bool>) -> some View { modifier(AppResultNear(near: near)) }
 }
 
@@ -600,6 +602,11 @@ private struct AppResultNear: ViewModifier {
             } action: { close = $0 }
             .onAppear { here = true }
             .onDisappear { here = false }
-            .onChange(of: close && here, initial: true) { _, now in near = now }
+            .onChange(of: close && here) { _, now in if !now { near = false } }
+            .task(id: close && here) {
+                guard close, here, !near else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                if !Task.isCancelled { near = true }
+            }
     }
 }

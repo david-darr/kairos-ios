@@ -2328,7 +2328,7 @@ extension ChatTapChecks {
         continueAfterFailure = false
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", chat, "-kMadeUpDesk", "YES", "-kAppResults", on ? "YES" : "NO"] + more
         app.launch()
-        XCTAssertTrue(composer.waitForExistence(timeout: 40), "The chat did not open")
+        XCTAssertTrue(composer.waitForExistence(timeout: more.isEmpty ? 40 : 150), "The chat did not open")
         sleep(2)
     }
 
@@ -2411,16 +2411,17 @@ extension ChatTapChecks {
         XCTAssertFalse(app.buttons["Play Slow snow.mp4"].exists || app.buttons["Picture 1: Winter market 1.png"].exists, "Shown with the switch off")
     }
 
-    /// What it uses: a chat of thirty replies with ninety posters, ten clips and ten tunes, with the switch on and off in
-    /// turn. Opened, scrolled to its top and back, left alone for 20 s, and closed. The numbers are for reading, with the
-    /// limits that must hold in any round.
+    /// What it uses: a chat of thirty replies with ninety posters, ten clips and ten tunes, with the switch off and on in
+    /// turn, and a chat as long with words only (the switch off makes the same chat a quarter as long, so it cannot be
+    /// compared while scrolling). Opened, scrolled to its top and back, left alone for 20 s, and closed.
     @MainActor
     func testAppResultsCost() {
-        let rounds = 5
         var table: [String] = []
-        for round in 1...rounds {
-            for on in round % 2 == 1 ? [false, true] : [true, false] {
-                openAppResults(on, chat: "chat.app-results-long", ["-kCost", "YES"])
+        let kinds = [("off", false, "long"), ("on", true, "long"), ("words", false, "words")]
+        for round in 1...5 {
+            for index in 0..<3 {
+                let (name, on, chat) = kinds[(index + round) % 3]
+                openAppResults(on, chat: "chat.app-results-\(chat)", ["-kCost", "YES"])
                 sleep(3)
                 func measure(_ what: String) -> [String: Double] {
                     app.buttons["Measure"].firstMatch.tap()
@@ -2430,7 +2431,7 @@ extension ChatTapChecks {
                     let words = line.label.split(separator: " ").map(String.init)
                     var found: [String: Double] = [:]
                     for index in stride(from: 0, to: words.count - 1, by: 2) { found[words[index]] = Double(words[index + 1]) }
-                    table.append("MEASURED round \(round) \(on ? "on " : "off") \(what): \(words.joined(separator: " "))")
+                    table.append("MEASURED round \(round) \(name) \(what): \(words.joined(separator: " "))")
                     print(table.last ?? "")
                     return found
                 }
@@ -2452,9 +2453,18 @@ extension ChatTapChecks {
                 XCTAssertEqual(shut["players"], 0, "Players are left after the chat")
             }
         }
-        let all = XCTAttachment(string: table.joined(separator: "\n"))
-        all.name = "cost"
-        all.lifetime = .keepAlways
-        add(all)
+    }
+
+    /// The same chat opened and closed thirty times, the switch off and on in turn: the memory goes back and does not climb.
+    @MainActor
+    func testAppResultsThirty() {
+        for on in [false, true, true, false] {
+            openAppResults(on, chat: "chat.app-results-long", ["-kCost", "YES"])
+            app.buttons["Thirty"].firstMatch.tap()
+            let line = app.staticTexts["cost"].firstMatch
+            XCTAssertTrue(says(line, "label BEGINSWITH 'thirty'", 200), "It did not end")
+            print("MEASURED \(on ? "on" : "off") \(line.label)")
+            XCTAssertTrue(line.label.hasSuffix("pictures 0 players 0"), "Something is left: \(line.label)")
+        }
     }
 }
