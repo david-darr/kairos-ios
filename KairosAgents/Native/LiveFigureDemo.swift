@@ -1,4 +1,5 @@
 #if DEBUG
+import ActivityKit
 import SwiftUI
 import UIKit
 
@@ -31,7 +32,12 @@ struct LiveFigurePage: View {
             attributes.botShape = MascotShape.ghost.rawValue
         }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
-        guard live.begin(attributes, state) else { line = "Live Activities are off"; return }
+        // iOS starts one only for an app that is in front.
+        while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
+        guard live.begin(attributes, state) else {
+            line = "Off: enabled \(live.enabled), iOS \(ActivityAuthorizationInfo().areActivitiesEnabled) \(live.refused)"
+            return
+        }
         line = "Ready"
 
         for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification).map({ _ in }) { break }

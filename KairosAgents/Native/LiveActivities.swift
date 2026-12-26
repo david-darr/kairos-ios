@@ -59,6 +59,9 @@ final class LiveActivities {
             watchToken(activity)
             return true
         } catch {
+            #if DEBUG
+            refused = String(describing: error)
+            #endif
             return false
         }
     }
@@ -218,6 +221,9 @@ final class LiveActivities {
     }
 
     #if DEBUG
+    /// Why iOS would not start one.
+    private(set) var refused = ""
+
     /// For the checks: nothing of an earlier run is left on the island.
     func clearAll() async {
         for activity in Activity<KairosActivityAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }

@@ -166,11 +166,13 @@ hangwatch() {
 # TESTS="testA testB" runs only those. AREA=live-activity does the same with the real Live Activity (LiveActivityChecks.swift).
 if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
   CHECKS=ChatTapChecks
-  [ "$AREA" = "live-activity" ] && CHECKS=LiveActivityChecks
+  SIGNING="CODE_SIGNING_ALLOWED=NO"
+  # iOS starts a Live Activity only for an app that carries its entitlements: signed for this Mac, no account needed.
+  if [ "$AREA" = "live-activity" ]; then CHECKS=LiveActivityChecks; SIGNING="CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual"; fi
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b
   xcodebuild build-for-testing -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
-    -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tap-build.log 2>&1 \
+    -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build $SIGNING > tap-build.log 2>&1 \
     || { grep -E "error:" tap-build.log | sort -u | head -40; exit 1; }
   BAD=0 LOST=0
   # The result of every test, on the run's own page.
@@ -188,7 +190,7 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     WATCH=$!
     if xcodebuild test-without-building -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
       -only-testing:"KairosIPadScreenshots/$CHECKS/$name" -destination "platform=iOS Simulator,id=$UDID" \
-      -derivedDataPath build -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$OUT/$FILE.log" 2>&1; then
+      -derivedDataPath build -parallel-testing-enabled NO $SIGNING > "$OUT/$FILE.log" 2>&1; then
       echo "PASS $name"; echo "| $FILE | passed | |" >> "$SUMMARY"
     else
       echo "FAIL $name"; grep -E "error:|failed" "$OUT/$FILE.log" | sort -u | head -8 || true; BAD=$((BAD + 1))
