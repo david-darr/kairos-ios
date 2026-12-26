@@ -57,7 +57,8 @@ enum ChatSpeedChecks {
                                  "**", "[shop][1] ", "\n[1]: https://example.com\n", "é", "👩‍🔧", "\r\n"]
 
     /// Opens a conversation three times and expects that nothing of its screen is kept once it is closed.
-    static func closes(_ what: String, _ scene: UIWindowScene, rows: Bool = true, _ screen: () -> AnyView) async throws {
+    static func closes(_ what: String, rows: Bool = true, _ screen: () -> AnyView) async throws {
+        let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
         let before = ChatRowCount.places
         for _ in 1...3 {
             let window = UIWindow(windowScene: scene)
@@ -201,10 +202,9 @@ enum ChatSpeedChecks {
                 return "\(drawn) rows drawn for 20 words, \(above) messages above, none kept after"
             }),
             ("closed.nothing-stays", {
-                let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
                 let screens: [(String, () -> AnyView)] = [("a chat", { AnyView(ModelChatView(chatID: "c-long")) }), ("a bot's chat", { AnyView(BotChatView(botID: "quill")) })]
                 for (what, screen) in screens {
-                    try await closes(what, scene) { AnyView(screen().environment(AppRouter()).environment(ChromeState())) }
+                    try await closes(what) { AnyView(screen().environment(AppRouter()).environment(ChromeState())) }
                 }
                 return "a chat and a bot's chat, each opened three times"
             }),
