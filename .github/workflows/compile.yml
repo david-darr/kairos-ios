@@ -7,12 +7,18 @@ on:
   push:
     branches: ['area/**']
   workflow_dispatch:
+    inputs:
+      configuration:
+        description: "Release finds what only the TestFlight build would trip over, such as code that uses debug-only samples."
+        type: choice
+        options: [Debug, Release]
+        default: Debug
 
 permissions:
   contents: read
 
 concurrency:
-  group: compile-${{ github.ref }}
+  group: compile-${{ github.ref }}-${{ inputs.configuration }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +48,7 @@ jobs:
           if ! xcodebuild \
             -project KairosAgents.xcodeproj \
             -scheme KairosAgents \
-            -configuration Debug \
+            -configuration "${{ inputs.configuration || 'Debug' }}" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
