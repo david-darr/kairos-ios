@@ -59,6 +59,9 @@ enum ChatSpeedChecks {
     /// Opens a conversation three times and expects that nothing of its screen is kept once it is closed.
     static func closes(_ what: String, rows: Bool = true, _ screen: () -> AnyView) async throws {
         let scene = try require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "no scene")
+        // One of an earlier check may still be closing: counted from there, it would hide what opens and what stays.
+        // Only on this branch, without the repair: what earlier checks left stays, so each kind is counted from there.
+        try? await Task.sleep(for: .seconds(4))
         let before = ChatRowCount.places
         for _ in 1...3 {
             let window = UIWindow(windowScene: scene)
@@ -66,10 +69,11 @@ enum ChatSpeedChecks {
             window.rootViewController = UIHostingController(rootView: screen())
             window.isHidden = false
             let opened = await waitUntil(8) { ChatRowCount.places > before && (!rows || ChatRowCount.alive > 0) }
+            let seen = "\(ChatRowCount.places) screens, \(ChatRowCount.alive) rows"
             try? await Task.sleep(for: .milliseconds(800))
             window.isHidden = true
             window.rootViewController = nil
-            try expect(opened, "\(what) was not drawn")
+            try expect(opened, "\(what) was not drawn: \(seen)")
         }
         try expect(await waitUntil(8) { ChatRowCount.places <= before }, "\(ChatRowCount.places - before) screens of \(what) stayed after 3 were closed")
     }
@@ -203,9 +207,11 @@ enum ChatSpeedChecks {
             }),
             ("closed.nothing-stays", {
                 let screens: [(String, () -> AnyView)] = [("a chat", { AnyView(ModelChatView(chatID: "c-long")) }), ("a bot's chat", { AnyView(BotChatView(botID: "quill")) })]
+                var wrong: [String] = []
                 for (what, screen) in screens {
-                    try await closes(what) { AnyView(screen().environment(AppRouter()).environment(ChromeState())) }
+                    do { try await closes(what) { AnyView(screen().environment(AppRouter()).environment(ChromeState())) } } catch { wrong.append("\(error)") }
                 }
+                try expect(wrong.isEmpty, wrong.joined(separator: "; "))
                 return "a chat and a bot's chat, each opened three times"
             }),
             ("turn.changes-with-all-but-words", {
