@@ -47,8 +47,8 @@ struct FigureProbe: View {
         .foregroundStyle(.white)
     }
 
-    private var drawing: FigureDrawing { FigureDrawing(color: 0xCDBFD9, shape: "round", pose: n % 2 == 1 ? .alert : .thinking) }
-    private var kip: some View { Mascot(colorHex: 0xCDBFD9, pose: n % 2 == 1 ? .alert : .thinking, size: 34) }
+    private var drawing: FigureDrawing { FigureDrawing(color: 0xCDBFD9, shape: "round", pose: n % 2 == 1 ? .needs : .thinking) }
+    private var kip: some View { Mascot(colorHex: 0xCDBFD9, pose: n % 2 == 1 ? .needs : .thinking, size: 34) }
 
     private func cell(_ number: Int, @ViewBuilder _ content: () -> some View) -> some View {
         content().frame(width: 48, height: 52).background(Color.white.opacity(0.08))
