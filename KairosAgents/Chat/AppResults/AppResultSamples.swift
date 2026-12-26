@@ -292,7 +292,7 @@ struct AppResultChat: View {
         tell()
     }
 
-    private func tell() { line = "opened \(times) memory \(FootprintBadge.megabytes()) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive)" }
+    private func tell() { line = "opened \(times) memory \(FootprintBadge.megabytes()) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) screens \(ChatRowCount.places) given \(ChatMemory.times) in \(String(format: "%.1f", ChatMemory.last))" }
 
     /// The frames are watched from one press to the next, so nothing runs for it while the chat is left alone.
     private func measure() {

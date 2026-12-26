@@ -2489,11 +2489,12 @@ extension ChatTapChecks {
                 app.launch()
                 let line = app.staticTexts["cost"].firstMatch, button = app.buttons["Five"].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 150) && says(line, "label BEGINSWITH 'opened 0 '", 30), "It did not begin")
-                var found: [String] = []
+                var found: [String] = [], took: [String] = []
                 func note() {
                     let words = line.label.split(separator: " ")
                     found.append(String(words[3]))
-                    XCTAssertTrue(line.label.hasSuffix("pictures 0 players 0"), "Something is left: \(line.label)")
+                    XCTAssertTrue(line.label.contains("pictures 0 players 0 screens 0"), "Something is left: \(line.label)")
+                    if let given = words.last { took.append(String(given)) }
                 }
                 note()
                 for times in stride(from: 5, through: 65, by: 5) {
@@ -2505,6 +2506,7 @@ extension ChatTapChecks {
                     if round == 6 { XCTContext.runActivity(named: "MARK memory \(name)-\(times)") { _ in sleep(25) } }
                 }
                 print("MEASURED memory round \(round) \(name): \(found.joined(separator: " "))")
+                print("MEASURED given back in ms, round \(round) \(name): \(took.joined(separator: " "))")
             }
         }
     }
