@@ -2365,12 +2365,12 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(sheet, within: 8), "The share sheet stays")
         app.buttons["Open in Pixel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Open pixel.example?"].waitForExistence(timeout: 5), "It does not say where it goes")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).tap()
         sleep(1)
         XCTAssertFalse(app.staticTexts["Open pixel.example?"].exists, "The question stays")
         app.buttons["Open in Pixel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Open pixel.example?"].waitForExistence(timeout: 5), "It cannot be asked again")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).tap()
         sleep(1)
 
         // The tune: nothing plays before it is pressed, and its time moves on.

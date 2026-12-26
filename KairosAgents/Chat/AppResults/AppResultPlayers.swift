@@ -10,6 +10,8 @@ import UIKit
 final class AppResultFiles {
     private let fetch: (ChatFile) async throws -> URL
     private var reads: [String: Task<URL, Error>] = [:]
+    /// Where each video and sound was left, while its reply is far from the screen.
+    var left: [String: (at: Double, total: Double)] = [:]
 
     init(fetch: @escaping (ChatFile) async throws -> URL) { self.fetch = fetch }
 
@@ -108,6 +110,17 @@ final class AppResultPlayer {
         if Self.current === self { Self.current = nil }
     }
 
+    /// Its row comes back: the place it was at is there again. And goes away: the place is kept, the file let go.
+    func recall(_ key: String, _ files: AppResultFiles) {
+        guard player == nil, let was = files.left[key] else { return }
+        (at, total) = was
+    }
+
+    func leave(_ key: String, _ files: AppResultFiles) {
+        if total > 0 { files.left[key] = (at, total) }
+        free()
+    }
+
     private func play() {
         guard let player else { return }
         if total > 0, at >= total - 0.05 { seek(to: 0) }
@@ -179,12 +192,15 @@ final class AppResultPlayer {
 // MARK: - A video
 
 struct AppResultVideo: View {
+    static let controls: CGFloat = 48
+
     let item: AppResult.Media
-    let shape: Double?
-    let near: Bool
+    let shape: Double
     let files: AppResultFiles
     let thumbChat: String?
     let open: (ChatFile) -> Void
+    /// The shape of its still, for a video whose size the app did not give.
+    let learned: (Double) -> Void
     /// It was played: the buttons under the result are for this one now.
     let used: () -> Void
 
@@ -194,7 +210,7 @@ struct AppResultVideo: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AppResultFrame(shape: shape ?? poster.map { $0.size.width / max(1, $0.size.height) } ?? 16.0 / 9) {
+            AppResultFrame(shape: shape) {
                 ZStack {
                     Color.black
                     if let made = player.player {
@@ -248,21 +264,18 @@ struct AppResultVideo: View {
                 .accessibilityLabel("Full screen")
             }
             .padding(.leading, 2)
-            .frame(height: 48)
+            .frame(height: Self.controls)
         }
         .background(Palette.surfaceRaised)
         .clipShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
-        .task(id: "\(item.url) \(near) \(opening?.plain == true)") {
-            guard near else {
-                player.free()
-                poster = nil
-                return
-            }
+        .task(id: "\(item.url) \(opening?.plain == true)") {
             guard opening?.plain != true, poster == nil, let thumbChat else { return }
             poster = await ChatThumbLive.shared.thumbnail(for: item.file, chat: thumbChat, wide: true)
+            if let size = poster?.size, size.height > 0 { learned(size.width / size.height) }
         }
-        .onDisappear { player.free() }
+        .onAppear { player.recall(item.key, files) }
+        .onDisappear { player.leave(item.key, files) }
     }
 
     private func press() {
@@ -343,8 +356,9 @@ extension View {
 // MARK: - A sound
 
 struct AppResultSound: View {
+    static let height: CGFloat = 64
+
     let item: AppResult.Media
-    let near: Bool
     let files: AppResultFiles
     let used: () -> Void
 
@@ -397,18 +411,18 @@ struct AppResultSound: View {
         }
         .padding(.leading, 6)
         .padding(.trailing, 14)
-        .frame(height: 64)
+        .frame(height: Self.height)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
-        .task(id: "\(item.url) \(near) \(opening?.plain == true) \(player.phase == .ready)") {
-            guard near else { return player.free() }
+        .task(id: "\(item.url) \(opening?.plain == true) \(player.phase == .ready)") {
             guard opening?.plain != true, wave == nil else { return }
             let file = item.file
             // Small enough to read for its wave, or here already because it was played.
             guard player.phase == .ready || (item.size.map { $0 <= Self.waveSize } ?? false) || FileCache.placed(file) != nil else { return }
             wave = await AppResultWave.of(file, files)
         }
-        .onDisappear { player.free() }
+        .onAppear { player.recall(item.key, files) }
+        .onDisappear { player.leave(item.key, files) }
     }
 }
 

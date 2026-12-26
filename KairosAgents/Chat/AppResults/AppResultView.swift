@@ -53,8 +53,11 @@ struct AppResultView: View {
     let open: (ChatFile) -> Void
 
     @State private var chosen: String?
-    /// Within a screen of what is seen. Further away nothing is read, and no picture or player is held.
-    @State private var near = false
+    /// Within a screen of what is seen. Further away its pictures, videos, sounds and buttons are empty places of the same
+    /// size: nothing is read, no picture or player is held, and a long chat has little to work out while it scrolls.
+    @State private var here = false
+    /// For checks: near or far, whatever the screen says.
+    private let fixed: Bool?
     /// The shapes of pictures whose size the app did not give, once they are here.
     @State private var shapes: [String: Double] = [:]
     @State private var sharing: AppResultShare?
@@ -64,6 +67,17 @@ struct AppResultView: View {
     /// again for every frame of a scroll, for each result of the chat.
     @State private var asked = 0
 
+    private var near: Bool { fixed ?? here }
+
+    init(result: AppResult, live: Bool, files: AppResultFiles, thumbChat: String?, open: @escaping (ChatFile) -> Void, fixed: Bool? = nil) {
+        self.result = result
+        self.live = live
+        self.files = files
+        self.thumbChat = thumbChat
+        self.open = open
+        self.fixed = fixed
+    }
+
     var body: some View {
         let layout = result.layout
         let pictures = layout.seen.filter { $0.kind == .image }, videos = layout.seen.filter { $0.kind == .video }
@@ -71,15 +85,22 @@ struct AppResultView: View {
             head
             if !pictures.isEmpty { seen(pictures) }
             ForEach(videos) { item in
+                let shape = self.shape(item) ?? 16.0 / 9
                 if item.empty {
-                    AppResultFrame(shape: result.shape(item) ?? 16.0 / 9) { AppResultEmpty() }
+                    AppResultFrame(shape: shape) { AppResultEmpty() }
+                } else if near {
+                    AppResultVideo(item: item, shape: shape, files: files, thumbChat: thumbChat, open: open, learned: { learn(item, $0) }) { chosen = item.key }
                 } else {
-                    AppResultVideo(item: item, shape: result.shape(item), near: near, files: files, thumbChat: thumbChat, open: open) { chosen = item.key }
+                    AppResultFrame(shape: shape, under: AppResultVideo.controls) { place(Palette.surfaceRaised) }
                 }
             }
             if let bar = result.counted { AppResultBar(part: bar.part) }
             ForEach(layout.sounds) { item in
-                AppResultSound(item: item, near: near, files: files) { chosen = item.key }
+                if near {
+                    AppResultSound(item: item, files: files) { chosen = item.key }
+                } else {
+                    place(Palette.surface).frame(height: AppResultSound.height)
+                }
             }
             ForEach(layout.rows) { row($0) }
             if let notice {
@@ -87,11 +108,13 @@ struct AppResultView: View {
                     .font(KFont.ui(13, relativeTo: .footnote))
                     .foregroundStyle(Palette.inkFaint)
             }
-            if result.state != .running, let picked { foot(picked) }
+            if result.state != .running, let picked {
+                if near { foot(picked) } else { Color.clear.frame(height: Self.footHeight) }
+            }
         }
         .frame(maxWidth: AppResultSizes.widest, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .appResultNear($near)
+        .appResultNear($here)
         .onChange(of: result.line) { before, _ in
             if live, let words = result.announcement(after: before) { AccessibilityNotification.Announcement(words).post() }
         }
@@ -100,6 +123,10 @@ struct AppResultView: View {
             if asked > 0 { AppResultAsk(asked: asked, host: result.link?.host() ?? "", app: result.appName) { leave() } }
         }
     }
+
+    private static let footHeight: CGFloat = 44
+
+    private func place(_ color: Color) -> some View { RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).fill(color).accessibilityHidden(true) }
 
     /// What the buttons are for: the one chosen, else the first picture, else the first that is not a file.
     private var picked: AppResult.Media? {
@@ -178,15 +205,34 @@ struct AppResultView: View {
 
     private func shape(_ item: AppResult.Media) -> Double? { result.shape(item) ?? AppResultPicture.shapes[item.url] ?? shapes[item.url] }
 
+    /// The shape of something whose size the app did not give, kept so that its place is right the next time too.
+    private func learn(_ item: AppResult.Media, _ shape: Double) {
+        guard result.shape(item) == nil, (0.2...5).contains(shape), self.shape(item) != shape else { return }
+        if AppResultPicture.shapes.count > 500 { AppResultPicture.shapes = [:] }
+        AppResultPicture.shapes[item.url] = shape
+        shapes[item.url] = shape
+    }
+
     /// One large, and the others small beside it. A small one is chosen by a tap, the large one opens the chat's viewer.
+    @ViewBuilder
     private func seen(_ pictures: [AppResult.Media]) -> some View {
         let now = pictures.first { !$0.empty && $0.key == chosen } ?? pictures.first { !$0.empty } ?? pictures[0]
-        return AppResultSeen(shape: shape(now)) {
+        if near {
+            shown(pictures, now)
+        } else {
+            let small = pictures.count > 1 ? pictures.count : 0
+            AppResultSeen(shape: shape(now), empty: small) { AppResultPlaces(shape: shape(now), small: small).fill(Palette.surfaceRaised) }
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func shown(_ pictures: [AppResult.Media], _ now: AppResult.Media) -> some View {
+        AppResultSeen(shape: shape(now)) {
             if now.empty {
                 AppResultEmpty()
             } else {
                 Button { open(now.file) } label: {
-                    AppResultPicture(item: now, side: AppResultSizes.tallest, near: near, files: files) { shapes[now.url] = $0 }
+                    AppResultPicture(item: now, side: AppResultSizes.tallest, files: files) { learn(now, $0) }
                 }
                 .buttonStyle(PressStyle(scale: 0.985))
                 .accessibilityLabel(now.name.isEmpty ? "Picture" : now.name)
@@ -201,7 +247,7 @@ struct AppResultView: View {
                             Haptics.select()
                             chosen = item.key
                         } label: {
-                            AppResultPicture(item: item, side: 100, near: near, files: files, ring: item.key == now.key) { _ in }
+                            AppResultPicture(item: item, side: 100, files: files, ring: item.key == now.key) { _ in }
                         }
                         .buttonStyle(PressStyle())
                         .accessibilityLabel("Picture \(index + 1)\(item.name.isEmpty ? "" : ": \(item.name)")")
@@ -307,6 +353,7 @@ struct AppResultView: View {
             .disabled(saving)
             .accessibilityLabel("Save, or open in \(result.appName)")
         }
+        .frame(height: Self.footHeight)
     }
 
     private func save(_ item: AppResult.Media) {
@@ -358,7 +405,6 @@ struct AppResultPicture: View {
     let item: AppResult.Media
     /// The longest side it is shown at, in points.
     let side: CGFloat
-    let near: Bool
     let files: AppResultFiles
     /// Gold for the chosen small one, a quiet line for the others.
     var ring = false
@@ -389,12 +435,11 @@ struct AppResultPicture: View {
             .clipShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(ring ? Palette.gold : Palette.line, lineWidth: ring ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
-            .task(id: "\(item.url) \(near) \(opening?.plain == true)") { await read() }
+            .task(id: "\(item.url) \(opening?.plain == true)") { await read() }
             .onDisappear { hold(nil) }
     }
 
     private func read() async {
-        guard near else { return hold(nil) }
         guard opening?.plain != true, image == nil || shown != item.url else { return }
         let reading = item.url, pixels = Int(side * scale)
         do {
@@ -406,11 +451,7 @@ struct AppResultPicture: View {
             failed = made == nil
             shown = reading
             guard let size = made?.size, size.width > 0, size.height > 0, item.width == nil else { return }
-            let shape = Double(size.width / size.height)
-            guard (0.2...5).contains(shape) else { return }
-            if Self.shapes.count > 500 { Self.shapes = [:] }
-            Self.shapes[reading] = shape
-            learned(shape)
+            learned(Double(size.width / size.height))
         } catch {
             guard !Task.isCancelled, reading == item.url else { return }
             hold(nil)
@@ -555,46 +596,47 @@ struct AppResultRing: UIViewRepresentable {
 /// The large picture first, then the small ones: beside it while they fit its height, else in rows under it.
 struct AppResultSeen: Layout {
     var shape: Double?
+    /// How many small ones there are, when a single view stands for all of them.
+    var empty: Int?
 
-    private func sizes(_ proposal: ProposedViewSize, _ subviews: Subviews) -> AppResultSizes {
-        AppResultSizes(shape: shape, count: max(1, subviews.count - 1), room: proposal.width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358)
+    private func places(_ width: CGFloat?, _ subviews: Subviews) -> (size: CGSize, rects: [CGRect]) {
+        let small = empty ?? subviews.count - 1
+        return AppResultSizes(shape: shape, count: max(1, small), room: width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358).places(small)
     }
 
-    private func columns(_ sizes: AppResultSizes) -> Int {
-        max(1, Int((sizes.width + AppResultSizes.gap) / (AppResultSizes.small + AppResultSizes.gap)))
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = sizes(proposal, subviews), small = subviews.count - 1
-        guard small > 0, !sizes.beside else { return CGSize(width: sizes.width, height: sizes.large.height) }
-        let rows = CGFloat((small + columns(sizes) - 1) / columns(sizes))
-        return CGSize(width: sizes.width, height: sizes.large.height + rows * (sizes.small.height + AppResultSizes.gap))
-    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { places(proposal.width, subviews).size }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = sizes(proposal, subviews), columns = columns(sizes)
-        let gap = AppResultSizes.gap
-        for (index, view) in subviews.enumerated() {
-            guard index > 0 else {
-                view.place(at: bounds.origin, proposal: ProposedViewSize(sizes.large))
-                continue
-            }
-            let small = index - 1
-            let x = sizes.beside ? sizes.large.width + gap : CGFloat(small % columns) * (sizes.small.width + gap)
-            let y = sizes.beside ? CGFloat(small) * (sizes.small.height + gap)
-                : sizes.large.height + gap + CGFloat(small / columns) * (sizes.small.height + gap)
-            view.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sizes.small))
+        let places = places(proposal.width, subviews)
+        for (view, rect) in zip(subviews, empty == nil ? places.rects : [CGRect(origin: .zero, size: places.size)]) {
+            view.place(at: CGPoint(x: bounds.minX + rect.minX, y: bounds.minY + rect.minY), proposal: ProposedViewSize(rect.size))
         }
+    }
+}
+
+/// The places of pictures far from the screen, as one drawing: exactly where the pictures stand once they are near.
+nonisolated private struct AppResultPlaces: Shape {
+    let shape: Double?
+    let small: Int
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for place in AppResultSizes(shape: shape, count: max(1, small), room: rect.width).places(small).rects {
+            path.addRoundedRect(in: place, cornerSize: CGSize(width: 12, height: 12), style: .continuous)
+        }
+        return path
     }
 }
 
 /// As wide as there is room, and as tall as its shape makes it, up to the tallest a result stands.
 struct AppResultFrame: Layout {
     var shape: Double
+    /// What stands under it, in the same box: a video's controls.
+    var under: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let wide = min(AppResultSizes.widest, proposal.width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358)
-        return CGSize(width: wide, height: min(AppResultSizes.tallest, wide / max(0.2, shape)).rounded())
+        return CGSize(width: wide, height: min(AppResultSizes.tallest, wide / max(0.2, shape)).rounded() + under)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

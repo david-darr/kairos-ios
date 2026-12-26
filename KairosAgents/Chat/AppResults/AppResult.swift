@@ -472,4 +472,18 @@ nonisolated struct AppResultSizes: Equatable, Sendable {
         large = beside ? narrow : fit(room)
         width = beside ? narrow.width + Self.gap + Self.small : large.width
     }
+
+    /// The size of the whole block and where everything in it stands: the large one first, then the `small` small ones.
+    func places(_ small: Int) -> (size: CGSize, rects: [CGRect]) {
+        let first = CGRect(origin: .zero, size: large)
+        guard small > 0 else { return (CGSize(width: width, height: large.height), [first]) }
+        let columns = max(1, Int((width + Self.gap) / (Self.small + Self.gap))), rows = (small + columns - 1) / columns
+        let rects = (0..<small).map { index in
+            beside ? CGRect(origin: CGPoint(x: large.width + Self.gap, y: CGFloat(index) * (self.small.height + Self.gap)), size: self.small)
+                : CGRect(origin: CGPoint(x: CGFloat(index % columns) * (Self.small + Self.gap),
+                                         y: large.height + Self.gap + CGFloat(index / columns) * (self.small.height + Self.gap)), size: self.small)
+        }
+        let under = beside ? 0 : CGFloat(rows) * (self.small.height + Self.gap)
+        return (CGSize(width: width, height: large.height + under), [first] + rects)
+    }
 }

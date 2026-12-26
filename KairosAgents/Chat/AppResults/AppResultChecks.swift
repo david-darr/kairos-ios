@@ -120,6 +120,31 @@ enum AppResultChecks {
                 try expect(AppResult.ratio("4:5") == 0.8 && AppResult.ratio("1080x1350") == 0.8 && AppResult.ratio("0:5") == nil && AppResult.ratio("wide") == nil && AppResult.ratio("4:0") == nil, "shapes")
                 return "never taller than 420, never wider than the chat"
             }),
+            ("results.far-as-tall-as-near", {
+                let files = AppResultFiles(fetch: AppResultSamples.place)
+                let posters = AppResultSamples.posters
+                var records = AppResultSamples.states + AppResultSamples.files + [AppResultSamples.stopped, AppResultSamples.working(counts: true, since: 0), AppResultSamples.working(counts: false, since: 0)]
+                for count in 1...9 { records.append(AppResultSamples.record("ar_n\(count)", ["media": posters("tall", count, count % 2 == 0) + [AppResultSamples.clip, AppResultSamples.tune]])) }
+                records.append(AppResultSamples.record("ar_wide", ["media": [file(1, ["width": 1600, "height": 900]), file(2), file(3), file(4), file(5)]]))
+                records.append(AppResultSamples.record("ar_plain", ["media": [AppResultSamples.media("video9", "video", "No size.mp4")]]))
+                let results = AppResultSamples.list(records)
+                var wrong: [String] = [], compared = 0
+                for result in results {
+                    for width in [288.0, 343, 361, 408, 700] {
+                        for size in [DynamicTypeSize.small, .large, .accessibility2] {
+                            func height(_ near: Bool) -> CGFloat {
+                                let view = AppResultView(result: result, live: false, files: files, thumbChat: nil, open: { _ in }, fixed: near).dynamicTypeSize(size)
+                                return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
+                            }
+                            let near = height(true), far = height(false)
+                            compared += 1
+                            if near != far || near < 30 { wrong.append("\(result.id) at \(Int(width)): \(near) near, \(far) far") }
+                        }
+                    }
+                }
+                try expect(wrong.isEmpty, "\(wrong.count) of \(compared): \(wrong.prefix(4))")
+                return "\(compared) sizes, no row changes its height"
+            }),
             ("results.link", {
                 func link(_ url: Any) throws -> String? { try one(["links": [["url": url]]]).link?.absoluteString }
                 try expect(try link("https://pixel.example/w") == "https://pixel.example/w", "its page")
