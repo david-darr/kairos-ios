@@ -131,13 +131,14 @@ extension KairosActivityAttributes.ContentState {
     /// Progress, helpers and the timer do not count: a figure that hops at every percent would never be still.
     nonisolated func beat(for kind: ActivityKind) -> FigureBeat {
         let lost = stale == true && !phase.ended && kind != .call
-        let move: FigureMove = lost ? .lost : switch phase {
+        var move: FigureMove = switch phase {
         case .running: hello == nil ? .step : .hello
         case .waiting: .needsYou
         case .done: .done
         case .failed: .failed
         case .stopped: .stopped
         }
+        if lost { move = .lost }
         let key = [phase.rawValue, lost ? "lost" : step, String(stage), muted ? "muted" : "", hello.map(String.init) ?? ""].joined(separator: "|")
         return FigureBeat(move: move, key: key, since: phase == .running && !lost ? startedAt : nil)
     }
