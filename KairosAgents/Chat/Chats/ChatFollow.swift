@@ -435,8 +435,6 @@ private struct ChatFollowModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { ChatMemory.opened() }
-            .onDisappear { ChatMemory.closed() }
             .onScrollPhaseChange { _, phase in follow.touched(phase) }
             .onScrollGeometryChange(for: ChatFollow.Place.self) { geometry in
                 .init(distance: (geometry.contentSize.height - geometry.visibleRect.maxY).rounded(),

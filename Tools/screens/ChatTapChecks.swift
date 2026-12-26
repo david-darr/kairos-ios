@@ -2488,17 +2488,6 @@ extension ChatTapChecks {
         }
     }
 
-    /// Does giving the free memory back after the last chat help? The switch on, with it and without, in turn. For reading.
-    @MainActor
-    func testAppResultsGiveBackProfile() {
-        continueAfterFailure = false
-        for round in 1...5 {
-            for give in round % 2 == 1 ? [false, true] : [true, false] {
-                memoryOfOpenings(round, give ? "on" : "on-kept", true, ["-kGiveBack", give ? "YES" : "NO"])
-            }
-        }
-    }
-
     /// How much of what the results add is iOS's own player, loaded once: the switch off, on, and off after the player was
     /// used once outside any chat, in turn. For reading; the limit stays between off and on.
     @MainActor
@@ -2526,12 +2515,10 @@ extension ChatTapChecks {
         app.launch()
         let line = app.staticTexts["cost"].firstMatch, button = app.buttons["Five"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 150) && says(line, "label BEGINSWITH 'opened 0 '", 30), "It did not begin")
-        var found: [String] = [], took: [String] = []
+        var found: [String] = []
         func note() {
-            let words = line.label.split(separator: " ")
-            found.append(String(words[3]))
+            found.append(String(line.label.split(separator: " ")[3]))
             XCTAssertTrue(line.label.contains("pictures 0 players 0 screens 0"), "Something is left: \(line.label)")
-            took.append(words.suffix(3).joined(separator: " "))
         }
         note()
         for times in stride(from: 5, through: last, by: 5) {
@@ -2543,7 +2530,6 @@ extension ChatTapChecks {
             if listed { XCTContext.runActivity(named: "MARK memory \(name)-\(times)") { _ in sleep(25) } }
         }
         print("MEASURED memory round \(round) \(name): \(found.joined(separator: " "))")
-        print("MEASURED given back (times, ms), round \(round) \(name): \(took.joined(separator: ", "))")
     }
 
     /// Where the work goes (Tools/screenshots.sh looks at the app at each MARK). For reading, no limits.
