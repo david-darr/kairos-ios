@@ -9,7 +9,10 @@ final class LiveActivityChecks: XCTestCase {
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     @MainActor
-    private func start(_ arguments: String...) {
+    private func start(_ arguments: String...) { start(arguments) }
+
+    @MainActor
+    private func start(_ arguments: [String]) {
         continueAfterFailure = false
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure"] + arguments
         app.launch()
@@ -113,13 +116,6 @@ final class LiveActivityChecks: XCTestCase {
     }
 
     @MainActor
-    func testProbeReduceMotion() {
-        start("-kFigure", "probe")
-        pullDown()
-        sleep(26)
-    }
-
-    @MainActor
     func testLockCardKipFailed() { lockCard("kip", "failed") }
 
     @MainActor
@@ -130,6 +126,26 @@ final class LiveActivityChecks: XCTestCase {
         start("-kFigure", "call")
         _ = watch(compactFace, for: 19, "compact, a call")
     }
+
+    /// What the figure costs in the island: four updates in 15 seconds, then a minute in which nothing arrives. The
+    /// numbers are taken from outside (Tools/cost.py). Still is the figure as it was, in the same build.
+    @MainActor
+    func testCostStill() { cost("-kFigureStill", "YES") }
+
+    @MainActor
+    func testCostMoving() { cost() }
+
+    @MainActor
+    private func cost(_ arguments: String...) {
+        start(["-kFigure", "kip", "-kFigureEnd", "none"] + arguments)
+        mark("updates")
+        sleep(15)
+        mark("rest")
+        sleep(60)
+        mark("end")
+    }
+
+    private func mark(_ name: String) { print("MARK \(name) \(Date().timeIntervalSince1970)") }
 
     @MainActor
     private func pullDown() {

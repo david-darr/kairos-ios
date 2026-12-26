@@ -5,7 +5,7 @@ import UIKit
 
 /// A real Live Activity with made-up work, for the checks in Tools/screens/LiveActivityChecks.swift: it starts here,
 /// and once the app has left the screen it takes the updates a chat gets, three seconds apart.
-/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `-kFigureQuiet YES` sends no update.
+/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update.
 struct LiveFigurePage: View {
     @State private var line = "Starting"
 
@@ -32,6 +32,8 @@ struct LiveFigurePage: View {
             attributes.botShape = MascotShape.ghost.rawValue
         }
         if who == "probe" { attributes.title = "probe" }
+        // The figure as it was, for the cost of the new one (testCostStill).
+        if asked.bool(forKey: "kFigureStill") { attributes.link = "still" }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
         while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
@@ -52,8 +54,8 @@ struct LiveFigurePage: View {
             live.update(attributes.id, state)
         }
         if who == "probe" {
-            try? await Task.sleep(for: .seconds(4))
-            for _ in 0..<7 { await send { $0.stage += 1 } }
+            try? await Task.sleep(for: .seconds(8))
+            for _ in 0..<5 { await send { $0.stage += 1 } }
             return
         } else if who == "call" {
             await send { $0.step = "Kip is speaking" }
@@ -67,6 +69,7 @@ struct LiveFigurePage: View {
             await send { $0.phase = .running; $0.step = "Working" }
         }
         try? await Task.sleep(for: .seconds(3))
+        guard asked.string(forKey: "kFigureEnd") != "none" else { return }
         state.phase = end
         if end == .failed { state.detail = "model offline" }
         live.finish(attributes.id, state)
@@ -162,10 +165,10 @@ enum LiveFigureChecks {
                 return "one pair of eyes, whatever the time"
             }),
             ("figure.old-push", {
-                // The desktop's own push, which knows nothing of `beat` and `hello`.
+                // The desktop's own push, which knows nothing of `beat`.
                 let json = #"{"phase":"running","step":"Working","detail":"","stage":0,"helpers":[],"startedAt":786240000,"muted":false}"#
                 let state = try JSONDecoder().decode(State.self, from: Data(json.utf8))
-                try expect(state.hello == nil && state.beat == nil, "\(state)")
+                try expect(state.beat == nil, "\(state)")
                 return "reads as before"
             }),
         ])

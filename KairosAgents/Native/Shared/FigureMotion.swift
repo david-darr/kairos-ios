@@ -39,8 +39,6 @@ nonisolated struct FigureMove: Equatable, Sendable {
 
     /// A new step, or a call's own changes: a small lift and a look to both sides, and the point goes around.
     static let step = FigureMove(rise: 0.07, stretch: 0.04, blink: 0.95, glance: 0.06, hop: FigureSpring(response: 0.5, damping: 0.45), turns: true)
-    /// The person left the app with work running: here it is now.
-    static let hello = FigureMove(rise: 0.13, tilt: 11, stretch: 0.06, blink: 0.95, glance: 0.05, sway: FigureSpring(response: 0.55, damping: 0.2), turns: true)
     /// It needs the person: hops, and goes on hopping lower.
     static let needsYou = FigureMove(rise: 0.2, stretch: 0.1, blink: 0.95, up: 0.03, hop: FigureSpring(response: 0.62, damping: 0.2))
     /// Done: one hop and a nod from side to side.
@@ -51,7 +49,7 @@ nonisolated struct FigureMove: Equatable, Sendable {
     static let stopped = FigureMove(rise: 0.04, stretch: -0.05, blink: 0.95, hop: FigureSpring(response: 0.6, damping: 0.5))
 
     static let all: [(String, FigureMove)] = [
-        ("step", step), ("hello", hello), ("needs you", needsYou), ("done", done), ("failed", failed), ("stopped", stopped),
+        ("step", step), ("needs you", needsYou), ("done", done), ("failed", failed), ("stopped", stopped),
     ]
 
     /// Until it stands still. iOS cuts a movement off after two seconds.
@@ -105,7 +103,7 @@ extension KairosActivityAttributes.ContentState {
             guard !lost else { break }
             news.since = startedAt
             // Back to work: on the phone's own update the step moves it, on a push the end of the wait does.
-            if beat != nil { news.stepMove = hello == true ? .hello : .step } else { news.waitingMove = .step }
+            if beat != nil { news.stepMove = .step } else { news.waitingMove = .step }
         case .waiting: news.waitingMove = .needsYou
         case .done: news.endedMove = .done
         case .failed: news.endedMove = .failed

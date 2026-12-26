@@ -86,12 +86,17 @@ struct ActivityFace: View {
     var looksAround = true
 
     var body: some View {
-        let news = state.news(for: attributes.kind)
+        #if DEBUG
+        // The figure as it was before it moved, to compare what both cost (testCostStill).
+        let news = attributes.link == "still" ? nil : state.news(for: attributes.kind)
+        #else
+        let news: FigureNews? = state.news(for: attributes.kind)
+        #endif
         Group {
             if attributes.kind == .call {
                 LiveFigure(drawing: FigureDrawing(color: attributes.botColor, shape: attributes.botShape,
                                                   pose: state.mood == .offline ? .sleeping : .idle, stage: stage),
-                           news: news, size: size, looksAround: looksAround)
+                           news: news ?? FigureNews(), size: size, looksAround: looksAround)
             } else {
                 MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: state.mood, size: size, stage: stage,
                          island: true, showsMark: showsMark, glow: glow, news: news, looksAround: looksAround)

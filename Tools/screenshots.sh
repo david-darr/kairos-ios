@@ -184,7 +184,11 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$STILL"
     # The same test named again keeps its own files.
     ROUND=$((ROUND + 1)); FILE="$name"; [ -e "$OUT/$name.log" ] && FILE="$name-$ROUND"
-    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$FILE.mp4" >/dev/null 2>&1 &
+    # A check of what something costs is counted, not filmed: the film costs more than what it shows.
+    case "$name" in
+      testCost*) python3 Tools/cost.py watch "$UDID" "$OUT/$FILE-cost.txt" & ;;
+      *) xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$FILE.mp4" >/dev/null 2>&1 & ;;
+    esac
     RECORDER=$!
     hangwatch "$FILE" &
     WATCH=$!
@@ -200,11 +204,13 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     # The numbers a check took down, such as memory.
     grep -h '^MEASURED' "$OUT/$FILE.log" || true
     kill "$WATCH" 2>/dev/null || true
+    case "$name" in testCost*) python3 Tools/cost.py report "$OUT/$FILE-cost.txt" "$OUT/$FILE.log" || true ;; esac
     # What moved the conversation during this check (Chat/Chats/ChatFollow.swift).
     xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'subsystem == "app.kairos-agents.follow"' 2>/dev/null \
       | tail -400 > "$OUT/$FILE-follow.txt" || true
-    kill -INT "$RECORDER" || true
-    wait "$RECORDER" || true
+    # A process started with & ignores INT in a script, unless it asks for it as simctl does.
+    case "$name" in testCost*) kill "$RECORDER" || true ;; *) kill -INT "$RECORDER" || true ;; esac
+    wait "$RECORDER" 2>/dev/null || true
   done
   printf '\n%s failed.\n' "$BAD" >> "$SUMMARY"
   # An experiment is only red when a test never ran: then it says nothing.
