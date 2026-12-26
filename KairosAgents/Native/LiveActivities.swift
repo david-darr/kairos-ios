@@ -65,7 +65,7 @@ final class LiveActivities {
         guard let activity = activity(id) else { return }
         var state = state
         let shown = activity.content.state
-        state.beat = state.isNews(after: shown) ? (shown.beat ?? 0) + 1 : shown.beat
+        state.beat = state.isStep(after: shown) ? (shown.beat ?? 0) + 1 : shown.beat
         // The step line moves on: the step it replaces stays, dimmed, above it.
         if let old = running[id], !old.step.isEmpty, old.step != state.step, state.phase == .running {
             state.previous = old.step

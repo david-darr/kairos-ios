@@ -84,7 +84,7 @@ nonisolated struct KairosActivityAttributes: ActivityAttributes {
         var previous: String? = nil
         /// Set only by the extension when the activity went stale: drawn as not connected.
         var stale: Bool? = nil
-        /// Counts the news the phone sent, so the figure moves with each (FigureMotion.swift). No push carries it.
+        /// Counts the steps the phone sent, so the figure moves with each (FigureMotion.swift). No push carries it.
         var beat: Int? = nil
     }
 

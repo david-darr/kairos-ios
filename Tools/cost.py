@@ -12,6 +12,9 @@ import time
 from collections import defaultdict
 
 
+DRAWING = {"SpringBoard", "backboardd", "chronod", "liveactivitiesd", "Widget extension"}
+
+
 def seconds(text):
     """ps writes [days-][hours:]minutes:seconds.hundredths."""
     days, _, rest = text.rpartition("-")
@@ -54,6 +57,7 @@ def watch(udid, out):
 
 
 def report(data, log):
+    title = data.rsplit("/", 1)[-1].removesuffix("-cost.txt")
     with open(log, encoding="utf-8", errors="replace") as file:
         marks = [(m[1], float(m[2])) for m in re.finditer(r"MARK (\w+) ([\d.]+)", file.read())]
     rows = []
@@ -63,7 +67,7 @@ def report(data, log):
             rows.append((float(at), pid, float(used), float(rss), own, name))
     for (part, begin), (_, end) in zip(marks, marks[1:]):
         first, last, spent = {}, {}, defaultdict(float)
-        peak, foot, seen = 0.0, 0.0, 0
+        peak, foot = 0.0, 0.0
         times = sorted({row[0] for row in rows if begin <= row[0] <= end})
         if len(times) < 2:
             print(f"MEASURED cost {part}: no samples")
@@ -75,15 +79,16 @@ def report(data, log):
             first.setdefault((pid, name), used if at == times[0] else 0.0)
             last[(pid, name)] = used
             if name == "Widget extension":
-                peak, seen = max(peak, rss), seen + 1
+                peak = max(peak, rss)
                 foot = max(foot, float(own or 0))
         for key, used in last.items():
             spent[key[1]] += used - first[key]
-        whole = sum(spent.values())
+        # What draws the island and the Lock Screen; the rest is whatever else the simulator was busy with.
+        drawing = {name: used for name, used in spent.items() if name in DRAWING or name.startswith("WidgetRenderer")}
         lasted = times[-1] - times[0]
-        top = ", ".join(f"{name} {used:.2f}" for name, used in sorted(spent.items(), key=lambda item: -item[1])[:7])
-        print(f"MEASURED cost {part}: {lasted:.0f} s, all {whole:.2f} s of processor, extension {spent['Widget extension']:.2f} s, "
-              f"in memory {peak:.0f} MB, footprint {foot:.1f} MB, there in {seen} of {len(times)} looks | {top}")
+        top = ", ".join(f"{name} {used:.2f}" for name, used in sorted(drawing.items()))
+        print(f"MEASURED cost {title} {part}: {lasted:.0f} s, drawing {sum(drawing.values()):.2f} s of processor, extension {spent['Widget extension']:.2f} s, "
+              f"in memory {peak:.0f} MB, footprint {foot:.1f} MB | {top} | everything {sum(spent.values()):.1f}")
 
 
 if __name__ == "__main__":

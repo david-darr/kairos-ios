@@ -7,11 +7,14 @@ import UIKit
 // seconds at most; no loop runs there. So every update that says something new carries one short movement, and between
 // updates the eyes look around once a second, moved on by the system's own timer text (Tools/build_fonts.py, `eyes`).
 //
-// What iOS plays there was tried in the simulator (iOS 26, December 2026). It plays a change of offset, scale and
-// rotation with any SwiftUI animation, springs with a starting speed and repeats too, and the built-in transitions. It
-// skips to the end of a transition made of one's own modifier, keyframes, phases, symbol effects and one's own shapes.
-// A hop must end where it began, so nothing would change and nothing would move. Therefore the figure rests in one of
-// two places a third of a point apart (`FigureKick`): each piece of news takes it to the other one, with a kick.
+// What iOS plays there was tried in the simulator (iOS 26, December 2026):
+//   - A change of offset, scale or rotation plays with any SwiftUI animation, also with springs that start with a speed,
+//     repeats and delays; so do the built-in transitions. iOS skips to the end of a transition made of one's own
+//     modifier, of keyframes, phases, symbol effects and one's own shapes.
+//   - One view has one animation, the innermost, for all its changes. `geometryGroup` parts them.
+//   - A spring never goes behind the place it started from: that half of its swing is cut off.
+// A hop must end where it began, so nothing would change and nothing would move. Therefore each kind of news has a layer
+// with two resting places a third of a point apart (`FigureKick`), and going from one to the other takes a kick.
 //
 // Three parts, so that a new drawing changes only the last one:
 //   FigureMove      the poses: how far and how fast (the once-a-second ones are in the font)
@@ -22,38 +25,38 @@ import UIKit
 
 /// One movement for each thing an update can say. Lengths are shares of the figure's size, so a move fits every size.
 nonisolated struct FigureMove: Equatable, Sendable {
-    /// How far it goes at most: up, sideways, tilted about its feet (degrees), and taller (narrower by the same).
+    /// How far it goes at most: up, and taller (narrower by the same). It comes down and bounces lower.
     var rise = 0.0
+    var stretch = 0.0
+    var hop = FigureSpring(response: 0.6, damping: 0.2)
+    /// From side to side: how far, and how far tilted about its feet (degrees).
     var across = 0.0
     var tilt = 0.0
-    var stretch = 0.0
-    /// The eyes: how far they close (1 is shut), and how far they look to the side and up.
-    var blink = 0.0
-    var glance = 0.0
-    var up = 0.0
-    var hop = FigureSpring(response: 0.5, damping: 0.4)
-    var sway = FigureSpring(response: 0.5, damping: 0.3)
-    var eyes = FigureSpring(response: 0.7, damping: 0.4)
+    var sway = FigureSpring(response: 0.5, damping: 0.2)
     /// The gold point goes once around the body.
     var turns = false
 
-    /// A new step, or a call's own changes: a small lift and a look to both sides, and the point goes around.
-    static let step = FigureMove(rise: 0.07, stretch: 0.04, blink: 0.95, glance: 0.06, hop: FigureSpring(response: 0.5, damping: 0.45), turns: true)
+    /// A new step, or a call's own changes: a small hop, and the point goes around.
+    static let step = FigureMove(rise: 0.09, stretch: 0.05, hop: FigureSpring(response: 0.5, damping: 0.3), turns: true)
     /// It needs the person: hops, and goes on hopping lower.
-    static let needsYou = FigureMove(rise: 0.2, stretch: 0.1, blink: 0.95, up: 0.03, hop: FigureSpring(response: 0.62, damping: 0.2))
-    /// Done: one hop and a nod from side to side.
-    static let done = FigureMove(rise: 0.18, tilt: 13, stretch: 0.09, blink: 0.95, hop: FigureSpring(response: 0.55, damping: 0.35), sway: FigureSpring(response: 0.6, damping: 0.22))
+    static let needsYou = FigureMove(rise: 0.2, stretch: 0.1, hop: FigureSpring(response: 0.62, damping: 0.2))
+    /// The answer came, back to work: a nod, down and up again.
+    static let nod = FigureMove(rise: -0.07, stretch: -0.08, hop: FigureSpring(response: 0.6, damping: 0.3))
+    /// Done: one hop, swaying from side to side.
+    static let done = FigureMove(rise: 0.18, stretch: 0.09, hop: FigureSpring(response: 0.62, damping: 0.25), tilt: 13, sway: FigureSpring(response: 0.6, damping: 0.2))
     /// Could not finish: shakes its head.
-    static let failed = FigureMove(rise: 0.03, across: 0.1, tilt: 4, sway: FigureSpring(response: 0.36, damping: 0.14))
+    static let failed = FigureMove(rise: 0.03, across: 0.1, tilt: 4, sway: FigureSpring(response: 0.36, damping: 0.13))
     /// Stopped: settles.
-    static let stopped = FigureMove(rise: 0.04, stretch: -0.05, blink: 0.95, hop: FigureSpring(response: 0.6, damping: 0.5))
+    static let stopped = FigureMove(rise: -0.03, stretch: -0.1, hop: FigureSpring(response: 0.8, damping: 0.4))
 
     static let all: [(String, FigureMove)] = [
-        ("step", step), ("needs you", needsYou), ("done", done), ("failed", failed), ("stopped", stopped),
+        ("step", step), ("needs you", needsYou), ("nod", nod), ("done", done), ("failed", failed), ("stopped", stopped),
     ]
 
     /// Until it stands still. iOS cuts a movement off after two seconds.
-    var lasts: Double { max(hop.settles, sway.settles, eyes.settles, turns ? Self.turn : 0) }
+    var lasts: Double {
+        max(rise == 0 && stretch == 0 ? 0 : hop.settles, across == 0 && tilt == 0 ? 0 : sway.settles, turns ? Self.turn : 0)
+    }
     static let turn = 0.9
 }
 
@@ -73,11 +76,13 @@ nonisolated struct FigureSpring: Equatable, Sendable {
         return exp(-damping * pace * top) * sin(swing * top) / swing
     }
 
-    /// The way from one resting place to the other, `apart` from it, by way of `peak`. SwiftUI counts the starting
-    /// speed in whole ways a second, and the way back to the first place is a negative one.
-    func kick(to peak: Double, apart: Double, on: Bool) -> Animation {
-        let speed = peak / (reach * apart) * (on ? 1 : -1)
-        return .interpolatingSpring(mass: 1, stiffness: pace * pace, damping: 2 * damping * pace, initialVelocity: speed)
+    /// Half a swing, and what is left of the way after it.
+    var half: Double { .pi / (pace * (1 - damping * damping).squareRoot()) }
+    var left: Double { exp(-damping * pace * half) }
+
+    /// The way from one resting place to the other, by way of `peak` times the distance between them.
+    func kick(_ peak: Double) -> Animation {
+        .interpolatingSpring(mass: 1, stiffness: pace * pace, damping: 2 * damping * pace, initialVelocity: peak / reach)
     }
 }
 
@@ -86,6 +91,7 @@ nonisolated struct FigureNews: Equatable, Sendable {
     /// Turns over with each new step the phone sends, and the move that goes with it. No desktop push carries steps.
     var step = false
     var stepMove: FigureMove?
+    /// A change of phase, which every push carries.
     var waiting = false
     var waitingMove: FigureMove?
     var ended = false
@@ -102,8 +108,8 @@ extension KairosActivityAttributes.ContentState {
         case .running:
             guard !lost else { break }
             news.since = startedAt
-            // Back to work: on the phone's own update the step moves it, on a push the end of the wait does.
-            if beat != nil { news.stepMove = .step } else { news.waitingMove = .step }
+            news.stepMove = .step
+            news.waitingMove = .nod
         case .waiting: news.waitingMove = .needsYou
         case .done: news.endedMove = .done
         case .failed: news.endedMove = .failed
@@ -112,10 +118,10 @@ extension KairosActivityAttributes.ContentState {
         return news
     }
 
-    /// Whether this says something new after `old`. Progress, helpers and details do not count: a figure that hops at
-    /// every percent would never be still.
-    nonisolated func isNews(after old: Self) -> Bool {
-        phase != old.phase || step != old.step || stage != old.stage || muted != old.muted
+    /// Whether this is a new step after `old`. A change of phase moves the figure by itself. Progress, helpers and details
+    /// do not count: a figure that hops at every percent would never be still.
+    nonisolated func isStep(after old: Self) -> Bool {
+        phase == old.phase && (step != old.step || stage != old.stage || muted != old.muted)
     }
 }
 
@@ -132,20 +138,21 @@ struct LiveFigure: View {
 
     var body: some View {
         let still = reduceMotion || alwaysOn
+        let step = still ? nil : news.stepMove, waiting = still ? nil : news.waitingMove, ended = still ? nil : news.endedMove
         ZStack {
             drawing.body(size, around: news.step && !still)
-                .animation(still || news.stepMove?.turns != true ? nil : .easeInOut(duration: FigureMove.turn), value: news.step)
+                .animation(step?.turns == true ? .easeInOut(duration: FigureMove.turn) : nil, value: news.step)
             drawing.eyes(size, since: still ? nil : since)
-                .modifier(EyesKick(on: news.step, move: still ? nil : news.stepMove, size: size))
-                .modifier(EyesKick(on: news.waiting, move: still ? nil : news.waitingMove, size: size))
-                .modifier(EyesKick(on: news.ended, move: still ? nil : news.endedMove, size: size))
         }
         // With Reduce Motion another expression is faded in; otherwise the gold point glides to its new place.
         .id(reduceMotion ? drawing.pose : nil)
         .transition(.opacity)
-        .modifier(FigureKick(on: news.step, move: still ? nil : news.stepMove, size: size))
-        .modifier(FigureKick(on: news.waiting, move: still ? nil : news.waitingMove, size: size))
-        .modifier(FigureKick(on: news.ended, move: still ? nil : news.endedMove, size: size))
+        // A step turns over and back, and hops both times: one layer for each way.
+        .modifier(FigureKick(on: news.step, move: news.step ? step : nil, size: size))
+        .modifier(FigureKick(on: !news.step, move: news.step ? nil : step, size: size))
+        .modifier(FigureKick(on: news.waiting, move: waiting, size: size))
+        .modifier(FigureSway(on: news.ended, move: ended, size: size))
+        .modifier(FigureKick(on: news.ended, move: ended, size: size))
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -154,47 +161,62 @@ struct LiveFigure: View {
     private var since: Date? { looksAround && !ProcessInfo.processInfo.isLowPowerModeEnabled ? news.since : nil }
 }
 
-/// Takes the figure to its other resting place when `on` turns over, by way of the move. Without a move it is just there.
-struct FigureKick: ViewModifier {
+/// A small figure moves a little further for its size, or nothing of it is seen.
+private nonisolated func reach(_ size: CGFloat) -> Double { size * (size < 30 ? 1.3 : 1) }
+
+/// Up and down. Takes the figure to its other resting place when `on` turns over; without a move it is just there.
+/// On the way back everything is the other way round: `nod` goes down, and is squashed as much as `needsYou` was taller.
+private struct FigureKick: ViewModifier {
     let on: Bool
     let move: FigureMove?
     let size: CGFloat
-    /// How far apart the two places are: points, degrees and shares of the height. Too little to be seen.
-    private let points = 0.3, degrees = 0.3, taller = 0.004
+    /// How far apart the two places are, in points: too little to be seen.
+    private let apart = 0.3
 
     func body(content: Content) -> some View {
         let there = on ? 1.0 : 0
-        // A small figure moves a little further for its size, or nothing of it is seen.
-        let reach = size * (size < 30 ? 1.3 : 1)
+        // The height goes with the rise in the same spring, in the share this news has of the two.
+        let taller = move.map { $0.rise == 0 ? 0 : $0.stretch / ($0.rise * reach(size)) } ?? 0
+        let way = (move?.rise ?? 0) < 0 && on ? -1.0 : 1
         content
-            .rotationEffect(.degrees(there * degrees), anchor: FigureDrawing.feet)
-            .animation(move.map { $0.sway.kick(to: $0.tilt, apart: degrees, on: on) }, value: on)
-            .offset(x: there * points)
-            .animation(move.map { $0.sway.kick(to: $0.across * reach, apart: points, on: on) }, value: on)
-            .scaleEffect(x: 1 - there * taller, y: 1 + there * taller, anchor: FigureDrawing.feet)
-            .animation(move.map { $0.hop.kick(to: $0.stretch, apart: taller, on: on) }, value: on)
-            .offset(y: -there * points)
-            .animation(move.map { $0.hop.kick(to: $0.rise * reach, apart: points, on: on) }, value: on)
+            .geometryGroup()
+            .scaleEffect(x: 1 - way * there * apart * taller, y: 1 + way * there * apart * taller, anchor: FigureDrawing.feet)
+            .offset(y: -way * there * apart)
+            .animation(move.map { $0.hop.kick(abs($0.rise) * reach(size) / apart) }, value: on)
     }
 }
 
-/// The same for the eyes alone.
-private struct EyesKick: ViewModifier {
+/// From side to side: a spring that swings to one side only, and half a swing later the same to the other side.
+private struct FigureSway: ViewModifier {
     let on: Bool
     let move: FigureMove?
     let size: CGFloat
-    private let points = 0.2, open = 0.01
-    private let lids = FigureSpring(response: 0.34, damping: 0.62)
+    private let apart = 0.01
 
     func body(content: Content) -> some View {
-        let there = on ? 1.0 : 0
-        content
-            .scaleEffect(x: 1, y: 1 - there * open, anchor: FigureDrawing.eyeLine)
-            .animation(move.map { lids.kick(to: $0.blink, apart: open, on: on) }, value: on)
-            .offset(x: there * points)
-            .animation(move.map { $0.eyes.kick(to: $0.glance * size, apart: points, on: on) }, value: on)
-            .offset(y: -there * points)
-            .animation(move.map { $0.eyes.kick(to: $0.up * size, apart: points, on: on) }, value: on)
+        content.modifier(side(1)).modifier(side(-1))
+    }
+
+    private func side(_ way: Double) -> Side {
+        let there = on ? way * apart : 0
+        let spring = move.flatMap { $0.across == 0 && $0.tilt == 0 ? nil : $0.sway }
+        return Side(on: on, tilt: there * (move?.tilt ?? 0), across: there * (move?.across ?? 0) * reach(size),
+                    animation: spring.map { way > 0 ? $0.kick(1 / apart) : $0.kick($0.left / apart).delay($0.half) })
+    }
+
+    struct Side: ViewModifier {
+        let on: Bool
+        let tilt: Double
+        let across: Double
+        let animation: Animation?
+
+        func body(content: Content) -> some View {
+            content
+                .geometryGroup()
+                .rotationEffect(.degrees(tilt), anchor: FigureDrawing.feet)
+                .offset(x: across)
+                .animation(animation, value: on)
+        }
     }
 }
 
@@ -208,9 +230,8 @@ struct FigureDrawing {
     var pose: MascotPose
     var stage: Color = .black
 
-    /// Where it stands and where its eyes are, in the picture (`Mascot` puts its 140 by 140 drawing at size / 108).
+    /// Where it stands in the picture (`Mascot` puts its 140 by 140 drawing at size / 108).
     static let feet = UnitPoint(x: 0.5, y: 0.5 + 42.0 / 108)
-    static let eyeLine = UnitPoint(x: 0.5 - 3.0 / 108, y: 0.5 - 5.0 / 108)
 
     /// `around`: the gold point has gone once around, which looks the same.
     func body(_ size: CGFloat, around: Bool) -> some View {
