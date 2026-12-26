@@ -2246,8 +2246,8 @@ extension ChatTapChecks {
 extension ChatTapChecks {
     /// A checks page ends with every check passed.
     @MainActor
-    fileprivate func allPass(_ view: String) {
-        open("-kDebugView", view)
+    fileprivate func allPass(_ view: String, desk: Bool = false) {
+        open("-kDebugView", view, "-kMadeUpDesk", desk ? "YES" : "NO")
         let result = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+ pass'")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 90), "The checks did not end")
         let counts = result.label.split(separator: " ")
@@ -2279,6 +2279,11 @@ extension ChatTapChecks {
     @MainActor
     func testCallChecks() { allPass("native.call-checks") }
     /// Three launches: whether a word drew the whole chat again differed from one launch to the next.
+    @MainActor
+    func testNothingStaysOfAClosedChat() {
+        allPass("chat.speed-checks")
+        allPass("bots.room-files-checks", desk: true)
+    }
     @MainActor
     func testReplySpeedChecks() { for _ in 1...3 { allPass("chat.speed-checks") } }
 }

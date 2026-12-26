@@ -44,6 +44,11 @@ final class ChatFollow {
 
     static let end = "end"
 
+    #if DEBUG
+    init() { ChatRowCount.places += 1 }
+    deinit { ChatRowCount.places -= 1 }
+    #endif
+
     // MARK: How much is built
 
     /// So many entries are built at once, the newest first. Earlier ones follow when somebody gets to the top.
@@ -379,6 +384,8 @@ enum ChatRowCount {
     static var drawn = 0, screens = 0
     /// Rows still held by a conversation: none once its screen is gone.
     nonisolated(unsafe) static var alive = 0
+    /// The places kept of open conversations. One that stays after its screen is gone keeps all the screen remembered.
+    nonisolated(unsafe) static var places = 0
 }
 #endif
 
