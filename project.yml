@@ -42,6 +42,7 @@ targets:
           - Jost-SemiBold.ttf
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
+          - KairosEyes.ttf
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true

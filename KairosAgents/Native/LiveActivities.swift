@@ -1,5 +1,5 @@
 import ActivityKit
-import Foundation
+import UIKit
 
 /// Starts, updates and ends Live Activities, and sends each one's push token to the desktop
 /// so it keeps updating while the app is closed.
@@ -33,6 +33,11 @@ final class LiveActivities {
             watchToken(activity)
         }
         Task {
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification).map({ _ in }) {
+                await greet()
+            }
+        }
+        Task {
             for await data in Activity<KairosActivityAttributes>.pushToStartTokenUpdates {
                 await PushBridge.registerActivity("push-to-start", "start", Self.hex(data))
             }
@@ -61,6 +66,7 @@ final class LiveActivities {
     func update(_ id: String, _ state: State) {
         guard let activity = activity(id) else { return }
         var state = state
+        state.hello = nil
         // The step line moves on: the step it replaces stays, dimmed, above it.
         if let old = running[id], !old.step.isEmpty, old.step != state.step, state.phase == .running {
             state.previous = old.step
@@ -69,6 +75,27 @@ final class LiveActivities {
         Task {
             await activity.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(15 * 60),
                                                   relevanceScore: relevance(activity.attributes.kind)))
+        }
+    }
+
+    /// The person left the app with work running: a moment later, when the island is in view, its figure says hello.
+    /// A local update, so no push; the short background task ends with it.
+    private func greet() async {
+        let going = Activity<KairosActivityAttributes>.activities.filter {
+            $0.activityState == .active && !$0.content.state.phase.ended && $0.content.state.phase != .waiting
+        }
+        guard !going.isEmpty else { return }
+        let hold = UIApplication.shared.beginBackgroundTask(withName: "Live Activity hello")
+        defer { UIApplication.shared.endBackgroundTask(hold) }
+        try? await Task.sleep(for: .seconds(0.9))
+        guard UIApplication.shared.applicationState == .background else { return }
+        for activity in going where activity.activityState == .active {
+            // What it shows now: a push may have changed it since.
+            var state = activity.content.state
+            guard state.phase == .running else { continue }
+            state.hello = Int(Date().timeIntervalSince1970)
+            await activity.update(ActivityContent(state: state, staleDate: activity.content.staleDate,
+                                                  relevanceScore: activity.content.relevanceScore))
         }
     }
 

@@ -55,6 +55,17 @@ final class LiveActivityChecks: XCTestCase {
         return CGRect(x: middle - 116, y: 10, width: 52, height: 44)
     }
 
+    /// When it moves and for how long, and the font its eyes are drawn with.
+    @MainActor
+    func testFigureChecks() {
+        app.launchArguments = ["-onboarded", "YES", "-kDebugView", "native.live-figure-checks"]
+        app.launch()
+        let result = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+ pass'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 60), "The checks did not end")
+        let counts = result.label.split(separator: " ")
+        XCTAssertEqual(counts[0], counts[2], "\(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+    }
+
     @MainActor
     func testIslandKipDone() {
         start("-kFigure", "kip", "-kFigureEnd", "done")
@@ -65,6 +76,13 @@ final class LiveActivityChecks: XCTestCase {
     func testIslandBotFailed() {
         start("-kFigure", "bot", "-kFigureEnd", "failed")
         _ = watch(compactFace, for: 19, "compact, a bot")
+    }
+
+    /// With Reduce Motion (the name's ending switches it on) nothing hops and the eyes stay still.
+    @MainActor
+    func testIslandReduceMotion() {
+        start("-kFigure", "kip", "-kFigureEnd", "done")
+        _ = watch(compactFace, for: 19, "compact, Reduce Motion")
     }
 
     @MainActor

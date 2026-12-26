@@ -7,6 +7,16 @@ nonisolated enum MascotShape: String, Hashable, Sendable, CaseIterable {
 }
 nonisolated enum MascotAccessory: String, Hashable, Sendable { case none, laurel, spectacles, quill, rays, scarf }
 enum MascotPose { case idle, thinking, needs, sleeping }
+/// The whole mascot, or its two layers apart (they lie exactly on each other).
+enum MascotPart { case whole, body, eyes }
+
+/// Eyes that look around where no code runs (a Live Activity): the system's timer text in a font whose digits are eyes.
+/// Font and poses: Tools/build_fonts.py, `eyes`.
+nonisolated enum MascotLooks {
+    static let font = "KairosEyes"
+    /// The text's box in the 140 by 140 drawing.
+    static let box = CGRect(x: 39, y: 54, width: 56, height: 42)
+}
 
 /// Kip, the Kairos mascot, drawn from the desktop app's own flat design
 /// (jarvis-app `static/js/mascot.js`, in its 140 by 140 drawing space):
@@ -25,6 +35,9 @@ struct Mascot: View {
     var live = false
     /// The colour behind the mascot; it rings the point.
     var stage: Color = Palette.ground
+    var part: MascotPart = .whole
+    /// With a time, the eyes look around once a second, moved on by a timer text counting from it.
+    var looksSince: Date? = nil
 
     @State private var eyesShut = false
     @State private var breathing = false
@@ -43,17 +56,25 @@ struct Mascot: View {
     var body: some View {
         let scale = size / 108
         ZStack {
-            Path(ellipseIn: CGRect(x: 34, y: 124, width: 72, height: 10)).fill(Palette.mascotShadow)
-            back
+            if part != .eyes {
+                Path(ellipseIn: CGRect(x: 34, y: 124, width: 72, height: 10)).fill(Palette.mascotShadow)
+                back
+            }
             ZStack {
-                bodyFill
-                neck
-                face
-                front
+                if part != .eyes {
+                    bodyFill
+                    neck
+                    brows
+                }
+                if part != .body { eyes }
+                if part != .eyes {
+                    glasses
+                    front
+                }
             }
             .scaleEffect(x: breathing ? 1.015 : 1, y: breathing ? 0.985 : 1, anchor: feet)
             .rotationEffect(.degrees(pose == .sleeping ? 5 : 0), anchor: feet)
-            point
+            if part != .eyes { point }
         }
         .frame(width: 140, height: 140)
         .scaleEffect(scale)
@@ -155,7 +176,7 @@ struct Mascot: View {
     // MARK: Face
 
     @ViewBuilder
-    private var face: some View {
+    private var brows: some View {
         if pose == .needs {
             Path { path in
                 path.move(to: CGPoint(x: 48, y: 54)); path.addLine(to: CGPoint(x: 61, y: 52))
@@ -164,12 +185,28 @@ struct Mascot: View {
             .stroke(eyeColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
             .offset(y: -4)
         }
+    }
+
+    @ViewBuilder
+    private var eyes: some View {
         if pose == .sleeping {
             Path { path in
                 path.move(to: CGPoint(x: 48, y: 78)); path.addLine(to: CGPoint(x: 62, y: 78))
                 path.move(to: CGPoint(x: 72, y: 78)); path.addLine(to: CGPoint(x: 86, y: 78))
             }
             .stroke(eyeColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+        } else if let looksSince {
+            Text(looksSince, style: .timer)
+                .font(.custom(MascotLooks.font, fixedSize: MascotLooks.box.width))
+                .foregroundStyle(eyeColor)
+                .lineLimit(1)
+                .multilineTextAlignment(.trailing)
+                .frame(width: MascotLooks.box.width, height: MascotLooks.box.height, alignment: .trailing)
+                .clipped()
+                // The font has the digits 0 to 9 only, whatever language the phone counts in.
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                .offset(x: MascotLooks.box.midX - 70, y: MascotLooks.box.midY - 70)
+                .offset(pose == .thinking ? CGSize(width: 2, height: -2) : .zero)
         } else {
             Path { path in
                 path.addRoundedRect(in: CGRect(x: 49, y: 62, width: 12, height: 26), cornerSize: CGSize(width: 6, height: 6))
@@ -179,6 +216,10 @@ struct Mascot: View {
             .scaleEffect(x: 1, y: eyesShut ? 0.08 : 1, anchor: UnitPoint(x: 0.5, y: 75.0 / 140.0))
             .offset(pose == .thinking ? CGSize(width: 4, height: -2) : glance)
         }
+    }
+
+    @ViewBuilder
+    private var glasses: some View {
         if accessory == .spectacles {
             Path { path in
                 path.addEllipse(in: CGRect(x: 44, y: 64, width: 22, height: 22))

@@ -84,6 +84,8 @@ nonisolated struct KairosActivityAttributes: ActivityAttributes {
         var previous: String? = nil
         /// Set only by the extension when the activity went stale: drawn as not connected.
         var stale: Bool? = nil
+        /// Set by the phone when the person leaves the app: the figure says hello on the island. No push carries it.
+        var hello: Int? = nil
     }
 
     /// The run, ring or session id the desktop knows it by.

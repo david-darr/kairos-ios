@@ -49,6 +49,7 @@ targets:
           - Jost-SemiBold.ttf
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
+          - KairosEyes.ttf
         ITSAppUsesNonExemptEncryption: false
         # Native layer (Native/): calls, Live Activities, notification actions, deep links.
         NSSupportsLiveActivities: true
@@ -121,6 +122,7 @@ targets:
           - Jost-SemiBold.ttf
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
+          - KairosEyes.ttf
     entitlements:
       path: KairosWidgets/Support/KairosWidgets.entitlements
       properties:

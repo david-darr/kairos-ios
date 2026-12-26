@@ -45,6 +45,7 @@ enum NativeDebug {
         case "call-room-speaking": return AnyView(CallRoomPage(speaking: true))
         case "call-video": return AnyView(CallSharePage())
         case "live-figure": return AnyView(LiveFigurePage())
+        case "live-figure-checks": return AnyView(ChecksPage(title: "Live Activity figure", run: LiveFigureChecks.run))
         case "call-checks": return AnyView(ChecksPage(title: "Calls", run: CallChecks.run))
         case "call-checks-2": return AnyView(ChecksPage(title: "Calls", page: 2, run: CallChecks.run))
         #endif
