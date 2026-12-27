@@ -323,6 +323,35 @@ final class APIClient {
         try await request("POST", path, json: json)
     }
 
+    /// An answer that lasts beyond the one request (an "always", "in this chat", a connector for a bot). The desktop takes it
+    /// from a phone only when it is sent twice: first it answers 428 with a one-time code, and the same answer with that code
+    /// goes through (core/approval_confirm.py). A desktop that asks for no code has taken it the first time. A code that is
+    /// not taken is not asked for again by itself.
+    func confirmed<T: Decodable>(_ path: String, json: [String: Any] = [:]) async throws -> T {
+        let first = try jsonRequest("POST", path, json: json)
+        var code: String?
+        do {
+            return try decode(try await exchange(method: "POST") {
+                let answer = try await self.session.data(for: first)
+                code = APIClient.confirmCode(answer.1, body: answer.0)
+                return answer
+            })
+        } catch let error as APIError {
+            guard let code else { throw error }
+            do {
+                return try await post(path, json: json.merging(["confirm": code]) { $1 })
+            } catch APIError.server(status: 428, _) {
+                throw APIError.server(status: 428, detail: "Your desktop did not take that answer. Try again.")
+            }
+        }
+    }
+
+    nonisolated static func confirmCode(_ response: URLResponse, body: Data) -> String? {
+        guard (response as? HTTPURLResponse)?.statusCode == 428, let answer = try? KJSON.decode(JSONValue.self, from: body),
+              answer["code"]?.string == "confirm_required", let code = answer["confirm"]?.string, !code.isEmpty else { return nil }
+        return code
+    }
+
     /// Any method where the answer's body does not matter (a 202 or a 204 is fine).
     func call(_ method: String, _ path: String, query: [String: String?] = [:], json: [String: Any]? = nil) async throws {
         var request = try urlRequest(method, path, query: query)

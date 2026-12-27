@@ -719,7 +719,7 @@ extension APIClient {
 
     /// POST /api/permissions/{id}/answer with one of the request's choice ids. 409 when it is no longer waiting.
     func permissionAnswer(_ requestId: String, choice: String) async throws -> ChatPermissionResultDTO {
-        try await post("/api/permissions/\(requestId)/answer", json: ["choice": choice])
+        try await confirmed("/api/permissions/\(requestId)/answer", json: ["choice": choice])
     }
 
     /// POST /api/permissions/{id}/respond: answers keyed by each question's own text, or skip.

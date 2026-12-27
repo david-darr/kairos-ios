@@ -196,7 +196,7 @@ struct ConnectorGrantCard: View {
                 }
             }
             do {
-                view = try await ChatsWire.ask("POST", "\(path)/\(what)", json: [:])
+                view = what == "apply" ? try await ChatsWire.confirmed("\(path)/apply") : try await ChatsWire.ask("POST", "\(path)/\(what)", json: [:])
             } catch {
                 let words = ChatsWire.refusal(error), read = await load()
                 // The press may have arrived although its answer did not.

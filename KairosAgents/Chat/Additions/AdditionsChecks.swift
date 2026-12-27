@@ -411,6 +411,30 @@ enum AdditionsChecks {
     static func run() async -> [CheckOutcome] {
         let before = (desk.on, desk.delay)
         let outcomes = await runChecks([
+            ("approve.lasting-twice", {
+                // core/approval_confirm.py. The first answer changes nothing; the same one with the code does.
+                let chat = "/api/permissions/req/answer", grant = "/api/phone/connector-grants/g1/apply"
+                let done = #"{"status":"answered"}"#, applied = #"{"state":"applied","items":[]}"#
+                let desk = try DeskStub.client(["POST " + chat: .init(json: done, confirm: "ab12"), "POST " + grant: .init(json: applied, confirm: "cd34")])
+                _ = try await desk.client.permissionAnswer("req", choice: "session")
+                let given: ConnectorGrantDTO = try await desk.client.confirmed(grant)
+                try expect(given.state == "applied", "the card says \(given.state ?? "nothing")")
+                try expect(DeskStub.log(desk.host) == ["POST " + chat, "POST " + chat, "POST " + grant, "POST " + grant], "\(DeskStub.log(desk.host))")
+                try expect(DeskStub.sent(desk.host) == [#"{"choice":"session"}"#, #"{"choice":"session","confirm":"ab12"}"#, "{}", #"{"confirm":"cd34"}"#],
+                           "\(DeskStub.sent(desk.host))")
+                // "Allow once", and a desktop that asks for no code: sent once.
+                let plain = try DeskStub.client(["POST " + chat: .init(json: done)])
+                _ = try await plain.client.permissionAnswer("req", choice: "once")
+                try expect(DeskStub.log(plain.host).count == 1, "sent \(DeskStub.log(plain.host).count) times")
+                // A code that is not taken, and a refusal: never sent on and on.
+                for (answer, times) in [(DeskStub.Answer(confirm: "ab12", takes: false), 2), (DeskStub.Answer(status: 409, json: #"{"detail":"Gone"}"#), 1)] {
+                    let no = try DeskStub.client(["POST " + chat: answer])
+                    var why = ""
+                    do { _ = try await no.client.permissionAnswer("req", choice: "session") } catch { why = APIError.plain(error) }
+                    try expect(!why.isEmpty && !why.contains("confirm code") && DeskStub.log(no.host).count == times, "\(why), \(DeskStub.log(no.host).count) times")
+                }
+                return "twice where it lasts, once where it does not"
+            }),
             ("archive.one-and-undo", {
                 await fresh()
                 try expect(atHome("c-trip"), "the chat is not on Home to begin with")

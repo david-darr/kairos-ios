@@ -18,6 +18,13 @@ enum ChatsWire {
         return try await client.request(method, path, query: query, json: json)
     }
 
+    /// An answer that lasts, which a real desktop takes only when it is sent twice (APIClient.confirmed).
+    static func confirmed<T: Decodable>(_ path: String) async throws -> T {
+        if sample { return try await ask("POST", path, json: [:]) }
+        guard let client = Connection.shared.client else { throw APIError.notPaired }
+        return try await client.confirmed(path)
+    }
+
     /// One id inside a path. The desktop's ids are letters, digits and a few marks, never a slash.
     static func part(_ id: String) -> String {
         id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_.:"))) ?? id

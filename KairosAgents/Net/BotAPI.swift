@@ -1447,7 +1447,7 @@ extension APIClient {
     /// POST /api/permissions/{request_id}/answer: answer a live approval with one of its choice ids
     /// ("once", "session", "forever" or "reject"). 409 when it is no longer waiting.
     func botPermissionAnswer(_ requestId: String, choice: String) async throws -> BotPermissionResultDTO {
-        try await post("/api/permissions/\(requestId)/answer", json: ["choice": choice])
+        try await confirmed("/api/permissions/\(requestId)/answer", json: ["choice": choice])
     }
 
     /// POST /api/permissions/{request_id}/respond: answer a live question, keyed by each question's
