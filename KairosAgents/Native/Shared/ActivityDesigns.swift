@@ -89,7 +89,7 @@ struct ActivityFace: View {
         #if DEBUG
         // The figure as it was before it moved, and what else could move once a second, to compare what each costs (testCost…).
         let news = attributes.link == "still" ? nil : state.news(for: attributes.kind)
-        let beat = size > 16 ? FigureBeat(rawValue: attributes.link) ?? beat : .none
+        let beat = FigureBeat(rawValue: attributes.link) ?? beat
         #else
         let news: FigureNews? = state.news(for: attributes.kind)
         #endif
@@ -584,7 +584,7 @@ struct IslandMinimal: View {
             if attributes.kind != .call, !state.phase.ended {
                 ProgressRing(progress: state.progress ?? stageProgress, color: MoodStyle.tint(state.mood, island: true), lineWidth: 2)
             }
-            ActivityFace(attributes: attributes, state: state, size: 16, showsMark: false, glow: false, beat: .none)
+            ActivityFace(attributes: attributes, state: state, size: 16, showsMark: false, glow: false)
         }
         .frame(width: 24, height: 24)
         .accessibilityElement()

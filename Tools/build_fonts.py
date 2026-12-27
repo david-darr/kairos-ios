@@ -5,8 +5,8 @@ WOFF2 files (both under the SIL Open Font License, texts beside them). iOS
 wants plain TTF files with one weight each, so this script cuts the weights
 the app uses and writes them to KairosAgents/Resources/Fonts.
 
-It also draws KairosEyes.ttf, the eyes the Live Activity's figure looks around with (see `eyes`), and one
-KairosBody-<shape>.ttf for each of its shapes, with which its head moves once a second (see `bodies`).
+It also draws the fonts with which the Live Activity's figure moves once a second (see `figures`): KairosBody-<shape>.ttf
+for each of its shapes, and KairosDot.ttf.
 
 Needs: fonttools and brotli (the workflow installs pinned versions).
 """
@@ -68,143 +68,222 @@ def cut(source, family, style, ps_name, weight):
     print(f"{target.name}: {target.stat().st_size} bytes")
 
 
-# --- The eyes that look around ---------------------------------------------------------------------------------
+# --- The figure that works --------------------------------------------------------------------------------------
 #
-# A Live Activity cannot run a loop, but iOS itself moves a timer text on once a second. In this font a digit is not a
-# number but a pair of eyes, and only the last digit of the time is drawn, so the eyes take the next of these ten poses
-# every second. To change the poses, change this list; to change the eyes, change EYES. Units are those of the figure's
-# own drawing (KairosAgents/Design/Mascot.swift, 140 by 140), and FigureEyes.swift lays the text over the same box.
+# A Live Activity cannot run a loop, but iOS itself moves a timer text on once a second. In these fonts a digit is not a
+# number but a pose, and only the last digit of the time is drawn, so the figure takes the next of ten poses every second.
+# It does what it does on the desktop while it thinks (mascot.js, `aj-orbit` and `aj-follow`): the gold dot goes around the head, the eyes follow it, and every other second the head goes down to its
+# feet and comes up again. A digit of KairosBody-<shape> is a stencil: what it covers of the figure's body is seen, its
+# eyes are holes, and so is the gap around the dot. The same digit of KairosDot is the dot. A new shape needs its outline
+# in SHAPES, nothing else.
 
-EYES = [(49, 12), (73, 12)]             # each eye's left edge and width
-EYE_TOP, EYE_HEIGHT, EYE_ROUND = 62, 26, 6
-EYE_BOX = (39, 54, 56, 42)              # left, top, width, height: the text's box in the drawing
-# (look right, look down, how far open), for the last digit 0 to 9
-LOOKS = [(0, 0, 1), (0, 0, 1), (-7, 0, 1), (-7, 0, 1), (0, 0, 1), (0, 0, 0.12), (0, 0, 1), (7, -1, 1), (7, -1, 1), (0, 0, 1)]
-
-
-def pair(pen, look, box):
-    """A pair of eyes, each a pill whose corners are octants. Clockwise, so inside a shape drawn the other way they are holes."""
-    left, top, width, height = box
-    unit = 1000 / width
-    across, down, lid = look
-    for x, wide in EYES:
-        tall = max(EYE_HEIGHT * lid, 3)
-        middle = EYE_TOP + EYE_HEIGHT / 2 + down
-        x0, x1 = (x + across - left) * unit, (x + wide + across - left) * unit
-        y0, y1 = (height - (middle + tall / 2 - top)) * unit, (height - (middle - tall / 2 - top)) * unit
-        r = min(EYE_ROUND, tall / 2, wide / 2) * unit
-        k = r * 0.4142                      # an octant's quadratic control point
-        d = r * 0.2929
-        pen.moveTo((round(x0 + r), round(y0)))
-        for corner in (
-            [(x0 + r - k, y0), (x0 + d, y0 + d), (x0, y0 + r - k), (x0, y0 + r)], [(x0, y1 - r)],
-            [(x0, y1 - r + k), (x0 + d, y1 - d), (x0 + r - k, y1), (x0 + r, y1)], [(x1 - r, y1)],
-            [(x1 - r + k, y1), (x1 - d, y1 - d), (x1, y1 - r + k), (x1, y1 - r)], [(x1, y0 + r)],
-            [(x1, y0 + r - k), (x1 - d, y0 + d), (x1 - r + k, y0), (x1 - r, y0)],
-        ):
-            points = [(round(a), round(b)) for a, b in corner]
-            if len(points) == 1:
-                pen.lineTo(points[0])
-            else:
-                pen.qCurveTo(points[0], points[1])
-                pen.qCurveTo(points[2], points[3])
-        pen.closePath()
-
-
-def eyes():
-    def draw(look):
-        pen = TTGlyphPen(None)
-        pair(pen, look, EYE_BOX)
-        return pen.glyph()
-
-    # The Always-On display writes the seconds as dashes: eyes straight ahead there too.
-    digits("KairosEyes", "Kairos Eyes", EYE_BOX, [draw(look) for look in LOOKS], draw((0, 0, 1)))
-
-
-# --- The body that moves ---------------------------------------------------------------------------------------
-#
-# The same once a second for the whole head. A digit here is a stencil: what it covers of the figure's body is seen, and
-# its eyes are holes. Every other second the stencil's upper edge is the figure's own outline pressed down to its feet, so
-# the head and the eyes go down and come up again. A new shape needs its upper edge here, nothing else.
-
-BODY_BOX = (12, 20, 116, 106)           # left, top, width, height: the text's box in the drawing
+FIGURE_BOX = (8, 12, 124, 128)          # left, top, width, height: the text's box in the drawing
 FEET, PRESSED = 122, 0.92               # what it is pressed to, and how tall it is then
 DUCKS = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]  # for the last digit 0 to 9
-GAZE = (2, -2)                          # a figure at work looks up to its gold point
+LAP = [36 * digit for digit in range(10)]   # degrees the dot has gone from its place in the bite; 0 follows 9 in step
+BLINK = 5
+RESTS = 40                              # where it stands on a dimmed display, as in the desktop's thinking pose
+AROUND = (70, 76)                       # the middle of the lap
+DOT, GAP = 7.75, 10.25                  # the dot as it is seen, and with the gap around it
+FOLLOW = 4                              # how far the eyes go after the dot
+BITE = (100, 36, 20)
+EYES, EYE_TOP, EYE_HEIGHT, EYE_ROUND = [(49, 12), (73, 12)], 62, 26, 6
 
 
-def arch(x, left, top, width, radius):
-    """The upper edge of a rounded box at x, or None beside it."""
-    over = max(left + radius - x, x - (left + width - radius), 0)
-    return None if over > radius else top + radius - (radius ** 2 - over ** 2) ** 0.5
+def oval(cx, cy, r):
+    return [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in range(0, 360, 3)]
 
 
-def hexagon(x):
-    away = abs(x - 70)
-    if away > 41.6:
-        return None
-    if away < 5:
-        return 39.547 - (100 - away ** 2) ** 0.5
-    if away > 36.6:
-        return 57.79 - max(0, 100 - (away - 31.6) ** 2) ** 0.5
-    return 28 + away * 0.57735
+def rounded(left, top, width, height, *radii):
+    """A box with the radii of its corners: top left, top right, bottom right, bottom left, or one for all."""
+    a, b, c, d = radii * 4 if len(radii) == 1 else radii
+    points = []
+    for cx, cy, r, begin in ((left + a, top + a, a, 180), (left + width - b, top + b, b, 270),
+                             (left + width - c, top + height - c, c, 0), (left + d, top + height - d, d, 90)):
+        points += [(cx + r * math.cos(math.radians(begin + t)), cy + r * math.sin(math.radians(begin + t))) for t in range(0, 91, 3)]
+    return points
 
 
-def scallop(x):
-    rounds = [(70, 76, 34)] + [(70 + 32 * math.cos(a), 76 + 32 * math.sin(a), 15) for a in (math.radians(22.5 + 45 * n) for n in range(8))]
-    tops = [y - (r ** 2 - (x - cx) ** 2) ** 0.5 for cx, y, r in rounds if abs(x - cx) <= r]
-    return min(tops) if tops else None
+def hexagon():
+    corners, points = [(70, 28), (111.6, 52), (111.6, 100), (70, 124), (28.4, 100), (28.4, 52)], []
+    for index, (x, y) in enumerate(corners):
+        ends = []
+        for ox, oy in (corners[index - 1], corners[(index + 1) % 6]):
+            far = math.hypot(ox - x, oy - y)
+            ends.append((x + (ox - x) / far * 5.7735, y + (oy - y) / far * 5.7735))   # radius 10 at 120 degrees
+        middle = math.hypot(x - 70, y - 76)
+        cx, cy = x + (70 - x) / middle * 11.547, y + (76 - y) / middle * 11.547
+        begin = math.atan2(ends[0][1] - cy, ends[0][0] - cx)
+        points += [(cx + 10 * math.cos(begin + math.radians(t)), cy + 10 * math.sin(begin + math.radians(t))) for t in range(0, 61, 3)]
+    return points
 
 
-# The upper edges of MascotShape (KairosAgents/Design/Mascot.swift, shapePath).
+def hem():
+    points = [(28, 74), (112, 74), (112, 110)]
+    for x0, cx, cy, x1 in ((112, 98, 128, 84), (84, 70, 128, 56), (56, 42, 128, 28)):
+        for step in range(1, 13):
+            t = step / 12
+            points.append(((1 - t) ** 2 * x0 + 2 * t * (1 - t) * cx + t * t * x1, (1 - t * t - (1 - t) ** 2) * cy + (t * t + (1 - t) ** 2) * 110))
+    return points
+
+
+# The outlines of MascotShape (KairosAgents/Design/Mascot.swift, shapePath), each a union.
 SHAPES = {
-    "round": lambda x: arch(x, 26, 32, 88, 44),
-    "squircle": lambda x: arch(x, 27, 33, 86, 30),
-    "tall": lambda x: arch(x, 33, 28, 74, 37),
-    "dome": lambda x: arch(x, 28, 32, 84, 42),
-    "wide": lambda x: arch(x, 16, 44, 108, 38),
-    "hex": hexagon,
-    "scallop": scallop,
-    "ghost": lambda x: arch(x, 28, 32, 84, 42),
+    "round": [oval(70, 76, 44)],
+    "squircle": [rounded(27, 33, 86, 86, 30)],
+    "tall": [rounded(33, 28, 74, 96, 37)],
+    "dome": [oval(70, 74, 42), rounded(28, 74, 84, 46, 0, 0, 14, 14)],
+    "wide": [rounded(16, 44, 108, 76, 38)],
+    "hex": [hexagon()],
+    "scallop": [oval(70, 76, 34)] + [oval(70 + 32 * math.cos(a), 76 + 32 * math.sin(a), 15) for a in (math.radians(22.5 + 45 * n) for n in range(8))],
+    "ghost": [oval(70, 74, 42), hem()],
 }
 
 
-def bodies():
-    left, top, width, height = BODY_BOX
-    unit, bottom = 1000 / width, top + height
-    for shape, edge in SHAPES.items():
-        def draw(ducks, look):
-            pen = TTGlyphPen(None)
-            pen.moveTo((0, 0))
-            pen.lineTo((1000, 0))
-            for x in range(left + width, left - 1, -1):
-                y = edge(x) if ducks else top
-                y = bottom if y is None else FEET - (FEET - y) * PRESSED if ducks else y
-                pen.lineTo((round((x - left) * unit), round((bottom - y) * unit)))
-            pen.closePath()
-            across, down, lid = look
-            sinks = (FEET - EYE_TOP - EYE_HEIGHT / 2) * (1 - PRESSED) if ducks else 0
-            pair(pen, (across + GAZE[0], down + GAZE[1] + sinks, lid), BODY_BOX)
-            return pen.glyph()
+def spans(shapes, x):
+    """What the shapes together cover of the upright line at x."""
+    found = []
+    for shape in shapes:
+        cuts = sorted(y0 + (x - x0) / (x1 - x0) * (y1 - y0) for (x0, y0), (x1, y1) in zip(shape, shape[1:] + shape[:1]) if (x0 <= x) != (x1 <= x))
+        found += zip(cuts[::2], cuts[1::2])
+    joined = []
+    for low, high in sorted(found):
+        if joined and low <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(high, joined[-1][1]))
+        else:
+            joined.append((low, high))
+    return joined
 
-        digits(f"KairosBody-{shape}", f"Kairos Body {shape}", BODY_BOX, [draw(*pose) for pose in zip(DUCKS, LOOKS)], draw(0, (0, 0, 1)))
+
+def without(kept, gone):
+    for low, high in gone:
+        kept = [part for a, b in kept for part in ((a, min(b, low)), (max(a, high), b)) if part[1] - part[0] > 0.01]
+    return kept
+
+
+def simpler(points, most=0.03):
+    """The same line with fewer points."""
+    if len(points) < 3:
+        return points
+    (x0, y0), (x1, y1) = points[0], points[-1]
+    long = math.hypot(x1 - x0, y1 - y0) or 1
+    off, at = max((abs((x - x0) * (y1 - y0) - (y - y0) * (x1 - x0)) / long, n) for n, (x, y) in enumerate(points[1:-1], 1))
+    return [points[0], points[-1]] if off <= most else simpler(points[:at + 1], most)[:-1] + simpler(points[at:], most)
+
+
+def outline(kept, gone=()):
+    """The shapes `kept` without `gone`, as outlines. Cut into upright strips where parts begin or end; the strips lie a
+    hair over each other, or a line would be seen between them."""
+    xs = [x for shape in kept for x, _ in shape]
+    step, left = 0.1, min(xs) + 0.02
+    done, open_ = [], []
+    for n in range(int((max(xs) - left) / step) + 1):
+        x = left + n * step
+        now = without(spans(kept, x), spans(gone, x))
+        if len(now) != len(open_) or any(a[-1][1] >= high or a[-1][2] <= low for a, (low, high) in zip(open_, now)):
+            for strip in open_:
+                strip.append((x, *strip[-1][1:]))
+            done += open_
+            open_ = [[(x - step, low, high)] for low, high in now]
+        for strip, (low, high) in zip(open_, now):
+            strip.append((x, low, high))
+    return [(simpler([(x, low) for x, low, _ in strip]) + simpler([(x, high) for x, _, high in strip][::-1])) for strip in done + open_ if len(strip) > 3]
+
+
+def figures():
+    left, top, width, height = FIGURE_BOX
+    unit = 1000 / width
+
+    def down(y, ducks):
+        return FEET - (FEET - y) * PRESSED if ducks else y
+
+    def pressed(shapes, ducks):
+        return [[(x, down(y, ducks)) for x, y in shape] for shape in shapes]
+
+    def dot(degrees, ducks):
+        """Where it stands, and which way it is turned. It goes down with the head."""
+        a = math.radians(degrees)
+        x, y = BITE[0] - AROUND[0], BITE[1] - AROUND[1]
+        return AROUND[0] + x * math.cos(a) - y * math.sin(a), down(AROUND[1] + x * math.sin(a) + y * math.cos(a), ducks), a
+
+    def glyph(outlines):
+        pen = TTGlyphPen(None)
+        for points in outlines:
+            points = [(round((x - left) * unit), round((top + height - y) * unit)) for x, y in points]
+            pen.moveTo(points[0])
+            for point in points[1:]:
+                pen.lineTo(point)
+            pen.closePath()
+        return pen.glyph()
+
+    def eyes_at(degrees, ducks, lid):
+        x, y, _ = dot(degrees, False)
+        far, tall = math.hypot(x - AROUND[0], y - AROUND[1]), EYE_HEIGHT * lid
+        middle = down(EYE_TOP + EYE_HEIGHT / 2 + (y - AROUND[1]) / far * FOLLOW, ducks)
+        across = (x - AROUND[0]) / far * FOLLOW
+        return [rounded(left + across, middle - tall / 2, wide, tall, min(EYE_ROUND, tall / 2, wide / 2)) for left, wide in EYES]
+
+    poses = [(degrees, ducks, 0.12 if digit == BLINK else 1) for digit, (degrees, ducks) in enumerate(zip(LAP, DUCKS))] + [(RESTS, 0, 1)]
+
+    def body(shape, pose):
+        degrees, ducks, lid = pose
+        x, y, _ = dot(degrees, ducks)
+        return glyph(outline(pressed(shape, ducks), pressed([oval(*BITE)], ducks) + [oval(x, y, GAP)] + eyes_at(degrees, ducks, lid)))
+
+    for name, shape in SHAPES.items():
+        drawn = [body(shape, pose) for pose in poses]
+        digits(f"KairosBody-{name}", f"Kairos Body {name}", FIGURE_BOX, drawn[:10], drawn[10])
+
+    def dots(light=False):
+        found = []
+        for degrees, ducks, _ in poses:
+            x, y, a = dot(degrees, ducks)
+            whole = oval(x, y, DOT)
+            if light:   # a bot's dot has its light from the upper left, turned with it as the desktop's is
+                lx, ly = x - 1.6 * math.cos(a) + 1.6 * math.sin(a), y - 1.6 * math.sin(a) - 1.6 * math.cos(a)
+                found.append(glyph(outline([oval(lx, ly, 7.2)], [ring(x, y, DOT)])))
+            else:
+                found.append(glyph([whole]))
+        return found
+
+    # Trial: Kip in one text, a font with colours of its own. The body takes the text's colour.
+    def big(degrees, ducks, lid):
+        return [[(70 + (x - 70) * 1.0, y) for x, y in eye] for eye in eyes_at(degrees, ducks, lid)]
+    gold = dots()
+    layers = [[(glyph(big(*pose)), 0), (body(SHAPES["round"], pose), 0xFFFF), (gold[n], 1)] for n, pose in enumerate(poses)]
+    drawn = [body(SHAPES["round"], pose) for pose in poses]
+    digits("KairosInk", "Kairos Ink", FIGURE_BOX, drawn[:10], drawn[10], layers, [(0x1B, 0x16, 0x12), (0xE2, 0xB1, 0x54)])
+
+    plain = dots()
+    digits("KairosDot", "Kairos Dot", FIGURE_BOX, plain[:10], plain[10])
+    lit = dots(True)
+    digits("KairosDotLight", "Kairos Dot Light", FIGURE_BOX, lit[:10], lit[10])
+
+
+def ring(x, y, r):
+    """Everything around a circle, up to a box about it."""
+    return oval(x, y, r) + [(x + r, y), (x + 30, y), (x + 30, y - 30), (x - 30, y - 30), (x - 30, y + 30), (x + 30, y + 30), (x + 30, y)]
 
 
 # --- A font whose digits are poses -----------------------------------------------------------------------------
 
-def digits(ps_name, full, box, poses, dash):
+def digits(ps_name, full, box, poses, dash, layers=(), colours=()):
     tall = round(box[3] * 1000 / box[2])
     names = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
     blank = TTGlyphPen(None).glyph()
     glyphs = {".notdef": blank, "blank": blank, "colon": blank, "hyphen": dash}
     glyphs.update(zip(names, poses))
+    painted = {}
+    for name, parts in zip([*names, "hyphen"], layers):
+        painted[name] = [(f"{name}.{n}", colour) for n, (_, colour) in enumerate(parts)]
+        glyphs.update({f"{name}.{n}": part for n, (part, _) in enumerate(parts)})
     font = FontBuilder(1000, isTTF=True)
     font.setupGlyphOrder(list(glyphs))
     codes = {ord(":"): "colon", ord("-"): "hyphen", ord("\u2013"): "hyphen", ord(" "): "blank"}
     codes.update({ord("0") + index: name for index, name in enumerate(names)})
     font.setupCharacterMap(codes)
     font.setupGlyf(glyphs)
-    seen = {"hyphen", *names}
+    seen = {"hyphen", *names, *(name for parts in painted.values() for name, _ in parts)}
     table = font.font["glyf"]
     font.setupHorizontalMetrics({name: (1000 if name in seen else 0, getattr(table[name], "xMin", 0)) for name in glyphs})
     font.setupHorizontalHeader(ascent=tall, descent=0)
@@ -212,6 +291,9 @@ def digits(ps_name, full, box, poses, dash):
                          "fullName": full, "psName": ps_name, "version": "Version 1.0"})
     font.setupOS2(sTypoAscender=tall, sTypoDescender=0, sTypoLineGap=0, usWinAscent=tall, usWinDescent=0)
     font.setupPost()
+    if painted:
+        font.setupCPAL([[tuple(part / 255 for part in colour) + (1.0,) for colour in colours]])
+        font.setupCOLR(painted, version=0)
     # Every character with another after it draws nothing and takes no room: "12:47" is the pose for 7.
     every = " ".join(["colon", "hyphen", *names])
     addOpenTypeFeaturesFromString(font.font, f"""
@@ -228,8 +310,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for row in CUTS:
         cut(*row)
-    eyes()
-    bodies()
+    figures()
 
 
 if __name__ == "__main__":

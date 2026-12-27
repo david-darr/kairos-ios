@@ -5,8 +5,9 @@ import UIKit
 //
 // iOS draws a Live Activity only when an update reaches it, and moves from the old picture to the new one for two
 // seconds at most; no loop runs there. So every update that says something new carries one short movement, and between
-// updates the head goes down and up and looks around once a second while work runs, moved on by the system's own timer text
-// (Tools/build_fonts.py, `bodies`). `LiveFigure.everySecond` switches that off.
+// updates, while work runs, the gold point goes around the head in ten seconds, a step every second, the eyes follow it and
+// the head goes down and up, moved on by the system's own timer text (Tools/build_fonts.py, `figures`).
+// `LiveFigure.everySecond` switches that off.
 //
 // What iOS plays there was tried in the simulator (iOS 26, December 2026): a change of offset, scale or rotation, with
 // any SwiftUI animation, and the built-in transitions. It skips to the end of a transition made of one's own modifier, of
@@ -65,7 +66,7 @@ nonisolated struct FigureNews: Equatable, Sendable {
     var ended = false
     var end = FigureMove.done
     var lasts = FigureMove.step.lasts
-    /// Set while work runs: the eyes look around on this timer. nil: they stay.
+    /// Set while work runs: it moves once a second on this timer. nil: it stands still.
     var since: Date?
 
     /// What sets the move off. iOS keeps an animation's own time only for a plain number or a yes or no: with this whole
@@ -78,7 +79,8 @@ extension KairosActivityAttributes.ContentState {
         var news = FigureNews(step: (beat ?? 0) % 2 == 1, waiting: phase == .waiting, ended: phase.ended)
         switch phase {
         case .running:
-            news.since = stale == true && kind != .call ? nil : startedAt
+            // In a call it listens and speaks, it is not at work.
+            news.since = stale == true || kind == .call ? nil : startedAt
             // Without a step of the phone's own this can only be the way back from a wait.
             if beat == nil { news.lasts = news.wait.lasts }
         case .waiting: news.lasts = news.wait.lasts
@@ -104,7 +106,7 @@ extension KairosActivityAttributes.ContentState {
 // MARK: - The figure in motion
 
 /// What moves once a second while work runs.
-nonisolated enum FigureBeat: String, Sendable { case none, eyes, body }
+nonisolated enum FigureBeat: String, Sendable { case none, body, ink }
 
 struct LiveFigure: View {
     let drawing: FigureDrawing
@@ -113,7 +115,6 @@ struct LiveFigure: View {
     /// The one switch: `.none`, and between updates the figure stands still. David chose the movement knowing that it costs
     /// about a quarter more drawing while nothing arrives; it goes out again if the battery or the warmth say so.
     nonisolated static let everySecond = FigureBeat.body
-    /// Always `.none` where the figure is too small for it to be seen (the island's small circle).
     var beat = LiveFigure.everySecond
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var alwaysOn
@@ -121,9 +122,11 @@ struct LiveFigure: View {
     var body: some View {
         let still = reduceMotion || alwaysOn
         ZStack {
-            drawing.body(size, around: news.step && !still, since: beat == .body && !still ? since : nil)
-            if beat != .body || still || since == nil || !drawing.canMove {
-                drawing.eyes(size, since: beat == .eyes && !still ? since : nil)
+            if let since, beat != .none, !still, drawing.canMove {
+                drawing.moving(size, since: since, ink: beat == .ink)
+            } else {
+                drawing.body(size, around: news.step && !still)
+                drawing.eyes(size)
             }
         }
         // Another expression is there quickly, however long the move takes.
@@ -176,20 +179,22 @@ struct FigureDrawing {
     var stage: Color = .black
 
     /// `around`: the gold point has gone once around, which looks the same.
-    /// `since`: the head goes down and up on this timer, its eyes with it.
-    func body(_ size: CGFloat, around: Bool, since: Date?) -> some View {
-        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage,
-               part: .body, movesSince: canMove ? since : nil, turned: around ? 360 : 0)
+    func body(_ size: CGFloat, around: Bool) -> some View {
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage, part: .body, turned: around ? 360 : 0)
     }
 
-    func eyes(_ size: CGFloat, since: Date?) -> some View {
-        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage,
-               part: .eyes, looksSince: Self.canLookAround ? since : nil)
+    func eyes(_ size: CGFloat) -> some View {
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage, part: .eyes)
     }
 
-    /// Without the font the digits would be drawn over the face, so the eyes then stay still.
-    private static let canLookAround = UIFont(name: MascotLooks.font, size: 12) != nil
-    private static let movable = Set(MascotShape.allCases.filter { UIFont(name: MascotLooks.body($0), size: 12) != nil })
+    /// All of it at work, a step further every second from `since` on.
+    func moving(_ size: CGFloat, since: Date, ink: Bool) -> some View {
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage, part: .body, movesSince: since, ink: ink)
+    }
+
+    /// Without the fonts digits would be drawn over the face, so it then stands still.
+    private static let movable: Set<MascotShape> = [MascotLooks.dot, MascotLooks.light].allSatisfy { UIFont(name: $0, size: 12) != nil }
+        ? Set(MascotShape.allCases.filter { UIFont(name: MascotLooks.body($0), size: 12) != nil }) : []
     var canMove: Bool { Self.movable.contains(form) }
     private var form: MascotShape { MascotShape(rawValue: shape) ?? .round }
 }

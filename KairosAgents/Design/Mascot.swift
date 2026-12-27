@@ -11,13 +11,15 @@ enum MascotPose: Int { case idle, thinking, needs, sleeping }
 enum MascotPart { case whole, body, eyes }
 
 /// Movement where no code runs (a Live Activity): the system's timer text, once a second, in a font whose digits are poses.
-/// Fonts and poses: Tools/build_fonts.py, `eyes` and `bodies`.
+/// Fonts and poses: Tools/build_fonts.py, `figures`.
 nonisolated enum MascotLooks {
-    static let font = "KairosEyes"
     /// The text's box in the 140 by 140 drawing.
-    static let box = CGRect(x: 39, y: 54, width: 56, height: 42)
-    /// For the whole head: a stencil of what is seen of the body, with holes for its eyes. One font for each shape.
-    static let bodyBox = CGRect(x: 12, y: 20, width: 116, height: 106)
+    static let box = CGRect(x: 8, y: 12, width: 124, height: 128)
+    /// The gold point on its way around the head, and the light on a bot's.
+    static let dot = "KairosDot", light = "KairosDotLight"
+    /// Trial: Kip in one text, with a font that has colours of its own.
+    static let ink = "KairosInk"
+    /// A stencil of what is seen of the body, with holes for its eyes and for the gap around the point. One font for each shape.
     static func body(_ shape: MascotShape) -> String { "KairosBody-\(shape.rawValue)" }
 }
 
@@ -39,10 +41,10 @@ struct Mascot: View {
     /// The colour behind the mascot; it rings the point.
     var stage: Color = Palette.ground
     var part: MascotPart = .whole
-    /// With a time, the eyes look around once a second, moved on by a timer text counting from it.
-    var looksSince: Date? = nil
-    /// With a time, the head goes down and up and looks around once a second. The eyes are then holes in the body.
+    /// With a time, it moves once a second as it does while it thinks: the point goes around the head, the eyes follow it, and
+    /// the head goes down and up. All of it is drawn here then, whatever `part` says.
     var movesSince: Date? = nil
+    var ink = false
     /// Degrees the gold point has gone around the body, beyond where its pose puts it.
     var turned = 0.0
 
@@ -69,9 +71,11 @@ struct Mascot: View {
             }
             ZStack {
                 if part != .eyes {
-                    if let movesSince {
-                        RoundedRectangle(cornerRadius: 8).fill(eyeColor).frame(width: 54, height: 38).offset(x: -2, y: 6)
-                        ZStack { bodyFill }.mask { clock(movesSince, MascotLooks.body(shape), MascotLooks.bodyBox) }
+                    if let movesSince, ink {
+                        clock(movesSince, MascotLooks.ink).foregroundStyle(bodyColor)
+                    } else if let movesSince {
+                        RoundedRectangle(cornerRadius: 12).fill(eyeColor).frame(width: 48, height: 41).offset(x: -3, y: 7.5)
+                        ZStack { bodyFill }.mask { clock(movesSince, MascotLooks.body(shape)) }
                     } else {
                         bodyFill
                     }
@@ -86,7 +90,11 @@ struct Mascot: View {
             }
             .scaleEffect(x: breathing ? 1.015 : 1, y: breathing ? 0.985 : 1, anchor: feet)
             .rotationEffect(.degrees(pose == .sleeping ? 5 : 0), anchor: feet)
-            if part != .eyes { point }
+            if let movesSince {
+                if !ink { goingPoint(movesSince) }
+            } else if part != .eyes {
+                point
+            }
         }
         .frame(width: 140, height: 140)
         .scaleEffect(scale)
@@ -207,10 +215,6 @@ struct Mascot: View {
                 path.move(to: CGPoint(x: 72, y: 78)); path.addLine(to: CGPoint(x: 86, y: 78))
             }
             .stroke(eyeColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-        } else if let looksSince {
-            clock(looksSince, MascotLooks.font, MascotLooks.box)
-                .foregroundStyle(eyeColor)
-                .offset(pose == .thinking ? CGSize(width: 2, height: -2) : .zero)
         } else {
             Path { path in
                 path.addRoundedRect(in: CGRect(x: 49, y: 62, width: 12, height: 26), cornerSize: CGSize(width: 6, height: 6))
@@ -223,8 +227,9 @@ struct Mascot: View {
     }
 
     /// The system's own seconds, drawn as poses.
-    private func clock(_ since: Date, _ font: String, _ box: CGRect) -> some View {
-        Text(since, style: .timer)
+    private func clock(_ since: Date, _ font: String) -> some View {
+        let box = MascotLooks.box
+        return Text(since, style: .timer)
             .font(.custom(font, fixedSize: box.width))
             .lineLimit(1)
             .multilineTextAlignment(.trailing)
@@ -249,6 +254,19 @@ struct Mascot: View {
     }
 
     // MARK: The point
+
+    /// On its way around the head. The gap around it is a hole in the body.
+    @ViewBuilder
+    private func goingPoint(_ since: Date) -> some View {
+        if colorHex == nil {
+            clock(since, MascotLooks.dot).foregroundStyle(Palette.gold)
+        } else if size < 30 {
+            clock(since, MascotLooks.dot).foregroundStyle(Color(hex: 0xEBC06A))
+        } else {
+            clock(since, MascotLooks.dot).foregroundStyle(Color(hex: 0xB8842F))
+            clock(since, MascotLooks.light).foregroundStyle(Color(hex: 0xEBC06A))
+        }
+    }
 
     private var point: some View {
         ZStack {

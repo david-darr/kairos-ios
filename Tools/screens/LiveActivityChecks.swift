@@ -143,6 +143,23 @@ final class LiveActivityChecks: XCTestCase {
         XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
     }
 
+    /// Trial: Kip in one text.
+    @MainActor
+    func testIslandQuietInk() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureBeat", "ink")
+        sleep(3)
+        let moved = watch(compactFace, for: 14, "compact, no update, one text").filter { $0.moved > 1 }
+        XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
+    }
+
+    /// Two at work: each in one of the island's smallest circles.
+    @MainActor
+    func testIslandTwo() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureTwo", "YES")
+        sleep(3)
+        _ = watch(CGRect(x: springboard.frame.width / 2 - 116, y: 10, width: 232, height: 44), for: 14, "two at work")
+    }
+
     /// The switch off: nothing moves without an update.
     @MainActor
     func testIslandQuietOff() {
@@ -193,11 +210,11 @@ final class LiveActivityChecks: XCTestCase {
     @MainActor
     func testCostMoving() { cost("-kFigureBeat", "none") }
 
-    /// And its eyes look around once a second.
+    /// Trial: as testCostBody, drawn in one text.
     @MainActor
-    func testCostEyes() { cost("-kFigureBeat", "eyes") }
+    func testCostInk() { cost("-kFigureBeat", "ink") }
 
-    /// And its head goes down and up once a second, as the app has it now (LiveFigure.everySecond).
+    /// And once a second the point goes on around the head, and the head down or up, as the app has it now (LiveFigure.everySecond).
     @MainActor
     func testCostBody() { cost("-kFigureBeat", "body") }
 

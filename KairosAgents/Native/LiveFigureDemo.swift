@@ -5,7 +5,8 @@ import UIKit
 
 /// A real Live Activity with made-up work, for the checks in Tools/screens/LiveActivityChecks.swift: it starts here,
 /// and once the check sees it in the island it takes the updates a chat gets, three seconds apart.
-/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update.
+/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update,
+/// `-kFigureTwo YES` has a second bot at work too.
 struct LiveFigurePage: View {
     @State private var line = "Starting"
 
@@ -41,6 +42,8 @@ struct LiveFigurePage: View {
             line = "Off: enabled \(live.enabled), iOS \(ActivityAuthorizationInfo().areActivitiesEnabled) \(live.refused)"
             return
         }
+        // Two at once: each gets a small circle in the island.
+        if asked.bool(forKey: "kFigureTwo") { _ = live.begin(NativeSample.attributes(.forge), LiveActivities.State(step: "Building", startedAt: .now)) }
         FigureSignal.listen()
         line = "Ready"
 
@@ -139,9 +142,10 @@ enum LiveFigureChecks {
                 try expect(!next.isStep(after: first), "a percent makes it hop")
                 return "a percent, a detail or a helper leaves it still"
             }),
-            ("figure.eyes-look-only-at-work", {
+            ("figure.moves-only-at-work", {
                 var state = State(step: "Reading")
-                try expect(state.news(for: .reply).since != nil && state.news(for: .call).since != nil, "still while it works")
+                try expect(state.news(for: .reply).since != nil, "still while it works")
+                try expect(state.news(for: .call).since == nil, "it is not at work in a call")
                 for phase in [ActivityPhase.waiting, .done, .failed, .stopped] {
                     state.phase = phase
                     try expect(state.news(for: .reply).since == nil, "a timer for \(phase)")
@@ -151,39 +155,38 @@ enum LiveFigureChecks {
                 try expect(state.news(for: .reply).since == nil, "a timer for work it lost sight of")
                 return "a timer only while work runs"
             }),
-            ("figure.eyes-font", {
-                guard let font = UIFont(name: MascotLooks.font, size: MascotLooks.box.width) else { throw SampleMismatch("no \(MascotLooks.font)") }
-                func drawn(_ time: String) -> (width: Double, ink: CGRect) {
+            ("figure.fonts", {
+                let box = MascotLooks.box
+                /// Where a time draws its one pose, in the figure's own 140 by 140.
+                func drawn(_ name: String, _ time: String) throws -> CGRect {
+                    guard let font = UIFont(name: name, size: box.width) else { throw SampleMismatch("no \(name)") }
                     let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font]))
-                    return (CTLineGetTypographicBounds(line, nil, nil, nil), CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
+                    try expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - box.width) < 0.5, "\(name) at \(time) is not one pose wide")
+                    let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+                    return CGRect(x: box.minX + ink.minX, y: box.maxY - ink.maxY, width: ink.width, height: ink.height)
                 }
-                for time in ["0:01", "12:41", "1:02:31", "4:--"] {
-                    let now = drawn(time)
-                    try expect(abs(now.width - MascotLooks.box.width) < 0.5, "\(time) is \(now.width) wide")
-                    try expect(abs(now.ink.minX - 10) < 0.5 && abs(now.ink.width - 36) < 0.5 && abs(now.ink.height - 26) < 0.5, "\(time) draws \(now.ink)")
-                }
-                try expect(drawn("0:02").ink.minX < 5 && drawn("0:07").ink.minX > 15, "it does not look to both sides")
-                try expect(drawn("0:05").ink.height < 5, "it does not blink")
-                return "one pair of eyes, whatever the time"
-            }),
-            ("figure.body-fonts", {
-                let wide = MascotLooks.bodyBox.width
                 for shape in MascotShape.allCases {
-                    guard let font = UIFont(name: MascotLooks.body(shape), size: wide) else { throw SampleMismatch("no \(MascotLooks.body(shape))") }
-                    /// How high the stencil lets the head stand at its middle: 0 is the box's upper edge.
-                    func top(_ time: String) throws -> Double {
-                        let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font]))
-                        try expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - wide) < 0.5, "\(shape) at \(time) is not one pose wide")
-                        return MascotLooks.bodyBox.height - CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).maxY
-                    }
-                    let head = Mascot.shapePath(shape).boundingRect.minY, up = try top("12:40"), down = try top("12:41")
-                    try expect(abs(up) < 0.5, "\(shape) is cut off while it is up: \(up)")
+                    let name = MascotLooks.body(shape), head = Mascot.shapePath(shape).boundingRect
+                    let up = try drawn(name, "12:40"), down = try drawn(name, "12:41")
+                    try expect(abs(up.minY - head.minY) < 0.6 && abs(up.maxY - head.maxY) < 0.6 && abs(up.minX - head.minX) < 0.6, "\(shape) is not itself while it is up: \(up)")
                     // Seen, and still well above the eyes.
-                    let sinks = MascotLooks.bodyBox.minY + down - head
-                    try expect(sinks > 5 && sinks < 9, "\(shape) goes down by \(sinks)")
-                    try expect(try abs(top("1:02:03") - down) < 0.5 && top("4:--") < 0.5, "\(shape): an hour, or the dimmed display")
+                    try expect(down.minY - head.minY > 5 && down.minY - head.minY < 9, "\(shape) goes down to \(down.minY)")
+                    try expect(try abs(drawn(name, "1:02:03").minY - down.minY) < 0.6 && abs(drawn(name, "4:--").minY - up.minY) < 0.6, "\(shape): an hour, or the dimmed display")
                 }
-                return "\(MascotShape.allCases.count) shapes go down and up"
+                // The point: from the bite once around in ten equal steps, down with the head, never over the eyes nor out of the box.
+                var last: Double?
+                for second in 0...10 {
+                    let spot = try drawn(MascotLooks.dot, "0:\(second == 10 ? "10" : "0\(second)")"), down = second % 2 == 1
+                    let y = down ? 122 - (122 - spot.midY) / 0.92 : spot.midY
+                    let far = hypot(spot.midX - 70, y - 76), angle = atan2(y - 76, spot.midX - 70) * 180 / .pi
+                    try expect(abs(spot.width - 15.5) < 0.6 && abs(spot.height - 15.5) < 0.6, "a point of \(spot.size)")
+                    try expect(abs(far - 50) < 0.6, "\(far) from the middle at \(second) s")
+                    if let last { try expect(abs((angle - last + 720).truncatingRemainder(dividingBy: 360) - 36) < 1, "a step from \(last) to \(angle)") }
+                    last = angle
+                    try expect(!spot.insetBy(dx: -2.5, dy: -2.5).intersects(CGRect(x: 45, y: 58, width: 44, height: 37)), "over the eyes at \(second) s: \(spot)")
+                    try expect(box.insetBy(dx: 1, dy: 1).contains(spot), "cut off at \(second) s: \(spot)")
+                }
+                return "\(MascotShape.allCases.count) shapes go down and up, the point goes around in ten steps"
             }),
             ("figure.old-push", {
                 // The desktop's own push, which knows nothing of `beat`.

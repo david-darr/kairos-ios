@@ -49,7 +49,9 @@ targets:
           - Jost-SemiBold.ttf
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
-          - KairosEyes.ttf
+          - KairosDot.ttf
+          - KairosDotLight.ttf
+          - KairosInk.ttf
           - KairosBody-round.ttf
           - KairosBody-squircle.ttf
           - KairosBody-tall.ttf
@@ -130,7 +132,9 @@ targets:
           - Jost-SemiBold.ttf
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
-          - KairosEyes.ttf
+          - KairosDot.ttf
+          - KairosDotLight.ttf
+          - KairosInk.ttf
           - KairosBody-round.ttf
           - KairosBody-squircle.ttf
           - KairosBody-tall.ttf
