@@ -272,7 +272,7 @@ struct AppResultChat: View {
             if ready, shown { ModelChatView(chatID: chat) } else { Palette.ground.ignoresSafeArea() }
             if costs, ready {
                 VStack(alignment: .trailing, spacing: 6) {
-                    ForEach(["Measure", "Shut", "Five"], id: \.self) { name in
+                    ForEach(["Measure", "Shut", "Five", "Alone", "Scroll"], id: \.self) { name in
                         Button { press(name) } label: {
                             Text(verbatim: name).font(.system(size: 13)).foregroundStyle(.white).frame(width: 76, height: 48).background(.black, in: .rect(cornerRadius: 10))
                         }
@@ -297,6 +297,8 @@ struct AppResultChat: View {
         switch name {
         case "Shut": shown = false
         case "Five": Task { await five() }
+        case "Alone": Task { await alone() }
+        case "Scroll": Task { await scroll() }
         default: measure()
         }
     }
@@ -315,14 +317,65 @@ struct AppResultChat: View {
         tell()
     }
 
+    /// Sixty-five openings with nobody looking: what a test asks for while a chat is open makes the app list all of it for
+    /// VoiceOver, and that takes memory too. All the readings are shown at the end.
+    private func alone() async {
+        var found = [FootprintBadge.megabytes()], left = 0
+        for _ in 1...13 {
+            await five()
+            found.append(FootprintBadge.megabytes())
+            left += AppResultPicture.held + AppResultPlayer.alive + ChatRowCount.places
+            line = "opening"
+        }
+        line = "alone left \(left) memory \(found.map { "\($0)" }.joined(separator: " "))"
+    }
+
     private func tell() { line = "opened \(times) memory \(FootprintBadge.megabytes()) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) screens \(ChatRowCount.places)" }
+
+    /// To the top of the chat and back in 28 swipes, each fast at first and slower to its end as a finger's is, moved by the
+    /// app itself: a test tool reads the whole chat around each of its swipes, on the app's main thread, and that came out
+    /// larger than what was to be measured. Then ten seconds in which nothing may happen.
+    private func scroll() async {
+        line = "scrolling"
+        try? await Task.sleep(for: .seconds(3))
+        guard let list = Self.list() else { return line = "alone none" }
+        let before = Self.seconds
+        var highest = list.contentOffset.y
+        _ = frames.turn()
+        for swipe in 0..<28 {
+            let from = list.contentOffset.y, start = CACurrentMediaTime(), way = swipe < 14 ? -1500.0 : 1500.0
+            frames.move = {
+                let place = from + way * (1 - exp((start - CACurrentMediaTime()) / 0.3))
+                let top = -list.adjustedContentInset.top, end = max(top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
+                list.contentOffset.y = min(end, max(top, place))
+                highest = min(highest, list.contentOffset.y)
+            }
+            try? await Task.sleep(for: .seconds(1.2))
+        }
+        frames.move = nil
+        try? await Task.sleep(for: .seconds(1))
+        let seen = frames.turn(), used = Self.seconds - before, pictures = AppResultPicture.held, players = AppResultPlayer.alive
+        let rest = Self.seconds
+        try? await Task.sleep(for: .seconds(10))
+        line = "alone cpu \(String(format: "%.2f", used)) rest \(String(format: "%.2f", Self.seconds - rest)) highest \(Int(highest)) tall \(Int(list.contentSize.height)) pictures \(pictures) players \(players) \(seen)"
+    }
+
+    private static func list() -> UIScrollView? {
+        func all(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(all)
+            .filter { $0.window != nil && $0.contentSize.height > 3000 }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// The processor time the app has used.
+    private static var seconds: Double {
+        var used = rusage()
+        getrusage(RUSAGE_SELF, &used)
+        return Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1_000_000
+    }
 
     /// The frames are watched from one press to the next, so nothing runs for it while the chat is left alone.
     private func measure() {
-        var used = rusage()
-        getrusage(RUSAGE_SELF, &used)
-        let seconds = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1_000_000
-        line = "cpu \(String(format: "%.2f", seconds)) memory \(FootprintBadge.megabytes()) peak \(FootprintBadge.megabytes(highest: true)) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) \(frames.turn())"
+        line = "cpu \(String(format: "%.2f", Self.seconds)) memory \(FootprintBadge.megabytes()) peak \(FootprintBadge.megabytes(highest: true)) pictures \(AppResultPicture.held) players \(AppResultPlayer.alive) \(frames.turn())"
     }
 }
 
@@ -331,6 +384,8 @@ private final class AppResultFrames: NSObject {
     private var link: CADisplayLink?
     private var last = 0.0, late = 0, worst = 0.0
     private var why: [String: Int] = [:], all: [String: Int] = [:], sum = 0.0
+    /// Called once a frame, to move the list.
+    var move: (() -> Void)?
 
     /// Starts watching, or stops and says what it saw.
     func turn() -> String {
@@ -362,6 +417,7 @@ private final class AppResultFrames: NSObject {
         }
         AppResultTrial.now = [:]
         last = now
+        move?()
     }
 }
 #endif
