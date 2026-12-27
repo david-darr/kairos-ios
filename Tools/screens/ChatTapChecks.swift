@@ -2539,6 +2539,16 @@ extension ChatTapChecks {
         }
     }
 
+    /// Trial only: where the processor time goes.
+    @MainActor
+    func testAppResultsSplit() {
+        continueAfterFailure = false
+        let kinds = [("on", "YES", "long", ""), ("no-near", "YES", "long", "near"), ("no-pictures", "YES", "long", "pictures"), ("words", "NO", "words", "")]
+        for round in 1...5 {
+            for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
+        }
+    }
+
     @MainActor
     private func scrollsAlone(_ round: Int, _ kind: (name: String, on: String, chat: String, no: String)) {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-\(kind.chat)", "-kMadeUpDesk", "YES",

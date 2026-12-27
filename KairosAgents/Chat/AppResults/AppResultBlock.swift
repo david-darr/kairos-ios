@@ -20,7 +20,7 @@ struct AppResultBlock: UIViewRepresentable {
 
     private func content(_ context: Context) -> AppResultContent {
         let key = AppResultContent.Key(result: result, parts: parts, live: live, chosen: chosen, saving: saving,
-                                       plain: context.environment.chatOpening?.plain == true, thumbChat: thumbChat, fixed: fixed,
+                                       plain: context.environment.chatOpening?.plain == true || UserDefaults.standard.string(forKey: "kNo") == "pictures", thumbChat: thumbChat, fixed: UserDefaults.standard.string(forKey: "kNo") == "near" ? false : fixed,
                                        type: UIContentSizeCategory(context.environment.dynamicTypeSize))
         return AppResultContent(key: key, files: files, act: act)
     }
