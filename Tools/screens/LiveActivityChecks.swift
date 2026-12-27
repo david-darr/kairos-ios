@@ -103,8 +103,16 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testIslandKipDone() {
-        start("-kFigure", "kip", "-kFigureEnd", "done")
+        // Its moves with each update alone, or the film would count the head that goes down and up as hops.
+        start("-kFigure", "kip", "-kFigureEnd", "done", "-kFigureBeat", "none")
         _ = watch(compactFace, for: 19, "compact, Kip")
+    }
+
+    /// As the app has it: the moves with each update, and once a second in between.
+    @MainActor
+    func testIslandKipWorks() {
+        start("-kFigure", "kip", "-kFigureEnd", "done")
+        _ = watch(compactFace, for: 19, "compact, Kip, as it is")
     }
 
     @MainActor
@@ -172,7 +180,7 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testCall() {
-        start("-kFigure", "call")
+        start("-kFigure", "call", "-kFigureBeat", "none")
         _ = watch(compactFace, for: 19, "compact, a call")
     }
 

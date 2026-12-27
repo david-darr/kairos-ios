@@ -89,7 +89,7 @@ struct ActivityFace: View {
         #if DEBUG
         // The figure as it was before it moved, and what else could move once a second, to compare what each costs (testCost…).
         let news = attributes.link == "still" ? nil : state.news(for: attributes.kind)
-        let beat = size > 16 ? FigureBeat(rawValue: attributes.link ?? "") ?? beat : .none
+        let beat = size > 16 ? FigureBeat(rawValue: attributes.link) ?? beat : .none
         #else
         let news: FigureNews? = state.news(for: attributes.kind)
         #endif
