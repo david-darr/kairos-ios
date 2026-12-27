@@ -907,7 +907,7 @@ final class AppResultFoot: AppResultPart {
         button.menu = UIMenu(children: rows)
         button.accessibilityLabel = "Save, or open in \(result.appName)"
         button.isEnabled = !saving
-        button.setImage(saving ? nil : UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal)
+        button.setImage(saving ? nil : UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold, scale: .medium)), for: .normal)
         if saving, ring == nil {
             let made = AppResultRing()
             made.turning = true
