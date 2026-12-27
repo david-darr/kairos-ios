@@ -2535,7 +2535,13 @@ extension ChatTapChecks {
         continueAfterFailure = false
         let kinds = [("off", "NO", "long", ""), ("on", "YES", "long", ""), ("words", "NO", "words", "")]
         for round in 1...8 {
-            for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
+            var way: [String: Double] = [:]
+            for index in 0..<kinds.count {
+                let kind = kinds[(index + round) % kinds.count]
+                way[kind.name] = scrollsAlone(round, kind)
+            }
+            // Words are only compared with results over the same way.
+            XCTAssertEqual(way["words"]! / way["on"]!, 1, accuracy: 0.03, "They did not go equally far: \(way)")
         }
     }
 
@@ -2544,13 +2550,15 @@ extension ChatTapChecks {
     func testAppResultsSplit() {
         continueAfterFailure = false
         let kinds = [("on", "YES", "long", ""), ("no-near", "YES", "long", "near"), ("no-pictures", "YES", "long", "pictures"), ("words", "NO", "words", "")]
-        for round in 1...5 {
+        for round in 1...4 {
             for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
         }
     }
 
+    /// How far it went, in points.
     @MainActor
-    private func scrollsAlone(_ round: Int, _ kind: (name: String, on: String, chat: String, no: String)) {
+    @discardableResult
+    private func scrollsAlone(_ round: Int, _ kind: (name: String, on: String, chat: String, no: String)) -> Double {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-\(kind.chat)", "-kMadeUpDesk", "YES",
                                "-kAppResults", kind.on, "-kCost", "YES"] + (kind.no.isEmpty ? [] : ["-kNo", kind.no])
         app.launch()
@@ -2561,6 +2569,8 @@ extension ChatTapChecks {
         sleep(55)
         XCTAssertTrue(says(line, "label BEGINSWITH 'alone '", 90), "It did not end: \(line.label)")
         print("MEASURED round \(round) \(kind.name) alone: \(line.label)")
+        let words = line.label.split(separator: " ")
+        return words.firstIndex(of: "way").flatMap { Double(words[$0 + 1]) } ?? 0
     }
 
     /// Does the one jump stay one? The switch on, 150 openings, three rounds. For reading.

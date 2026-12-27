@@ -25,14 +25,14 @@ struct AppResultBlock: UIViewRepresentable {
         return AppResultContent(key: key, files: files, act: act)
     }
 
-    func makeUIView(context: Context) -> AppResultBlockView { AppResultBlockView(content(context)) }
+    func makeUIView(context: Context) -> AppResultBlockView { AppResultSpent.on("make") { AppResultBlockView(content(context)) } }
 
-    func updateUIView(_ view: AppResultBlockView, context: Context) { view.show(content(context)) }
+    func updateUIView(_ view: AppResultBlockView, context: Context) { AppResultSpent.on("update") { view.show(content(context)) } }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: AppResultBlockView, context: Context) -> CGSize? {
         let room = proposal.width.map { $0.isFinite ? $0 : AppResultSizes.widest } ?? 358
         let wide = max(120, min(room, AppResultSizes.widest))
-        return CGSize(width: wide, height: uiView.plan(content(context).key, wide).height)
+        return AppResultSpent.on("size") { CGSize(width: wide, height: uiView.plan(content(context).key, wide).height) }
     }
 
     static func dismantleUIView(_ view: AppResultBlockView, coordinator: ()) { view.end() }
@@ -226,7 +226,7 @@ final class AppResultBlockView: UIView {
     private func fill(_ now: Bool) {
         guard near != now else { return }
         near = now
-        if !now { drop { !["line", "bar"].contains($0) } }
+        if !now { AppResultSpent.on("drop") { drop { !["line", "bar"].contains($0) } } }
         arrange()
     }
 
@@ -255,7 +255,9 @@ final class AppResultBlockView: UIView {
         watch?.look(self)
     }
 
-    private func arrange() {
+    private func arrange() { AppResultSpent.on(near ? "arrange-near" : "arrange-far") { arranged() } }
+
+    private func arranged() {
         guard bounds.width > 0 else { return }
         let plan = plan(content.key, bounds.width)
         let above = UIBezierPath(), under = UIBezierPath()
@@ -304,7 +306,9 @@ final class AppResultBlockView: UIView {
         return view
     }
 
-    private func set(_ view: UIView, _ place: AppResultPlan.Place, _ plan: AppResultPlan) {
+    private func set(_ view: UIView, _ place: AppResultPlan.Place, _ plan: AppResultPlan) { AppResultSpent.on("set-" + String("\(place.kind)".prefix(5))) { setted(view, place, plan) } }
+
+    private func setted(_ view: UIView, _ place: AppResultPlan.Place, _ plan: AppResultPlan) {
         let key = content.key, result = key.result
         switch (view, place.item) {
         case let (line as AppResultLine, _): line.show(result, live: key.live, near: near, type: key.type)
@@ -417,7 +421,7 @@ final class AppResultWatch {
     private func look() {
         guard let list else { return }
         last = list.contentOffset.y
-        for block in blocks.allObjects { look(block) }
+        AppResultSpent.on("look") { for block in blocks.allObjects { look(block) } }
     }
 
     func look(_ block: AppResultBlockView) {
@@ -605,7 +609,7 @@ final class AppResultPicture: AppResultPress, AppResultHolder {
                     made = await Task.detached(priority: .userInitiated) { AppResultSpent.on("read") { ImageShrink.image(at: url, maxPixels: pixels) } }.value
                 }
                 guard !Task.isCancelled, let self else { return }
-                self.hold(made)
+                AppResultSpent.on("hold") { self.hold(made) }
                 if let size = made?.size, size.width > 0, size.height > 0, item.width == nil { self.learned?(Double(size.width / size.height)) }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -749,6 +753,10 @@ final class AppResultLine: AppResultPart, AppResultHolder {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        AppResultSpent.on("line-layout") { placed() }
+    }
+
+    private func placed() {
         let tall = bounds.height, room = CGSize(width: 10_000, height: tall)
         func put(_ view: UIView, _ x: CGFloat, _ size: CGSize) {
             view.frame = CGRect(x: x, y: ((tall - size.height) / 2).rounded(), width: size.width, height: size.height)
@@ -907,7 +915,7 @@ final class AppResultFoot: AppResultPart {
         button.menu = UIMenu(children: rows)
         button.accessibilityLabel = "Save, or open in \(result.appName)"
         button.isEnabled = !saving
-        button.setImage(saving ? nil : UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal)
+        button.setImage(saving ? nil : UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold, scale: .medium)), for: .normal)
         if saving, ring == nil {
             let made = AppResultRing()
             made.turning = true

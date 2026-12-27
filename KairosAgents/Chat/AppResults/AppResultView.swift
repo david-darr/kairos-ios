@@ -72,7 +72,7 @@ struct AppResultView: View {
     }
 
     var body: some View {
-        let layout = result.layout, text = result.cardText
+        let (layout, text) = AppResultSpent.on("body") { (result.layout, result.cardText) }
         let foot = result.picked(chosen) != nil, under = !layout.rows.isEmpty || notice != nil
         VStack(alignment: .leading, spacing: 10) {
             if let text { card(text) }

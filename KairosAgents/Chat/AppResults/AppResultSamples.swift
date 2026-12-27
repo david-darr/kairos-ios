@@ -89,12 +89,13 @@ nonisolated enum AppResultSamples {
         }
     }
 
-    /// As long on the screen as `longTalk`, with words only: what scrolling that far costs without any picture.
+    /// As long on the screen as `longTalk` (22,000 points), with words only: what scrolling that far costs without any
+    /// picture. A shorter one is at its top before the swipes are done and then costs nothing; the test looks at the way.
     private static var wordTalk: [[String: Any]] {
         (0..<30).flatMap { number -> [[String: Any]] in
             let part = "The market opens at nine and the lights go on at dusk. Every stall brings its own table, and the harbour keeps the pier free of snow."
             return [message("user", "Make set \(number + 1) for the winter market.", number * 2),
-                    message("assistant", (["Set \(number + 1) is ready."] + Array(repeating: part, count: 5)).joined(separator: "\n\n"), number * 2 + 1)]
+                    message("assistant", (["Set \(number + 1) is ready."] + Array(repeating: part, count: number % 3 == 0 ? 7 : 6)).joined(separator: "\n\n"), number * 2 + 1)]
         }
     }
 
@@ -341,14 +342,16 @@ struct AppResultChat: View {
         guard let list = Self.list() else { return line = "alone none" }
         let before = Self.seconds, main = AppResultSpent.thread
         _ = AppResultSpent.turn()
-        var highest = list.contentOffset.y
+        var highest = list.contentOffset.y, gone = 0.0
         _ = frames.turn()
         for swipe in 0..<28 {
             let from = list.contentOffset.y, start = CACurrentMediaTime(), way = swipe < 14 ? -1500.0 : 1500.0
             frames.move = {
                 let place = from + way * (1 - exp((start - CACurrentMediaTime()) / 0.3))
                 let top = -list.adjustedContentInset.top, end = max(top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
-                list.contentOffset.y = min(end, max(top, place))
+                let next = min(end, max(top, place))
+                gone += abs(next - list.contentOffset.y)
+                list.contentOffset.y = next
                 highest = min(highest, list.contentOffset.y)
             }
             try? await Task.sleep(for: .seconds(1.2))
@@ -358,7 +361,7 @@ struct AppResultChat: View {
         let seen = frames.turn(), used = Self.seconds - before, pictures = AppResultPicture.held, players = AppResultPlayer.alive
         let rest = Self.seconds, own = AppResultSpent.thread - main, parts = AppResultSpent.turn()
         try? await Task.sleep(for: .seconds(10))
-        line = "alone cpu \(String(format: "%.2f", used)) rest \(String(format: "%.2f", Self.seconds - rest)) highest \(Int(highest)) tall \(Int(list.contentSize.height)) pictures \(pictures) players \(players) \(seen) main \(String(format: "%.2f", own)) parts \(parts.isEmpty ? "-" : parts)"
+        line = "alone cpu \(String(format: "%.2f", used)) rest \(String(format: "%.2f", Self.seconds - rest)) highest \(Int(highest)) tall \(Int(list.contentSize.height)) way \(Int(gone)) pictures \(pictures) players \(players) \(seen) main \(String(format: "%.2f", own)) parts \(parts.isEmpty ? "-" : parts)"
     }
 
     private static func list() -> UIScrollView? {
