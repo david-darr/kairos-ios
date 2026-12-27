@@ -278,6 +278,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var archiveBatch: String?
     /// The card for a setting changed from the chat: the change's id.
     var settingChange: String?
+    /// The card that gives tasks or bots connectors: its id. Drawn only while the desktop lets this phone answer it.
+    var connectorGrant: String?
     /// "Pia answers from here".
     var answererLine: ChatAnswererLineDTO?
     /// The bot that wrote this reply.
@@ -649,6 +651,8 @@ nonisolated struct BotEntry: Identifiable, Hashable, Sendable {
     var kipNote: KipNote?
     /// The card for a setting changed from the chat: the change's id.
     var settingChange: String?
+    /// The card that gives tasks or bots connectors: its id. Drawn only while the desktop lets this phone answer it.
+    var connectorGrant: String?
     /// The model the bot picked for this reply, and the run it came from.
     var pick: BotModelPickDTO?
     var runID: String?

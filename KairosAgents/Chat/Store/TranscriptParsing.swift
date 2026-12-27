@@ -238,6 +238,7 @@ nonisolated enum TranscriptParsing {
             entry.answeredBy = message.answeredBy
             entry.pick = message.modelPick?.value
             entry.runID = message.runId
+            if message.type == "connector_grant" { entry.connectorGrant = ConnectorGrantWords.id(message.connectorGrant) }
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
             }
@@ -472,7 +473,9 @@ nonisolated enum TranscriptParsing {
                 continue
             default:
                 if !content.isEmpty {
-                    result.append(BotEntry(id: message.id, kind: .card(title: kind.replacingOccurrences(of: "_", with: " ").capitalized), text: content, time: time))
+                    var card = BotEntry(id: message.id, kind: .card(title: kind.replacingOccurrences(of: "_", with: " ").capitalized), text: content, time: time)
+                    if kind == "connector_grant" { card.connectorGrant = ConnectorGrantWords.id(message.connectorGrant) }
+                    result.append(card)
                 }
                 continue
             }

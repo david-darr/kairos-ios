@@ -997,6 +997,74 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// Connectors proposed in a chat: what each would get, Allow once the owner is there, what became of each, and Undo.
+    @MainActor
+    func testConnectorCard() {
+        openConnectorCards("yes")
+        for words in ["Paper Files, Post Room: read only", "Paper Files: read and make changes", "Post Room becomes read only", "Monday report", "Waiting for you"] {
+            XCTAssertTrue(connectorWords(words).waitForExistence(timeout: 10), "Not on the card: \(words)")
+        }
+        XCTAssertEqual(app.buttons.matching(identifier: "Allow").count, 1, "Allow on a card that cannot be shown in full")
+        XCTAssertTrue(connectorWords("cannot show all of this card").exists, "It does not say why there is no Allow")
+        XCTAssertTrue(connectorWords("Proposed connectors for 3 tasks.").exists, "A card the desktop let go shows nothing")
+        sleep(1)
+        pressConnector("Allow")
+        XCTAssertTrue(connectorWords("Applied on Ana").waitForExistence(timeout: 8), "Allow did nothing")
+        XCTAssertTrue(connectorWords("so it was left alone").exists, "What was left alone is not said")
+        XCTAssertFalse(app.buttons["Allow"].exists, "Allow stayed")
+        sleep(1)
+        pressConnector("Undo")
+        XCTAssertTrue(connectorWords("Undone on Ana").waitForExistence(timeout: 8), "Undo did nothing")
+        XCTAssertFalse(app.buttons["Undo"].exists, "Undo stayed")
+        pressConnector("Not now")
+        XCTAssertTrue(connectorWords("Cancelled on Ana").waitForExistence(timeout: 8), "Not now did nothing")
+        sleep(1)
+    }
+
+    /// Without its owner, or without a passcode, the phone allows nothing.
+    @MainActor
+    func testConnectorCardNotTheOwner() {
+        openConnectorCards("no")
+        pressConnector("Allow")
+        sleep(3)
+        XCTAssertTrue(connectorWords("Waiting for you").exists && app.buttons["Allow"].firstMatch.exists, "It went through without its owner")
+        XCTAssertFalse(connectorWords("Applied").exists, "It went through without its owner")
+        openConnectorCards("none")
+        pressConnector("Allow")
+        XCTAssertTrue(connectorWords("needs Face ID, Touch ID or a passcode").waitForExistence(timeout: 8), "It does not say why")
+        XCTAssertFalse(connectorWords("Applied").exists, "It went through without a passcode")
+        sleep(1)
+    }
+
+    /// A desktop that does not offer it: the sentence it always was, and nothing to press.
+    @MainActor
+    func testConnectorCardOff() {
+        open("-kScreen", "connector-cards", "-kDeskFeatures", "off")
+        XCTAssertTrue(connectorWords("Proposed connectors for 2 bots and 1 task.").waitForExistence(timeout: 25), "The sentence is gone")
+        sleep(3)
+        for name in ["Allow", "Not now", "Undo"] { XCTAssertFalse(app.buttons[name].exists, "\(name) is offered") }
+        XCTAssertFalse(connectorWords("Paper Files").exists, "A card is drawn")
+    }
+
+    @MainActor
+    private func openConnectorCards(_ owner: String) {
+        open("-kScreen", "connector-cards", "-kOwner", owner)
+        XCTAssertTrue(connectorWords("Waiting for you").waitForExistence(timeout: 25), "No card")
+        sleep(1)
+    }
+
+    @MainActor
+    private func connectorWords(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    @MainActor
+    private func pressConnector(_ name: String) {
+        let button = app.buttons[name].firstMatch
+        for _ in 0..<5 where !button.isHittable { app.swipeDown(velocity: .slow) }
+        button.tap()
+    }
+
     @MainActor
     func testChatBotAddRemoveUndo() {
         open("-kScreen", "chatlive")

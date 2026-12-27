@@ -13,7 +13,7 @@ final class ChatsStandIn {
     private(set) var calls: [String] = []
     /// What the last write carried, for the checks.
     private(set) var lastBody: [String: Any] = [:]
-    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"]
+    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone"]
     /// Calls in a chat: on, off, or nil for a desktop too old to say. `-kChatCalls off|old` for the pictures.
     var chatCalls: Bool? = UserDefaults.standard.string(forKey: "kChatCalls") == "old" ? nil : UserDefaults.standard.string(forKey: "kChatCalls") != "off"
     var delay = 0.12
@@ -49,6 +49,7 @@ final class ChatsStandIn {
     private var nothingConnected = false
     private var hold: [String: Any]?
     private var settings: [String: [String: Any]] = [:]
+    private var grants: [String: [String: Any]] = [:]
     /// The model a person set in a chat, by its id (`pinned` of model_choice).
     private var pins: [String: String] = [:]
     /// The next message in a chat a bot answers in finds no model free, for this reason, and waits.
@@ -81,6 +82,7 @@ final class ChatsStandIn {
         schedules = ["c-inbox": "weekdays at 8:00", "k-3": "Fridays at 17:00"]
         lists = [:]
         settings = Self.seedSettings()
+        grants = Self.seedGrants()
         archived = Self.seedArchive()
         batches = ["b-clean": Self.cleanBatch()]
     }
@@ -186,7 +188,7 @@ final class ChatsStandIn {
     func attached(_ chatID: String) -> ChatBotFace? { on.contains("chat_bot") ? answerers[chatID]?.bot.map(Self.face) : nil }
 
     /// A chat only the archive or a card's pictures know.
-    func seededTitle(_ id: String) -> String? { archived.first { $0.id == id }?.title ?? (id == "c-settings" ? "Longer replies" : nil) ?? (id == "c-clean" ? "Clean up my chats" : nil) }
+    func seededTitle(_ id: String) -> String? { archived.first { $0.id == id }?.title ?? (id == "c-settings" ? "Longer replies" : nil) ?? (id == "c-connectors" ? "Monday report" : nil) ?? (id == "c-clean" ? "Clean up my chats" : nil) }
 
     /// The person wrote in it: it is back.
     func wrote(_ id: String) {
@@ -239,8 +241,12 @@ final class ChatsStandIn {
         // The web app's own short list (routes/field_report_routes.py SCREENS): the additions are not on it.
         case "field": made = ["on": [String]()]
         case "phone":
+            if parts.dropFirst(2).first == "connector-grants" {
+                made = try grant(method, Array(parts.dropFirst(3)))
+                break
+            }
             guard parts.last == "session" else { throw missing() }
-            let features = Dictionary(uniqueKeysWithValues: ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice"].map { ($0, on.contains($0)) })
+            let features = Dictionary(uniqueKeysWithValues: ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone"].map { ($0, on.contains($0)) })
             let server: [String: Any] = ["name": "Kairos", "version": "2.4.0", "features": features]
             made = ["account": ["username": "sample"], "device_id": "d-sample", "server": server]
         case "chat-archive":
@@ -316,6 +322,40 @@ final class ChatsStandIn {
         settings[id] = change
         return change
     }
+
+    // MARK: Connectors proposed in a chat
+
+    static let connectorGrants: [(id: String, text: String)] = [
+        ("both", "Proposed connectors for 2 bots and 1 task."), ("odd", "Proposed connectors for 1 bot."), ("gone", "Proposed connectors for 3 tasks.")]
+
+    private static func seedGrants() -> [String: [String: Any]] {
+        ["both": ["id": "both", "state": "preview", "items": [
+            ["kind": "bot", "name": "Quill", "before": [String](), "added": ["Paper Files", "Post Room"], "level": "read", "notes": [String](), "result": NSNull()],
+            ["kind": "bot", "name": "Scout", "before": [String](), "added": ["Paper Files"], "level": "write",
+             "notes": ["Post Room becomes read only, in your chats with this bot too"], "result": NSNull()],
+            ["kind": "task", "name": "Monday report", "before": ["Post Room"], "added": ["Paper Files"], "level": NSNull(), "notes": [String](), "result": NSNull()]]],
+         "odd": ["id": "odd", "state": "preview", "items": [["kind": "bot", "name": "Atlas", "added": ["Paper Files"], "level": "everything", "notes": [String]()]]]]
+    }
+
+    private func grant(_ method: String, _ rest: [String]) throws -> Any {
+        guard on.contains("connector_grants_on_phone") else { throw missing() }
+        guard let id = rest.first, var batch = grants[id] else { throw missing("grants not found") }
+        guard method == "POST" else { return batch }
+        let undo = rest.last == "undo"
+        guard batch["state"] as? String == (undo ? "applied" : "preview") else { throw APIError.server(status: 409, detail: "This card was already answered.") }
+        batch["state"] = undo ? "undone" : rest.last == "apply" ? "applied" : "cancelled"
+        batch[undo ? "undone_on" : "answered_on"] = "on Ana’s phone"
+        if rest.last != "cancel", let items = batch["items"] as? [[String: Any]] {
+            batch["items"] = items.map { item in
+                item.merging(["result": item["kind"] as? String == "task" ? "its connectors changed since, so it was left alone" : undo ? "undone" : "done"]) { $1 }
+            }
+        }
+        grants[id] = batch
+        return batch
+    }
+
+    /// Someone answers it on another device.
+    func answerElsewhere(_ id: String) { grants[id]?.merge(["state": "cancelled", "answered_on": "on the computer"]) { $1 } }
 
     // MARK: Archive
 

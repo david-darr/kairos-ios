@@ -67,6 +67,8 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     @Lenient var chatArchive: ArchiveCardDTO?
     /// `type` "setting_change": the change its card reads (Chat/Additions/SettingChangeCard.swift).
     var settingChange: JSONValue?
+    /// `type` "connector_grant": the card its connectors are read from (Chat/Additions/ConnectorGrantCard.swift).
+    var connectorGrant: JSONValue?
     /// The bot that wrote this reply, in a chat a bot answers in.
     @Lenient var answeredBy: ChatAnsweredByDTO?
     /// The model that bot picked for this reply, while it picks its own.

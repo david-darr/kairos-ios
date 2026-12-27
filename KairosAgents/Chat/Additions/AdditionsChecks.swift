@@ -129,6 +129,40 @@ nonisolated enum AdditionsDecodeChecks {
             try same(rows.map(\.text), ["Changed Reply length from Direct to Detailed.", "Changed Reply length."])
             return "a card, or its sentence; never an empty row"
         },
+        DecodeCheck("connectors.card") {
+            func card(_ json: String) throws -> ConnectorGrantWords.Card { ConnectorGrantWords.card(try read(ConnectorGrantDTO.self, json)) }
+            // services/connector_grants.py: view.
+            let both = try card(#"{"id":"g","state":"preview","items":[{"kind":"bot","name":"Quill","before":[],"added":["Paper Files","Post Room"],"level":"read","notes":["Post Room is not included"],"result":null},{"kind":"task","name":"Monday report","before":["Post Room"],"added":["Paper Files"],"level":null,"notes":[],"result":null}]}"#)
+            try same(both, .init(title: "Connectors for your bots and tasks", status: "Waiting for you", rows: [
+                .init(name: "Quill", line: "Paper Files, Post Room: read only", notes: ["Post Room is not included"]), .init(name: "Monday report", line: "Paper Files")],
+                                 allow: true, cancel: true))
+            let done = try card(#"{"state":"applied","answered_on":"on Ana's phone","items":[{"kind":"bot","name":"Quill","added":["Paper Files"],"level":"write","result":"done"},{"kind":"bot","name":"Scout","added":["Paper Files"],"level":"read","result":"the bot was removed"}]}"#)
+            try same(done, .init(title: "Connectors for your bots", status: "Applied on Ana's phone", rows: [
+                .init(name: "Quill", line: "Paper Files: read and make changes"), .init(name: "Scout", line: "Paper Files: read only", result: "the bot was removed")], undo: true))
+            try same(try card(#"{"state":"undone","answered_on":"on the computer","undone_on":"on Ana's phone","items":[]}"#).status, "Undone on Ana's phone")
+            // Nothing may be allowed that the card does not say in full.
+            for item in [#"{"kind":"bot","name":"Quill","added":["Paper Files"],"level":"everything"}"#, #"{"kind":"bot","name":"Quill","added":["Paper Files"]}"#,
+                         #"{"kind":"bot","name":"Quill","added":[],"level":"read"}"#, #"{"kind":"bot","name":"","added":["Paper Files"],"level":"read"}"#,
+                         #"{"kind":"task","name":"Report","added":["Paper Files"],"level":"write"}"#, #"{"kind":"room","name":"Shop","added":["Paper Files"]}"#] {
+                let odd = try card(#"{"state":"preview","items":[{"kind":"bot","name":"Scout","added":["Post Room"],"level":"read"},"# + item + "]}")
+                try same([odd.allow, odd.cancel, odd.note.isEmpty], [false, true, false])
+            }
+            try same(try card(#"{"state":"preview","items":[]}"#).allow, false)
+            try same(try card(#"{"state":"later","items":[{"kind":"bot","name":"Scout","added":["Post Room"],"level":"read"}]}"#).allow, false)
+            return "what it gives to whom, and no Allow for what it cannot say"
+        },
+        DecodeCheck("connectors.messages") {
+            let kept = #"{"role":"assistant","content":"Proposed connectors for 2 tasks.","type":"connector_grant","connector_grant":{"batch_id":"g1","count":2}}"#
+            let odd = #"{"role":"assistant","content":"Proposed connectors for 2 tasks.","type":"connector_grant","connector_grant":7}"#
+            let chat = TranscriptParsing.entries([try read(ChatMessageDTO.self, kept), try read(ChatMessageDTO.self, odd)], modelName: "")
+            try same(chat.map(\.connectorGrant), ["g1", nil])
+            try same(chat.map(\.text), Array(repeating: "Proposed connectors for 2 tasks.", count: 2))
+            func bot(_ json: String, _ id: String) throws -> BotMessageDTO { try read(BotMessageDTO.self, #"{"id":"\#(id)","kind":"connector_grant","# + String(json.dropFirst())) }
+            let rows = TranscriptParsing.botEntries([try bot(kept, "1"), try bot(odd, "2")], botName: "Pia")
+            try same(rows.map(\.connectorGrant), ["g1", nil])
+            try same(rows.map(\.text), Array(repeating: "Proposed connectors for 2 tasks.", count: 2))
+            return "a card, or the sentence it always was"
+        },
         DecodeCheck("chatbot.bars") {
             func bar(_ json: String) throws -> ChatBotWords.Bar? { ChatBotWords.bar(try read(ChatAnswererDTO.self, json)) }
             let bot = #""can_change":true,"bot":{"id":"p","name":"Pia","job":"Designer","avatar":{"shape":"cloud"}}"#

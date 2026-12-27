@@ -112,6 +112,14 @@ final class SampleBackend: ChatBackend {
                     card.settingChange = change.id
                     return card
                 })
+        } else if id == "c-connectors" {
+            chats[id] = Chat(title: title, entries: [
+                TranscriptEntry(id: "con-ask", role: .user, text: "Give my bots what they need for the Monday report.", index: 0)]
+                + ChatsStandIn.connectorGrants.map { grant in
+                    var card = TranscriptEntry(id: "con-\(grant.id)", role: .assistant, text: grant.text)
+                    card.connectorGrant = grant.id
+                    return card
+                })
         } else {
             chats[id] = pair(title, "Can you help me with this: \(title.lowercased())?", "Here is what I found. The short version is that it is easier than it looks.")
         }

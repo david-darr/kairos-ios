@@ -916,6 +916,8 @@ private struct ModelChatScreen: View {
     private func reply(_ entry: TranscriptEntry, _ state: ChatRowState) -> some View {
         if let control = entry.control {
             ApprovalTextLine(entry: entry, control: control, chat: chat)
+        } else if let grant = entry.connectorGrant, DeskFeatures.shared.has(.connectorGrants) {
+            ConnectorGrantCard(batchID: grant, text: entry.text)
         } else {
             answer(entry, state)
         }

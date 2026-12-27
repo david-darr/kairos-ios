@@ -338,6 +338,8 @@ private struct BotChatScreen: View {
                 KipChatNote(note: note)
             } else if let change = entry.settingChange {
                 SettingChangeCard(changeID: change, text: entry.text) { router.sheet = .you }
+            } else if let grant = entry.connectorGrant, DeskFeatures.shared.has(.connectorGrants) {
+                ConnectorGrantCard(batchID: grant, text: entry.text)
             } else if let notice = entry.notice {
                 BotNoticeCard(notice: notice, text: entry.text, sample: chat.isSample)
             } else {

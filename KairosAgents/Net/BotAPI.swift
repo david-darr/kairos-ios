@@ -627,6 +627,8 @@ nonisolated struct BotMessageDTO: Decodable, Hashable, Sendable {
     var botCreated: JSONValue?
     /// `kind` "setting_change": the change its card reads.
     var settingChange: JSONValue?
+    /// `kind` "connector_grant": the card its connectors are read from (Chat/Additions/ConnectorGrantCard.swift).
+    var connectorGrant: JSONValue?
     var botId: String?
 }
 
