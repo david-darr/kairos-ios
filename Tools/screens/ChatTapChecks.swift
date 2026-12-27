@@ -2591,9 +2591,10 @@ extension ChatTapChecks {
         for (name, on, chat) in [("on", true, "long"), ("words", false, "words")] {
             openAppResults(on, chat: "chat.app-results-\(chat)", ["-kCost", "YES"])
             sleep(3)
+            app.buttons["Scroll"].firstMatch.tap()
+            sleep(4)
             mark("sample \(name)", 1)
-            fling(14, up: false)
-            sleep(20)
+            sleep(45)
         }
     }
 }
