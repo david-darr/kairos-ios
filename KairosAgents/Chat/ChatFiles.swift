@@ -89,6 +89,7 @@ nonisolated enum ImageShrink {
         let size = CGSize(width: max(1, (CGFloat(from.width) * part).rounded()), height: max(1, (CGFloat(from.height) * part).rounded()))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        format.opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(from.alphaInfo)
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             context.cgContext.interpolationQuality = .high
             picture.draw(in: CGRect(origin: .zero, size: size))

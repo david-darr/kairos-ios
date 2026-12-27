@@ -161,6 +161,10 @@ final class AppResultBlockView: UIView {
     private var wait: Task<Void, Never>?
     private var watch: AppResultWatch?
     private var kept: (width: CGFloat, plan: AppResultPlan)?
+    /// The width its parts were placed for. nil: something changed since, they have to be placed again.
+    private var placed: CGFloat?
+    /// Where it stands in the list, from top to bottom, until the list says that its rows have moved.
+    var stood: ClosedRange<CGFloat>?
     private var views: [String: UIView] = [:]
     private let raised = CAShapeLayer(), low = CAShapeLayer()
 
@@ -187,6 +191,7 @@ final class AppResultBlockView: UIView {
         content = next
         guard changed else { return }
         kept = nil
+        placed = nil
         setNeedsLayout()
     }
 
@@ -227,6 +232,7 @@ final class AppResultBlockView: UIView {
         guard near != now else { return }
         near = now
         if !now { drop { !["line", "bar"].contains($0) } }
+        placed = nil
         arrange()
     }
 
@@ -236,6 +242,7 @@ final class AppResultBlockView: UIView {
         watch?.remove(self)
         watch = nil
         near = false
+        placed = nil
         drop { _ in true }
     }
 
@@ -252,11 +259,13 @@ final class AppResultBlockView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         arrange()
+        stood = nil
         watch?.look(self)
     }
 
     private func arrange() {
-        guard bounds.width > 0 else { return }
+        guard bounds.width > 0, placed != bounds.width else { return }
+        placed = bounds.width
         let plan = plan(content.key, bounds.width)
         let above = UIBezierPath(), under = UIBezierPath()
         var seen: Set<String> = []
@@ -325,9 +334,7 @@ final class AppResultBlockView: UIView {
                 picture.act = { [weak self] in self?.content.act(.open(item.file)) }
                 picture.learned = { [weak self] in self?.learn(item, $0) }
             }
-            // The large one's file is read once for both.
-            let twin = item.key == plan.now?.key && picture !== views["large"] ? views["large"] as? AppResultPicture : nil
-            if !key.plain { picture.show(item, content.files, from: twin) }
+            if !key.plain { picture.show(item, content.files) }
         case let (video as AppResultVideo, item?):
             video.used = { [weak self] in self?.content.act(.choose(item.key)) }
             video.open = { [weak self] in self?.content.act(.open(item.file)) }
@@ -348,6 +355,7 @@ final class AppResultBlockView: UIView {
         if AppResultPicture.shapes.count > 500 { AppResultPicture.shapes = [:] }
         AppResultPicture.shapes[item.url] = shape
         kept = nil
+        placed = nil
         invalidateIntrinsicContentSize()
         setNeedsLayout()
     }
@@ -409,8 +417,10 @@ final class AppResultWatch {
         guard !asked else { return }
         asked = true
         Task { [weak self] in
-            self?.asked = false
-            self?.look()
+            guard let self else { return }
+            self.asked = false
+            for block in self.blocks.allObjects { block.stood = nil }
+            self.look()
         }
     }
 
@@ -422,8 +432,10 @@ final class AppResultWatch {
 
     func look(_ block: AppResultBlockView) {
         guard let list, block.window != nil, block.bounds.height > 0 else { return }
-        let seen = list.bounds, place = block.convert(block.bounds, to: list)
-        block.stands(place.maxY >= seen.minY - seen.height && place.minY <= seen.maxY + seen.height)
+        // To ask UIKit for every place at every look was a tenth of what the results cost in a scroll.
+        let seen = list.bounds, place = block.stood ?? { let all = block.convert(block.bounds, to: list); return all.minY...all.maxY }()
+        block.stood = place
+        block.stands(place.upperBound >= seen.minY - seen.height && place.lowerBound <= seen.maxY + seen.height)
     }
 }
 
@@ -435,8 +447,18 @@ extension UIView {
 }
 
 extension KFont {
-    /// The same letters for a view that is not SwiftUI's, at the phone's text size.
+    private static var made: [String: UIFont] = [:]
+
+    /// The same letters for a view that is not SwiftUI's, at the phone's text size. Each is made once.
     static func plain(_ size: CGFloat, _ weight: Weight = .regular, _ style: UIFont.TextStyle, _ type: UIContentSizeCategory, digits: Bool = false) -> UIFont {
+        let name = "\(size) \(weight) \(style.rawValue) \(type.rawValue) \(digits)"
+        if let known = made[name] { return known }
+        let font = new(size, weight, style, type, digits: digits)
+        made[name] = font
+        return font
+    }
+
+    private static func new(_ size: CGFloat, _ weight: Weight, _ style: UIFont.TextStyle, _ type: UIContentSizeCategory, digits: Bool) -> UIFont {
         let name = switch weight {
         case .regular: "Jost-Regular"
         case .medium: "Jost-Medium"
@@ -584,26 +606,14 @@ final class AppResultPicture: AppResultPress, AppResultHolder {
         picture.frame = bounds
     }
 
-    /// `from`: the large picture of the same file, which this one is made from.
-    func show(_ item: AppResult.Media, _ files: AppResultFiles, from twin: AppResultPicture? = nil) {
+    func show(_ item: AppResult.Media, _ files: AppResultFiles) {
         guard asked != item.url else { return }
         asked = item.url
         reading?.cancel()
         let pixels = Int(side * (window?.traitCollection.displayScale ?? traitCollection.displayScale))
         reading = Task { [weak self] in
             do {
-                var made: UIImage?
-                if let twin, twin.asked == item.url {
-                    await twin.reading?.value
-                    if let large = twin.asked == item.url ? twin.image : nil {
-                        made = await Task.detached(priority: .userInitiated) { AppResultSpent.on("copy") { ImageShrink.smaller(large, maxPixels: pixels) } }.value
-                    }
-                }
-                if made == nil {
-                    let url = try await files.url(item.file)
-                    guard !Task.isCancelled else { return }
-                    made = await Task.detached(priority: .userInitiated) { AppResultSpent.on("read") { ImageShrink.image(at: url, maxPixels: pixels) } }.value
-                }
+                let made = try await files.picture(item.file, pixels)
                 guard !Task.isCancelled, let self else { return }
                 self.hold(made)
                 if let size = made?.size, size.width > 0, size.height > 0, item.width == nil { self.learned?(Double(size.width / size.height)) }

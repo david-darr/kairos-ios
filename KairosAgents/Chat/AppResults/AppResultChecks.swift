@@ -167,9 +167,36 @@ enum AppResultChecks {
                 try expect(await waitUntil(5) { AppResultPicture.held == start }, "it holds \(AppResultPicture.held - start) pictures once it is far")
                 list.contentOffset.y = 3800
                 try expect(await waitUntil(10) { AppResultPicture.held == start + 4 }, "it does not come back")
+                // The rows above grow while the list stands still: its place has to be asked for again.
+                block.frame.origin.y = 7000
+                list.contentSize.height = 12_000
+                try expect(await waitUntil(5) { AppResultPicture.held == start }, "it is not seen that it moved away")
+                block.frame.origin.y = 4000
+                list.contentSize.height = 9000
+                try expect(await waitUntil(10) { AppResultPicture.held == start + 4 }, "it is not seen that it moved back")
                 list.removeFromSuperview()
                 try expect(AppResultPicture.held == start, "it holds pictures without a screen")
                 return "its pictures are there near the screen, and only there"
+            }),
+            ("results.copies", {
+                func long(_ picture: UIImage?) -> CGFloat { max(picture?.size.width ?? 0, picture?.size.height ?? 0) * (picture?.scale ?? 1) }
+                let files = AppResultFiles(fetch: AppResultSamples.place)
+                let file = try one(["media": AppResultSamples.posters("copies\(Int(Date().timeIntervalSince1970))", 1)]).media[0].file
+                let small = try await files.picture(file, 300), place = try await files.url(file)
+                try expect(long(small) == 300, "\(long(small))")
+                let copy = AppResultCopies.read(place, 300), large = AppResultCopies.read(place, 1260)
+                try expect(long(copy) == 300 && long(large) == 1260, "beside it: \(long(copy)), \(long(large))")
+                // Another picture under the same name, and one that can be seen through.
+                try await Task.sleep(for: .seconds(1.1))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let ring = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 400), format: format).pngData { $0.cgContext.strokeEllipse(in: CGRect(x: 10, y: 10, width: 780, height: 380)) }
+                try ring.write(to: place, options: .atomic)
+                try expect(AppResultCopies.read(place, 300) == nil, "the earlier picture is shown")
+                let next = try await files.picture(file, 300)
+                try expect(next?.size == CGSize(width: 300, height: 150), "\(String(describing: next?.size))")
+                try expect(![CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(next?.cgImage?.alphaInfo ?? .none), "it is no longer clear")
+                return "read once, then from its own small copy"
             }),
             ("results.link", {
                 func link(_ url: Any) throws -> String? { try one(["links": [["url": url]]]).link?.absoluteString }

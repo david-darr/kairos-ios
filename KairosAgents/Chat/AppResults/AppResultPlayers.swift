@@ -10,6 +10,7 @@ import UIKit
 final class AppResultFiles {
     private let fetch: (ChatFile) async throws -> URL
     private var reads: [String: Task<URL, Error>] = [:]
+    private var copies: [String: Task<Void, Never>] = [:]
     /// Where each video and sound was left, while its reply is far from the screen.
     var left: [String: (at: Double, total: Double)] = [:]
 
@@ -24,10 +25,65 @@ final class AppResultFiles {
         return try await read.value
     }
 
+    /// A picture at about `pixels` on its long side, from a copy of that size beside the file. The first time the file is
+    /// decoded once and all its copies are written: to read a large picture again for every small one, and each time it came
+    /// near, was more than half of what results cost in a scroll.
+    func picture(_ file: ChatFile, _ pixels: Int) async throws -> UIImage? {
+        let url = try await url(file)
+        try Task.checkCancellation()
+        if let copy = await Task.detached(priority: .userInitiated, operation: { AppResultCopies.read(url, pixels) }).value { return copy }
+        let work = copies[file.id] ?? Task.detached(priority: .userInitiated) { AppResultCopies.make(url, [pixels] + AppResultCopies.sizes) }
+        copies[file.id] = work
+        await work.value
+        copies[file.id] = nil
+        try Task.checkCancellation()
+        // Without room on the disk there is no copy: then from the file itself.
+        return await Task.detached(priority: .userInitiated) { AppResultCopies.read(url, pixels) ?? ImageShrink.image(at: url, maxPixels: pixels) }.value
+    }
+
     /// The chat is gone: nothing more is read for it.
     func end() {
         for read in reads.values { read.cancel() }
         reads = [:]
+    }
+}
+
+/// Copies of a picture at the sizes a result shows it, beside the file itself and gone with it.
+nonisolated enum AppResultCopies {
+    /// The large picture's and the small ones' long side at three pixels a point (`AppResultBlockView.made`).
+    static let sizes = [Int(AppResultSizes.tallest) * 3, 300]
+
+    private static func place(_ file: URL, _ pixels: Int, _ type: String) -> URL {
+        file.deletingLastPathComponent().appendingPathComponent("shown-\(pixels).\(type)")
+    }
+
+    private static func date(_ url: URL) -> Date? { try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date }
+
+    static func read(_ file: URL, _ pixels: Int) -> UIImage? {
+        AppResultSpent.on("read-copy") {
+            for type in ["jpg", "png"] {
+                let copy = place(file, pixels, type)
+                // One made from an earlier file of this name is not this picture.
+                guard let made = date(copy), let since = date(file), made >= since, let picture = UIImage(contentsOfFile: copy.path) else { continue }
+                return picture.preparingForDisplay()
+            }
+            return nil
+        }
+    }
+
+    static func make(_ file: URL, _ sizes: [Int]) {
+        AppResultSpent.on("make-copies") {
+            autoreleasepool {
+                let wanted = Set(sizes).sorted(by: >)
+                guard let first = wanted.first, var last = ImageShrink.image(at: file, maxPixels: first) else { return }
+                for pixels in wanted {
+                    if pixels < first { last = ImageShrink.smaller(last, maxPixels: pixels) ?? last }
+                    // Only a picture that can be seen through needs the larger kind of file.
+                    let clear = ![.none, .noneSkipFirst, .noneSkipLast].contains(last.cgImage?.alphaInfo ?? .none)
+                    try? (clear ? last.pngData() : last.jpegData(compressionQuality: 0.9))?.write(to: place(file, pixels, clear ? "png" : "jpg"), options: .atomic)
+                }
+            }
+        }
     }
 }
 

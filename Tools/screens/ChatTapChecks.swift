@@ -2545,12 +2545,22 @@ extension ChatTapChecks {
         }
     }
 
+    /// The same for a chat whose pictures were never shown on this phone: each is then decoded and copied during the scroll.
+    @MainActor
+    func testAppResultsScrollFirst() {
+        continueAfterFailure = false
+        let kinds = [("first", "YES", "long", "copies"), ("on", "YES", "long", ""), ("words", "NO", "words", "")]
+        for round in 1...5 {
+            for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
+        }
+    }
+
     /// How far it went, in points.
     @MainActor
     @discardableResult
     private func scrollsAlone(_ round: Int, _ kind: (name: String, on: String, chat: String, no: String)) -> Double {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-\(kind.chat)", "-kMadeUpDesk", "YES",
-                               "-kAppResults", kind.on, "-kCost", "YES"] + (kind.no.isEmpty ? [] : ["-kNo", kind.no])
+                               "-kAppResults", kind.on, "-kCost", "YES"] + (kind.no == "copies" ? ["-kFresh", "YES"] : kind.no.isEmpty ? [] : ["-kNo", kind.no])
         app.launch()
         let button = app.buttons["Scroll"].firstMatch, line = app.staticTexts["cost"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 150), "It did not begin")

@@ -100,13 +100,15 @@ nonisolated enum AppResultSamples {
     }
 
     /// Every file of the long chat, laid where the app keeps a chat's files, so a measurement holds no drawing of samples.
-    static func layLong() async {
+    /// `seen`: with the copies the app makes when a picture is first shown, as in a chat that was opened before.
+    static func layLong(seen: Bool) async {
         let files = longTalk.flatMap { list($0["app_results"] as? [[String: Any]] ?? []) }.flatMap(\.media).map(\.file)
         for file in files {
             let place = await FileCache.place(for: file)
             await Task.detached {
                 autoreleasepool {
                     if let data = AppResultSamples.file(file.id)?.data { try? data.write(to: place, options: .atomic) }
+                    if seen, file.kind == .image { AppResultCopies.make(place, AppResultCopies.sizes) }
                 }
             }.value
         }
@@ -284,7 +286,7 @@ struct AppResultChat: View {
         }
         .task {
             await DeskFeatures.shared.refresh(force: true)
-            if costs { await AppResultSamples.layLong() }
+            if costs { await AppResultSamples.layLong(seen: !UserDefaults.standard.bool(forKey: "kFresh")) }
             if UserDefaults.standard.bool(forKey: "kPlayerFirst") { await AppResultSamples.playerOnce() }
             ready = true
             if !shown {
