@@ -60,7 +60,7 @@ nonisolated final class DeskStub: URLProtocol, @unchecked Sendable {
             return Self.desks[host]?[line] ?? Answer(status: 404, json: #"{"detail":"Not Found"}"#)
         }
         if let code = answer.confirm, !answer.takes || body["confirm"] as? String != code {
-            answer = Answer(status: 428, json: #"{"detail":"Send the same answer again with the confirm code.","code":"confirm_required","confirm":"\#(code)"}"#)
+            answer = Answer(status: 428, json: #"{"detail":"This approval lasts beyond this one request. Send the same answer again with the confirm code to make it.","code":"confirm_required","confirm":"\#(code)"}"#)
         }
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

@@ -151,6 +151,16 @@ nonisolated enum AdditionsDecodeChecks {
             try same(try card(#"{"state":"later","items":[{"kind":"bot","name":"Scout","added":["Post Room"],"level":"read"}]}"#).allow, false)
             return "what it gives to whom, and no Allow for what it cannot say"
         },
+        DecodeCheck("connectors.older-desktop") {
+            // Kairos 2.3.5 (routes/phone_app_routes.py: session, _server) names no features, so no card is ever drawn there.
+            let old = try read(PhoneSessionDTO.self, """
+            {"account": {"username": "sample", "is_admin": true}, "device_id": "d1", "server": {"name": "Kairos", "version": "2.3.5"}, "addresses": [], "identity": null}
+            """)
+            try same((old.server?.features?.on ?? []).contains(DeskFeatures.Feature.connectorGrants.rawValue), false)
+            let new = try read(PhoneSessionDTO.self, #"{"server": {"version": "2.4.0-beta.3", "features": {"connector_grants_on_phone": true}}}"#)
+            try same((new.server?.features?.on ?? []).contains(DeskFeatures.Feature.connectorGrants.rawValue), true)
+            return "nothing on 2.3.5"
+        },
         DecodeCheck("connectors.messages") {
             let kept = #"{"role":"assistant","content":"Proposed connectors for 2 tasks.","type":"connector_grant","connector_grant":{"batch_id":"g1","count":2}}"#
             let odd = #"{"role":"assistant","content":"Proposed connectors for 2 tasks.","type":"connector_grant","connector_grant":7}"#
@@ -434,6 +444,34 @@ enum AdditionsChecks {
                     try expect(!why.isEmpty && !why.contains("confirm code") && DeskStub.log(no.host).count == times, "\(why), \(DeskStub.log(no.host).count) times")
                 }
                 return "twice where it lasts, once where it does not"
+            }),
+            ("approve.on-2.3.5", {
+                // Kairos 2.3.5, word for word: what it offers (core/permissions.py: _default_choices, _bot_choices) and what it
+                // answers (routes/permission_routes.py: answer). Every lasting choice of its card goes through; the others are sent once.
+                let asks = """
+                {"id":"req","kind":"permission","tool":"write","target":"notes.md","title":"Write notes.md?","description":"","choices":[
+                 {"id":"once","label":"Allow once","behavior":"allow","scope":"once"},
+                 {"id":"session","label":"Always in this chat (notes.md)","behavior":"allow","scope":"session"},
+                 {"id":"forever","label":"Always allow notes.md","behavior":"allow","scope":"forever"},
+                 {"id":"team","label":"Allow for the whole team","behavior":"allow","scope":"team"},
+                 {"id":"command","label":"Always allow this exact command here","behavior":"allow","scope":"command"},
+                 {"id":"reject","label":"Reject","behavior":"deny","scope":"once"}]}
+                """
+                guard let card = TranscriptParsing.request(try KJSON.decode(ChatPermissionDTO.self, from: Data(asks.utf8))) else { throw CheckFailed("no card") }
+                let row = RequestChoices(card.choices), path = "POST /api/permissions/req/answer", done = #"{"status":"answered"}"#
+                try expect(row.lasting.map(\.id) == ["session", "forever", "team", "command"], "\(row.lasting.map(\.id))")
+                for choice in row.lasting {
+                    let desk = try DeskStub.client([path: .init(json: done, confirm: "9f3ac01b")])
+                    _ = try await desk.client.permissionAnswer(card.id, choice: choice.id)
+                    let first = #"{"choice":"\#(choice.id)"}"#, second = #"{"choice":"\#(choice.id)","confirm":"9f3ac01b"}"#
+                    try expect(DeskStub.sent(desk.host) == [first, second], "\(DeskStub.sent(desk.host))")
+                }
+                for choice in [row.yes, row.no.first].compactMap({ $0 }) {
+                    let desk = try DeskStub.client([path: .init(json: done)])
+                    _ = try await desk.client.permissionAnswer(card.id, choice: choice.id)
+                    try expect(DeskStub.sent(desk.host) == [#"{"choice":"\#(choice.id)"}"#], "\(DeskStub.sent(desk.host))")
+                }
+                return "in this chat, always, team and command twice; once and Reject one time"
             }),
             ("archive.one-and-undo", {
                 await fresh()
