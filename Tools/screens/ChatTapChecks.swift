@@ -2529,6 +2529,30 @@ extension ChatTapChecks {
         }
     }
 
+    /// Scrolling with nobody asking the app for anything: the switch off, on, and a chat as long with words only, in turn.
+    @MainActor
+    func testAppResultsScroll() {
+        continueAfterFailure = false
+        let kinds = [("off", "NO", "long", ""), ("on", "YES", "long", ""), ("words", "NO", "words", "")]
+        for round in 1...8 {
+            for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
+        }
+    }
+
+    @MainActor
+    private func scrollsAlone(_ round: Int, _ kind: (name: String, on: String, chat: String, no: String)) {
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "chat.app-results-\(kind.chat)", "-kMadeUpDesk", "YES",
+                               "-kAppResults", kind.on, "-kCost", "YES"] + (kind.no.isEmpty ? [] : ["-kNo", kind.no])
+        app.launch()
+        let button = app.buttons["Scroll"].firstMatch, line = app.staticTexts["cost"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 150), "It did not begin")
+        sleep(4)
+        button.tap()
+        sleep(55)
+        XCTAssertTrue(says(line, "label BEGINSWITH 'alone '", 90), "It did not end: \(line.label)")
+        print("MEASURED round \(round) \(kind.name) alone: \(line.label)")
+    }
+
     /// Does the one jump stay one? The switch on, 150 openings, three rounds. For reading.
     @MainActor
     func testAppResultsLongMemoryProfile() {
