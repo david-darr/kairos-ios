@@ -151,7 +151,7 @@ enum AppResultChecks {
                 list.contentSize = CGSize(width: 358, height: 9000)
                 window.insertSubview(list, at: 0)
                 defer { list.removeFromSuperview() }
-                let result = AppResultSamples.list([AppResultSamples.record("ar_1", ["media": AppResultSamples.posters("comes", 3, true) + [AppResultSamples.tune]])])[0]
+                let result = AppResultSamples.list([AppResultSamples.record("ar_1", ["media": AppResultSamples.posters("comes") + [AppResultSamples.tune]])])[0]
                 let key = AppResultContent.Key(result: result, parts: [.line, .seen, .bar, .sounds, .foot], live: false, plain: false, type: .large)
                 let block = AppResultBlockView(AppResultContent(key: key, files: AppResultFiles(fetch: AppResultSamples.place), act: { _ in }))
                 block.frame = CGRect(x: 0, y: 4000, width: 358, height: block.plan(key, 358).height)

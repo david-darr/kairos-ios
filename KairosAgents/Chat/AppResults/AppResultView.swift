@@ -52,7 +52,7 @@ struct AppResultView: View {
     let thumbChat: String?
     let open: (ChatFile) -> Void
     /// For checks: near or far, whatever the screen says.
-    var fixed: Bool? = nil
+    private let fixed: Bool?
 
     @State private var chosen: String?
     @State private var sharing: AppResultShare?
@@ -61,6 +61,15 @@ struct AppResultView: View {
     /// How often it was asked to open the app's page. The question and the share sheet are only there once they were asked
     /// for: SwiftUI works them out again for every frame of a scroll, for each result of the chat.
     @State private var asked = 0
+
+    init(result: AppResult, live: Bool, files: AppResultFiles, thumbChat: String?, open: @escaping (ChatFile) -> Void, fixed: Bool? = nil) {
+        self.result = result
+        self.live = live
+        self.files = files
+        self.thumbChat = thumbChat
+        self.open = open
+        self.fixed = fixed
+    }
 
     var body: some View {
         let layout = result.layout, text = result.cardText
