@@ -5,8 +5,7 @@ import UIKit
 
 /// A real Live Activity with made-up work, for the checks in Tools/screens/LiveActivityChecks.swift: it starts here,
 /// and once the check sees it in the island it takes the updates a chat gets, three seconds apart.
-/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update,
-/// `-kFigureTwo YES` has a second bot at work too.
+/// `-kFigure kip|bot|call` says whose face, `-kFigureEnd done|failed|stopped` how it ends, `none` goes on, `-kFigureQuiet YES` sends no update.
 struct LiveFigurePage: View {
     @State private var line = "Starting"
 
@@ -42,8 +41,6 @@ struct LiveFigurePage: View {
             line = "Off: enabled \(live.enabled), iOS \(ActivityAuthorizationInfo().areActivitiesEnabled) \(live.refused)"
             return
         }
-        // Two at once: each gets a small circle in the island.
-        if asked.bool(forKey: "kFigureTwo") { _ = live.begin(NativeSample.attributes(.forge), LiveActivities.State(step: "Building", startedAt: .now)) }
         FigureSignal.listen()
         line = "Ready"
 
@@ -79,6 +76,37 @@ struct LiveFigurePage: View {
         if end == .failed { state.detail = "model offline" }
         live.finish(attributes.id, state)
         try? await Task.sleep(for: .seconds(4))
+    }
+}
+
+/// Every shape at work, in the island's smallest circle, beside its camera and on the Lock Screen's card. iOS shows its own
+/// small circle only beside another app's activity.
+struct LiveFigureShapes: View {
+    private let since = Date()
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach([nil] + MascotShape.allCases.map(Optional.some), id: \.self) { shape in
+                let attributes = looks(shape), state = LiveActivities.State(step: "Working", startedAt: since)
+                HStack(spacing: 24) {
+                    IslandMinimal(attributes: attributes, state: state).frame(width: 37, height: 37).background(.black, in: Circle())
+                    IslandCompactLeading(attributes: attributes, state: state).fixedSize().clipped().frame(width: 60, height: 37).background(.black, in: Capsule())
+                    ActivityFace(attributes: attributes, state: state, size: 52, stage: IslandInk.card).frame(width: 80, height: 66).background(IslandInk.card, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LockWallpaper())
+    }
+
+    /// nil is Kip.
+    private func looks(_ shape: MascotShape?) -> KairosActivityAttributes {
+        var attributes = NativeSample.attributes(.reply)
+        if let shape {
+            attributes.botColor = NativeSample.quillColor
+            attributes.botShape = shape.rawValue
+        }
+        return attributes
     }
 }
 

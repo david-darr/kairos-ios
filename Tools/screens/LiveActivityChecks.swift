@@ -152,12 +152,14 @@ final class LiveActivityChecks: XCTestCase {
         XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
     }
 
-    /// Two at work: each in one of the island's smallest circles.
+    /// Every shape at work at every size, drawn by the app: iOS shows the smallest circle only beside another app's activity.
     @MainActor
-    func testIslandTwo() {
-        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureTwo", "YES")
-        sleep(3)
-        _ = watch(CGRect(x: springboard.frame.width / 2 - 116, y: 10, width: 232, height: 44), for: 14, "two at work")
+    func testFigureShapes() {
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure-shapes"]
+        app.launch()
+        sleep(4)
+        let moved = watch(app.frame, for: 14, "every shape").filter { $0.moved > 0.05 }
+        XCTAssertGreaterThan(moved.count, 5, "They stand still")
     }
 
     /// The switch off: nothing moves without an update.
