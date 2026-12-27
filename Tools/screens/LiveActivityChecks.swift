@@ -157,6 +157,12 @@ final class LiveActivityChecks: XCTestCase {
     func testFigureShapes() {
         app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure-shapes"]
         app.launch()
+        // After an earlier check iOS may bring the app back by itself, without its arguments: once more then.
+        if !app.staticTexts["Every shape"].waitForExistence(timeout: 15) {
+            app.terminate()
+            app.launch()
+        }
+        XCTAssertTrue(app.staticTexts["Every shape"].waitForExistence(timeout: 30), "Another page: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
         sleep(4)
         let moved = watch(app.frame, for: 14, "every shape").filter { $0.moved > 0.05 }
         XCTAssertGreaterThan(moved.count, 5, "They stand still")

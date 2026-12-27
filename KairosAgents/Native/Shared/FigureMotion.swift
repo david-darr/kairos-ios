@@ -123,10 +123,11 @@ struct LiveFigure: View {
         let still = reduceMotion || alwaysOn
         ZStack {
             if let since, beat != .none, !still, drawing.canMove {
-                drawing.moving(size, since: since, ink: beat == .ink)
+                // Not faded into the figure that stands still: for a moment two heads and two points would be seen.
+                drawing.moving(size, since: since, ink: beat == .ink).transition(.identity)
             } else {
-                drawing.body(size, around: news.step && !still)
-                drawing.eyes(size)
+                drawing.body(size, around: news.step && !still).transition(.identity)
+                drawing.eyes(size).transition(.identity)
             }
         }
         // Another expression is there quickly, however long the move takes.

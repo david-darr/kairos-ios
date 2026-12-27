@@ -85,7 +85,8 @@ struct LiveFigureShapes: View {
     private let since = Date()
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
+            Text("Every shape").foregroundStyle(.white)
             ForEach([nil] + MascotShape.allCases.map(Optional.some), id: \.self) { shape in
                 let attributes = looks(shape), state = LiveActivities.State(step: "Working", startedAt: since)
                 HStack(spacing: 24) {
