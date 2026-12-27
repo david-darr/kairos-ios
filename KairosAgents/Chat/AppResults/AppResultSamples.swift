@@ -339,7 +339,8 @@ struct AppResultChat: View {
         line = "scrolling"
         try? await Task.sleep(for: .seconds(3))
         guard let list = Self.list() else { return line = "alone none" }
-        let before = Self.seconds
+        let before = Self.seconds, main = AppResultSpent.thread
+        _ = AppResultSpent.turn()
         var highest = list.contentOffset.y
         _ = frames.turn()
         for swipe in 0..<28 {
@@ -355,9 +356,9 @@ struct AppResultChat: View {
         frames.move = nil
         try? await Task.sleep(for: .seconds(1))
         let seen = frames.turn(), used = Self.seconds - before, pictures = AppResultPicture.held, players = AppResultPlayer.alive
-        let rest = Self.seconds
+        let rest = Self.seconds, own = AppResultSpent.thread - main, parts = AppResultSpent.turn()
         try? await Task.sleep(for: .seconds(10))
-        line = "alone cpu \(String(format: "%.2f", used)) rest \(String(format: "%.2f", Self.seconds - rest)) highest \(Int(highest)) tall \(Int(list.contentSize.height)) pictures \(pictures) players \(players) \(seen)"
+        line = "alone cpu \(String(format: "%.2f", used)) rest \(String(format: "%.2f", Self.seconds - rest)) highest \(Int(highest)) tall \(Int(list.contentSize.height)) pictures \(pictures) players \(players) \(seen) main \(String(format: "%.2f", own)) parts \(parts.isEmpty ? "-" : parts)"
     }
 
     private static func list() -> UIScrollView? {

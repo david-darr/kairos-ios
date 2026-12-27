@@ -602,7 +602,7 @@ nonisolated struct AppResultWave: Sendable {
     @MainActor static func of(_ file: ChatFile, _ files: AppResultFiles) async -> AppResultWave? {
         if let known = made[file.id] { return known }
         guard let url = try? await files.url(file), !Task.isCancelled else { return nil }
-        let read = await Task.detached(priority: .utility) { AppResultWave(url) }.value
+        let read = await Task.detached(priority: .utility) { AppResultSpent.on("wave") { AppResultWave(url) } }.value
         if made.count > 200 { made = [:] }
         made[file.id] = read
         return read

@@ -596,13 +596,13 @@ final class AppResultPicture: AppResultPress, AppResultHolder {
                 if let twin, twin.asked == item.url {
                     await twin.reading?.value
                     if let large = twin.asked == item.url ? twin.image : nil {
-                        made = await Task.detached(priority: .userInitiated) { ImageShrink.smaller(large, maxPixels: pixels) }.value
+                        made = await Task.detached(priority: .userInitiated) { AppResultSpent.on("copy") { ImageShrink.smaller(large, maxPixels: pixels) } }.value
                     }
                 }
                 if made == nil {
                     let url = try await files.url(item.file)
                     guard !Task.isCancelled else { return }
-                    made = await Task.detached(priority: .userInitiated) { ImageShrink.image(at: url, maxPixels: pixels) }.value
+                    made = await Task.detached(priority: .userInitiated) { AppResultSpent.on("read") { ImageShrink.image(at: url, maxPixels: pixels) } }.value
                 }
                 guard !Task.isCancelled, let self else { return }
                 self.hold(made)
@@ -926,4 +926,35 @@ final class AppResultFoot: AppResultPart {
         round.frame = bounds.insetBy(dx: 2, dy: 2)
         ring?.frame = bounds.insetBy(dx: 14, dy: 14)
     }
+}
+
+/// What reading a result's pictures costs, for the measurements. Nothing outside a test build.
+nonisolated enum AppResultSpent {
+    #if DEBUG
+    nonisolated(unsafe) private static var spent: [String: (times: Int, seconds: Double)] = [:]
+    private static let lock = NSLock()
+
+    static func on<T>(_ what: String, _ work: () -> T) -> T {
+        let before = thread, made = work(), used = thread - before
+        lock.withLock { spent[what, default: (0, 0)] = ((spent[what]?.times ?? 0) + 1, (spent[what]?.seconds ?? 0) + used) }
+        return made
+    }
+
+    /// The processor time of the thread this is asked on.
+    static var thread: Double {
+        var now = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now)
+        return Double(now.tv_sec) + Double(now.tv_nsec) / 1e9
+    }
+
+    /// "read 180:3.21,copy 60:0.12" since it was last asked.
+    static func turn() -> String {
+        lock.withLock {
+            defer { spent = [:] }
+            return spent.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.times):\(String(format: "%.2f", $0.value.seconds))" }.joined(separator: ",")
+        }
+    }
+    #else
+    @inline(__always) static func on<T>(_ what: String, _ work: () -> T) -> T { work() }
+    #endif
 }
