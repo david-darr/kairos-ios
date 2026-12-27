@@ -10,12 +10,15 @@ enum MascotPose: Int { case idle, thinking, needs, sleeping }
 /// The whole mascot, or its two layers apart (they lie exactly on each other).
 enum MascotPart { case whole, body, eyes }
 
-/// Eyes that look around where no code runs (a Live Activity): the system's timer text in a font whose digits are eyes.
-/// Font and poses: Tools/build_fonts.py, `eyes`.
+/// Movement where no code runs (a Live Activity): the system's timer text, once a second, in a font whose digits are poses.
+/// Fonts and poses: Tools/build_fonts.py, `eyes` and `bodies`.
 nonisolated enum MascotLooks {
     static let font = "KairosEyes"
     /// The text's box in the 140 by 140 drawing.
     static let box = CGRect(x: 39, y: 54, width: 56, height: 42)
+    /// For the whole head: a stencil of what is seen of the body, with holes for its eyes. One font for each shape.
+    static let bodyBox = CGRect(x: 12, y: 20, width: 116, height: 106)
+    static func body(_ shape: MascotShape) -> String { "KairosBody-\(shape.rawValue)" }
 }
 
 /// Kip, the Kairos mascot, drawn from the desktop app's own flat design
@@ -38,6 +41,8 @@ struct Mascot: View {
     var part: MascotPart = .whole
     /// With a time, the eyes look around once a second, moved on by a timer text counting from it.
     var looksSince: Date? = nil
+    /// With a time, the head goes down and up and looks around once a second. The eyes are then holes in the body.
+    var movesSince: Date? = nil
     /// Degrees the gold point has gone around the body, beyond where its pose puts it.
     var turned = 0.0
 
@@ -64,7 +69,12 @@ struct Mascot: View {
             }
             ZStack {
                 if part != .eyes {
-                    bodyFill
+                    if let movesSince {
+                        RoundedRectangle(cornerRadius: 8).fill(eyeColor).frame(width: 54, height: 38).offset(x: -2, y: 6)
+                        ZStack { bodyFill }.mask { clock(movesSince, MascotLooks.body(shape), MascotLooks.bodyBox) }
+                    } else {
+                        bodyFill
+                    }
                     neck
                     brows
                 }
@@ -198,16 +208,8 @@ struct Mascot: View {
             }
             .stroke(eyeColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
         } else if let looksSince {
-            Text(looksSince, style: .timer)
-                .font(.custom(MascotLooks.font, fixedSize: MascotLooks.box.width))
+            clock(looksSince, MascotLooks.font, MascotLooks.box)
                 .foregroundStyle(eyeColor)
-                .lineLimit(1)
-                .multilineTextAlignment(.trailing)
-                .frame(width: MascotLooks.box.width, height: MascotLooks.box.height, alignment: .trailing)
-                .clipped()
-                // The font has the digits 0 to 9 only, whatever language the phone counts in.
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .offset(x: MascotLooks.box.midX - 70, y: MascotLooks.box.midY - 70)
                 .offset(pose == .thinking ? CGSize(width: 2, height: -2) : .zero)
         } else {
             Path { path in
@@ -218,6 +220,19 @@ struct Mascot: View {
             .scaleEffect(x: 1, y: eyesShut ? 0.08 : 1, anchor: UnitPoint(x: 0.5, y: 75.0 / 140.0))
             .offset(pose == .thinking ? CGSize(width: 4, height: -2) : glance)
         }
+    }
+
+    /// The system's own seconds, drawn as poses.
+    private func clock(_ since: Date, _ font: String, _ box: CGRect) -> some View {
+        Text(since, style: .timer)
+            .font(.custom(font, fixedSize: box.width))
+            .lineLimit(1)
+            .multilineTextAlignment(.trailing)
+            .frame(width: box.width, height: box.height, alignment: .trailing)
+            .clipped()
+            // The fonts have the digits 0 to 9 only, whatever language the phone counts in.
+            .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+            .offset(x: box.midX - 70, y: box.midY - 70)
     }
 
     @ViewBuilder

@@ -83,13 +83,13 @@ struct ActivityFace: View {
     var stage: Color = .black
     var showsMark = true
     var glow = true
-    var looksAround = LiveFigure.eyesMove
+    var beat = LiveFigure.everySecond
 
     var body: some View {
         #if DEBUG
-        // The figure as it was before it moved, and one whose eyes look around, to compare what each costs (testCost…).
+        // The figure as it was before it moved, and what else could move once a second, to compare what each costs (testCost…).
         let news = attributes.link == "still" ? nil : state.news(for: attributes.kind)
-        let looksAround = looksAround || attributes.link == "eyes" && size > 16
+        let beat = size > 16 ? FigureBeat(rawValue: attributes.link ?? "") ?? beat : .none
         #else
         let news: FigureNews? = state.news(for: attributes.kind)
         #endif
@@ -97,10 +97,10 @@ struct ActivityFace: View {
             if attributes.kind == .call {
                 LiveFigure(drawing: FigureDrawing(color: attributes.botColor, shape: attributes.botShape,
                                                   pose: state.mood == .offline ? .sleeping : .idle, stage: stage),
-                           news: news ?? FigureNews(), size: size, looksAround: looksAround)
+                           news: news ?? FigureNews(), size: size, beat: beat)
             } else {
                 MoodFace(color: attributes.botColor, shape: attributes.botShape, mood: state.mood, size: size, stage: stage,
-                         island: true, showsMark: showsMark, glow: glow, news: news, looksAround: looksAround)
+                         island: true, showsMark: showsMark, glow: glow, news: news, beat: beat)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -584,7 +584,7 @@ struct IslandMinimal: View {
             if attributes.kind != .call, !state.phase.ended {
                 ProgressRing(progress: state.progress ?? stageProgress, color: MoodStyle.tint(state.mood, island: true), lineWidth: 2)
             }
-            ActivityFace(attributes: attributes, state: state, size: 16, showsMark: false, glow: false, looksAround: false)
+            ActivityFace(attributes: attributes, state: state, size: 16, showsMark: false, glow: false, beat: .none)
         }
         .frame(width: 24, height: 24)
         .accessibilityElement()

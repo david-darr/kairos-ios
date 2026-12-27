@@ -131,7 +131,26 @@ final class LiveActivityChecks: XCTestCase {
     func testIslandQuiet() {
         start("-kFigure", "kip", "-kFigureQuiet", "YES")
         sleep(3)
-        _ = watch(compactFace, for: 14, "compact, no update")
+        let moved = watch(compactFace, for: 14, "compact, no update").filter { $0.moved > 1 }
+        XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
+    }
+
+    /// The switch off: nothing moves without an update.
+    @MainActor
+    func testIslandQuietOff() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureBeat", "none")
+        sleep(3)
+        let moved = watch(compactFace, for: 14, "compact, no update, switched off").filter { $0.moved > 1 }
+        XCTAssertEqual(moved.count, 0, "It moves although it is switched off")
+    }
+
+    /// With Reduce Motion (the name's ending switches it on) nothing moves without an update either.
+    @MainActor
+    func testIslandQuietReduceMotion() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES")
+        sleep(3)
+        let moved = watch(compactFace, for: 14, "compact, no update, Reduce Motion").filter { $0.moved > 1 }
+        XCTAssertEqual(moved.count, 0, "It moves with Reduce Motion")
     }
 
     @MainActor
@@ -162,12 +181,17 @@ final class LiveActivityChecks: XCTestCase {
     @MainActor
     func testCostStill() { cost("-kFigureStill", "YES") }
 
+    /// It moves with every update and stands still in between (builds 55 and 56).
     @MainActor
-    func testCostMoving() { cost() }
+    func testCostMoving() { cost("-kFigureBeat", "none") }
 
-    /// With eyes that look around once a second, which the app has switched off (LiveFigure.eyesMove).
+    /// And its eyes look around once a second.
     @MainActor
-    func testCostEyes() { cost("-kFigureEyes", "YES") }
+    func testCostEyes() { cost("-kFigureBeat", "eyes") }
+
+    /// And its head goes down and up once a second, as the app has it now (LiveFigure.everySecond).
+    @MainActor
+    func testCostBody() { cost("-kFigureBeat", "body") }
 
     @MainActor
     private func cost(_ arguments: String...) {

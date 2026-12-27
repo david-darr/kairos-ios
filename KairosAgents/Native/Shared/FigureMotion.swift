@@ -5,7 +5,8 @@ import UIKit
 //
 // iOS draws a Live Activity only when an update reaches it, and moves from the old picture to the new one for two
 // seconds at most; no loop runs there. So every update that says something new carries one short movement, and between
-// updates the eyes look around once a second, moved on by the system's own timer text (Tools/build_fonts.py, `eyes`).
+// updates the head goes down and up and looks around once a second while work runs, moved on by the system's own timer text
+// (Tools/build_fonts.py, `bodies`). `LiveFigure.everySecond` switches that off.
 //
 // What iOS plays there was tried in the simulator (iOS 26, December 2026): a change of offset, scale or rotation, with
 // any SwiftUI animation, and the built-in transitions. It skips to the end of a transition made of one's own modifier, of
@@ -102,23 +103,28 @@ extension KairosActivityAttributes.ContentState {
 
 // MARK: - The figure in motion
 
+/// What moves once a second while work runs.
+nonisolated enum FigureBeat: String, Sendable { case none, eyes, body }
+
 struct LiveFigure: View {
     let drawing: FigureDrawing
     let news: FigureNews
     var size: CGFloat
-    /// Whether the eyes look around once a second while work runs. Off: it costs about a quarter more drawing while
-    /// nothing arrives, against the limit that a figure at rest costs what it did.
-    nonisolated static let eyesMove = false
-    /// Always off where the figure is too small for it to be seen (the island's small circle).
-    var looksAround = LiveFigure.eyesMove
+    /// The one switch: `.none`, and between updates the figure stands still. David chose the movement knowing that it costs
+    /// about a quarter more drawing while nothing arrives; it goes out again if the battery or the warmth say so.
+    nonisolated static let everySecond = FigureBeat.body
+    /// Always `.none` where the figure is too small for it to be seen (the island's small circle).
+    var beat = LiveFigure.everySecond
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var alwaysOn
 
     var body: some View {
         let still = reduceMotion || alwaysOn
         ZStack {
-            drawing.body(size, around: news.step && !still)
-            drawing.eyes(size, since: still ? nil : since)
+            drawing.body(size, around: news.step && !still, since: beat == .body && !still ? since : nil)
+            if beat != .body || still || since == nil || !drawing.canMove {
+                drawing.eyes(size, since: beat == .eyes && !still ? since : nil)
+            }
         }
         // Another expression is there quickly, however long the move takes.
         .animation(still ? nil : .easeOut(duration: 0.2), value: drawing.pose.rawValue)
@@ -133,8 +139,8 @@ struct LiveFigure: View {
         .accessibilityHidden(true)
     }
 
-    /// Low Power Mode keeps the eyes still too, from the next update on.
-    private var since: Date? { looksAround && !ProcessInfo.processInfo.isLowPowerModeEnabled ? news.since : nil }
+    /// Low Power Mode keeps it still too, from the next update on: nothing here is asked in between.
+    private var since: Date? { ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : news.since }
 }
 
 /// Goes around when `on` turns over, and is back at the same place. To turn about a point above and turn back about its
@@ -170,16 +176,20 @@ struct FigureDrawing {
     var stage: Color = .black
 
     /// `around`: the gold point has gone once around, which looks the same.
-    func body(_ size: CGFloat, around: Bool) -> some View {
-        Mascot(shape: MascotShape(rawValue: shape) ?? .round, colorHex: color, pose: pose, size: size, stage: stage,
-               part: .body, turned: around ? 360 : 0)
+    /// `since`: the head goes down and up on this timer, its eyes with it.
+    func body(_ size: CGFloat, around: Bool, since: Date?) -> some View {
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage,
+               part: .body, movesSince: canMove ? since : nil, turned: around ? 360 : 0)
     }
 
     func eyes(_ size: CGFloat, since: Date?) -> some View {
-        Mascot(shape: MascotShape(rawValue: shape) ?? .round, colorHex: color, pose: pose, size: size, stage: stage,
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage,
                part: .eyes, looksSince: Self.canLookAround ? since : nil)
     }
 
     /// Without the font the digits would be drawn over the face, so the eyes then stay still.
     private static let canLookAround = UIFont(name: MascotLooks.font, size: 12) != nil
+    private static let movable = Set(MascotShape.allCases.filter { UIFont(name: MascotLooks.body($0), size: 12) != nil })
+    var canMove: Bool { Self.movable.contains(form) }
+    private var form: MascotShape { MascotShape(rawValue: shape) ?? .round }
 }

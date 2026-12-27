@@ -33,7 +33,7 @@ struct LiveFigurePage: View {
         }
         // The figure as it was, for the cost of the new one (testCostStill).
         if asked.bool(forKey: "kFigureStill") { attributes.link = "still" }
-        if asked.bool(forKey: "kFigureEyes") { attributes.link = "eyes" }
+        if let beat = asked.string(forKey: "kFigureBeat") { attributes.link = beat }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
         while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
@@ -165,6 +165,25 @@ enum LiveFigureChecks {
                 try expect(drawn("0:02").ink.minX < 5 && drawn("0:07").ink.minX > 15, "it does not look to both sides")
                 try expect(drawn("0:05").ink.height < 5, "it does not blink")
                 return "one pair of eyes, whatever the time"
+            }),
+            ("figure.body-fonts", {
+                let wide = MascotLooks.bodyBox.width
+                for shape in MascotShape.allCases {
+                    guard let font = UIFont(name: MascotLooks.body(shape), size: wide) else { throw SampleMismatch("no \(MascotLooks.body(shape))") }
+                    /// How high the stencil lets the head stand at its middle: 0 is the box's upper edge.
+                    func top(_ time: String) throws -> Double {
+                        let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font]))
+                        try expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - wide) < 0.5, "\(shape) at \(time) is not one pose wide")
+                        return MascotLooks.bodyBox.height - CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).maxY
+                    }
+                    let head = Mascot.shapePath(shape).boundingRect.minY, up = try top("12:40"), down = try top("12:41")
+                    try expect(abs(up) < 0.5, "\(shape) is cut off while it is up: \(up)")
+                    // Seen, and still well above the eyes.
+                    let sinks = MascotLooks.bodyBox.minY + down - head
+                    try expect(sinks > 5 && sinks < 9, "\(shape) goes down by \(sinks)")
+                    try expect(try abs(top("1:02:03") - down) < 0.5 && top("4:--") < 0.5, "\(shape): an hour, or the dimmed display")
+                }
+                return "\(MascotShape.allCases.count) shapes go down and up"
             }),
             ("figure.old-push", {
                 // The desktop's own push, which knows nothing of `beat`.

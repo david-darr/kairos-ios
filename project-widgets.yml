@@ -50,6 +50,14 @@ targets:
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
           - KairosEyes.ttf
+          - KairosBody-round.ttf
+          - KairosBody-squircle.ttf
+          - KairosBody-tall.ttf
+          - KairosBody-dome.ttf
+          - KairosBody-wide.ttf
+          - KairosBody-hex.ttf
+          - KairosBody-scallop.ttf
+          - KairosBody-ghost.ttf
         ITSAppUsesNonExemptEncryption: false
         # Native layer (Native/): calls, Live Activities, notification actions, deep links.
         NSSupportsLiveActivities: true
@@ -123,6 +131,14 @@ targets:
           - CormorantGaramond-MediumItalic.ttf
           - CormorantGaramond-SemiBoldItalic.ttf
           - KairosEyes.ttf
+          - KairosBody-round.ttf
+          - KairosBody-squircle.ttf
+          - KairosBody-tall.ttf
+          - KairosBody-dome.ttf
+          - KairosBody-wide.ttf
+          - KairosBody-hex.ttf
+          - KairosBody-scallop.ttf
+          - KairosBody-ghost.ttf
     entitlements:
       path: KairosWidgets/Support/KairosWidgets.entitlements
       properties:
