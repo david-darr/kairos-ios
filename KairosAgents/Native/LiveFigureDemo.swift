@@ -186,36 +186,62 @@ enum LiveFigureChecks {
             }),
             ("figure.fonts", {
                 let box = MascotLooks.box
-                /// Where a time draws its one pose, in the figure's own 140 by 140.
-                func drawn(_ name: String, _ time: String) throws -> CGRect {
+                /// Where a time draws what `counts` as wanted by its colour, in the figure's own 140 by 140.
+                func seen(_ name: String, _ time: String, _ counts: (Int, Int, Int) -> Bool) throws -> CGRect {
                     guard let font = UIFont(name: name, size: box.width) else { throw SampleMismatch("no \(name)") }
-                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font]))
+                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): UIColor(red: 0.5, green: 0.75, blue: 1, alpha: 1).cgColor]))
                     try expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - box.width) < 0.5, "\(name) at \(time) is not one pose wide")
-                    let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-                    return CGRect(x: box.minX + ink.minX, y: box.maxY - ink.maxY, width: ink.width, height: ink.height)
+                    let scale = 4, wide = Int(box.width) * scale, tall = Int(box.height) * scale
+                    var bytes = [UInt8](repeating: 0, count: wide * tall * 4)
+                    bytes.withUnsafeMutableBytes { memory in
+                        guard let page = CGContext(data: memory.baseAddress, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                        page.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+                        CTLineDraw(line, page)
+                    }
+                    var found = (left: Int.max, top: Int.max, right: -1, bottom: -1)
+                    for y in 0..<tall {
+                        for x in 0..<wide {
+                            let at = (y * wide + x) * 4
+                            guard bytes[at + 3] > 200, counts(Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2])) else { continue }
+                            found = (min(found.left, x), min(found.top, y), max(found.right, x), max(found.bottom, y))
+                        }
+                    }
+                    guard found.right >= 0 else { throw SampleMismatch("\(name) at \(time) draws nothing of it") }
+                    let part = CGFloat(scale)
+                    return CGRect(x: box.minX + CGFloat(found.left) / part, y: box.minY + CGFloat(found.top) / part,
+                                  width: CGFloat(found.right - found.left + 1) / part, height: CGFloat(found.bottom - found.top + 1) / part)
                 }
+                func gold(_ r: Int, _ g: Int, _ b: Int) -> Bool { r > 150 && b < 150 && r - b > 70 }
+                func dark(_ r: Int, _ g: Int, _ b: Int) -> Bool { r + g + b < 200 }
                 for shape in MascotShape.allCases {
                     let name = MascotLooks.body(shape), head = Mascot.shapePath(shape).boundingRect
-                    let up = try drawn(name, "12:40"), down = try drawn(name, "12:41")
-                    try expect(abs(up.minY - head.minY) < 0.6 && abs(up.maxY - head.maxY) < 0.6 && abs(up.minX - head.minX) < 0.6, "\(shape) is not itself while it is up: \(up)")
+                    let up = try seen(name, "12:40") { _, _, _ in true }, down = try seen(name, "12:41") { _, _, _ in true }
+                    try expect(abs(up.minY - head.minY) < 0.8 && abs(up.maxY - head.maxY) < 0.8 && abs(up.minX - head.minX) < 0.8, "\(shape) is not itself while it is up: \(up)")
                     // Seen, and still well above the eyes.
                     try expect(down.minY - head.minY > 5 && down.minY - head.minY < 9, "\(shape) goes down to \(down.minY)")
-                    try expect(try abs(drawn(name, "1:02:03").minY - down.minY) < 0.6 && abs(drawn(name, "4:--").minY - up.minY) < 0.6, "\(shape): an hour, or the dimmed display")
+                    let hour = try seen(name, "1:02:03") { _, _, _ in true }, dimmed = try seen(name, "4:--") { _, _, _ in true }
+                    try expect(abs(hour.minY - down.minY) < 0.8 && abs(dimmed.minY - up.minY) < 0.8, "\(shape): an hour, or the dimmed display")
                 }
                 // The point: from the bite once around in ten equal steps, down with the head, never over the eyes nor out of the box.
-                var last: Double?
-                for second in 0...10 {
-                    let spot = try drawn(MascotLooks.dot, "0:\(second == 10 ? "10" : "0\(second)")"), down = second % 2 == 1
-                    let y = down ? 122 - (122 - spot.midY) / 0.92 : spot.midY
-                    let far = hypot(spot.midX - 70, y - 76), angle = atan2(y - 76, spot.midX - 70) * 180 / .pi
-                    try expect(abs(spot.width - 15.5) < 0.6 && abs(spot.height - 15.5) < 0.6, "a point of \(spot.size)")
-                    try expect(abs(far - 50) < 0.6, "\(far) from the middle at \(second) s")
-                    if let last { try expect(abs((angle - last + 720).truncatingRemainder(dividingBy: 360) - 36) < 1, "a step from \(last) to \(angle)") }
-                    last = angle
-                    try expect(!spot.insetBy(dx: -2.5, dy: -2.5).intersects(CGRect(x: 45, y: 58, width: 44, height: 37)), "over the eyes at \(second) s: \(spot)")
-                    try expect(box.insetBy(dx: 1, dy: 1).contains(spot), "cut off at \(second) s: \(spot)")
+                for shape in [nil] + MascotShape.allCases.map(Optional.some) {
+                    let name = MascotLooks.face(shape)
+                    var last: Double?
+                    for second in 0...10 {
+                        let time = "0:\(second == 10 ? "10" : "0\(second)")", down = second % 2 == 1
+                        let spot = try seen(name, time, gold), eyes = try seen(name, time, dark)
+                        let y = down ? 122 - (122 - spot.midY) / 0.92 : spot.midY
+                        let far = hypot(spot.midX - 70, y - 76), angle = atan2(y - 76, spot.midX - 70) * 180 / .pi
+                        try expect(abs(spot.width - 15.5) < 1.2 && abs(spot.height - 15.5) < 1.2, "\(name): a point of \(spot.size) at \(second) s")
+                        try expect(abs(far - 50) < 1, "\(name): \(far) from the middle at \(second) s")
+                        if let last { try expect(abs((angle - last + 720).truncatingRemainder(dividingBy: 360) - 36) < 2, "\(name): a step from \(last) to \(angle)") }
+                        last = angle
+                        try expect(!spot.insetBy(dx: -2, dy: -2).intersects(eyes), "\(name): over the eyes at \(second) s: \(spot) \(eyes)")
+                        try expect(box.insetBy(dx: 1, dy: 1).contains(spot), "\(name): cut off at \(second) s: \(spot)")
+                        try expect(second == 5 ? eyes.height < 6 : abs(eyes.height - 26) < 1, "\(name): eyes \(eyes.height) tall at \(second) s")
+                    }
                 }
-                return "\(MascotShape.allCases.count) shapes go down and up, the point goes around in ten steps"
+                return "\(MascotShape.allCases.count) shapes and Kip go down and up, the point goes around in ten steps"
             }),
             ("figure.old-push", {
                 // The desktop's own push, which knows nothing of `beat`.

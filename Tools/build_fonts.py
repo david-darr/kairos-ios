@@ -5,8 +5,8 @@ WOFF2 files (both under the SIL Open Font License, texts beside them). iOS
 wants plain TTF files with one weight each, so this script cuts the weights
 the app uses and writes them to KairosAgents/Resources/Fonts.
 
-It also draws the fonts with which the Live Activity's figure moves once a second (see `figures`): KairosBody-<shape>.ttf
-for each of its shapes, and KairosDot.ttf.
+It also draws the fonts with which the Live Activity's figure moves once a second (see `figures`): KairosFace-<shape>.ttf
+and KairosBody-<shape>.ttf for each of its shapes.
 
 Needs: fonttools and brotli (the workflow installs pinned versions).
 """
@@ -72,10 +72,12 @@ def cut(source, family, style, ps_name, weight):
 #
 # A Live Activity cannot run a loop, but iOS itself moves a timer text on once a second. In these fonts a digit is not a
 # number but a pose, and only the last digit of the time is drawn, so the figure takes the next of ten poses every second.
-# It does what it does on the desktop while it thinks (mascot.js, `aj-orbit` and `aj-follow`): the gold dot goes around the head, the eyes follow it, and every other second the head goes down to its
-# feet and comes up again. A digit of KairosBody-<shape> is a stencil: what it covers of the figure's body is seen, its
-# eyes are holes, and so is the gap around the dot. The same digit of KairosDot is the dot. A new shape needs its outline
-# in SHAPES, nothing else.
+# It does what it does on the desktop while it thinks (mascot.js, `aj-orbit` and `aj-follow`): the gold dot goes around
+# the head, the eyes follow it, and every other second the head goes down to its feet and comes up again.
+# A digit of KairosFace-<shape> is the whole figure in its own colours: the body in the colour of the text, on it the
+# light, the eyes and the dot. One text costs iOS clearly less every second than a body, eyes and a dot of their own.
+# Only the shadow a bot's own colour gives lies under it, the same digit of KairosBody-<shape>. Kip is flat and has none.
+# A new shape needs its outline in SHAPES and the place of its light in LIGHT, nothing else.
 
 FIGURE_BOX = (8, 12, 124, 128)          # left, top, width, height: the text's box in the drawing
 FEET, PRESSED = 122, 0.92               # what it is pressed to, and how tall it is then
@@ -138,6 +140,13 @@ SHAPES = {
     "scallop": [oval(70, 76, 34)] + [oval(70 + 32 * math.cos(a), 76 + 32 * math.sin(a), 15) for a in (math.radians(22.5 + 45 * n) for n in range(8))],
     "ghost": [oval(70, 74, 42), hem()],
 }
+
+
+# Where the light lies on each (Mascot.swift, highlight), and the colours: eyes, dot, and a bot's light, dot and its light.
+LIGHT = {"round": (53, 52), "squircle": (51, 50), "tall": (52, 46), "dome": (53, 50), "wide": (43, 60), "hex": (52, 52), "scallop": (52, 51), "ghost": (53, 50)}
+KIP = [(0x1B, 0x16, 0x12), (0xE2, 0xB1, 0x54)]
+BOT = [(0x3A, 0x2A, 0x20), (0xFF, 0xFF, 0xFF, 0.55), (0xB8, 0x84, 0x2F), (0xEB, 0xC0, 0x6A)]
+TEXT = 0xFFFF                           # a font's word for the colour of the text
 
 
 def spans(shapes, x):
@@ -225,39 +234,48 @@ def figures():
 
     poses = [(degrees, ducks, 0.12 if digit == BLINK else 1) for digit, (degrees, ducks) in enumerate(zip(LAP, DUCKS))] + [(RESTS, 0, 1)]
 
-    def body(shape, pose):
+    def parts(pose):
+        """What is seen of the body, what of it has light on it, the eyes, the dot, and the dot's own light."""
         degrees, ducks, lid = pose
-        x, y, _ = dot(degrees, ducks)
-        return glyph(outline(pressed(shape, ducks), pressed([oval(*BITE)], ducks) + [oval(x, y, GAP)] + eyes_at(degrees, ducks, lid)))
+        x, y, a = dot(degrees, ducks)
+        gone = pressed([oval(*BITE)], ducks) + [oval(x, y, GAP)]
+        # A bot's dot has its light from the upper left, turned with it as the desktop's is.
+        lx, ly = x - 1.6 * math.cos(a) + 1.6 * math.sin(a), y - 1.6 * math.sin(a) - 1.6 * math.cos(a)
+        return gone, glyph(eyes_at(degrees, ducks, lid)), glyph([oval(x, y, DOT)]), glyph(outline([oval(lx, ly, 7.2)], [ring(x, y, DOT)])), oval(x, y, DOT)
 
-    for name, shape in SHAPES.items():
-        drawn = [body(shape, pose) for pose in poses]
-        digits(f"KairosBody-{name}", f"Kairos Body {name}", FIGURE_BOX, drawn[:10], drawn[10])
+    def pill(cx, cy):
+        turn = math.radians(-24)
+        return [(cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)) for x, y in rounded(-11, -4.5, 22, 9, 4.5)]
 
-    def dots(light=False):
-        found = []
-        for degrees, ducks, _ in poses:
-            x, y, a = dot(degrees, ducks)
-            whole = oval(x, y, DOT)
-            if light:   # a bot's dot has its light from the upper left, turned with it as the desktop's is
-                lx, ly = x - 1.6 * math.cos(a) + 1.6 * math.sin(a), y - 1.6 * math.sin(a) - 1.6 * math.cos(a)
-                found.append(glyph(outline([oval(lx, ly, 7.2)], [ring(x, y, DOT)])))
+    def font(name, plain, layers, colours):
+        digits(name, name.replace("Kairos", "Kairos ").replace("-", " "), FIGURE_BOX, plain[:10], plain[10], layers, colours)
+
+    for name, shape in [("kip", SHAPES["round"]), *SHAPES.items()]:
+        shades, plain, layers = [], [], []
+        for pose in poses:
+            gone, eyes, gold, shine, spot = parts(pose)
+            whole = outline(pressed(shape, pose[1]), gone)
+            shades.append(glyph(whole))
+            plain.append(glyph(whole + [spot]))     # without colours, and for how large it is
+            if name == "kip":
+                layers.append([(glyph(whole), TEXT), (eyes, 0), (gold, 1)])
             else:
-                found.append(glyph([whole]))
-        return found
+                lit = outline(pressed(within(shape, -6, -7), pose[1]), gone)
+                light = outline(pressed([pill(*LIGHT[name])], pose[1]), gone)
+                layers.append([(glyph(lit), TEXT), (glyph(light), 1), (eyes, 0), (gold, 2), (shine, 3)])
+        font(f"KairosFace-{name}", plain, layers, KIP if name == "kip" else BOT)
+        if name != "kip":
+            font(f"KairosBody-{name}", shades, (), ())
 
-    # Trial: Kip in one text, a font with colours of its own. The body takes the text's colour.
-    def big(degrees, ducks, lid):
-        return [[(70 + (x - 70) * 1.0, y) for x, y in eye] for eye in eyes_at(degrees, ducks, lid)]
-    gold = dots()
-    layers = [[(glyph(big(*pose)), 0), (body(SHAPES["round"], pose), 0xFFFF), (gold[n], 1)] for n, pose in enumerate(poses)]
-    drawn = [body(SHAPES["round"], pose) for pose in poses]
-    digits("KairosInk", "Kairos Ink", FIGURE_BOX, drawn[:10], drawn[10], layers, [(0x1B, 0x16, 0x12), (0xE2, 0xB1, 0x54)])
 
-    plain = dots()
-    digits("KairosDot", "Kairos Dot", FIGURE_BOX, plain[:10], plain[10])
-    lit = dots(True)
-    digits("KairosDotLight", "Kairos Dot Light", FIGURE_BOX, lit[:10], lit[10])
+def within(shape, dx, dy):
+    """What the shape and the same shape moved by that much have in common, as outlines."""
+    moved = [[(x + dx, y + dy) for x, y in part] for part in shape]
+    left, right = min(x for part in shape for x, _ in part), max(x for part in shape for x, _ in part)
+    top, bottom = min(y for part in shape for _, y in part) - 20, max(y for part in shape for _, y in part) + 20
+    # All around the shape: what is left of the moved one without that lies in both.
+    around = outline([[(left - 20, top), (right + 20, top), (right + 20, bottom), (left - 20, bottom)]], shape)
+    return outline(moved, around)
 
 
 def ring(x, y, r):
@@ -292,7 +310,7 @@ def digits(ps_name, full, box, poses, dash, layers=(), colours=()):
     font.setupOS2(sTypoAscender=tall, sTypoDescender=0, sTypoLineGap=0, usWinAscent=tall, usWinDescent=0)
     font.setupPost()
     if painted:
-        font.setupCPAL([[tuple(part / 255 for part in colour) + (1.0,) for colour in colours]])
+        font.setupCPAL([[tuple(part / 255 for part in colour[:3]) + (colour[3] if len(colour) > 3 else 1.0,) for colour in colours]])
         font.setupCOLR(painted, version=0)
     # Every character with another after it draws nothing and takes no room: "12:47" is the pose for 7.
     every = " ".join(["colon", "hyphen", *names])

@@ -106,7 +106,7 @@ extension KairosActivityAttributes.ContentState {
 // MARK: - The figure in motion
 
 /// What moves once a second while work runs.
-nonisolated enum FigureBeat: String, Sendable { case none, body, ink }
+nonisolated enum FigureBeat: String, Sendable { case none, body }
 
 struct LiveFigure: View {
     let drawing: FigureDrawing
@@ -124,7 +124,7 @@ struct LiveFigure: View {
         ZStack {
             if let since, beat != .none, !still, drawing.canMove {
                 // Not faded into the figure that stands still: for a moment two heads and two points would be seen.
-                drawing.moving(size, since: since, ink: beat == .ink).transition(.identity)
+                drawing.moving(size, since: since).transition(.identity)
             } else {
                 drawing.body(size, around: news.step && !still).transition(.identity)
                 drawing.eyes(size).transition(.identity)
@@ -189,13 +189,15 @@ struct FigureDrawing {
     }
 
     /// All of it at work, a step further every second from `since` on.
-    func moving(_ size: CGFloat, since: Date, ink: Bool) -> some View {
-        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage, part: .body, movesSince: since, ink: ink)
+    func moving(_ size: CGFloat, since: Date) -> some View {
+        Mascot(shape: form, colorHex: color, pose: pose, size: size, stage: stage, part: .body, movesSince: since)
     }
 
     /// Without the fonts digits would be drawn over the face, so it then stands still.
-    private static let movable: Set<MascotShape> = [MascotLooks.dot, MascotLooks.light].allSatisfy { UIFont(name: $0, size: 12) != nil }
-        ? Set(MascotShape.allCases.filter { UIFont(name: MascotLooks.body($0), size: 12) != nil }) : []
-    var canMove: Bool { Self.movable.contains(form) }
+    private static let kipMoves = UIFont(name: MascotLooks.face(nil), size: 12) != nil
+    private static let movable = Set(MascotShape.allCases.filter { shape in
+        [MascotLooks.face(shape), MascotLooks.body(shape)].allSatisfy { UIFont(name: $0, size: 12) != nil }
+    })
+    var canMove: Bool { color == nil ? Self.kipMoves && form == .round : Self.movable.contains(form) }
     private var form: MascotShape { MascotShape(rawValue: shape) ?? .round }
 }

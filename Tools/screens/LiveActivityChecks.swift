@@ -143,15 +143,6 @@ final class LiveActivityChecks: XCTestCase {
         XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
     }
 
-    /// Trial: Kip in one text.
-    @MainActor
-    func testIslandQuietInk() {
-        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureBeat", "ink")
-        sleep(3)
-        let moved = watch(compactFace, for: 14, "compact, no update, one text").filter { $0.moved > 1 }
-        XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
-    }
-
     /// Every shape at work at every size, drawn by the app: iOS shows the smallest circle only beside another app's activity.
     @MainActor
     func testFigureShapes() {
@@ -218,17 +209,20 @@ final class LiveActivityChecks: XCTestCase {
     @MainActor
     func testCostMoving() { cost("-kFigureBeat", "none") }
 
-    /// Trial: as testCostBody, drawn in one text.
-    @MainActor
-    func testCostInk() { cost("-kFigureBeat", "ink") }
-
     /// And once a second the point goes on around the head, and the head down or up, as the app has it now (LiveFigure.everySecond).
     @MainActor
     func testCostBody() { cost("-kFigureBeat", "body") }
 
+    /// A bot's figure is two texts, for the shadow of its own colour.
     @MainActor
-    private func cost(_ arguments: String...) {
-        start(["-kFigure", "kip", "-kFigureEnd", "none"] + arguments)
+    func testCostBotMoving() { cost("-kFigureBeat", "none", figure: "bot") }
+
+    @MainActor
+    func testCostBotBody() { cost("-kFigureBeat", "body", figure: "bot") }
+
+    @MainActor
+    private func cost(_ arguments: String..., figure: String = "kip") {
+        start(["-kFigure", figure, "-kFigureEnd", "none"] + arguments)
         mark("updates")
         sleep(15)
         mark("rest")

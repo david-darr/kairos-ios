@@ -15,11 +15,9 @@ enum MascotPart { case whole, body, eyes }
 nonisolated enum MascotLooks {
     /// The text's box in the 140 by 140 drawing.
     static let box = CGRect(x: 8, y: 12, width: 124, height: 128)
-    /// The gold point on its way around the head, and the light on a bot's.
-    static let dot = "KairosDot", light = "KairosDotLight"
-    /// Trial: Kip in one text, with a font that has colours of its own.
-    static let ink = "KairosInk"
-    /// A stencil of what is seen of the body, with holes for its eyes and for the gap around the point. One font for each shape.
+    /// The whole figure at work: its body in the text's colour, the eyes and the gold point in their own. nil is Kip.
+    static func face(_ shape: MascotShape?) -> String { "KairosFace-\(shape?.rawValue ?? "kip")" }
+    /// What is seen of a bot's body, for the shadow under it. Kip is flat.
     static func body(_ shape: MascotShape) -> String { "KairosBody-\(shape.rawValue)" }
 }
 
@@ -44,7 +42,6 @@ struct Mascot: View {
     /// With a time, it moves once a second as it does while it thinks: the point goes around the head, the eyes follow it, and
     /// the head goes down and up. All of it is drawn here then, whatever `part` says.
     var movesSince: Date? = nil
-    var ink = false
     /// Degrees the gold point has gone around the body, beyond where its pose puts it.
     var turned = 0.0
 
@@ -71,11 +68,9 @@ struct Mascot: View {
             }
             ZStack {
                 if part != .eyes {
-                    if let movesSince, ink {
-                        clock(movesSince, MascotLooks.ink).foregroundStyle(bodyColor)
-                    } else if let movesSince {
-                        RoundedRectangle(cornerRadius: 12).fill(eyeColor).frame(width: 48, height: 41).offset(x: -3, y: 7.5)
-                        ZStack { bodyFill }.mask { clock(movesSince, MascotLooks.body(shape)) }
+                    if let movesSince {
+                        if let colorHex { clock(movesSince, MascotLooks.body(shape)).foregroundStyle(Palette.celShade(colorHex)) }
+                        clock(movesSince, MascotLooks.face(colorHex == nil ? nil : shape)).foregroundStyle(bodyColor)
                     } else {
                         bodyFill
                     }
@@ -90,9 +85,7 @@ struct Mascot: View {
             }
             .scaleEffect(x: breathing ? 1.015 : 1, y: breathing ? 0.985 : 1, anchor: feet)
             .rotationEffect(.degrees(pose == .sleeping ? 5 : 0), anchor: feet)
-            if let movesSince {
-                if !ink { goingPoint(movesSince) }
-            } else if part != .eyes {
+            if part != .eyes, movesSince == nil {
                 point
             }
         }
@@ -257,19 +250,6 @@ struct Mascot: View {
     }
 
     // MARK: The point
-
-    /// On its way around the head. The gap around it is a hole in the body.
-    @ViewBuilder
-    private func goingPoint(_ since: Date) -> some View {
-        if colorHex == nil {
-            clock(since, MascotLooks.dot).foregroundStyle(Palette.gold)
-        } else if size < 30 {
-            clock(since, MascotLooks.dot).foregroundStyle(Color(hex: 0xEBC06A))
-        } else {
-            clock(since, MascotLooks.dot).foregroundStyle(Color(hex: 0xB8842F))
-            clock(since, MascotLooks.light).foregroundStyle(Color(hex: 0xEBC06A))
-        }
-    }
 
     private var point: some View {
         ZStack {
