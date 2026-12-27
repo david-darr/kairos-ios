@@ -6,6 +6,9 @@ nonisolated enum MascotShape: String, Hashable, Sendable, CaseIterable {
     case round, squircle, tall, dome, wide, hex, scallop, ghost
 }
 nonisolated enum MascotAccessory: String, Hashable, Sendable { case none, laurel, spectacles, quill, rays, scarf }
+/// Trial only.
+nonisolated enum FigureTrial { nonisolated(unsafe) static var now = "" }
+
 enum MascotPose: Int { case idle, thinking, needs, sleeping }
 /// The whole mascot, or its two layers apart (they lie exactly on each other).
 enum MascotPart { case whole, body, eyes }
@@ -229,7 +232,8 @@ struct Mascot: View {
     /// The system's own seconds, drawn as poses.
     private func clock(_ since: Date, _ font: String) -> some View {
         let box = MascotLooks.box
-        return Text(since, style: .timer)
+        let trial = FigureTrial.now
+        return (trial == "b" || trial == "f" ? Text(timerInterval: since...since.addingTimeInterval(86400), countsDown: false) : Text(since, style: .timer))
             .font(.custom(font, fixedSize: box.width))
             .lineLimit(1)
             .multilineTextAlignment(.trailing)
@@ -238,9 +242,12 @@ struct Mascot: View {
             // The fonts have the digits 0 to 9 only, whatever language the phone counts in.
             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
             // With an update iOS fades from the old text to the new one: for half a second two figures would lie on each other.
-            .contentTransition(.identity)
+            .contentTransition(trial == "e" ? .interpolate : .identity)
             .transaction { $0.animation = nil }
             .offset(x: box.midX - 70, y: box.midY - 70)
+            .transaction { if trial == "c" || trial == "f" { $0.animation = nil; $0.disablesAnimations = true } }
+            .id(trial == "d" || trial == "f" ? UUID().uuidString : "same")
+            .transition(.identity)
     }
 
     @ViewBuilder

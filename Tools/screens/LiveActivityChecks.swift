@@ -116,6 +116,18 @@ final class LiveActivityChecks: XCTestCase {
     }
 
     @MainActor
+    private func fade(_ way: String) {
+        start("-kFigure", "kip", "-kFigureEnd", "done", "-kFigureBeat", "body-\(way)")
+        _ = watch(compactFace, for: 19, "compact, Kip, way \(way)")
+    }
+    @MainActor func testFadeA() { fade("a") }
+    @MainActor func testFadeB() { fade("b") }
+    @MainActor func testFadeC() { fade("c") }
+    @MainActor func testFadeD() { fade("d") }
+    @MainActor func testFadeE() { fade("e") }
+    @MainActor func testFadeF() { fade("f") }
+
+    @MainActor
     func testIslandBotFailed() {
         start("-kFigure", "bot", "-kFigureEnd", "failed")
         _ = watch(compactFace, for: 19, "compact, a bot")
