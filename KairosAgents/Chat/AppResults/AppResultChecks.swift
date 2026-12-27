@@ -145,6 +145,32 @@ enum AppResultChecks {
                 try expect(wrong.isEmpty, "\(wrong.count) of \(compared): \(wrong.prefix(4))")
                 return "\(compared) sizes, no row changes its height"
             }),
+            ("results.comes-and-goes", {
+                guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { throw CheckFailed("no window") }
+                let list = UIScrollView(frame: CGRect(x: 0, y: 0, width: 358, height: 600))
+                list.contentSize = CGSize(width: 358, height: 9000)
+                window.insertSubview(list, at: 0)
+                defer { list.removeFromSuperview() }
+                let result = AppResultSamples.list([AppResultSamples.record("ar_1", ["media": AppResultSamples.posters("comes", 3, true) + [AppResultSamples.tune]])])[0]
+                let key = AppResultContent.Key(result: result, parts: [.line, .seen, .bar, .sounds, .foot], live: false, plain: false, type: .large)
+                let block = AppResultBlockView(AppResultContent(key: key, files: AppResultFiles(fetch: AppResultSamples.place), act: { _ in }))
+                block.frame = CGRect(x: 0, y: 4000, width: 358, height: block.plan(key, 358).height)
+                let start = AppResultPicture.held
+                list.addSubview(block)
+                try? await Task.sleep(for: .seconds(1))
+                try expect(AppResultPicture.held == start && block.subviews.count == 1, "far away it has \(block.subviews.count) parts and \(AppResultPicture.held - start) pictures")
+                let tall = block.plan(key, 358).height
+                list.contentOffset.y = 3800
+                try expect(await waitUntil(10) { AppResultPicture.held == start + 4 }, "near it has \(AppResultPicture.held - start) pictures")
+                try expect(block.subviews.count == 7 && block.plan(key, 358).height == tall, "\(block.subviews.count) parts, \(tall) and \(block.plan(key, 358).height) tall")
+                list.contentOffset.y = 0
+                try expect(await waitUntil(5) { AppResultPicture.held == start }, "it holds \(AppResultPicture.held - start) pictures once it is far")
+                list.contentOffset.y = 3800
+                try expect(await waitUntil(10) { AppResultPicture.held == start + 4 }, "it does not come back")
+                list.removeFromSuperview()
+                try expect(AppResultPicture.held == start, "it holds pictures without a screen")
+                return "its pictures are there near the screen, and only there"
+            }),
             ("results.link", {
                 func link(_ url: Any) throws -> String? { try one(["links": [["url": url]]]).link?.absoluteString }
                 try expect(try link("https://pixel.example/w") == "https://pixel.example/w", "its page")

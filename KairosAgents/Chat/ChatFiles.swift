@@ -82,6 +82,19 @@ nonisolated enum ImageShrink {
         return image(source, maxPixels: maxPixels)
     }
 
+    /// A smaller copy of a picture that is already read.
+    static func smaller(_ picture: UIImage, maxPixels: Int) -> UIImage? {
+        guard let from = picture.cgImage else { return nil }
+        let part = min(1, CGFloat(maxPixels) / CGFloat(max(1, from.width, from.height)))
+        let size = CGSize(width: max(1, (CGFloat(from.width) * part).rounded()), height: max(1, (CGFloat(from.height) * part).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.interpolationQuality = .high
+            picture.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     private static func image(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

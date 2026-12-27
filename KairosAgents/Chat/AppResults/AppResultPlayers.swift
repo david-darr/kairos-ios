@@ -191,238 +191,403 @@ final class AppResultPlayer {
 
 // MARK: - A video
 
-struct AppResultVideo: View {
-    static let controls: CGFloat = 48
-
-    let item: AppResult.Media
-    let shape: Double
+/// What a video and a sound share: a player, and what is shown of it. It is asked again only when the player has changed.
+class AppResultPlayed: AppResultPart, AppResultHolder {
     let files: AppResultFiles
-    let thumbChat: String?
-    let open: (ChatFile) -> Void
-    /// The shape of its still, for a video whose size the app did not give.
-    let learned: (Double) -> Void
-    /// It was played: the buttons under the result are for this one now.
-    let used: () -> Void
+    let player = AppResultPlayer()
+    /// It was played: the menu under the result is for this one now.
+    var used: (() -> Void)?
+    fileprivate(set) var item: AppResult.Media?
+    fileprivate var type = UIContentSizeCategory.large
+    fileprivate var reading: Task<Void, Never>?
+    private var gone = false
 
-    @State private var player = AppResultPlayer()
-    @State private var poster: UIImage?
-    @Environment(\.chatOpening) private var opening
-
-    var body: some View {
-        VStack(spacing: 0) {
-            AppResultFrame(shape: shape) {
-                ZStack {
-                    Color.black
-                    if let made = player.player {
-                        AppResultVideoLayer(player: made)
-                    } else if let poster {
-                        Image(uiImage: poster).resizable().scaledToFit()
-                    } else if player.phase == .idle {
-                        // No still could be read (the file is large, say): the place says it is a video.
-                        Image(systemName: "film").font(.system(size: 26)).foregroundStyle(Color.white.opacity(0.35))
-                    }
-                    if player.phase == .fetching {
-                        AppResultRing(turning: true).frame(width: 26, height: 26)
-                    } else if player.phase == .failed {
-                        Text("This video could not be played.")
-                            .font(KFont.ui(14, relativeTo: .footnote))
-                            .foregroundStyle(Color.white.opacity(0.85))
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { press() }
-                .accessibilityHidden(true)
-            }
-            HStack(spacing: 4) {
-                Button(action: press) {
-                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Palette.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("\(player.playing ? "Pause" : "Play") \(item.name.isEmpty ? "the video" : item.name)")
-                AppResultTrack(player: player)
-                Text(player.timeWords)
-                    .font(KFont.ui(14, relativeTo: .footnote).monospacedDigit())
-                    .foregroundStyle(Palette.inkDim)
-                    .fixedSize()
-                    .padding(.leading, 8)
-                    .accessibilityHidden(true)
-                Button {
-                    player.pause()
-                    open(item.file)
-                } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Palette.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Full screen")
-            }
-            .padding(.leading, 2)
-            .frame(height: Self.controls)
-        }
-        .background(Palette.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
-        .task(id: "\(item.url) \(opening?.plain == true)") {
-            guard opening?.plain != true, poster == nil, let thumbChat else { return }
-            poster = await ChatThumbLive.shared.thumbnail(for: item.file, chat: thumbChat, wide: true)
-            if let size = poster?.size, size.height > 0 { learned(size.width / size.height) }
-        }
-        .onAppear { player.recall(item.key, files) }
-        .onDisappear { player.leave(item.key, files) }
+    init(files: AppResultFiles) {
+        self.files = files
+        super.init(frame: .zero)
+        clipsToBounds = true
     }
 
-    private func press() {
-        used()
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    /// The first time with this file.
+    fileprivate func take(_ item: AppResult.Media, _ type: UIContentSizeCategory) -> Bool {
+        let first = self.item?.url != item.url
+        self.item = item
+        self.type = type
+        if first {
+            player.recall(item.key, files)
+            watch()
+        } else {
+            tell()
+        }
+        return first
+    }
+
+    private func watch() {
+        guard !gone else { return }
+        withObservationTracking { tell() } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.watch() }
+        }
+    }
+
+    /// Shows how it is now.
+    fileprivate func tell() {}
+
+    func leave() {
+        gone = true
+        reading?.cancel()
+        reading = nil
+        if let item { player.leave(item.key, files) }
+    }
+
+    fileprivate func toggle() {
+        guard let item else { return }
+        used?()
         player.toggle(item.file, files)
     }
+
+    fileprivate func label(_ color: Color = Palette.inkDim, digits: Bool = false) -> UILabel {
+        let made = UILabel()
+        made.textColor = UIColor(color)
+        made.isAccessibilityElement = !digits
+        return made
+    }
 }
 
-/// The player's picture, without the system's controls.
-private struct AppResultVideoLayer: UIViewRepresentable {
-    let player: AVPlayer
+final class AppResultVideo: AppResultPlayed {
+    static let controls: CGFloat = 48
 
-    final class Screen: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var video: AVPlayerLayer? { layer as? AVPlayerLayer }
-    }
+    var open: (() -> Void)?
+    /// The shape of its still, for a video whose size the app did not give.
+    var learned: ((Double) -> Void)?
 
-    func makeUIView(context: Context) -> Screen {
-        let view = Screen()
-        view.video?.videoGravity = .resizeAspect
-        view.video?.player = player
-        view.isUserInteractionEnabled = false
-        return view
-    }
+    private let back = UIView(), still = UIImageView(), film = UIImageView()
+    private let play = AppResultSymbol(size: 16), wide = AppResultSymbol(size: 14)
+    private var track: AppResultTrack?
+    private lazy var time = label(digits: true)
+    private var screen: AppResultScreen?
+    private var ring: AppResultRing?
+    private var sorry: UILabel?
+    private var poster: UIImage?
 
-    func updateUIView(_ view: Screen, context: Context) {
-        if view.video?.player !== player { view.video?.player = player }
-    }
-
-    static func dismantleUIView(_ view: Screen, coordinator: ()) { view.video?.player = nil }
-}
-
-/// Where it is, as a gold line that can be moved.
-private struct AppResultTrack: View {
-    let player: AppResultPlayer
-    @State private var held: Double?
-
-    private var part: Double { held ?? (player.total > 0 ? min(1, player.at / player.total) : 0) }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let wide = max(1, proxy.size.width)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.ink.opacity(0.14)).frame(height: 4)
-                Capsule().fill(Palette.gold).frame(width: wide * part, height: 4)
-                if player.total > 0 {
-                    Circle().fill(Palette.cream).shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
-                        .frame(width: 14, height: 14)
-                        .offset(x: (wide - 14) * part)
-                }
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 6)
-                .onChanged { held = min(1, max(0, $0.location.x / wide)) }
-                .onEnded { value in
-                    player.seek(to: min(1, max(0, value.location.x / wide)) * player.total)
-                    held = nil
-                })
-            .simultaneousGesture(SpatialTapGesture().onEnded { player.seek(to: $0.location.x / wide * player.total) })
+    override init(files: AppResultFiles) {
+        super.init(files: files)
+        backgroundColor = UIColor(Palette.surfaceRaised)
+        back.backgroundColor = .black
+        back.clipsToBounds = true
+        back.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
+        still.contentMode = .scaleAspectFit
+        film.contentMode = .center
+        film.tintColor = UIColor.white.withAlphaComponent(0.35)
+        // No still could be read (the file is large, say): the place says it is a video.
+        film.image = UIImage(systemName: "film", withConfiguration: UIImage.SymbolConfiguration(pointSize: 26))
+        play.act = { [weak self] in self?.toggle() }
+        wide.show("arrow.up.left.and.arrow.down.right")
+        wide.accessibilityLabel = "Full screen"
+        wide.act = { [weak self] in
+            self?.player.pause()
+            self?.open?()
         }
-        .frame(height: 44)
-        .allowsHitTesting(player.total > 0)
-        .appResultSeeking(player)
+        let track = AppResultTrack(player)
+        self.track = track
+        for view in [film, still] { back.addSubview(view) }
+        for view in [back, play, track, time, wide] { addSubview(view) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    @objc private func pressed() { toggle() }
+
+    func show(_ item: AppResult.Media, type: UIContentSizeCategory, chat: String?) {
+        time.font = KFont.plain(14, .regular, .footnote, type, digits: true)
+        guard take(item, type) || (poster == nil && reading == nil), let chat else { return }
+        reading = Task { [weak self] in
+            let made = await ChatThumbLive.shared.thumbnail(for: item.file, chat: chat, wide: true)
+            guard !Task.isCancelled, let self, let made else { return }
+            self.poster = made
+            self.still.image = made
+            self.tell()
+            if made.size.height > 0 { self.learned?(made.size.width / made.size.height) }
+        }
+    }
+
+    override fileprivate func tell() {
+        let phase = player.phase
+        if let made = player.player {
+            if screen == nil {
+                let view = AppResultScreen()
+                view.isUserInteractionEnabled = false
+                view.video?.videoGravity = .resizeAspect
+                screen = view
+                back.addSubview(view)
+            }
+            if screen?.video?.player !== made { screen?.video?.player = made }
+        } else {
+            screen?.video?.player = nil
+            screen?.removeFromSuperview()
+            screen = nil
+        }
+        still.isHidden = player.player != nil
+        film.isHidden = player.player != nil || poster != nil || phase != .idle
+        if phase == .fetching, ring == nil {
+            let made = AppResultRing()
+            made.turning = true
+            ring = made
+            back.addSubview(made)
+        } else if phase != .fetching {
+            ring?.removeFromSuperview()
+            ring = nil
+        }
+        if phase == .failed, sorry == nil {
+            let made = label()
+            made.text = "This video could not be played."
+            made.font = KFont.plain(14, .regular, .footnote, type)
+            made.textColor = UIColor.white.withAlphaComponent(0.85)
+            made.textAlignment = .center
+            made.numberOfLines = 2
+            sorry = made
+            back.addSubview(made)
+        } else if phase != .failed {
+            sorry?.removeFromSuperview()
+            sorry = nil
+        }
+        play.show(player.playing ? "pause.fill" : "play.fill")
+        let name = item?.name ?? ""
+        play.accessibilityLabel = "\(player.playing ? "Pause" : "Play") \(name.isEmpty ? "the video" : name)"
+        time.text = player.timeWords
+        track?.tell()
+        setNeedsLayout()
+    }
+
+    override func leave() {
+        super.leave()
+        screen?.video?.player = nil
+        poster = nil
+        still.image = nil
+    }
+
+    override func paint() {
+        edge(AppResultLook.corner)
+        track?.paint()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let tall = bounds.height - Self.controls, line = tall + 2
+        back.frame = CGRect(x: 0, y: 0, width: bounds.width, height: tall)
+        for view in [film, still, screen, sorry] as [UIView?] { view?.frame = back.bounds }
+        ring?.frame = CGRect(x: back.bounds.midX - 13, y: back.bounds.midY - 13, width: 26, height: 26)
+        play.frame = CGRect(x: 2, y: line, width: 44, height: 44)
+        wide.frame = CGRect(x: bounds.width - 44, y: line, width: 44, height: 44)
+        let size = time.text?.isEmpty == false ? time.sizeThatFits(back.bounds.size) : .zero
+        time.frame = CGRect(x: wide.frame.minX - 4 - size.width.rounded(.up), y: line, width: size.width.rounded(.up), height: 44)
+        let from = play.frame.maxX + 4
+        track?.frame = CGRect(x: from, y: line, width: max(0, time.frame.minX - 12 - from), height: 44)
     }
 }
 
-extension View {
-    /// The place in a video or a sound, for VoiceOver: said, and moved five seconds at a time.
-    fileprivate func appResultSeeking(_ player: AppResultPlayer) -> some View {
-        accessibilityElement()
-            .accessibilityLabel("Position")
-            .accessibilityValue(player.timeWords)
-            .accessibilityAdjustableAction { player.seek(to: player.at + ($0 == .increment ? 5 : -5)) }
+/// The player's picture, without the system's controls. Made when a video is first played: iOS loads much for it.
+private final class AppResultScreen: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var video: AVPlayerLayer? { layer as? AVPlayerLayer }
+}
+
+/// The place in a video or a sound, for VoiceOver: said, and moved five seconds at a time.
+class AppResultSeeker: AppResultPart {
+    fileprivate let player: AppResultPlayer
+
+    init(_ player: AppResultPlayer) {
+        self.player = player
+        super.init(frame: .zero)
+        isAccessibilityElement = true
+        accessibilityLabel = "Position"
+        accessibilityTraits = .adjustable
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    func tell() {
+        accessibilityValue = player.timeWords
+        setNeedsLayout()
+    }
+
+    override func accessibilityIncrement() { player.seek(to: player.at + 5) }
+
+    override func accessibilityDecrement() { player.seek(to: player.at - 5) }
+
+    fileprivate func part(_ touch: UIGestureRecognizer) -> Double { min(1, max(0, touch.location(in: self).x / max(1, bounds.width))) }
+
+    @objc private func tapped(_ touch: UITapGestureRecognizer) {
+        if player.total > 0 { player.seek(to: part(touch) * player.total) }
+    }
+}
+
+/// Where a video is, as a gold line that can be moved.
+final class AppResultTrack: AppResultSeeker, UIGestureRecognizerDelegate {
+    private let line = CALayer(), gold = CALayer(), knob = CALayer()
+    private var held: Double?
+
+    override init(_ player: AppResultPlayer) {
+        super.init(player)
+        for one in [line, gold] {
+            one.cornerRadius = 2
+            layer.addSublayer(one)
+        }
+        knob.cornerRadius = 7
+        knob.shadowOpacity = 0.25
+        knob.shadowRadius = 1.5
+        knob.shadowOffset = CGSize(width: 0, height: 0.5)
+        layer.addSublayer(knob)
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        drag.delegate = self
+        addGestureRecognizer(drag)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    override func paint() {
+        line.backgroundColor = shade(Palette.ink.opacity(0.14))
+        gold.backgroundColor = shade(Palette.gold)
+        knob.backgroundColor = shade(Palette.cream)
+    }
+
+    /// Sideways it moves the video, up and down the chat scrolls.
+    override func gestureRecognizerShouldBegin(_ touch: UIGestureRecognizer) -> Bool {
+        guard let drag = touch as? UIPanGestureRecognizer else { return true }
+        let way = drag.velocity(in: self)
+        return player.total > 0 && abs(way.x) > abs(way.y)
+    }
+
+    func gestureRecognizer(_ touch: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        touch is UIPanGestureRecognizer && other is UIPanGestureRecognizer
+    }
+
+    @objc private func dragged(_ drag: UIPanGestureRecognizer) {
+        switch drag.state {
+        case .began, .changed: held = part(drag)
+        case .ended:
+            player.seek(to: part(drag) * player.total)
+            held = nil
+        default: held = nil
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let part = held ?? (player.total > 0 ? min(1, player.at / player.total) : 0), middle = bounds.midY
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        line.frame = CGRect(x: 0, y: middle - 2, width: bounds.width, height: 4)
+        gold.frame = CGRect(x: 0, y: middle - 2, width: bounds.width * part, height: 4)
+        knob.frame = CGRect(x: (bounds.width - 14) * part, y: middle - 7, width: 14, height: 14)
+        knob.isHidden = player.total <= 0
+        CATransaction.commit()
     }
 }
 
 // MARK: - A sound
 
-struct AppResultSound: View {
+final class AppResultSound: AppResultPlayed {
     static let height: CGFloat = 64
-
-    let item: AppResult.Media
-    let files: AppResultFiles
-    let used: () -> Void
 
     /// A sound up to this size is read when it comes near, for its wave. A larger one only when it is played.
     static let waveSize = 5_000_000
 
-    @State private var player = AppResultPlayer()
-    @State private var wave: AppResultWave?
-    @Environment(\.chatOpening) private var opening
+    private let round = UIView(), play = AppResultSymbol(size: 15, color: Palette.onGold)
+    private var bars: AppResultBars?
+    private lazy var time = label(digits: true)
+    private var ring: AppResultRing?
+    private var sorry: UILabel?
+    private var wave: AppResultWave?
+    private var plain = false
 
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                used()
-                player.toggle(item.file, files)
-            } label: {
-                ZStack {
-                    Circle().fill(Palette.gold)
-                    if player.phase == .fetching {
-                        AppResultRing(turning: true, dark: true).frame(width: 18, height: 18)
-                    } else {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.onGold)
-                    }
-                }
-                .frame(width: 38, height: 38)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("\(player.playing ? "Pause" : "Play") \(item.name.isEmpty ? "the sound" : item.name)")
-            if player.phase == .failed {
-                Text("This sound could not be played.")
-                    .font(KFont.ui(14, relativeTo: .footnote))
-                    .foregroundStyle(Palette.inkDim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                GeometryReader { proxy in
-                    AppResultBars(wave: wave?.heights ?? [], part: player.total > 0 ? player.at / player.total : 0)
-                        .contentShape(Rectangle())
-                        .simultaneousGesture(SpatialTapGesture().onEnded { player.seek(to: $0.location.x / max(1, proxy.size.width) * player.total) })
-                }
-                .frame(height: 34)
-                .appResultSeeking(player)
-                Text(player.total > 0 ? player.timeWords : wave.map { AppResultPlayer.words($0.seconds) } ?? "")
-                    .font(KFont.ui(14, relativeTo: .footnote).monospacedDigit())
-                    .foregroundStyle(Palette.inkDim)
-                    .fixedSize()
-                    .accessibilityHidden(true)
-            }
+    override init(files: AppResultFiles) {
+        super.init(files: files)
+        backgroundColor = UIColor(Palette.surface)
+        round.backgroundColor = UIColor(Palette.gold)
+        round.layer.cornerRadius = 19
+        round.isUserInteractionEnabled = false
+        play.act = { [weak self] in self?.toggle() }
+        let bars = AppResultBars(player)
+        self.bars = bars
+        for view in [round, play, bars, time] { addSubview(view) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    func show(_ item: AppResult.Media, type: UIContentSizeCategory, plain: Bool) {
+        self.plain = plain
+        time.font = KFont.plain(14, .regular, .footnote, type, digits: true)
+        _ = take(item, type)
+        read()
+    }
+
+    private func read() {
+        guard !plain, wave == nil, reading == nil, let item else { return }
+        let file = item.file
+        // Small enough to read for its wave, or here already because it was played.
+        guard player.phase == .ready || (item.size.map { $0 <= Self.waveSize } ?? false) || FileCache.placed(file) != nil else { return }
+        reading = Task { [weak self, files] in
+            let made = await AppResultWave.of(file, files)
+            guard !Task.isCancelled, let self else { return }
+            self.wave = made
+            self.bars?.heights = made?.heights ?? []
+            self.tell()
+            // One that could not be read is tried again once it was played.
+            if made == nil, self.player.phase != .ready { self.reading = nil }
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .frame(height: Self.height)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AppResultLook.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
-        .task(id: "\(item.url) \(opening?.plain == true) \(player.phase == .ready)") {
-            guard opening?.plain != true, wave == nil else { return }
-            let file = item.file
-            // Small enough to read for its wave, or here already because it was played.
-            guard player.phase == .ready || (item.size.map { $0 <= Self.waveSize } ?? false) || FileCache.placed(file) != nil else { return }
-            wave = await AppResultWave.of(file, files)
+    }
+
+    override fileprivate func tell() {
+        let phase = player.phase, failed = phase == .failed
+        if phase == .fetching, ring == nil {
+            let made = AppResultRing(dark: true)
+            made.turning = true
+            ring = made
+            addSubview(made)
+        } else if phase != .fetching {
+            ring?.removeFromSuperview()
+            ring = nil
         }
-        .onAppear { player.recall(item.key, files) }
-        .onDisappear { player.leave(item.key, files) }
+        play.show(phase == .fetching ? "" : player.playing ? "pause.fill" : "play.fill")
+        let name = item?.name ?? ""
+        play.accessibilityLabel = "\(player.playing ? "Pause" : "Play") \(name.isEmpty ? "the sound" : name)"
+        if failed, sorry == nil {
+            let made = label()
+            made.text = "This sound could not be played."
+            made.font = KFont.plain(14, .regular, .footnote, type)
+            sorry = made
+            addSubview(made)
+        } else if !failed {
+            sorry?.removeFromSuperview()
+            sorry = nil
+        }
+        bars?.isHidden = failed
+        time.isHidden = failed
+        time.text = player.total > 0 ? player.timeWords : wave.map { AppResultPlayer.words($0.seconds) } ?? ""
+        bars?.tell()
+        setNeedsLayout()
+        if phase == .ready { read() }
+    }
+
+    override func paint() {
+        edge(AppResultLook.corner)
+        bars?.paint()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let middle = bounds.midY, right = bounds.width - 14
+        play.frame = CGRect(x: 6, y: middle - 22, width: 44, height: 44)
+        round.frame = CGRect(x: 9, y: middle - 19, width: 38, height: 38)
+        ring?.frame = CGRect(x: 19, y: middle - 9, width: 18, height: 18)
+        sorry?.frame = CGRect(x: 60, y: 0, width: max(0, right - 60), height: bounds.height)
+        let size = time.text?.isEmpty == false ? time.sizeThatFits(bounds.size) : .zero
+        time.frame = CGRect(x: right - size.width.rounded(.up), y: 0, width: size.width.rounded(.up), height: bounds.height)
+        bars?.frame = CGRect(x: 60, y: middle - 17, width: max(0, time.frame.minX - 10 - 60), height: 34)
     }
 }
 
@@ -465,27 +630,43 @@ nonisolated struct AppResultWave: Sendable {
 }
 
 /// The bars of a sound, gold up to where it is. Low and even until its wave is read.
-private struct AppResultBars: View {
-    let heights: [Float]
-    let part: Double
+final class AppResultBars: AppResultSeeker {
+    var heights: [Float] = [] { didSet { setNeedsLayout() } }
+    private let quiet = CAShapeLayer(), gold = CAShapeLayer()
+    /// What is drawn: nothing is drawn again until another bar is gold.
+    private var drawn = (count: 0, played: -1, heights: -1)
 
-    init(wave: [Float], part: Double) {
-        heights = wave
-        self.part = part
+    override init(_ player: AppResultPlayer) {
+        super.init(player)
+        layer.addSublayer(quiet)
+        layer.addSublayer(gold)
     }
 
-    var body: some View {
-        Canvas { context, size in
-            let count = max(1, Int((size.width + 3) / 6))
-            let quiet = context.resolve(.color(Palette.ink.opacity(0.26))), gold = context.resolve(.color(Palette.gold))
-            for bar in 0..<count {
-                // As many as fit, each the highest of the ones it stands for.
-                let from = bar * heights.count / count, to = max(from + 1, (bar + 1) * heights.count / count)
-                let height = heights.isEmpty ? 0.12 : CGFloat(heights[from..<min(to, heights.count)].max() ?? 0)
-                let tall = 4 + (size.height - 4) * height
-                let box = CGRect(x: CGFloat(bar) * 6, y: (size.height - tall) / 2, width: 3, height: tall)
-                context.fill(Path(roundedRect: box, cornerRadius: 1.5), with: Double(bar) < part * Double(count) ? gold : quiet)
-            }
+    required init?(coder: NSCoder) { fatalError("Not made from a file") }
+
+    override func paint() {
+        quiet.fillColor = shade(Palette.ink.opacity(0.26))
+        gold.fillColor = shade(Palette.gold)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let count = max(1, Int((bounds.width + 3) / 6)), part = player.total > 0 ? player.at / player.total : 0
+        let played = Int((part * Double(count)).rounded(.up))
+        guard drawn != (count, played, heights.count) else { return }
+        drawn = (count, played, heights.count)
+        let paths = [UIBezierPath(), UIBezierPath()]
+        for bar in 0..<count {
+            // As many as fit, each the highest of the ones it stands for.
+            let from = bar * heights.count / count, to = max(from + 1, (bar + 1) * heights.count / count)
+            let height = heights.isEmpty ? 0.12 : CGFloat(heights[from..<min(to, heights.count)].max() ?? 0)
+            let tall = 4 + (bounds.height - 4) * height
+            paths[bar < played ? 1 : 0].append(UIBezierPath(roundedRect: CGRect(x: CGFloat(bar) * 6, y: (bounds.height - tall) / 2, width: 3, height: tall), cornerRadius: 1.5))
         }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        quiet.path = paths[0].cgPath
+        gold.path = paths[1].cgPath
+        CATransaction.commit()
     }
 }
