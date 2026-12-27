@@ -230,10 +230,13 @@ struct Mascot: View {
             .clipped()
             // The fonts have the digits 0 to 9 only, whatever language the phone counts in.
             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-            // With an update iOS fades from the old text to the new one: for half a second two figures would lie on each other.
+            // With an update iOS takes this for another text and fades from the old one to the new: for half a second the
+            // figure would be pale, or two would lie on each other. The last two lines end that, the others alone do not.
             .contentTransition(.identity)
             .transaction { $0.animation = nil }
             .offset(x: box.midX - 70, y: box.midY - 70)
+            .id("same")
+            .transition(.identity)
     }
 
     @ViewBuilder
