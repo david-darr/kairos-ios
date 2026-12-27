@@ -38,7 +38,11 @@ struct AppResultList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ForEach(results) { AppResultView(result: $0, live: live, files: files, thumbChat: thumbChat, open: open) }
+            if AppResultTrial.no == "cards" {
+                ForEach(results) { _ in Palette.surfaceRaised.frame(height: 480) }
+            } else {
+                ForEach(results) { AppResultView(result: $0, live: live, files: files, thumbChat: thumbChat, open: open) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear { files.end() }
@@ -67,7 +71,7 @@ struct AppResultView: View {
     /// again for every frame of a scroll, for each result of the chat.
     @State private var asked = 0
 
-    private var near: Bool { AppResultTrial.no == "near" ? false : fixed ?? here }
+    private var near: Bool { ["near", "geometry"].contains(AppResultTrial.no) ? false : fixed ?? here }
     private var plays: Bool { near && AppResultTrial.no != "media" }
 
     init(result: AppResult, live: Bool, files: AppResultFiles, thumbChat: String?, open: @escaping (ChatFile) -> Void, fixed: Bool? = nil) {
@@ -649,7 +653,10 @@ struct AppResultFrame: Layout {
 extension View {
     /// Whether this is within a screen's height of what the chat shows, while the chat itself is shown. Told only when that
     /// changes, and only once it stayed there a moment: what flies past in a fast scroll is neither fetched nor decoded.
-    func appResultNear(_ near: Binding<Bool>) -> some View { modifier(AppResultNear(near: near)) }
+    @ViewBuilder
+    func appResultNear(_ near: Binding<Bool>) -> some View {
+        if AppResultTrial.no == "geometry" { self } else { modifier(AppResultNear(near: near)) }
+    }
 }
 
 private struct AppResultNear: ViewModifier {

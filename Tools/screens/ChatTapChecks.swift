@@ -2564,6 +2564,16 @@ extension ChatTapChecks {
         }
     }
 
+    /// Trial only: near never comes, without and with looking where the card stands; and plain boxes for cards.
+    @MainActor
+    func testAppResultsScrollBase() {
+        continueAfterFailure = false
+        let kinds = [("on", "YES", "long", ""), ("no-near", "YES", "long", "near"), ("no-geometry", "YES", "long", "geometry"), ("no-cards", "YES", "long", "cards")]
+        for round in 1...5 {
+            for index in 0..<kinds.count { scrollsAlone(round, kinds[(index + round) % kinds.count]) }
+        }
+    }
+
     /// Trial only: one part off at a time.
     @MainActor
     func testAppResultsScrollParts() {
