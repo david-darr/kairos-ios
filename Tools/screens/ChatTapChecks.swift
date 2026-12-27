@@ -2537,7 +2537,7 @@ extension ChatTapChecks {
         for round in 1...8 {
             var way: [String: Double] = [:]
             for index in 0..<kinds.count {
-                let kind = kinds[(index + round) % kinds.count]
+                let kind: (name: String, on: String, chat: String, no: String) = kinds[(index + round) % kinds.count]
                 way[kind.name] = scrollsAlone(round, kind)
             }
             // Words are only compared with results over the same way.
