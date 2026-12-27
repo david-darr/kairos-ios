@@ -214,8 +214,7 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
     # The film must show it hop: at two steps and when it needs the person. With Reduce Motion never, nor without news.
     case "$name" in
       testIslandKipDone|testCall) HOPS="3" ;;
-      # Without news its head goes down and up on iOS's own seconds, and only then.
-      testIslandQuiet) HOPS="4" ;;
+      # testIslandQuiet looks for itself whether the head goes down and up.
       testIslandReduceMotion|testIslandQuietReduceMotion|testIslandQuietOff|testIslandStill) HOPS="0 0" ;;
       *) HOPS="" ;;
     esac
