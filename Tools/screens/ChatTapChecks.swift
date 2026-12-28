@@ -2391,4 +2391,87 @@ extension ChatTapChecks {
 
     @MainActor func testTypesInOrder() { typesInOrder("openlong", "kairos-composer") }
     @MainActor func testTypesInOrderBot() { typesInOrder("quill", "kairos-bot-composer") }
+
+    // MARK: Kip's page as the round table
+
+    @MainActor
+    private func kipName(_ section: String) -> XCUIElement { app.buttons["Kip, \(section)"].firstMatch }
+
+    /// The five sections show only after a press on his name; one of them, or a tap beside the list, closes it.
+    @MainActor
+    func testKipSections() {
+        open("-kScreen", "bot", "-kKipTable", "YES", "-kKipWork", "needs")
+        XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 25), "His page is not the new one")
+        sleep(1)
+        XCTAssertFalse(app.buttons["Connections"].exists, "The sections show before a press on his name")
+        for section in ["Memory", "Connections", "Activity", "Chat", "Overview"] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip, '")).firstMatch.tap()
+            let row = app.buttons[section].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isHittable, "\(section) is not in the list")
+            sleep(1)
+            row.tap()
+            XCTAssertTrue(kipName(section).waitForExistence(timeout: 5), "\(section) did not open")
+            sleep(1)
+        }
+        kipName("Overview").tap()
+        XCTAssertTrue(app.buttons["Connections"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
+        XCTAssertTrue(gone(app.buttons["Connections"], within: 5), "A tap beside the list did not close it")
+    }
+
+    /// A seat opens its thing in the sheet: half, then whole, then closed. The bot's chat takes the prompt bar with it.
+    @MainActor
+    func testKipSheet() {
+        open("-kScreen", "bot", "-kKipTable", "YES")
+        let calendar = app.buttons["Open Calendar"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 25))
+        sleep(1)
+        calendar.tap()
+        let half = app.descendants(matching: .any)["Open sheet, half"].firstMatch, whole = app.descendants(matching: .any)["Open sheet, whole"].firstMatch
+        XCTAssertTrue(half.waitForExistence(timeout: 5), "The calendar did not open")
+        sleep(1)
+        drag(half, by: -300)
+        XCTAssertTrue(whole.waitForExistence(timeout: 5), "It did not go up")
+        sleep(1)
+        drag(whole, by: 700)
+        XCTAssertTrue(gone(whole, within: 5) && !half.exists, "It did not close")
+        sleep(1)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "kairos-bot-composer").firstMatch.exists, "His own box is gone")
+        let bot = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND NOT (label IN %@)", ["Open Calendar", "Open Mail", "Open Tasks", "Open Files", "Open Vault", "Open Browser"])).firstMatch
+        XCTAssertTrue(bot.exists, "No bot at the table")
+        bot.tap()
+        XCTAssertTrue(half.waitForExistence(timeout: 5), "The bot's chat did not open")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'kairos-bot-composer-'")).firstMatch.waitForExistence(timeout: 5), "The box still writes to Kip")
+    }
+
+    @MainActor
+    private func drag(_ handle: XCUIElement, by height: CGFloat) {
+        let from = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: height)))
+    }
+
+    /// An older desktop says nothing about the new page: Kip's chat is as it was.
+    @MainActor
+    func testKipOlderDesktop() {
+        open("-kScreen", "bot")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip' AND label CONTAINS 'Open inbox and settings'")).firstMatch.waitForExistence(timeout: 25), "Kip's chat is not today's")
+        XCTAssertFalse(app.buttons["Open Calendar"].exists || kipName("Overview").exists, "The new page shows")
+    }
+
+    /// What the moving globe costs while he works, against the same page standing still.
+    @MainActor func testCostTableStill() { costTable("-kKipStill", "YES") }
+    @MainActor func testCostTableMoving() { costTable("-kKipStill", "NO") }
+
+    @MainActor
+    private func costTable(_ still: String...) {
+        open("-kScreen", "kipwork", "-kKipTable", "YES", still[0], still[1])
+        XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 25))
+        sleep(10)
+        for mark in ["updates", "rest"] {
+            print("MARK \(mark) \(Date().timeIntervalSince1970)")
+            sleep(mark == "rest" ? 60 : 5)
+        }
+        print("MARK end \(Date().timeIntervalSince1970)")
+    }
 }

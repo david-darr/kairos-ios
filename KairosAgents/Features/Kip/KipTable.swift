@@ -306,6 +306,10 @@ struct KipTable: View {
     /// Movement only for something that is going on.
     private var moving: Bool {
         guard onScreen, phase == .active, !reduceMotion else { return false }
+        #if DEBUG
+        // Measured against the same page without movement (testCostTableStill).
+        if UserDefaults.standard.bool(forKey: "kKipStill") { return false }
+        #endif
         return switch mood {
         case .working, .speaking, .you: true
         case .rest, .listening, .muted: false

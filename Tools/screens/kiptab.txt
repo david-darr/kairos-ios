@@ -1,0 +1,18 @@
+# Kip's page as the round table (Features/Kip). All made up.
+overview -kScreen bot -kKipTable YES
+overview-needs -kScreen bot -kKipTable YES -kKipWork needs -kAppearance night
+overview-light -kScreen bot -kKipTable YES -kKipWork needs -kAppearance light
+working -kScreen kipwork -kKipTable YES -kAppearance night
+sections -kScreen bot -kKipTable YES -kKipThing sections -kAppearance night
+chat -kScreen bot -kKipTable YES -kKipSection Chat -kAppearance night
+memory -kScreen bot -kKipTable YES -kKipSection Memory -kAppearance night
+connections -kScreen bot -kKipTable YES -kKipSection Connections -kAppearance night
+activity -kScreen bot -kKipTable YES -kKipSection Activity -kKipWork needs -kAppearance night
+sheet-calendar -kScreen bot -kKipTable YES -kKipThing calendar -kAppearance night
+sheet-mail-whole -kScreen bot -kKipTable YES -kKipThing mail -kKipWhole YES -kAppearance night
+sheet-task-light -kScreen bot -kKipTable YES -kKipThing task -kAppearance light
+sheet-bot -kScreen bot -kKipTable YES -kKipThing bot -kAppearance night
+overview-large -kScreen bot -kKipTable YES -kKipWork needs -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+memory-large -kScreen bot -kKipTable YES -kKipSection Memory -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+older-desktop -kScreen bot -kAppearance night
+checks -kDebugView chat.kip-checks

@@ -744,6 +744,8 @@ extension ChatStore {
         run.steps = [StepLine(id: "w1", text: "Opened the shop's reviews", done: true), StepLine(id: "w2", text: "Read the newest 40", done: true),
                      StepLine(id: "w3", text: "Compared three shops", done: true), StepLine(id: "w4", text: "Read the opening hours", done: true),
                      StepLine(id: "w5", text: "Summing up what people say", done: false)]
+        // Kip's page: the step works with a seat, and the seat lights.
+        if UserDefaults.standard.string(forKey: "kKipTable") == "YES" { run.steps[4] = StepLine(id: "w5", text: "Reading your calendar", done: false, name: "calendar_events") }
         runs[chatID] = run
     }
 
