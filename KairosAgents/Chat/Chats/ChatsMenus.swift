@@ -4,7 +4,7 @@ import UIKit
 // The ••• and + menus, the usage drawer, and the drawers ••• opens (spec section 3, "•••, + and the model").
 
 /// What a popup over the chat is showing. One at a time.
-nonisolated enum ChatPopupKind: Hashable, Sendable { case usage, more, plus, model }
+nonisolated enum ChatPopupKind: Hashable, Sendable { case usage, more, plus, model, sections }
 
 /// The drawers (bottom sheets) of a chat.
 nonisolated enum ChatDrawerKind: String, Identifiable, Hashable, Sendable {

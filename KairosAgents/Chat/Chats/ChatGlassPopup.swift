@@ -6,9 +6,17 @@ import SwiftUI
 /// The button a popup grows out of.
 nonisolated enum ChatPopupSource: Hashable, Sendable {
     case header, plus, model
+    /// The name in the middle of Kip's header.
+    case name
 
     /// The corner that stays where it is while the glass grows.
-    var anchor: UnitPoint { self == .header ? .topTrailing : .bottomLeading }
+    var anchor: UnitPoint {
+        switch self {
+        case .header: .topTrailing
+        case .name: .top
+        case .plus, .model: .bottomLeading
+        }
+    }
 }
 
 extension ChatPopupKind {
@@ -17,6 +25,7 @@ extension ChatPopupKind {
         case .usage, .more: .header
         case .plus: .plus
         case .model: .model
+        case .sections: .name
         }
     }
 }
@@ -152,12 +161,12 @@ private struct ChatPopupPanel<Content: View>: View {
         let height = min(contentHeight, max(1, bounds.height - (tall ? 48 : 8)))
         let glass = open ? CGSize(width: width, height: height) : source.size
         // The button's own corner stays put; the panel never leaves the screen.
-        let fullX = anchor.x == 1 ? source.maxX - width : source.minX
+        let fullX = anchor.x == 1 ? source.maxX - width : anchor.x == 0.5 ? source.midX - width / 2 : source.minX
         let fullY = anchor.y == 1 ? source.maxY - height : source.minY
         let x = open ? min(max(inset, fullX), bounds.width - inset - width) : source.minX
         let y = open ? min(max(4, fullY), max(4, bounds.height - 4 - height)) : source.minY
         let shape = RoundedRectangle(cornerRadius: open ? Radius.chromePanel : min(source.width, source.height) / 2, style: .continuous)
-        let alignment = Alignment(horizontal: anchor.x == 1 ? .trailing : .leading, vertical: anchor.y == 1 ? .bottom : .top)
+        let alignment = Alignment(horizontal: anchor.x == 1 ? .trailing : anchor.x == 0.5 ? .center : .leading, vertical: anchor.y == 1 ? .bottom : .top)
 
         ZStack(alignment: alignment) {
             Color.clear

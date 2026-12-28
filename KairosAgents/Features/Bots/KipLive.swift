@@ -108,6 +108,7 @@ final class KipLive {
             let fresh = try await client().kipCompanion()
             guard same(key) else { return }
             companion = fresh
+            KipPageModel.shared.heard(fresh)
             missing = false
             companionLoad = .loaded
         } catch {

@@ -131,7 +131,11 @@ struct ForgeTerminalScreen: View {
                     keySymbol("arrow.left", "Left") { Haptics.tap() }
                     keySymbol("arrow.right", "Right") { Haptics.tap() }
                     keySymbol("doc.on.clipboard", "Paste") {
-                        line += UIPasteboard.general.string ?? ""
+                        // Read away from the screen: another device's clipboard can take seconds to answer.
+                        Task {
+                            let words = await Task.detached { UIPasteboard.general.string }.value
+                            line += words ?? ""
+                        }
                     }
                     keySymbol("doc.on.doc", "Copy output") {
                         UIPasteboard.general.string = pane.output
