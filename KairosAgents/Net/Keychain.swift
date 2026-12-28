@@ -6,6 +6,13 @@ import Security
 nonisolated enum Keychain {
     private static let service = "app.kairos-agents.mobile.desktop"
 
+    #if DEBUG
+    /// The unsigned test build has no Keychain: with the tests' stand-in desktop ("-kDesk") the token stays in memory.
+    private static let standIn = UserDefaults.standard.string(forKey: "kDesk") != nil
+    nonisolated(unsafe) private static var held: [String: String] = [:]
+    private static let lock = NSLock()
+    #endif
+
     private static func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -16,6 +23,9 @@ nonisolated enum Keychain {
 
     @discardableResult
     static func save(_ value: String, account: String) -> Bool {
+        #if DEBUG
+        if standIn { return lock.withLock { held[account] = value; return true } }
+        #endif
         let data = Data(value.utf8)
         SecItemDelete(query(account) as CFDictionary)
         var item = query(account)
@@ -33,6 +43,9 @@ nonisolated enum Keychain {
     }
 
     static func lookup(account: String) -> Lookup {
+        #if DEBUG
+        if standIn { return lock.withLock { held[account].map { .found($0) } ?? .missing } }
+        #endif
         var item = query(account)
         item[kSecReturnData as String] = true
         item[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -46,6 +59,9 @@ nonisolated enum Keychain {
     }
 
     static func delete(account: String) {
+        #if DEBUG
+        if standIn { lock.withLock { held[account] = nil }; return }
+        #endif
         SecItemDelete(query(account) as CFDictionary)
     }
 }
