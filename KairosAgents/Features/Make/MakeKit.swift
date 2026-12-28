@@ -108,7 +108,7 @@ struct StatePill: View {
     private var color: Color {
         switch tone {
         case .ok: Palette.success
-        case .warn: Palette.goldText
+        case .warn: Palette.needsText
         case .error: Palette.danger
         case .muted: Palette.inkDim
         case .working: Palette.working

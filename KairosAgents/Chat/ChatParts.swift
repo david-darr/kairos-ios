@@ -145,6 +145,9 @@ struct MarkdownText: View {
             out[run.range].foregroundColor = Palette.goldText
             out[run.range].backgroundColor = Palette.surface2
         }
+        for run in out.runs where run.link != nil {
+            out[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.linkLine)
+        }
         return out
     }
 
@@ -427,9 +430,9 @@ struct RequestCard: View {
             HStack(spacing: 11) {
                 Image(systemName: request.kind == .question ? "questionmark.bubble" : (request.isCommand ? "terminal" : "checkmark.shield"))
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.goldText)
+                    .foregroundStyle(Palette.needsText)
                     .frame(width: 34, height: 34)
-                    .background(Palette.gold.opacity(0.2), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Palette.needs.opacity(0.2), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(request.title)
                         .font(KFont.ui(16.5, .semibold, relativeTo: .subheadline))
@@ -493,7 +496,7 @@ struct RequestCard: View {
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .kCard(radius: 14, raised: true)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.2))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.needs, lineWidth: 1.2))
         .animation(Motion.bouncy, value: sent)
         .onChange(of: request.id) { sent = false; refused = false; answers = [:]; wholeTarget = false }
     }
@@ -694,7 +697,7 @@ struct QueueStrip: View {
             HStack {
                 Text(paused ? "Queue paused · \(items.count) waiting" : "Queued · sends when the reply finishes")
                     .font(KFont.ui(12.5, .medium, relativeTo: .caption))
-                    .foregroundStyle(paused ? Palette.goldText : Palette.inkFaint)
+                    .foregroundStyle(paused ? Palette.needsText : Palette.inkFaint)
                 Spacer(minLength: 6)
                 if let sendNow, let first = items.first {
                     Button { sendNow(first) } label: {

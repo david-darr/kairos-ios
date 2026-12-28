@@ -153,7 +153,7 @@ struct DeskFilesFolderScreen: View {
     private func loaded(_ folder: DeskFilesFolder) -> some View {
         if folder.differs {
             HintLine(text: "Your desktop listed a different folder than the one asked for. The path above is the one it listed.",
-                     symbol: "exclamationmark.triangle", color: Palette.goldText)
+                     symbol: "exclamationmark.triangle", color: Palette.needsText)
         }
         if let parent = folder.parent, DeskFilesWire.pathOK(parent) {
             VStack(spacing: 0) {

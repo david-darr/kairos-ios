@@ -475,7 +475,7 @@ struct PinSheet: View {
                 if let note {
                     Text(note)
                         .font(KFont.ui(14.5, relativeTo: .subheadline))
-                        .foregroundStyle(triesLeft == 0 ? Palette.danger : Palette.goldText)
+                        .foregroundStyle(triesLeft == 0 ? Palette.danger : Palette.needsText)
                         .multilineTextAlignment(.center)
                         .transition(.opacity)
                 }

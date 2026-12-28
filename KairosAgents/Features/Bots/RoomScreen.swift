@@ -906,7 +906,7 @@ struct BotRoomLiveScreen: View {
             }
             if finding { findBar(matches: matches) }
             if live.trouble.contains(roomID) {
-                HintLine(text: "Your desktop is not answering. This room may be out of date.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: "Your desktop is not answering. This room may be out of date.", symbol: "exclamationmark.triangle", color: Palette.needsText)
                     .padding(.horizontal, 4)
             }
             if room.archivedAt != nil {
@@ -1151,7 +1151,7 @@ struct BotRoomLiveOutgoingBubble: View {
             if !files.isEmpty, live.takesFiles { SentMedia(files: files, load: live.fileData, open: open).opacity(0.7) }
             if !item.text.isEmpty || !live.takesFiles { UserLine(text: item.text.isEmpty ? BotRoomLiveStore.count(files) : item.text).opacity(0.7) }
             Text(words)
-                .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(problem ? Palette.goldText : Palette.inkFaint)
+                .font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(problem ? Palette.needsText : Palette.inkFaint)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
             buttons

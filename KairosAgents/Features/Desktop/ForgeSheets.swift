@@ -455,7 +455,7 @@ struct DeskForgeModelSheet: View {
                     .disabled(sending != nil)
                 }
                 if let problem {
-                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.needsText)
                 }
                 HintLine(text: changesSession
                     ? "Switching uses that connection's own default version and effort. Pick an exact version, set the effort or add a model in Kairos on your desktop."
@@ -523,7 +523,7 @@ struct DeskForgeAccessSheet: View {
                     if running { HintLine(text: "Stop the agent first to change the permission mode.") }
                 }
                 if let problem {
-                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.needsText)
                 }
                 HintLine(text: "Full access is given in Kairos on your desktop. This \(Device.noun) can only switch a session back to Supervised.")
                 QuietButton(title: "Close") { dismiss() }
@@ -571,7 +571,7 @@ struct DeskForgeRenameSheet: View {
                     .kCard(radius: 16)
                     .disabled(sending)
                 if let problem {
-                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.needsText)
                 }
                 GoldButton(title: sending ? "Saving..." : "Save") { save() }
                     .disabled(sending)
@@ -638,11 +638,11 @@ struct DeskForgeRunAppSheet: View {
                 }
                 if changed {
                     HintLine(text: "The command changed on your desktop. Close this and look again before you start it.",
-                             symbol: "exclamationmark.triangle", color: Palette.goldText)
+                             symbol: "exclamationmark.triangle", color: Palette.needsText)
                 } else if latest == nil {
                     HintLine(text: reading ? "Reading the saved command from your desktop."
                              : "The saved command could not be read from your desktop, so the app cannot be started from here right now.",
-                             symbol: reading ? "clock" : "exclamationmark.triangle", color: reading ? Palette.inkFaint : Palette.goldText)
+                             symbol: reading ? "clock" : "exclamationmark.triangle", color: reading ? Palette.inkFaint : Palette.needsText)
                 }
                 PillButton(title: "Start app", look: .filled, wide: true) {
                     guard matches else { return }
@@ -725,7 +725,7 @@ struct DeskForgeEndSheet: View {
                     }
                     .frame(minHeight: 60)
                 } else if let problem {
-                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: problem, symbol: "exclamationmark.triangle", color: Palette.needsText)
                     QuietButton(title: "Close") { dismiss() }
                 } else {
                     switch step {

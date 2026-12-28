@@ -976,7 +976,7 @@ struct DeskComputerScreen: View {
             }
         }
         if let note = live.note(owner) {
-            HintLine(text: note, symbol: "exclamationmark.triangle", color: Palette.goldText)
+            HintLine(text: note, symbol: "exclamationmark.triangle", color: Palette.needsText)
         }
     }
 }

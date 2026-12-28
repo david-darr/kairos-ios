@@ -500,7 +500,7 @@ struct RoutineRow: View {
             }
             if let needs = routine.needsYou {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.goldText)
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.needsText)
                     Text(needs).font(KFont.ui(14)).foregroundStyle(Palette.ink)
                     Spacer()
                     if !isLive {
@@ -772,7 +772,7 @@ struct RoutineEditorScreen: View {
         if tried && draft.instructions.trimmingCharacters(in: .whitespaces).isEmpty { problem("Say what the bot should do.") }
         runSection
         if let outcome {
-            HintLine(text: outcome, symbol: "exclamationmark.circle", color: Palette.goldText)
+            HintLine(text: outcome, symbol: "exclamationmark.circle", color: Palette.needsText)
                 .padding(.horizontal, 4)
         }
         if let conflict {
@@ -1294,7 +1294,7 @@ struct TriggerEditorScreen: View {
                 ToggleRow(title: "Run straight away", detail: "Start without waiting for a check.", isOn: $straightAway)
             }
             if straightAway {
-                HintLine(text: "Anyone with the address and secret can start this bot. Keep them private.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: "Anyone with the address and secret can start this bot. Keep them private.", symbol: "exclamationmark.triangle", color: Palette.needsText)
             }
             if triggerID != nil {
                 HStack(spacing: 10) {

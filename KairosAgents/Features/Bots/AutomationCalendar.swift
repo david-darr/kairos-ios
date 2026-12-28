@@ -493,7 +493,7 @@ struct AutomationDetailSheet: View {
                 } else {
                     if let trouble = current.needsYou {
                         HStack(spacing: 10) {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.goldText)
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.needsText)
                             Text(trouble).font(KFont.ui(15)).foregroundStyle(Palette.ink)
                             Spacer()
                             if desk.seenRunID(current) != nil {
@@ -622,7 +622,7 @@ struct AutomationDetailSheet: View {
                 .padding(.top, 30)
                 if let trouble = live.needsYou {
                     HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.goldText)
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.needsText)
                         Text(trouble).font(KFont.ui(15)).foregroundStyle(Palette.ink)
                         Spacer()
                         PillButton(title: "Fix", look: .filled) {
@@ -863,7 +863,7 @@ struct AutomationsScreen: View {
             let resets = window.resetAt.map { "resets \(clockText($0 / 60, $0 % 60))" } ?? (window.resets.prefix(1).lowercased() + window.resets.dropFirst())
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(Palette.goldText)
+                    Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(Palette.needsText)
                     Text("\(window.provider): \(window.percent)% used, \(resets)").font(KFont.ui(15, .semibold)).foregroundStyle(Palette.ink)
                 }
                 Text("These are due first.").font(KFont.ui(13.5)).foregroundStyle(Palette.inkDim)
@@ -905,7 +905,7 @@ struct AutomationsScreen: View {
             .prefix(3)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(Palette.goldText)
+                    Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(Palette.needsText)
                     Text("\(limit.name ?? "Usage limit"): \(used)% used, resets \(when)")
                         .font(KFont.ui(15, .semibold)).foregroundStyle(Palette.ink)
                 }

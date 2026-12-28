@@ -496,7 +496,7 @@ struct ModelHoldCard: View {
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surfaceRaised.opacity(0.5), in: shape)
-        .overlay(shape.strokeBorder(hold.state == "going" ? Palette.line : Palette.gold, lineWidth: 1))
+        .overlay(shape.strokeBorder(hold.state == "going" ? Palette.line : Palette.needs, lineWidth: 1))
         .disabled(busy)
         .opacity(busy ? 0.75 : 1)
         .animation(Motion.snappy, value: showing)

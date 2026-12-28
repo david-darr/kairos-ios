@@ -247,7 +247,7 @@ struct BotInboxSection: View {
                 Spacer()
                 Text("\(count)")
                     .font(KFont.ui(13, .medium, relativeTo: .caption))
-                    .foregroundStyle(text == "Needs you" ? Palette.goldText : Palette.inkFaint)
+                    .foregroundStyle(text == "Needs you" ? Palette.needsText : Palette.inkFaint)
                     .contentTransition(.numericText())
             } else {
                 Spacer()

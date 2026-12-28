@@ -722,7 +722,7 @@ struct StatusPill: View {
     private var color: Color {
         switch tone {
         case .ok: Palette.success
-        case .warn: Palette.goldText
+        case .warn: Palette.needsText
         case .bad: Palette.danger
         case .muted: Palette.inkFaint
         case .working: Palette.working

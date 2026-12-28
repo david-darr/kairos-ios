@@ -119,7 +119,7 @@ struct BotStatusLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            CalmDot(color: waiting ? Palette.gold : Palette.working, size: 6)
+            CalmDot(color: waiting ? Palette.needs : Palette.working, size: 6)
             Text(text).font(KFont.ui(14.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

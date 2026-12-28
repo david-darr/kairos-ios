@@ -1850,7 +1850,7 @@ struct EditorLiveBar: View {
                     }
                 }
                 if let text = live.unconfirmed ?? live.saveProblem ?? live.notice {
-                    HintLine(text: text, symbol: "info.circle", color: live.unconfirmed != nil || live.saveProblem != nil ? Palette.goldText : Palette.inkDim)
+                    HintLine(text: text, symbol: "info.circle", color: live.unconfirmed != nil || live.saveProblem != nil ? Palette.needsText : Palette.inkDim)
                 }
             }
             .padding(12)
@@ -2081,7 +2081,7 @@ struct EditorLiveRenderCard: View {
                 }
             }
             if let failure {
-                HintLine(text: failure, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: failure, symbol: "exclamationmark.circle", color: Palette.needsText)
             }
         }
     }
@@ -2411,7 +2411,7 @@ struct EditorLiveAskSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let error = run.error, !error.isEmpty {
-                HintLine(text: error, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: error, symbol: "exclamationmark.circle", color: Palette.needsText)
             }
             ForEach(Array(run.changes.prefix(8).enumerated()), id: \.offset) { _, change in
                 HintLine(text: change.words, symbol: "circle.fill")

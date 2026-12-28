@@ -2082,7 +2082,7 @@ struct MakeStudioChecklist: View {
                         ForEach(post.checklist) { line in
                             HStack {
                                 Image(systemName: line.who == .missing ? "exclamationmark.circle" : (line.who == .you ? "hand.point.up.left" : "checkmark.circle.fill"))
-                                    .foregroundStyle(line.who == .missing ? Palette.danger : (line.who == .you ? Palette.goldText : Palette.success))
+                                    .foregroundStyle(line.who == .missing ? Palette.danger : (line.who == .you ? Palette.needsText : Palette.success))
                                 Text(line.text).font(KFont.ui(15)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 Text(line.who.rawValue).font(KFont.ui(12.5, relativeTo: .caption)).foregroundStyle(Palette.inkFaint)

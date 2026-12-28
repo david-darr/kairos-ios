@@ -179,7 +179,7 @@ struct BotSkillAskCard: View {
                 Spacer()
                 Text(ChatFormat.listTime(row.at.map { Date(timeIntervalSince1970: $0) }))
                     .font(KFont.ui(12.5, relativeTo: .caption))
-                    .foregroundStyle(waiting ? Palette.goldText : Palette.inkFaint)
+                    .foregroundStyle(waiting ? Palette.needsText : Palette.inkFaint)
             }
             Text(row.subject ?? "Share /\(skill?.name ?? "") with every bot?")
                 .font(KFont.ui(17, .medium)).foregroundStyle(Palette.ink)
@@ -602,7 +602,7 @@ struct LearningOfferCard: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(state == "on" ? Palette.success : state == "failed" ? Palette.danger : Palette.goldText)
+                    .foregroundStyle(state == "on" ? Palette.success : state == "failed" ? Palette.danger : Palette.needsText)
                     .frame(width: 20)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {

@@ -619,7 +619,7 @@ struct ChatDetailsSheet: View {
                     if let percent = details.percent {
                         Text("\(Int(percent.rounded()))%")
                             .font(KFont.ui(15, .medium, relativeTo: .subheadline))
-                            .foregroundStyle(percent >= 90 ? Palette.danger : (percent >= 70 ? Palette.goldText : Palette.inkDim))
+                            .foregroundStyle(percent >= 90 ? Palette.danger : (percent >= 70 ? Palette.needsText : Palette.inkDim))
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }

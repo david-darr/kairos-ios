@@ -255,7 +255,8 @@ struct CallOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var look: CallOrbLook { CallOrbLook.current(scheme) }
-    private let gold = Color(hex: 0xE2B154)
+    @Environment(\.inkLook) private var inkLook
+    private var gold: Color { Color(hex: inkLook ? 0xEFE9DB : 0xE2B154) }
 
     /// The glow's strength: strongest while speaking (and with the voice), small while listening or working, none muted.
     private var glow: Double {

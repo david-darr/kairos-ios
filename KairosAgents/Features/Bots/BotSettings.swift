@@ -696,7 +696,7 @@ struct DeliverySettings: View {
                 channel("Text message", false)
             }
             if binding.wrappedValue.reportTo == "Text message" {
-                HintLine(text: "Text message is not connected yet, so reports stay in the app.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: "Text message is not connected yet, so reports stay in the app.", symbol: "exclamationmark.triangle", color: Palette.needsText)
             }
         }
     }
@@ -1814,7 +1814,7 @@ private struct BotSetInstructionsScreen: View {
             }
             if let form, agent != nil, soul != nil {
                 if handEdited {
-                    HintLine(text: "The instructions file was edited by hand on your desktop, so nothing here can be saved. Keep or discard that edit in Kairos on your desktop first.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: "The instructions file was edited by hand on your desktop, so nothing here can be saved. Keep or discard that edit in Kairos on your desktop first.", symbol: "exclamationmark.triangle", color: Palette.needsText)
                         .padding(14)
                         .kCard(radius: Radius.card)
                 }
@@ -1825,7 +1825,7 @@ private struct BotSetInstructionsScreen: View {
                 }
                 let clashed = form.clashed.intersection(edited)
                 if !clashed.isEmpty {
-                    HintLine(text: "Your desktop changed \(Self.list(clashed)) while you were editing. Your text is kept here; saving puts it in place of your desktop's.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: "Your desktop changed \(Self.list(clashed)) while you were editing. Your text is kept here; saving puts it in place of your desktop's.", symbol: "exclamationmark.triangle", color: Palette.needsText)
                 }
                 GoldButton(title: saving ? "Saving" : "Save instructions") { save() }
                     .disabled(edited.isEmpty || saving || handEdited || tooLong || live.busy.contains(botID))

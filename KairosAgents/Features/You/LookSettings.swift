@@ -189,7 +189,7 @@ struct LookScreen: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The look").padding(.leading, 6)
-                GlassSwitch(items: AppLook.allCases, selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
+                GlassSwitch(items: AppLook.offered(now: app.appearance), selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
                 Text("Kairos is deep brown with cream ink. Parchment is light with bistre ink. Night is black and grey.")
                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 8)
             }

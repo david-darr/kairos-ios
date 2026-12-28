@@ -1661,7 +1661,7 @@ struct DeskForgeApprovalCard: View {
                 if let request = approval.request {
                     DeskForgeRequestText(request: request)
                     if let note = approval.note {
-                        HintLine(text: note, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                        HintLine(text: note, symbol: "exclamationmark.triangle", color: Palette.needsText)
                     }
                     let allow = DeskForgeLive.onceChoice(request, allow: true)
                     let deny = DeskForgeLive.onceChoice(request, allow: false)

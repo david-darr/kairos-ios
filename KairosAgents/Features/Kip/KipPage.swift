@@ -105,7 +105,7 @@ struct KipWordsView: View {
         VStack(alignment: beside ? .leading : .center, spacing: 3) {
             Text(words.line)
                 .font(KFont.ui(14, relativeTo: .footnote))
-                .foregroundStyle(words.amber ? Palette.goldText : Palette.inkDim)
+                .foregroundStyle(words.amber ? Palette.needsText : Palette.inkDim)
                 .contentTransition(.numericText())
             if !words.words.isEmpty {
                 Text(words.words)

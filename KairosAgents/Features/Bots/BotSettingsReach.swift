@@ -989,7 +989,7 @@ struct BotKnowConnectionsPage: View {
     private func stateColor(_ state: String?) -> Color {
         switch state ?? "" {
         case "connected": Palette.success
-        case "expired", "pending": Palette.goldText
+        case "expired", "pending": Palette.needsText
         case "failed": Palette.danger
         default: Palette.inkFaint
         }
@@ -1376,7 +1376,7 @@ struct BotKnowConversationsPage: View {
                 }
                 ToggleRow(title: "Show archived", isOn: $showArchived).kCard(radius: Radius.card)
                 if live.failed("agent|\(botID)") {
-                    HintLine(text: "Its folders could not be read, so every conversation shows outside folders here.", symbol: "exclamationmark.circle", color: Palette.goldText)
+                    HintLine(text: "Its folders could not be read, so every conversation shows outside folders here.", symbol: "exclamationmark.circle", color: Palette.needsText)
                         .padding(.horizontal, 4)
                 }
                 if let left = live.skipped[key], left > 0 {
