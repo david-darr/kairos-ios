@@ -24,9 +24,10 @@ private struct KipAside<Content: View>: View {
                 }
                 if !small {
                     ViewThatFits(in: .horizontal) {
-                        row(spacing: 18).fixedSize()
-                        ScrollView(.horizontal) { row(spacing: 18) }.scrollIndicators(.hidden)
+                        row.fixedSize()
+                        ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
                     }
+                    .padding(.horizontal, -9)
                     .padding(.top, 12)
                     content.padding(.top, 8)
                 }
@@ -39,14 +40,15 @@ private struct KipAside<Content: View>: View {
         .scrollIndicators(.hidden)
     }
 
-    private func row(spacing: CGFloat) -> some View {
-        HStack(spacing: spacing) {
+    private var row: some View {
+        HStack(spacing: 0) {
             ForEach(tabs, id: \.self) { one in
                 Button { Haptics.select(); withAnimation(Motion.gentle) { tab = one } } label: {
                     Text(one)
                         .font(KFont.ui(15, one == tab ? .semibold : .regular, relativeTo: .subheadline))
                         .foregroundStyle(one == tab ? Palette.ink : Palette.inkDim)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

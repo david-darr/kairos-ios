@@ -176,6 +176,16 @@ struct KipThingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if case .bot(let id) = thing {
+                let bot = ChatStore.shared.botChat(id).bot
+                HStack(spacing: 10) {
+                    BotFace(bot: bot, size: 30).accessibilityHidden(true)
+                    Text(bot.name).font(KFont.display(26, relativeTo: .title2)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            }
             if thing == .calendar { KipDays(day: $day).padding(.horizontal, 14).padding(.bottom, 6) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -228,7 +238,7 @@ struct KipThingView: View {
     }
 }
 
-/// Seven days in a row, from Monday of the week that is shown; a swipe changes the week.
+/// The seven days of the week that is shown, from the day weeks begin where the person lives; a swipe changes the week.
 private struct KipDays: View {
     @Binding var day: Date
 

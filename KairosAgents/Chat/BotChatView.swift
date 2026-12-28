@@ -168,12 +168,12 @@ private struct BotChatScreen: View {
         .task { await chat.load() }
         .opensSafely("bot|" + chat.botID)
         .task {
-            if isTable { await readTable() }
             // What this desktop's Kip page is made of: the next opening follows it.
             if bot.isKip, !chat.isSample { await KipLive.shared.loadCompanion() }
             // His page opens on Today at once, instead of changing to it under the face.
             if bot.isKip { await KipTodayModel.shared.load(sample: chat.isSample) }
         }
+        .task(id: isTable) { if isTable { await readTable() } }
         .readsWhileOpen(chat)
         .onChange(of: dictation.phase) {
             if case .failed(let reason) = dictation.phase {
@@ -382,6 +382,8 @@ private struct BotChatScreen: View {
         case "mail": thing = .mail
         case "task": thing = .task("1")
         case "bot": thing = store.bots.first { !$0.isKip && $0.members.isEmpty }.map { .bot($0.id) }
+        case "call": Task { try? await Task.sleep(for: .seconds(1)); startCall() }
+        case "call-calendar": thing = .calendar; Task { try? await Task.sleep(for: .seconds(1)); startCall() }
         case "sections": Task { try? await Task.sleep(for: .seconds(1)); popups.open = .sections }
         default: break
         }

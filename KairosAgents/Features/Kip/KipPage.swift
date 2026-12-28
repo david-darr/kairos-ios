@@ -210,7 +210,7 @@ struct KipOverview: View {
         GeometryReader { geometry in
             let room = geometry.size
             // The table is 78 percent of its picture, so the picture may be a little wider than the screen.
-            let wide = small ? min(room.width * 0.56, 230) : min(room.width * 1.02, 430, max(220, (room.height - 150) / KipScene.ratio))
+            let wide = small ? min(room.width * 0.5, 200) : min(room.width * 1.02, 430, max(220, (room.height - 150) / KipScene.ratio))
             ScrollView {
                 VStack(spacing: small ? 4 : 2) {
                     KipTable(bot: bot, mood: words.mood, seats: small ? [] : Self.seats(bot: guest), lit: small ? nil : lit, amber: words.amber, face: face, press: seat)
@@ -282,12 +282,13 @@ struct KipSheet<Content: View>: View {
                 .accessibilityAction(named: "Close", close)
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous)
                 .fill(Palette.surfaceSolid)
+                // It goes on under the prompt bar.
                 .ignoresSafeArea(edges: .bottom)
         }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))
         .padding(.top, top)
         .accessibilityAction(.escape, close)
         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))

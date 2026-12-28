@@ -302,6 +302,11 @@ final class SampleBackend: ChatBackend {
                     ])])]
         }
         #if DEBUG
+        // Kip asks for a yes on his page (Features/Kip).
+        if botID == "kip", UserDefaults.standard.bool(forKey: "kKipAsk") {
+            thread.requests = [PendingRequest(id: "sample-kip-ask", kind: .approval, channel: .sample, title: "Send this mail to Sam Lee?", detail: "Yes, Saturday at ten works. I will bring the spare tubes.", target: nil,
+                                              choices: [.init(id: "deny", label: "Deny", allows: false), .init(id: "allow", label: "Allow once", allows: true)])]
+        }
         // A step the desktop holds, for the pictures and the tap checks.
         if botID == "quill", UserDefaults.standard.bool(forKey: "kHeldStep") {
             thread.requests = [(try? KJSON.decode(BotCardDTO.self, from: Self.heldStep)).flatMap(TranscriptParsing.request(card:))].compactMap { $0 }

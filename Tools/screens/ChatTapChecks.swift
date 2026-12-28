@@ -2470,6 +2470,18 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(rule("changed on your computer"), within: 5))
     }
 
+    /// What Kip asks stands on his page too, and is answered there.
+    @MainActor
+    func testKipAsks() {
+        open("-kScreen", "bot", "-kKipTable", "YES", "-kKipAsk", "YES")
+        XCTAssertTrue(connectorWords("Waiting for your yes").waitForExistence(timeout: 25), "His words do not say that he waits")
+        XCTAssertTrue(app.buttons["Deny"].firstMatch.exists && app.buttons["Allow once"].firstMatch.exists, "No buttons on his page")
+        sleep(1)
+        app.buttons["Deny"].firstMatch.tap()
+        XCTAssertTrue(gone(connectorWords("Waiting for your yes"), within: 8), "He still waits after the answer")
+        XCTAssertFalse(app.buttons["Allow once"].exists, "The card stayed")
+    }
+
     /// A call is a state of his page: its keys stand on it, and in Chat it is the strip. (Last: iOS asks for the microphone.)
     @MainActor
     func testKipPageCall() {

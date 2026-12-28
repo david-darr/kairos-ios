@@ -20,3 +20,6 @@ settings -kScreen bot -kKipTable YES -kKipSettings root -kAppearance night
 settings-rules -kScreen bot -kKipTable YES -kKipSettings rules -kAppearance night
 settings-safety-light -kScreen bot -kKipTable YES -kKipSettings Safety -kAppearance light
 settings-notices -kScreen bot -kKipTable YES -kKipSettings Notices -kAppearance night
+ask -kScreen bot -kKipTable YES -kKipAsk YES -kAppearance night
+call -kScreen bot -kKipTable YES -kKipThing call -kAppearance night -kWait 9
+call-calendar -kScreen bot -kKipTable YES -kKipThing call-calendar -kAppearance night -kWait 9
