@@ -16,4 +16,7 @@ inklight-room -kScreen room -kAppearance inkLight
 inklight-bots -kScreen allbots -kAppearance inkLight
 inklight-look -kDebugView you.look -kAppearance inkLight
 ink-call -kScreen call -kAppearance ink
+inklight-call -kScreen call -kAppearance inkLight
+ink-inbox -kDebugView bots.inbox -kAppearance ink
+inklight-inbox -kDebugView bots.inbox -kAppearance inkLight
 inklight-newchat -kScreen newchat -kAppearance inkLight

@@ -567,7 +567,7 @@ struct HomeView: View {
 
     private var needsPill: some View {
         HStack(spacing: 10) {
-            Circle().fill(Palette.gold).frame(width: 8, height: 8)
+            Circle().fill(Palette.needs).frame(width: 8, height: 8)
             Text(HomeFaceWords.needYou(needsYou))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
@@ -653,7 +653,7 @@ struct HomeView: View {
     private var otherGlances: some View {
         if !regular && !store.isSample && needsYou > 0 {
             HStack(spacing: 7) {
-                Circle().fill(Palette.gold).frame(width: 8, height: 8)
+                Circle().fill(Palette.needs).frame(width: 8, height: 8)
                 Text(HomeFaceWords.needYou(needsYou)).foregroundStyle(Palette.ink)
             }
             .glancePill()

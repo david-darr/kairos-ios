@@ -33,11 +33,11 @@ nonisolated enum CallBPrefs {
 
 // MARK: The orb
 
-/// The three looks of the orb: gold in Kairos brown and Parchment, silver in Night.
+/// The three looks of the orb: gold in Kairos brown and Parchment, silver in Night and in Ink.
 nonisolated enum CallOrbLook: String, Hashable, Sendable {
     case brown, parchment, silver
 
-    static func current(_ scheme: ColorScheme) -> CallOrbLook { scheme == .dark ? .brown : .parchment }
+    static func current(_ scheme: ColorScheme, ink: Bool) -> CallOrbLook { ink ? .silver : scheme == .dark ? .brown : .parchment }
 
     struct Colors {
         let sky: [UInt32]; let bloom: UInt32; let hillFar: UInt32; let hillNear: UInt32
@@ -254,7 +254,7 @@ struct CallOrb: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var look: CallOrbLook { CallOrbLook.current(scheme) }
+    private var look: CallOrbLook { CallOrbLook.current(scheme, ink: inkLook) }
     @Environment(\.inkLook) private var inkLook
     private var gold: Color { Color(hex: inkLook ? 0xEFE9DB : 0xE2B154) }
 
@@ -661,9 +661,10 @@ private struct CallOrbFace: View {
     let size: CGFloat
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.inkLook) private var inkLook
 
     var body: some View {
-        let look = CallOrbLook.current(scheme)
+        let look = CallOrbLook.current(scheme, ink: inkLook)
         ZStack {
             if let art = CallOrbArt.image(look, size: size, scale: displayScale) { Image(uiImage: art) }
             CallOrbEyes(state: .listening, color: Color(hex: look.colors.eye), size: size)

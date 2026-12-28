@@ -271,7 +271,7 @@ struct NeedsCardView: View {
                 Text(store.bot(card.botID).name).font(KFont.ui(15.5, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
                     + Text(" " + kindLabel).font(KFont.ui(15.5, relativeTo: .subheadline)).foregroundStyle(Palette.inkDim)
                 Spacer()
-                Text(card.age).font(KFont.ui(13, relativeTo: .caption)).foregroundStyle(card.settled == nil ? Palette.goldText : Palette.inkFaint)
+                Text(card.age).font(KFont.ui(13, relativeTo: .caption)).foregroundStyle(card.settled == nil ? Palette.needsText : Palette.inkFaint)
             }
 
             switch card.kind {
@@ -291,7 +291,7 @@ struct NeedsCardView: View {
         .kCard(radius: Radius.group, raised: card.settled == nil)
         .overlay {
             if card.settled == nil {
-                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.gold.opacity(0.85), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.needs.opacity(0.85), lineWidth: 1)
             }
         }
     }
@@ -885,7 +885,7 @@ struct InboxRowCard: View {
         .kCard(radius: Radius.group, raised: settled == nil)
         .overlay {
             if settled == nil {
-                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.gold.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(Palette.needs.opacity(0.35), lineWidth: 1)
             }
         }
         .animation(Motion.snappy, value: replying)
