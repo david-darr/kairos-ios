@@ -100,6 +100,8 @@ final class CallCenter {
     /// The Chats session on screen now (ModelChatView sets it), so a minimised Chats call shows as the call bar in its
     /// own chat and as the floating capsule everywhere else (Call B).
     var chatOnScreen: String?
+    /// The bot whose page is in front and shows its own call (Kip's page as the round table): no pill over it.
+    var kipPage: String?
 
     /// Call B's + menu asked its chat to add a photo, a picture from the camera or a file: the call minimises to that
     /// chat, which opens the picker (ModelChatView) and clears this.
@@ -108,10 +110,10 @@ final class CallCenter {
     var attachRequest: AttachRequest?
 
     /// Where a minimised call shows. A bot call keeps today's pill at the top.
-    enum MinimizedPlace: Equatable { case none, topPill, ownChatBar, capsule }
+    enum MinimizedPlace: Equatable { case none, topPill, ownChatBar, capsule, ownPage }
     var minimizedPlace: MinimizedPlace {
         guard minimized, let session else { return .none }
-        guard session.chatCall else { return .topPill }
+        guard session.chatCall else { return session.room == nil && session.bot.id == kipPage ? .ownPage : .topPill }
         return session.chatID != nil && session.chatID == chatOnScreen ? .ownChatBar : .capsule
     }
 

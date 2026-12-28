@@ -2451,6 +2451,47 @@ extension ChatTapChecks {
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: height)))
     }
 
+    /// The phone makes a rule stricter by itself. More freedom shows the card for the computer, and nothing changes.
+    @MainActor
+    func testKipSettingsStricterOnly() {
+        open("-kScreen", "bot", "-kKipTable", "YES", "-kKipSettings", "rules")
+        func rule(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        XCTAssertTrue(rule("Browse the web").waitForExistence(timeout: 25))
+        sleep(1)
+        XCTAssertTrue(rule("Browse the web, Auto").exists && rule("Spend money, Never").exists, "The rules are not shown")
+        rule("Browse the web").tap()
+        app.buttons["Ask"].firstMatch.tap()
+        XCTAssertTrue(rule("Browse the web, Ask").waitForExistence(timeout: 5), "A stricter choice was not taken")
+        rule("Spend money").tap()
+        app.buttons["Auto"].firstMatch.tap()
+        XCTAssertTrue(rule("changed on your computer").waitForExistence(timeout: 5), "It does not send the person to the computer")
+        XCTAssertTrue(rule("Spend money, Never").exists, "The phone gave Kip more")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(gone(rule("changed on your computer"), within: 5))
+    }
+
+    /// A call is a state of his page: its keys stand on it, and in Chat it is the strip. (Last: iOS asks for the microphone.)
+    @MainActor
+    func testKipPageCall() {
+        open("-kScreen", "bot", "-kKipTable", "YES")
+        XCTAssertTrue(app.buttons["Call Kip"].waitForExistence(timeout: 25))
+        sleep(1)
+        app.buttons["Call Kip"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 6) { allow.tap() }
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 10), "No call on the page")
+        XCTAssertTrue(app.buttons["Captions"].exists && kipName("Overview").exists, "The call left the page")
+        app.buttons["Mute"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unmute"].waitForExistence(timeout: 5))
+        XCTAssertTrue(connectorWords("You are muted").waitForExistence(timeout: 5), "Muted is not said")
+        kipName("Overview").tap()
+        sleep(1)
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Back to the call with Kip"].waitForExistence(timeout: 5), "In Chat the call is not shown")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(app.buttons["End call"], within: 5), "The call did not end")
+    }
+
     /// An older desktop says nothing about the new page: Kip's chat is as it was.
     @MainActor
     func testKipOlderDesktop() {

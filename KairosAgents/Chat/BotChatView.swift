@@ -86,6 +86,7 @@ private struct BotChatScreen: View {
     @State private var settings = false
     @State private var settingsPage = KipSettingsPage.root
     @State private var usage: Double?
+    @AppStorage(CallBPrefs.captionsKey) private var captions = true
 
     private enum AfterDrawer { case open(ChatFile), connectorsSettings }
 
@@ -93,6 +94,9 @@ private struct BotChatScreen: View {
     private var store: ChatStore { ChatStore.shared }
     /// This is Kip's page as the round table. Any other bot, and Kip on a desktop without it, keep the chat as it is.
     private var isTable: Bool { table == true }
+    private var call: KipCall { KipCall(bot: bot) }
+    /// The call's keys stand on the page itself; anywhere else on it the call is a strip.
+    private var callKeys: Bool { isTable && call.isOn && section != .chat && thing == nil && !settings }
     /// The chat the prompt bar writes to: this one, or the bot's that is open in the sheet.
     private var writer: BotChatState {
         if isTable, section != .chat, !settings, case .bot(let id) = thing { return store.botChat(id) }
@@ -120,6 +124,10 @@ private struct BotChatScreen: View {
             }
         }
         .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
+        // This page shows its own call, so the app's pill stays away while it is in front.
+        .onChange(of: isTable && page == nil, initial: true) { if isTable { CallCenter.shared.kipPage = page == nil ? bot.id : nil } }
+        .onAppear { if isTable, page == nil { CallCenter.shared.kipPage = bot.id } }
+        .onDisappear { if isTable, CallCenter.shared.kipPage == bot.id { CallCenter.shared.kipPage = nil } }
         .fullScreenCover(item: $page) { opening in
             BotPanelView(bot: bot, tab: opening.tab, route: opening.route, flight: opening.flight)
                 .environment(router)
@@ -250,7 +258,11 @@ private struct BotChatScreen: View {
                             .id(thing)
                     }
                 }
-                if !chat.requests.isEmpty || chat.hold != nil { asks(room) }
+                if let approver = call.approver {
+                    CallApprovalPanel(approver: approver, answer: { request, choice, failed in CallSession.answer(request, choice, session: CallCenter.shared.session, failed: failed) })
+                } else if !chat.requests.isEmpty || chat.hold != nil {
+                    asks(room)
+                }
             }
         }
     }
@@ -278,6 +290,7 @@ private struct BotChatScreen: View {
     }
 
     private var tableWords: KipSaying {
+        if call.isOn, chat.requests.isEmpty { return call.words(captions: captions) }
         let turn = chat.turn, asked = chat.requests.first, last = chat.transcript.last
         return KipSaying.of(.init(name: bot.name, away: chat.isAway, enabled: bot.status != .offline, working: chat.isBusy, waiting: asked != nil,
                                  ask: asked?.title ?? "", said: turn?.text ?? "", step: turn?.steps.last { !$0.done }?.text ?? "",
@@ -296,7 +309,7 @@ private struct BotChatScreen: View {
     @ViewBuilder
     private func tableSection(small: Bool) -> some View {
         // Once a second while he works, for the seconds in his line; else only when something changes.
-        TimelineView(.animation(minimumInterval: 1, paused: !chat.isBusy)) { _ in
+        TimelineView(.animation(minimumInterval: 1, paused: !chat.isBusy && !call.isOn)) { _ in
             let words = tableWords, model = KipPageModel.shared
             let face: (CGRect) -> Void = { frame in
                 faceFrame = frame
@@ -646,6 +659,8 @@ private struct BotChatScreen: View {
                 .chatPopupSource(.header)
             }
             }
+            // With a sheet open, or on another section, the call is a strip under the header.
+            if isTable, !callKeys, let session = call.session { CallPill(session: session) { showCall = true } }
             if finding {
                 FindBar(query: $findQuery, position: findMatches.isEmpty ? 0 : findAt + 1, count: findMatches.count,
                         previous: { if !findMatches.isEmpty { findAt = (findAt - 1 + findMatches.count) % findMatches.count } },
@@ -824,6 +839,7 @@ private struct BotChatScreen: View {
     @ViewBuilder
     private var bottom: some View {
         VStack(spacing: 8) {
+            if callKeys { KipCallKeys().transition(.opacity) }
             if !writer.queue.isEmpty {
                 QueueStrip(
                     items: writer.queue, paused: writer.queuePaused,
@@ -861,7 +877,7 @@ private struct BotChatScreen: View {
             hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: writer.turn?.stopping == true,
             sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (writer.isBusy ? "Add to the queue" : "Send"),
             modelName: modelName, modelEffort: modelEffort, modelLogo: modelLogo,
-            canCall: true, callLabel: "Call \(writer.bot.name)", inCall: false, boxID: writer === chat ? "kairos-bot-composer" : "kairos-bot-composer-" + writer.botID,
+            canCall: !(isTable && call.isOn), callLabel: "Call \(writer.bot.name)", inCall: false, boxID: writer === chat ? "kairos-bot-composer" : "kairos-bot-composer-" + writer.botID,
             tray: {
                 if !writer.tray.isEmpty {
                     StagedStrip(items: writer.staged, preparing: writer.tray.preparing,
@@ -873,7 +889,7 @@ private struct BotChatScreen: View {
             onPlus: { Haptics.thud(); popups.open = .plus },
             onModel: { Haptics.tap(); if writer.phase == .loaded { showModel = true } },
             onMic: { Haptics.tap(); Task { await dictation.start() } },
-            onCall: { Haptics.tap(); showCall = true },
+            onCall: startCall,
             onSend: send,
             onStop: stop)
         .animation(Motion.snappy, value: writer.staged.isEmpty)
@@ -899,6 +915,15 @@ private struct BotChatScreen: View {
         return model.effort.map(ChatSettings.effortWord)
     }
 
+    /// On Kip's page as the round table the call is a state of the page; else, and for a bot in its sheet, the call screen.
+    private func startCall() {
+        Haptics.tap()
+        guard isTable, writer === chat else { return showCall = true }
+        typing = false
+        CallCenter.shared.kipPage = bot.id
+        CallCenter.shared.startCall(with: bot, present: false, chatID: chat.isSample ? nil : chat.threadID)
+    }
+
     private func send() {
         let text = writer.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !writer.tray.isEmpty else {
@@ -908,6 +933,11 @@ private struct BotChatScreen: View {
         Haptics.tap()
         selection.range = nil
         writer.draft = ""
+        // Words typed in a call go into it, as on the call screen. A file goes to the conversation.
+        if isTable, writer === chat, call.isLive, chat.tray.isEmpty {
+            Task { if await !CallSession.shared.type(text), chat.draft.isEmpty { chat.draft = text } }
+            return
+        }
         withAnimation(Motion.bouncy) { writer.send(text) }
     }
 

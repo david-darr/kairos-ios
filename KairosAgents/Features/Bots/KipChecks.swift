@@ -168,6 +168,15 @@ enum KipChecks {
                 try expect(KipSaying.short(String(repeating: "a", count: 130), "x") == "x" && KipSaying.short("Done. ...", "") == "Done.", "a long or empty sentence")
                 return "each state says the desktop's words; a question goes before the rest"
             }),
+            ("page.call", {
+                let listens = KipCall.words(.listens, clock: "3:18", caption: nil, isYou: false)
+                let you = KipCall.words(.listens, clock: "3:18", caption: "Move the review to Friday.", isYou: true)
+                let muted = KipCall.words(.muted, clock: "0:07", caption: "Earlier words.", isYou: false)
+                try expect(listens.line == "Call · 3:18" && listens.words == "I am listening." && listens.mood == .listening, listens.line)
+                try expect(you.words == "Move the review to Friday." && you.mood == .you, you.words)
+                try expect(muted.line == "You are muted · 0:07" && muted.mood == .muted && !muted.words.contains("Earlier"), muted.words)
+                return "the call's clock and words, and muted says so"
+            }),
             ("page.seats", {
                 for (tool, seat) in [("calendar_create", "calendar"), ("mcp__mail__send", "mail"), ("WebFetch", "browser"), ("vault_search", "vault"), ("Read", "files")] {
                     try expect(KipSaying.seat(ofTool: tool) == seat, "\(tool): \(KipSaying.seat(ofTool: tool) ?? "none")")

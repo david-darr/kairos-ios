@@ -450,6 +450,11 @@ enum CallChecks {
                 calls.startCall(with: SampleData.kip, present: false)
                 calls.screenVisible = false; calls.showingCall = false
                 try expect(calls.minimizedPlace == .topPill, "a bot call no longer uses its pill")
+                calls.kipPage = "someone-else"
+                try expect(calls.minimizedPlace == .topPill, "another page hides the call")
+                calls.kipPage = SampleData.kip.id
+                try expect(calls.minimizedPlace == .ownPage, "Kip's own page shows its call twice")
+                calls.kipPage = nil
                 calls.endCall()
                 _ = await waitUntil { calls.session == nil }
                 calls.endFromCall(failure: nil); calls.clearFailure(); calls.showingCall = false
