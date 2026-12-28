@@ -29,6 +29,8 @@ def serve(port, name):
             if length:
                 self.rfile.read(length)
             path = self.path if self.command == "GET" else f"{self.command} {self.path}"
+            if path == "/api/chat/live/events":
+                return self.live()
             found = known.get(path, known.get(path.split("?")[0]))
             status, body = (404, {"detail": "Not Found"}) if found is None else (found, {"detail": "Not Found"}) if isinstance(found, int) else (200, found)
             LOG.write(f"{name} {status} {path}{'' if found is not None else '  (not recorded)'}\n")
@@ -38,6 +40,23 @@ def serve(port, name):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def live(self):
+            """The live stream: nothing is running, and nothing happens."""
+            LOG.write(f"{name} 200 {self.path}\n")
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                self.wfile.write(b'data: {"type": "snapshot", "runs": {}}\n\n')
+                while True:
+                    self.wfile.flush()
+                    time.sleep(5)
+                    self.wfile.write(b": keepalive\n\n")
+            except OSError:
+                pass
 
         do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = reply
 

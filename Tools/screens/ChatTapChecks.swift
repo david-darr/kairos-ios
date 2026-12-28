@@ -2485,6 +2485,8 @@ extension ChatTapChecks {
                 XCTAssertFalse(words(bad).exists && words(bad).isHittable, "\(place) says: \(words(bad).label)")
             }
         }
+        // A new pairing asks for notifications first.
+        if app.buttons["Not now"].waitForExistence(timeout: 30) { app.buttons["Not now"].tap() }
         XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 45), "The first opening is not the new page")
         XCTAssertTrue(words("Plan the ride").waitForExistence(timeout: 10), "What needs the person is missing")
         healthy("Overview")

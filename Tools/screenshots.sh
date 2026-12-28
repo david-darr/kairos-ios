@@ -207,6 +207,8 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
       grep -q "Executed 1 test" "$OUT/$FILE.log" || LOST=$((LOST + 1))
       echo "| $FILE | **failed** | $(grep -m1 'error: -\[' "$OUT/$FILE.log" | sed 's/.*\] : //' | tr '|' '/' | cut -c1-200 || true) |" >> "$SUMMARY"
     fi
+    # It paired with the stand-in desktop: the next check starts with a new app.
+    case "$name" in testDesk*) xcrun simctl uninstall "$UDID" app.kairos-agents.mobile || true ;; esac
     # The numbers a check took down, such as memory.
     grep -h '^MEASURED' "$OUT/$FILE.log" || true
     kill "$WATCH" 2>/dev/null || true
