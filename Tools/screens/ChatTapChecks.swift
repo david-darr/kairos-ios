@@ -2484,20 +2484,40 @@ extension ChatTapChecks {
             for bad in ["went wrong", "Try again", "did not answer", "could not be read", "Not Found"] {
                 XCTAssertFalse(words(bad).exists && words(bad).isHittable, "\(place) says: \(words(bad).label)")
             }
+            XCTAssertTrue(gone(app.activityIndicators.firstMatch, within: 5), "\(place) is still loading")
         }
         // A new pairing asks for notifications first.
         if app.buttons["Not now"].waitForExistence(timeout: 30) { app.buttons["Not now"].tap() }
         XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 45), "The first opening is not the new page")
         XCTAssertTrue(words("Plan the ride").waitForExistence(timeout: 10), "What needs the person is missing")
         healthy("Overview")
-        for (section, sure) in [("Memory", "All of his memory"), ("Connections", "Kairos Calendar"), ("Activity", "All of his activity"), ("Chat", "Message")] {
+        let edge = app.windows.firstMatch.frame.width
+        // Every sign on the table opens what this desktop has.
+        let half = app.descendants(matching: .any)["Open sheet, half"].firstMatch
+        for (sign, sure) in [("Calendar", "Nothing on this day"), ("Mail", "has not been read yet"), ("Tasks", "No automations yet"), ("Files", "No files yet"), ("Vault", "Active Priorities")] {
+            app.buttons["Open " + sign].firstMatch.tap()
+            XCTAssertTrue(half.waitForExistence(timeout: 5), "\(sign) did not open")
+            XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(sign) has no '\(sure)'")
+            healthy(sign)
+            drag(half, by: 700)
+            XCTAssertTrue(gone(half, within: 5), "\(sign) did not close")
+            sleep(1)
+        }
+        let row = words("Plan the ride").frame
+        XCTAssertEqual(row.minX, edge - row.maxX, accuracy: 3, "The list has not the same edge on both sides")
+        let tabs = ["Memory": ["People", "Projects", "How you work"], "Connections": ["Devices", "Models", "What Kip may do"], "Activity": ["Running now", "Automations", "Usage"]]
+        for (section, sure) in [("Memory", "Nothing here yet."), ("Connections", "Kairos Calendar"), ("Activity", "All of his activity"), ("Chat", "I keep an eye on your day")] {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip, '")).firstMatch.tap()
             XCTAssertTrue(app.buttons[section].firstMatch.waitForExistence(timeout: 5))
             sleep(1)
             app.buttons[section].firstMatch.tap()
             XCTAssertTrue(kipName(section).waitForExistence(timeout: 5), "\(section) did not open")
-            if section != "Chat" { XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(section) has no '\(sure)'") }
+            XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(section) has no '\(sure)'")
             healthy(section)
+            for tab in tabs[section] ?? [] {
+                app.buttons[tab].firstMatch.tap()
+                healthy(section + ", " + tab)
+            }
         }
         app.terminate()
         // Opened again he is paired already; now his settings.

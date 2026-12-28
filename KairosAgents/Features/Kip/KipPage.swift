@@ -221,7 +221,8 @@ struct KipOverview: View {
                         list("Needs you", model.needs, tail: "Open")
                     }
                 }
-                .frame(maxWidth: .infinity)
+                // Not wider because of the picture: the lists keep the same edge on both sides.
+                .frame(width: room.width)
                 .padding(.bottom, 16)
             }
             .scrollBounceBehavior(.basedOnSize)

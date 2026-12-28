@@ -130,7 +130,11 @@ struct KipMemory: View {
             Palette.line.frame(height: 1).padding(.top, 8)
             KipLineView(title: "All of his memory", note: "Add a note, turn memory off, About you") { open(.settings(bot.id, .memory)) }
         }
-        .task { if !sample { await live.loadMemory(bot.id) } }
+        .task(id: BotsKnowledgeLive.connectionKey) {
+            // Without this the store belongs to no desktop, and a real one would be read for ever.
+            live.followConnection()
+            if !sample { await live.loadMemory(bot.id) }
+        }
         .sheet(item: $forget) { one in
             ConfirmSheet(title: "Forget this?", detail: one.note.text ?? "", confirm: "Forget") {
                 if !sample { live.removeNote(bot.id, one.note, hash: one.hash) }
