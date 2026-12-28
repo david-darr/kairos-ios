@@ -2516,9 +2516,15 @@ extension ChatTapChecks {
     @MainActor func testCostTableStill() { costTable("-kKipStill", "YES") }
     @MainActor func testCostTableMoving() { costTable("-kKipStill", "NO") }
 
+    @MainActor func testCostTableRound15() { costTable("-kKipRate", "15") }
+    @MainActor func testCostTableSquare24() { costTable("-kKipSquare", "YES") }
+    @MainActor func testCostTableSquare15() { costTable("-kKipSquare", "YES", "-kKipRate", "15") }
+
     @MainActor
-    private func costTable(_ still: String...) {
-        open("-kScreen", "kipwork", "-kKipTable", "YES", still[0], still[1])
+    private func costTable(_ more: String...) {
+        continueAfterFailure = false
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kScreen", "kipwork", "-kKipTable", "YES"] + more
+        app.launch()
         XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 25))
         sleep(10)
         for mark in ["updates", "rest"] {

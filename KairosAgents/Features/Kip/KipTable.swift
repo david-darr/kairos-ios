@@ -69,7 +69,7 @@ nonisolated enum KipScene {
     static let steps = 9
 
     /// The globe's dots of one side as paths, one for each step of brightness: nine fills for a frame instead of thousands.
-    static func globe(front: Bool, mood: KipMood, level: Double, time: Double, size: CGSize) -> [Path] {
+    static func globe(front: Bool, mood: KipMood, level: Double, time: Double, size: CGSize, square: Bool = false) -> [Path] {
         var paths = Array(repeating: Path(), count: steps)
         let heat = mood == .speaking ? level : 0, pull = mood == .you ? level : 0, working = mood == .working
         let scale = Double(size.height) / 2 / half, dot = max(0.62, min(1.6, Double(size.height) / 480))
@@ -100,7 +100,8 @@ nonisolated enum KipScene {
             let wide = (1.2 + 1.12 * rim + 0.64 * one.seed + (front ? 0.26 : 0)) * dot
             let place = CGPoint(x: Double(size.width) / 2 + x * scale, y: Double(size.height) / 2 - ((globeCenter.y - 0.03) * 0.9486 + up) * scale)
             let step = min(steps - 1, Int(bright * Double(steps)))
-            paths[step].addEllipse(in: CGRect(x: place.x - wide / 2, y: place.y - wide / 2, width: wide, height: wide))
+            let box = CGRect(x: place.x - wide / 2, y: place.y - wide / 2, width: wide, height: wide)
+            if square { paths[step].addRect(box.insetBy(dx: wide * 0.057, dy: wide * 0.057)) } else { paths[step].addEllipse(in: box) }
         }
         return paths
     }
@@ -114,8 +115,24 @@ private struct KipGlobe: View {
     let moving: Bool
     let clock: KipClock
 
+    /// Trials of what the movement costs (testCostTable...).
+    private static var rate: Double {
+        #if DEBUG
+        let said = UserDefaults.standard.double(forKey: "kKipRate")
+        if said > 0 { return said }
+        #endif
+        return 24
+    }
+    private static var square: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "kKipSquare")
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !moving)) { context in
+        TimelineView(.animation(minimumInterval: 1 / Self.rate, paused: !moving)) { context in
             let time = clock.time(context.date, moving: moving)
             Canvas { canvas, size in
                 if !front {
@@ -129,7 +146,7 @@ private struct KipGlobe: View {
                                                                        .init(color: .clear, location: 1)]),
                                                       center: middle, startRadius: 0, endRadius: r))
                 }
-                for (step, path) in KipScene.globe(front: front, mood: mood, level: level, time: time, size: size).enumerated() where !path.isEmpty {
+                for (step, path) in KipScene.globe(front: front, mood: mood, level: level, time: time, size: size, square: Self.square).enumerated() where !path.isEmpty {
                     canvas.fill(path, with: .color(Palette.ink.opacity((Double(step) + 0.5) / Double(KipScene.steps) * 0.86)))
                 }
             }

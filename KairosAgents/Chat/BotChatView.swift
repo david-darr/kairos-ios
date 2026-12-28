@@ -245,7 +245,8 @@ private struct BotChatScreen: View {
         GeometryReader { geometry in
             let room = geometry.size
             ZStack(alignment: .bottom) {
-                Apart { tableSection(small: thing != nil || settings) }
+                // On a short screen a question needs the room too: Kip gets smaller, and his words stay in sight.
+                Apart { tableSection(small: thing != nil || settings || (room.height < 620 && (!chat.requests.isEmpty || chat.hold != nil))) }
                 if settings {
                     KipSheet(size: .constant(.whole), above: 0, close: { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = false } }) {
                         KipSettingsSheet(bot: bot, page: $settingsPage, open: { openPage(.settings, route: $0) }, openAccounts: { openPage(.settings) },
@@ -283,9 +284,9 @@ private struct BotChatScreen: View {
             .padding(.vertical, 18)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: room.height * 0.66)
+        .frame(maxHeight: room.height * 0.62)
         .fixedSize(horizontal: false, vertical: true)
-        .background { UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(Palette.surfaceSolid) }
+        .background { UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(Palette.surfaceSolid).ignoresSafeArea(edges: .bottom) }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -367,7 +368,8 @@ private struct BotChatScreen: View {
         async let work: Void = KipPageModel.shared.load()
         let groups = try? await store.loadModelUsage()
         // The ring is the plan of the model that thinks for him; with one plan it can only be that one.
-        let mine = groups?.count == 1 ? groups?.first : groups?.first { modelLogo != nil && $0.name.lowercased().hasPrefix(modelLogo ?? "") }
+        let logo = logo(of: chat)
+        let mine = groups?.count == 1 ? groups?.first : groups?.first { logo != nil && $0.name.lowercased().hasPrefix(logo ?? "") }
         usage = mine?.hour ?? mine?.week
         await work
     }
@@ -897,20 +899,22 @@ private struct BotChatScreen: View {
         .animation(Motion.snappy, value: writer.staged.isEmpty)
     }
 
-    private var modelLogo: String? {
-        if let model = writer.model, model.modelID != nil { return model.logo }
-        if picks { return nil }
-        return ModelLogo.key(writer.modelLine)
+    private var modelLogo: String? { logo(of: writer) }
+
+    private func logo(of chat: BotChatState) -> String? {
+        if let model = chat.model, model.modelID != nil { return model.logo }
+        if picks(chat) { return nil }
+        return ModelLogo.key(chat.modelLine)
     }
 
     private var modelName: String {
         if let model = writer.model, model.modelID != nil { return model.versionName ?? model.modelName }
-        if picks { return writer.choice?.count.map { "\($0) model\($0 == 1 ? "" : "s")" } ?? "Picks" }
+        if picks(writer) { return writer.choice?.count.map { "\($0) model\($0 == 1 ? "" : "s")" } ?? "Picks" }
         return writer.modelLine ?? "Model"
     }
 
     /// The bot chooses for each job here.
-    private var picks: Bool { writer.choice?.on == true && writer.choice?.pinned == nil && writer.model?.modelID == nil }
+    private func picks(_ chat: BotChatState) -> Bool { chat.choice?.on == true && chat.choice?.pinned == nil && chat.model?.modelID == nil }
 
     private var modelEffort: String? {
         guard let model = writer.model, model.modelID != nil else { return nil }

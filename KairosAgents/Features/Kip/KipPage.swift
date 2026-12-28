@@ -210,7 +210,7 @@ struct KipOverview: View {
         GeometryReader { geometry in
             let room = geometry.size
             // The table is 78 percent of its picture, so the picture may be a little wider than the screen.
-            let wide = small ? min(room.width * 0.5, 200) : min(room.width * 1.02, 430, max(220, (room.height - 150) / KipScene.ratio))
+            let wide = small ? min(room.width * 0.5, 200, room.height * 0.29) : min(room.width * 1.02, 430, max(220, (room.height - 150) / KipScene.ratio))
             ScrollView {
                 VStack(spacing: small ? 4 : 2) {
                     KipTable(bot: bot, mood: words.mood, seats: small ? [] : Self.seats(bot: guest), lit: small ? nil : lit, amber: words.amber, face: face, press: seat)
