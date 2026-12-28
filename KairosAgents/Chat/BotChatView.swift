@@ -269,9 +269,9 @@ private struct BotChatScreen: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    private var tableWords: KipWords {
+    private var tableWords: KipSaying {
         let turn = chat.turn, asked = chat.requests.first, last = chat.transcript.last
-        return KipWords.of(.init(name: bot.name, away: chat.isAway, enabled: bot.status != .offline, working: chat.isBusy, waiting: asked != nil,
+        return KipSaying.of(.init(name: bot.name, away: chat.isAway, enabled: bot.status != .offline, working: chat.isBusy, waiting: asked != nil,
                                  ask: asked?.title ?? "", said: turn?.text ?? "", step: turn?.steps.last { !$0.done }?.text ?? "",
                                  seconds: turn?.startedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0,
                                  failed: last?.kind == .theirs && last?.failed == true, needs: KipPageModel.shared.needsCount,
@@ -282,7 +282,7 @@ private struct BotChatScreen: View {
     private var litSeat: String? {
         if let thing { return thing.seat }
         guard chat.isBusy, let step = chat.turn?.steps.last(where: { !$0.done }) else { return nil }
-        return KipWords.seat(ofTool: step.name)
+        return KipSaying.seat(ofTool: step.name)
     }
 
     @ViewBuilder

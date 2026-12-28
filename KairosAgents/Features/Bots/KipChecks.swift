@@ -151,28 +151,28 @@ enum KipChecks {
                 return "Do it and Don't suggest this each settle their own suggestion"
             }),
             ("page.words", {
-                typealias Now = KipWords.Now
-                let morning = KipWords.of(Now(hour: 8)), two = KipWords.of(Now(needs: 2, hour: 8)), one = KipWords.of(Now(needs: 1))
+                typealias Now = KipSaying.Now
+                let morning = KipSaying.of(Now(hour: 8)), two = KipSaying.of(Now(needs: 2, hour: 8)), one = KipSaying.of(Now(needs: 1))
                 try expect(morning.line == "Ready" && morning.words == "Good morning.\nNothing needs you.", morning.words)
                 try expect(two.words == "Two things need you." && one.words == "One thing needs you.", two.words + one.words)
-                let away = KipWords.of(Now(away: true, needs: 2)), off = KipWords.of(Now(enabled: false))
+                let away = KipSaying.of(Now(away: true, needs: 2)), off = KipSaying.of(Now(enabled: false))
                 try expect(away.line == "Offline" && away.words == "I go on when you are back online." && away.mood == .muted, away.words)
                 try expect(off.line == "Off" && off.words == "I only answer when you write.", off.words)
                 // What needs an answer goes before everything else, in amber.
-                let asks = KipWords.of(Now(away: true, working: true, waiting: true, ask: "Send this mail?"))
+                let asks = KipSaying.of(Now(away: true, working: true, waiting: true, ask: "Send this mail?"))
                 try expect(asks.line == "Waiting for your yes" && asks.words == "Send this mail?" && asks.amber, asks.words)
-                let works = KipWords.of(Now(working: true, step: "Reading your calendar", seconds: 12))
+                let works = KipSaying.of(Now(working: true, step: "Reading your calendar", seconds: 12))
                 try expect(works.line == "Working · 12 s" && works.words == "Reading your calendar" && works.mood == .working, works.line)
-                let speaks = KipWords.of(Now(working: true, said: "First I looked. **Saturday** is free."))
+                let speaks = KipSaying.of(Now(working: true, said: "First I looked. **Saturday** is free."))
                 try expect(speaks.line == "Kip is answering" && speaks.words == "Saturday is free.", speaks.words)
-                try expect(KipWords.short(String(repeating: "a", count: 130), "x") == "x" && KipWords.short("Done. ...", "") == "Done.", "a long or empty sentence")
+                try expect(KipSaying.short(String(repeating: "a", count: 130), "x") == "x" && KipSaying.short("Done. ...", "") == "Done.", "a long or empty sentence")
                 return "each state says the desktop's words; a question goes before the rest"
             }),
             ("page.seats", {
                 for (tool, seat) in [("calendar_create", "calendar"), ("mcp__mail__send", "mail"), ("WebFetch", "browser"), ("vault_search", "vault"), ("Read", "files")] {
-                    try expect(KipWords.seat(ofTool: tool) == seat, "\(tool): \(KipWords.seat(ofTool: tool) ?? "none")")
+                    try expect(KipSaying.seat(ofTool: tool) == seat, "\(tool): \(KipSaying.seat(ofTool: tool) ?? "none")")
                 }
-                try expect(KipWords.seat(ofTool: "think") == nil, "a step without a seat lights one")
+                try expect(KipSaying.seat(ofTool: "think") == nil, "a step without a seat lights one")
                 // The table brings the seat in use to the right front, the short way.
                 let size = CGSize(width: 400, height: 348)
                 for index in 0..<KipScene.seats {

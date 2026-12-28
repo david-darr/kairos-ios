@@ -96,7 +96,7 @@ struct KipSectionList: View {
 
 /// The line and the words under or beside the table.
 struct KipWordsView: View {
-    let words: KipWords
+    let words: KipSaying
     var beside = false
     /// Smaller over an open sheet.
     var small = false
@@ -182,7 +182,7 @@ struct KipLines<Row: Identifiable, Content: View>: View {
 /// Overview: Kip and the table, what is going on, and what needs the person.
 struct KipOverview: View {
     let bot: Bot
-    let words: KipWords
+    let words: KipSaying
     let lit: String?
     let model: KipPageModel
     /// Something is open below: Kip gets smaller and stays above it.

@@ -132,7 +132,7 @@ final class KipPageModel {
 }
 
 /// The line under the table, the words, and what the scene shows, for one moment.
-nonisolated struct KipWords: Equatable {
+nonisolated struct KipSaying: Equatable {
     var line: String
     var words: String
     var mood: KipMood = .rest
@@ -155,21 +155,21 @@ nonisolated struct KipWords: Equatable {
         var section: KipSection = .overview
     }
 
-    static func of(_ now: Now) -> KipWords {
-        if now.waiting { return KipWords(line: "Waiting for your yes", words: short(now.ask, "May I do this?"), mood: .listening, amber: true) }
+    static func of(_ now: Now) -> KipSaying {
+        if now.waiting { return KipSaying(line: "Waiting for your yes", words: short(now.ask, "May I do this?"), mood: .listening, amber: true) }
         if now.working {
-            if !now.said.isEmpty { return KipWords(line: "\(now.name) is answering", words: short(now.said, ""), mood: .speaking) }
-            return KipWords(line: "Working · \(max(0, now.seconds)) s", words: now.step.isEmpty ? "One moment." : now.step, mood: .working)
+            if !now.said.isEmpty { return KipSaying(line: "\(now.name) is answering", words: short(now.said, ""), mood: .speaking) }
+            return KipSaying(line: "Working · \(max(0, now.seconds)) s", words: now.step.isEmpty ? "One moment." : now.step, mood: .working)
         }
-        if now.away { return KipWords(line: "Offline", words: "I go on when you are back online.", mood: .muted) }
-        if !now.enabled { return KipWords(line: "Off", words: "I only answer when you write.", mood: .muted) }
-        if now.failed { return KipWords(line: "Could not finish", words: "That did not work. Ask me again.") }
+        if now.away { return KipSaying(line: "Offline", words: "I go on when you are back online.", mood: .muted) }
+        if !now.enabled { return KipSaying(line: "Off", words: "I only answer when you write.", mood: .muted) }
+        if now.failed { return KipSaying(line: "Could not finish", words: "That did not work. Ask me again.") }
         switch now.section {
-        case .memory: return KipWords(line: "Ready", words: "Tell me what to remember or forget.")
-        case .connections: return KipWords(line: "Ready", words: "What I can reach.")
-        case .activity: return KipWords(line: "Ready", words: "What I did.")
+        case .memory: return KipSaying(line: "Ready", words: "Tell me what to remember or forget.")
+        case .connections: return KipSaying(line: "Ready", words: "What I can reach.")
+        case .activity: return KipSaying(line: "Ready", words: "What I did.")
         case .overview, .chat:
-            return KipWords(line: "Ready", words: now.needs > 0 ? needs(now.needs) : "\(greeting(now.hour)).\n\(needs(0))")
+            return KipSaying(line: "Ready", words: now.needs > 0 ? needs(now.needs) : "\(greeting(now.hour)).\n\(needs(0))")
         }
     }
 

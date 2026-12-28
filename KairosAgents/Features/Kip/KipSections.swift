@@ -7,7 +7,7 @@ import SwiftUI
 /// Kip small at the left, his line and words beside him, the four words, and what stands under them.
 private struct KipAside<Content: View>: View {
     let bot: Bot
-    let words: KipWords
+    let words: KipSaying
     let tabs: [String]
     @Binding var tab: String
     let small: Bool
@@ -82,7 +82,7 @@ private struct KipQuiet: View {
 /// What Kip remembers.
 struct KipMemory: View {
     let bot: Bot
-    let words: KipWords
+    let words: KipSaying
     let small: Bool
     let face: (CGRect) -> Void
     let open: (BotsRoute) -> Void
@@ -147,7 +147,7 @@ struct KipMemory: View {
 /// What Kip can reach.
 struct KipConnections: View {
     let bot: Bot
-    let words: KipWords
+    let words: KipSaying
     let small: Bool
     /// The model that thinks for him now.
     let model: String
@@ -206,7 +206,7 @@ struct KipConnections: View {
 /// What Kip did, does and will do.
 struct KipActivity: View {
     let bot: Bot
-    let words: KipWords
+    let words: KipSaying
     let small: Bool
     let model: KipPageModel
     let face: (CGRect) -> Void
