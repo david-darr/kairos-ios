@@ -1,14 +1,15 @@
 import SwiftUI
 
 // The quiet lines about work that went on in the background of a chat: "Background command finished: Export the prices".
-// One that finished is news for a moment: after five seconds in view it goes, and its space with it, several together.
-// One that failed or was stopped stays where it happened. A chat opened again shows no finished ones.
+// A command that finished is news for a moment: after five seconds in view it goes, and its space with it, several together.
+// Everything else stays where it happened: a command that failed or was stopped, and helpers, agents and planned work.
+// A chat opened again shows no finished commands. The same rule as the desktop's (static/js/finishedLines.js).
 
 nonisolated struct BackgroundNote: Identifiable, Hashable, Sendable {
     var id: String
     var text: String
     var at: Date
-    /// It finished well: the line goes again.
+    /// A command that finished well: the line goes again.
     var passes: Bool
 
     /// The desktop's records (core/chat_tasks.py: notes), in its own words (static/js/backgroundTasks.js).
@@ -20,7 +21,7 @@ nonisolated struct BackgroundNote: Identifiable, Hashable, Sendable {
             let name = ["subagent": "subagent", "command": "command", "helper": "helper", "computer": "computer",
                         "app_server": "app server", "scheduled": "scheduled"][kind] ?? "task"
             return BackgroundNote(id: "\(id):\(Int(at.rounded()))", text: kind == "agent" ? "\(label) \(verb)" : "Background \(name) \(verb): \(label)",
-                                  at: Date(timeIntervalSince1970: at), passes: status == "done")
+                                  at: Date(timeIntervalSince1970: at), passes: kind == "command" && status == "done")
         }
     }
 
@@ -68,6 +69,8 @@ struct BackgroundPassing: View {
     let seen: Bool
     let pass: () -> Void
     @State private var inView = false
+    @State private var first: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let stay = 5.0
 
     private struct Watch: Equatable { var ids: [String], seen: Bool }
@@ -85,9 +88,12 @@ struct BackgroundPassing: View {
         .onScrollVisibilityChange(threshold: 0.6) { inView = $0 }
         .task(id: Watch(ids: notes.map(\.id), seen: seen && inView)) {
             guard seen, inView else { return }
-            try? await Task.sleep(for: .seconds(Self.stay))
+            // A later one is waited for, but not for ever: ten seconds after the first at most.
+            let begun = first ?? Date()
+            first = begun
+            try? await Task.sleep(for: .seconds(min(Self.stay, max(0.5, Self.stay * 2 + begun.timeIntervalSinceNow))))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.45)) { pass() }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { pass() }
         }
         .onChange(of: notes.last?.id, initial: true) {
             if let text = notes.last?.text { AccessibilityNotification.Announcement(text).post() }
@@ -100,27 +106,28 @@ nonisolated enum BackgroundLinesCheck {
         DecodeCheck("chat.background-lines") {
             func notes(_ rows: String) throws -> [BackgroundNote] { BackgroundNote.read(try KJSON.decode([JSONValue].self, from: "[\(rows)]")) }
             let old = #"{"id":"command:1","kind":"command","label":"Export the prices","status":"done","at":100.2}"#
-            let done = #"{"id":"agent:2","kind":"agent","label":"The planner","status":"done","at":200}"#
+            let done = #"{"id":"command:2","kind":"command","label":"Sort the pictures","status":"done","at":200}"#
+            let agent = #"{"id":"agent:5","kind":"agent","label":"The planner","status":"done","at":310}"#
             let bad = #"{"id":"command:3","kind":"command","label":"Build","status":"failed","at":150}"#
             let ended = #"{"id":"odd:4","kind":"odd","label":"Sync","status":"stopped","at":400}"#
-            let all = try notes([old, done, bad, ended, #"{"id":"broken"}"#].joined(separator: ","))
+            let all = try notes([old, done, bad, ended, agent, #"{"id":"broken"}"#].joined(separator: ","))
             func same<T: Equatable>(_ a: T, _ b: T, _ what: String) throws { guard a == b else { throw SampleMismatch("\(what): \(a)") } }
-            try same(all.map(\.text), ["Background command finished: Export the prices", "The planner finished", "Background command failed: Build", "Background task stopped: Sync"], "words")
+            try same(all.map(\.text), ["Background command finished: Export the prices", "Background command finished: Sort the pictures", "Background command failed: Build", "Background task stopped: Sync", "The planner finished"], "words")
             var news = BackgroundNews()
             news.take(try notes(old), open: true)
             try same(news.passing.count, 0, "an old one showed when the chat opened")
             news.take(all, open: true)
-            try same(news.passing.map(\.text), ["The planner finished"], "news")
-            try same(news.staying.count, 2, "failed and stopped stay")
+            try same(news.passing.map(\.text), ["Background command finished: Sort the pictures"], "news")
+            try same(news.staying.count, 3, "failed, stopped and agents stay")
             news.take(all, open: true)
             try same(news.passing.count, 1, "told twice")
             news.pass(); news.take(all, open: true)
-            try same([news.passing.count, news.staying.count], [0, 2], "after five seconds")
+            try same([news.passing.count, news.staying.count], [0, 3], "after five seconds")
             news.close(); news.take(all, open: true)
-            try same([news.passing.count, news.staying.count], [0, 2], "opened again")
+            try same([news.passing.count, news.staying.count], [0, 3], "opened again")
             let talk = [("a", 90.0), ("b", 160), ("c", 300)].map { TranscriptEntry(id: $0.0, role: .assistant, text: "", time: Date(timeIntervalSince1970: $0.1)) }
-            try same(BackgroundNote.place(news.staying, in: talk).map(\.id), ["a", "background-command:3:150", "b", "c", "background-odd:4:400"], "places")
-            return "4 lines, news once, 2 stay in their place"
+            try same(BackgroundNote.place(news.staying, in: talk).map(\.id), ["a", "background-command:3:150", "b", "c", "background-agent:5:310", "background-odd:4:400"], "places")
+            return "5 lines, news once, 3 stay in their place"
         },
     ]
 }
