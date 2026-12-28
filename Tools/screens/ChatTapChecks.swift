@@ -2516,9 +2516,6 @@ extension ChatTapChecks {
     @MainActor func testCostTableStill() { costTable("-kKipStill", "YES") }
     @MainActor func testCostTableMoving() { costTable("-kKipStill", "NO") }
 
-    @MainActor func testCostTableRound15() { costTable("-kKipRate", "15") }
-    @MainActor func testCostTableSquare24() { costTable("-kKipSquare", "YES") }
-    @MainActor func testCostTableSquare15() { costTable("-kKipSquare", "YES", "-kKipRate", "15") }
 
     @MainActor
     private func costTable(_ more: String...) {

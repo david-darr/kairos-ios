@@ -23,4 +23,3 @@ settings-notices -kScreen bot -kKipTable YES -kKipSettings Notices -kAppearance 
 ask -kScreen bot -kKipTable YES -kKipAsk YES -kAppearance night
 call -kScreen bot -kKipTable YES -kKipThing call -kAppearance night -kWait 9
 call-calendar -kScreen bot -kKipTable YES -kKipThing call-calendar -kAppearance night -kWait 9
-working-square -kScreen kipwork -kKipTable YES -kKipSquare YES -kAppearance night

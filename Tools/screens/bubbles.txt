@@ -8,3 +8,4 @@ kip-night -kScreen bot -kAppearance black
 room -kScreen room -kAppearance night
 room-parchment -kScreen room -kAppearance light
 room-night -kScreen room -kAppearance black
+decoders -kDebugView chat.decoders
