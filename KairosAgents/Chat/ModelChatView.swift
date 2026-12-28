@@ -153,6 +153,7 @@ private struct ModelChatScreen: View {
                             arrived: transcript.last?.streaming == true && !(transcript.last?.text.isEmpty ?? true),
                             steps: transcript.last?.steps ?? [], ids: { [chat] in chat.transcript.map(\.id) }) { newReplies(since: $0) }
                 .onChange(of: chat.waiting.count) { old, new in if new > old { follow.toEnd(proxy) } }
+                .onChange(of: chat.news.passing.count) { old, new in if new > old, !follow.showsButton { follow.toEnd(proxy) } }
                 .onChange(of: chat.answerer.hold?.id) { if chat.answerer.hold != nil { follow.toEnd(proxy) } }
                 // A card that arrives is brought into view; its second starts only once it is actually on screen.
                 .onChange(of: chat.request?.id) {
@@ -784,9 +785,13 @@ private struct ModelChatScreen: View {
                 // No entrance animation on rows: a chat opens with its messages already in place. A staggered one held the
                 // newest rows back for half a second, then faded and slid them in (Tools/check_chat_open.py).
                 let busy = chat.isBusy, newest = transcript.last?.id
-                ChatRows(entries: follow.shown(transcript, id: \.id), look: { entry in
+                ChatRows(entries: follow.shown(BackgroundNote.place(chat.news.staying, in: transcript), id: \.id), look: { entry in
                     ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
                 }) { line($0, $1) }
+                if !chat.news.passing.isEmpty {
+                    BackgroundPassing(notes: chat.news.passing, seen: canSeeChat) { chat.newsPassed() }
+                        .transition(.opacity)
+                }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in
                         Task { await chat.answerer.actOnHold(tail, body) }

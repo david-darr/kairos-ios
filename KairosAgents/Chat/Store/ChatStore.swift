@@ -591,8 +591,9 @@ final class ChatStore {
             } else {
                 ConnectionSeam.runChanged(info(chatID, run))
             }
-        case .background(let chatID, let items):
+        case .background(let chatID, let items, let notes):
             modelChats[chatID]?.background = items
+            if let notes { modelChats[chatID]?.heard(notes) }
         case .followup(let chatID, let entry):
             modelChats[chatID]?.followup(entry)
         case .callLine(let chatID, let entry):
@@ -749,6 +750,18 @@ extension ChatStore {
         runs[chatID] = run
     }
 
+    /// Two commands finish and one fails, as the desktop tells it.
+    func debugNews(_ chatID: String, after wait: Double) {
+        Task {
+            let old = BackgroundNote(id: "old", text: "Background command finished: Old work", at: .distantPast, passes: true)
+            apply(.background(chatID: chatID, items: [], notes: [old]))
+            try? await Task.sleep(for: .seconds(wait))
+            apply(.background(chatID: chatID, items: [], notes: [old] + [("Export the prices", true), ("Build the site", false), ("Sort the pictures", true)].map { label, done in
+                BackgroundNote(id: label, text: "Background command \(done ? "finished" : "failed"): \(label)", at: Date(), passes: done)
+            }))
+        }
+    }
+
     func debugStream(_ chatID: String, after wait: Double, parts: Int = 300) {
         Task {
             try? await Task.sleep(for: .seconds(wait))
@@ -800,6 +813,8 @@ final class ModelChatState {
     let pictures = PictureTools()
     private(set) var contextPercent: Double?
     fileprivate(set) var background: [BackgroundItem] = []
+    /// The quiet lines about background work (BackgroundLines.swift).
+    private(set) var news = BackgroundNews()
     private(set) var phase: Phase = .idle
     private(set) var queue: [QueuedMessage] = []
     private(set) var queuePaused = false
@@ -1031,7 +1046,18 @@ final class ModelChatState {
         if snapshot.answerer != nil || answerer.bot != nil { answerer.take(snapshot.answerer, faces: snapshot.answerFaces) }
         contextPercent = snapshot.contextPercent
         background = snapshot.background
+        if let notes = snapshot.backgroundNotes { heard(notes) }
     }
+
+    /// The desktop's list of background lines, with the chat or while it is open.
+    fileprivate func heard(_ notes: [BackgroundNote]) {
+        var next = news
+        next.take(notes, open: screenOpen)
+        if next.passing != news.passing || next.staying != news.staying { withAnimation(Motion.gentle) { news = next } } else { news = next }
+    }
+
+    /// The finished ones have been seen.
+    func newsPassed() { news.pass() }
 
     /// It is back in the list (Restore, or a message sent in it).
     func cameBack() { withAnimation(Motion.snappy) { archivedAt = nil } }
@@ -1043,6 +1069,7 @@ final class ModelChatState {
     /// The chat screen came up or went (`open`), and whether the person can see it now (`visible`: the app in
     /// front, this chat on screen, no sheet over it). Also called when the card changes.
     func screenChanged(open: Bool, visible: Bool, now: TimeInterval = ApprovalTextClock.now()) {
+        if screenOpen, !open { news.close() }
         screenOpen = open
         screenVisible = open && visible
         cardClock.update(card: waitingCard, visible: screenVisible, now: now)

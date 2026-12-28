@@ -259,6 +259,9 @@ enum DebugScreens {
                 // "-kStream <seconds>": that long after opening, a made-up reply starts to arrive (real-tap checks).
                 let wait = UserDefaults.standard.double(forKey: "kStream")
                 if wait > 0 { ChatStore.shared.debugStream(id, after: wait) }
+                // "-kNews <seconds>": background work finishes and fails.
+                let news = UserDefaults.standard.double(forKey: "kNews")
+                if news > 0 { try? await Task.sleep(for: .seconds(2)); ChatStore.shared.debugNews(id, after: news) }
                 #endif
                 #if DEBUG
                 // Left with Back, it opens again, three times.

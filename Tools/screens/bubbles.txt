@@ -9,3 +9,4 @@ room -kScreen room -kAppearance night
 room-parchment -kScreen room -kAppearance light
 room-night -kScreen room -kAppearance black
 decoders -kDebugView chat.decoders
+news -kScreen openlong -kNews 2 -kAppearance black -kWait 8

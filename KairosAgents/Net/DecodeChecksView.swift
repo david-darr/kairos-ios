@@ -80,7 +80,7 @@ struct DecodeChecksView: View {
 
     private static func runAll() -> [Outcome] {
         var result: [Outcome] = []
-        for check in ChatSamples.checks + BotSamples.checks + VaultSamples.checks
+        for check in ChatSamples.checks + BackgroundLinesCheck.checks + BotSamples.checks + VaultSamples.checks
             + NotesSamples.checks + TasksSamples.checks + CalendarSamples.checks + MailSamples.checks + CallSamples.checks
             + BotInboxSamples.checks + BotRoutineSamples.checks
             + BotSettingsSamples.checks + BotKnowledgeSamples.checks + BotRoomSamples.checks + BotTeamSamples.checks

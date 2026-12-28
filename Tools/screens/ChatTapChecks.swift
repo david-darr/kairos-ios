@@ -2470,6 +2470,39 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(rule("changed on your computer"), within: 5))
     }
 
+    /// Finished background work is told for about five seconds, a failed one stays (F269).
+    @MainActor
+    func testBackgroundLines() {
+        open("-kScreen", "openlong", "-kNews", "3")
+        let done = connectorWords("finished: Sort the pictures"), failed = connectorWords("failed: Build the site")
+        XCTAssertTrue(done.waitForExistence(timeout: 30), "The finished work is not told")
+        XCTAssertTrue(failed.exists, "The failed work is not told")
+        XCTAssertFalse(connectorWords("Old work").exists, "Work from before is told")
+        sleep(2)
+        XCTAssertTrue(done.exists, "It went too soon")
+        XCTAssertTrue(gone(done, within: 9), "It is still there")
+        XCTAssertFalse(connectorWords("finished: Export the prices").exists, "They did not go together")
+        XCTAssertTrue(failed.exists, "The failed one went too")
+    }
+
+    /// Somebody who reads further up is not moved by such lines, and they wait until they can be seen.
+    @MainActor
+    func testBackgroundLinesReadingUp() {
+        open("-kScreen", "openlong", "-kNews", "12")
+        XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 25))
+        sleep(3)
+        scrollUp(2)
+        let texts = app.staticTexts.allElementsBoundByIndex.filter { $0.isHittable && $0.label.count > 12 && $0.frame.minY > 160 }
+        guard let words = texts.first?.label else { return XCTFail("No words to watch") }
+        let row = app.staticTexts[words].firstMatch, before = row.frame.minY
+        sleep(20)
+        XCTAssertEqual(row.frame.minY, before, accuracy: 1, "The words moved")
+        jump.tap()
+        let done = connectorWords("finished: Sort the pictures")
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "It went without having been seen")
+        XCTAssertTrue(gone(done, within: 10), "It is still there")
+    }
+
     /// What Kip asks stands on his page too, and is answered there.
     @MainActor
     func testKipAsks() {

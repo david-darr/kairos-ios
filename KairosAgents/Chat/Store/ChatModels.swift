@@ -606,6 +606,8 @@ nonisolated struct ModelChatSnapshot: Sendable {
     var starred = false
     var contextPercent: Double?
     var background: [BackgroundItem] = []
+    /// The desktop's lines about finished background work. nil: they could not be read.
+    var backgroundNotes: [BackgroundNote]?
     /// When it was archived (epoch seconds), or nil.
     var archivedAt: Double?
     var answerer: ChatAnswererDTO?
@@ -728,7 +730,7 @@ nonisolated enum StoreEvent: Sendable {
     case interim(chatID: String, turnID: String)
     case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
-    case background(chatID: String, items: [BackgroundItem])
+    case background(chatID: String, items: [BackgroundItem], notes: [BackgroundNote]?)
     case followup(chatID: String, entry: TranscriptEntry)
     /// Something said in a call in this chat.
     case callLine(chatID: String, entry: TranscriptEntry)

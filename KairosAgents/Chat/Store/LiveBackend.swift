@@ -349,7 +349,8 @@ final class LiveBackend: ChatBackend {
             onEvent?(.changed(chatID: chatID, turnID: turnID, change: change))
         case "bg_tasks":
             guard let chatID = packet.sessionId else { return }
-            onEvent?(.background(chatID: chatID, items: (packet.items ?? []).map(TranscriptParsing.background)))
+            onEvent?(.background(chatID: chatID, items: (packet.items ?? []).map(TranscriptParsing.background),
+                                 notes: packet.notes.map { BackgroundNote.read($0) }))
         case "bg_followup":
             guard let chatID = packet.sessionId, let message = packet.message else { return }
             let parsed = TranscriptParsing.body(message.content ?? "", takeDesigns: true)
@@ -417,6 +418,7 @@ final class LiveBackend: ChatBackend {
                 entries: entries,
                 settings: settings, starred: chat.starred ?? false, contextPercent: chat.contextState?.percent,
                 background: (work?.items ?? []).map(TranscriptParsing.background),
+                backgroundNotes: work.map { BackgroundNote.read($0.notes) },
                 archivedAt: chat.archivedAt, answerer: chat.answerer, answerFaces: chat.answerFaces)
         }
     }
