@@ -128,9 +128,7 @@ nonisolated enum BotMakeWire {
     private static func look(_ avatar: [String: JSONValue], on draft: inout NewBotDraft) {
         draft.colorHex = BotAvatarRules.hex(avatar["color"]?.string) ?? draft.colorHex
         draft.shape = MascotShape(rawValue: avatar["shape"]?.string ?? "") ?? .round
-        let glasses = avatar["glasses"]?.string ?? "none"
-        draft.accessory = glasses != "none" ? .spectacles
-            : MascotAccessory(rawValue: avatar["acc"]?.string ?? avatar["extra"]?.string ?? "") ?? .none
+        draft.accessory = AgentAvatarDTO(avatar).accessory
         draft.savedLook = avatar
         draft.savedLookKey = lookKey(draft)
     }
@@ -256,8 +254,15 @@ nonisolated enum BotMakeWire {
 
     private static func avatar(_ draft: NewBotDraft) -> [String: Any] {
         if let saved = draft.savedLook, draft.savedLookKey == lookKey(draft) { return saved.mapValues(plain) }
-        return ["version": 3, "character": "ajar", "shape": draft.shape.rawValue,
-                "color": String(format: "#%06X", draft.colorHex), "acc": draft.accessory.rawValue, "finish": "flat"]
+        guard let saved = draft.savedLook else {
+            return AgentAvatarDTO([:]).with(shape: draft.shape, color: draft.colorHex, accessory: draft.accessory)
+        }
+        // A preset's look with what the person changed on it. The parts this app does not draw stay.
+        var was = draft
+        look(saved, on: &was)
+        return AgentAvatarDTO(saved).with(shape: draft.shape == was.shape ? nil : draft.shape,
+                                          color: draft.colorHex == was.colorHex ? nil : draft.colorHex,
+                                          accessory: draft.accessory == was.accessory ? nil : draft.accessory)
     }
 
     private static func plain(_ value: JSONValue) -> Any {

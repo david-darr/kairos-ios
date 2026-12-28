@@ -396,15 +396,12 @@ private struct BotSetLookScreen: View {
         if edited.contains("name") { changes["name"] = now["name"] }
         if edited.contains("role") { changes["role"] = now["role"] }
         if edited.contains("avatar") {
-            changes["avatar"] = [
-                "version": 3,
-                "character": "ajar",
-                "shape": shape.rawValue,
-                "color": String(format: "#%06X", colorHex),
-                "acc": accessory.rawValue,
-                // Not part of the form: the desktop's own, checked by the revision sent.
-                "finish": agent.avatar?.finish ?? "flat",
-            ] as [String: Any]
+            // Only what differs from what the desktop has: a shape this app cannot draw is not the one shown for it.
+            let look = agent.avatar ?? AgentAvatarDTO([:])
+            let isNew = look.shape == nil || look.color == nil
+            changes["avatar"] = look.with(shape: isNew || shape != Self.shown(agent) ? shape : nil,
+                                          color: isNew || colorHex != agent.bodyColorHex ? colorHex : nil,
+                                          accessory: isNew || accessory != agent.mascotAccessory ? accessory : nil)
         }
         saving = true
         Task {

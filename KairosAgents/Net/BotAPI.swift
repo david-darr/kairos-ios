@@ -42,18 +42,53 @@ nonisolated enum BotAvatarRules {
 }
 
 /// A bot's saved look: `avatar` on an agent record (agent_service.py: _validate_ajar, ajar_from_legacy).
-/// Always `{version: 3, character: "ajar", shape, color, acc, finish}` once the desktop has loaded it.
+/// Version 3 is `{version, character: "ajar", shape, color, acc, finish}`. Version 4 says its accessory in `glasses` and
+/// `extra` and adds eyes, texture and equipment. Kept whole, because the desktop has parts this app does not draw and
+/// replaces the whole look with what it is sent.
 nonisolated struct AgentAvatarDTO: Decodable, Hashable, Sendable {
-    var version: Double?
-    var character: String?
-    /// "round", "squircle" or "tall".
-    var shape: String?
-    /// One of the six pastels as "#RRGGBB", upper case.
-    var color: String?
-    /// "none", "laurel", "spectacles", "quill", "rays" or "scarf".
-    var acc: String?
+    let raw: [String: JSONValue]
+
+    init(from decoder: Decoder) throws { raw = try decoder.singleValueContainer().decode([String: JSONValue].self) }
+    init(_ raw: [String: JSONValue]) { self.raw = raw }
+    /// A look as it was sent.
+    init(sent: [String: Any]) {
+        raw = sent.compactMapValues { value in
+            if let text = value as? String { return .string(text) }
+            if let number = value as? Int { return .number(Double(number)) }
+            return value as? JSONValue
+        }
+    }
+
+    var version: Int? { raw["version"]?.int }
+    /// The desktop's word for it, also one this app has no drawing for ("cat").
+    var shape: String? { raw["shape"]?.string }
+    /// "#RRGGBB", upper case.
+    var color: String? { raw["color"]?.string }
     /// "flat" or "halftone". The phone draws every bot the same way and ignores it.
-    var finish: String?
+    var finish: String? { raw["finish"]?.string }
+
+    /// The one accessory this app shows for it: any glasses are spectacles.
+    var accessory: MascotAccessory {
+        if let glasses = raw["glasses"]?.string, glasses != "none" { return .spectacles }
+        return MascotAccessory(rawValue: raw["acc"]?.string ?? raw["extra"]?.string ?? "") ?? .none
+    }
+
+    /// The look to send: this one with what the person changed, and everything else as the desktop has it. nil is unchanged.
+    func with(shape: MascotShape?, color: UInt32?, accessory: MascotAccessory?) -> [String: Any] {
+        let known = raw["character"]?.string == "ajar" && (version == 3 || version == 4)
+        var out = known ? raw : ["version": .number(3), "character": .string("ajar"), "acc": .string("none"), "finish": .string("flat")]
+        if let shape { out["shape"] = .string(shape.rawValue) }
+        if let color { out["color"] = .string(String(format: "#%06X", color)) }
+        if let accessory {
+            if out["version"]?.int == 4 {
+                out["glasses"] = .string(accessory == .spectacles ? "round" : "none")
+                out["extra"] = .string(accessory == .spectacles ? "none" : accessory.rawValue)
+            } else {
+                out["acc"] = .string(accessory.rawValue)
+            }
+        }
+        return out.mapValues(\.foundation)
+    }
 }
 
 /// A bot's own picture, when it has one: `avatar_image` (bot_avatar_service.py: framing).
@@ -175,7 +210,7 @@ nonisolated struct AgentDTO: Decodable, Hashable, Sendable {
 
     var mascotAccessory: MascotAccessory {
         if isFrontDesk { return .none }
-        return MascotAccessory(rawValue: avatar?.acc ?? "") ?? MascotAccessory.none
+        return avatar?.accessory ?? MascotAccessory.none
     }
 
     /// The roster status as the phone's four states, by the desktop's own order
