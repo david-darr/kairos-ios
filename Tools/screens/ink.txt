@@ -1,17 +1,19 @@
 # The Ink look, dark and light (Designs/Colours, pictures 22 to 30).
 ink-home -kScreen home -kAppearance ink
-ink-chats -kScreen chats -kAppearance ink
+ink-search -kScreen search -kAppearance ink
 ink-chat -kScreen chat -kAppearance ink
 ink-ask -kScreen bot -kKipTable YES -kKipAsk YES -kAppearance ink
 ink-kip -kScreen bot -kKipTable YES -kAppearance ink
 ink-room -kScreen room -kAppearance ink
-ink-bots -kScreen bots -kAppearance ink
+ink-bots -kScreen allbots -kAppearance ink
 ink-look -kDebugView you.look -kAppearance ink
 inklight-home -kScreen home -kAppearance inkLight
-inklight-chats -kScreen chats -kAppearance inkLight
+inklight-search -kScreen search -kAppearance inkLight
 inklight-chat -kScreen chat -kAppearance inkLight
 inklight-ask -kScreen bot -kKipTable YES -kKipAsk YES -kAppearance inkLight
 inklight-kip -kScreen bot -kKipTable YES -kAppearance inkLight
 inklight-room -kScreen room -kAppearance inkLight
-inklight-bots -kScreen bots -kAppearance inkLight
+inklight-bots -kScreen allbots -kAppearance inkLight
 inklight-look -kDebugView you.look -kAppearance inkLight
+ink-call -kScreen call -kAppearance ink
+inklight-newchat -kScreen newchat -kAppearance inkLight
