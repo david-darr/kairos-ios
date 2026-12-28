@@ -16,8 +16,8 @@ nonisolated enum Palette {
     static let surfaceRaised = dyn(0xF2E8D8, 0xFBF6EE, 0.11, 0.95, night: 0x3A3A3C, nightAlpha: 0.9)
     static let surfaceSolid = dyn(0x2A221C, 0xFBF6EE, night: 0x1C1C1E)
     static let surface2 = dyn(0x3A3029, 0xEDE2D0, night: 0x48484A)
-    /// The person's own message: one quiet step off the page. On black it is exactly 17191D.
-    static let said = dyn(0xF2E8D8, 0x3A2A20, 0.065, 0.065, night: 0xCADBFF, nightAlpha: 0.114)
+    /// The person's own message, with the desktop's values (quiet-messages.css): on black it is exactly 17191D.
+    static let said = dyn(0x3A3029, 0x3A2A20, 1, 0.09, night: 0xCADBFF, nightAlpha: 0.114)
     static let line = dyn(0xF2E8D8, 0xB8893B, 0.11, 0.30, night: 0xFFFFFF, nightAlpha: 0.10)
     static let lineStrong = dyn(0xF2E8D8, 0xB8893B, 0.2, 0.5, night: 0xFFFFFF, nightAlpha: 0.18)
 
