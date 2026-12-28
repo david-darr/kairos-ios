@@ -2486,8 +2486,13 @@ extension ChatTapChecks {
             }
             XCTAssertTrue(gone(app.activityIndicators.firstMatch, within: 5), "\(place) is still loading")
         }
-        // A new pairing asks for notifications first.
-        if app.buttons["Not now"].waitForExistence(timeout: 30) { app.buttons["Not now"].tap() }
+        // Each new pairing asks for notifications first.
+        func notNow() {
+            guard app.buttons["Not now"].waitForExistence(timeout: 30) else { return }
+            app.buttons["Not now"].tap()
+            XCTAssertTrue(gone(app.buttons["Not now"], within: 5), "The question about notifications stays")
+        }
+        notNow()
         XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 45), "The first opening is not the new page")
         XCTAssertTrue(words("Plan the ride").waitForExistence(timeout: 10), "What needs the person is missing")
         healthy("Overview")
@@ -2520,8 +2525,9 @@ extension ChatTapChecks {
             }
         }
         app.terminate()
-        // Opened again he is paired already; now his settings.
+        // Opened again it pairs again; now his settings.
         open("-kDesk", "http://127.0.0.1:\(port)", "-kKipSettings", "root")
+        notNow()
         XCTAssertTrue(words("Memory and data").waitForExistence(timeout: 45), "His settings did not open")
         healthy("Settings")
         words("Memory and data").tap()
@@ -2538,10 +2544,11 @@ extension ChatTapChecks {
         open("-kScreen", "openlong", "-kNews", "3")
         let done = connectorWords("finished: Sort the pictures"), failed = connectorWords("failed: Build the site")
         XCTAssertTrue(done.waitForExistence(timeout: 30), "The finished work is not told")
-        XCTAssertTrue(failed.exists, "The failed work is not told")
-        XCTAssertFalse(connectorWords("Old work").exists, "Work from before is told")
+        // First the look that depends on time: on a crowded Mac each look takes more than a second of the five.
         sleep(2)
         XCTAssertTrue(done.exists, "It went too soon")
+        XCTAssertTrue(failed.exists, "The failed work is not told")
+        XCTAssertFalse(connectorWords("Old work").exists, "Work from before is told")
         XCTAssertTrue(gone(done, within: 9), "It is still there")
         XCTAssertFalse(connectorWords("finished: Export the prices").exists, "They did not go together")
         XCTAssertTrue(failed.exists, "The failed one went too")
