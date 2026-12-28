@@ -313,7 +313,7 @@ struct KipSettingsSheet: View {
         line("Times and how often", "Change") { open(.routines(bot.id)) }
         line("Tell me when I am needed", "Change", note: "Notifications on this \(Device.noun)") { open(.notifications(bot.id)) }
         line("Where he reports", BotSettingsList.liveChannelLine(agent, channels: live.channels)) { open(.settings(bot.id, .delivery)) }
-        line("Inbox", kip.inboxUnread > 0 ? "\(kip.inboxUnread) new" : nil) { open(.kipInbox) }
+        if kip.hasInbox || Connection.shared.usesSampleData { line("Inbox", kip.inboxUnread > 0 ? "\(kip.inboxUnread) new" : nil) { open(.kipInbox) } }
     }
 
     @ViewBuilder
@@ -321,11 +321,14 @@ struct KipSettingsSheet: View {
         line("What Kip knows", "Open") { open(.settings(bot.id, .memory)) }
         line("Accounts he can read", kip.shownAccess.isEmpty ? nil : "\(kip.shownAccess.count)") { openAccounts() }
         if rules.safety != nil { line("Safety", "Open", note: "What he may never do") { page = .safety } }
-        HStack(spacing: 10) {
-            button("Export", busy: working) { save() }
-            button("Forget everything", busy: working) { asksForget = true }
+        // They came with the safety switches (2.4.0-beta.1).
+        if rules.safety != nil {
+            HStack(spacing: 10) {
+                button("Export", busy: working) { save() }
+                button("Forget everything", busy: working) { asksForget = true }
+            }
+            .padding(.top, 16)
         }
-        .padding(.top, 16)
     }
 
     @ViewBuilder

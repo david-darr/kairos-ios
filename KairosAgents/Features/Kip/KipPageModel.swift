@@ -40,13 +40,14 @@ extension APIClient {
     func kipWork() async throws -> KipWorkDTO { try await get("/api/front-desk/work", query: ["resolved": "1"]) }
 }
 
-/// Whether this desktop has Kip's page as the round table, and what stands beside the table.
+/// What stands beside the table on Kip's page, and whether this desktop has the page.
 @Observable
 final class KipPageModel {
     static let shared = KipPageModel()
     nonisolated static let kept = "kipTableByDesktop"
 
-    /// The desktop said its Kip page is the round table. An older one says nothing about it, and the page stays as it was.
+    /// Every desktop that answers for Kip has what the page shows (2.3.5 and 2.4.0-beta.2 were tried), and what one lacks stays
+    /// away: notices, reminders, rules, safety, export. Only one that says its round table is off keeps the page as it was.
     private(set) var offered = false
     private(set) var work: KipWorkDTO?
     @ObservationIgnored private var owner: String?
@@ -66,15 +67,17 @@ final class KipPageModel {
             owner = account
             work = nil
         }
-        offered = !sample && (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] == true
+        offered = !sample && (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] != false
     }
+
+    nonisolated static func shows(_ companion: KipCompanionDTO) -> Bool { companion.page?["table"]?.bool != false }
 
     /// The companion was read. The next opening of the page follows it; the one on the screen stays as it is.
     func heard(_ companion: KipCompanionDTO?) {
         guard !sample, let companion else { return }
         let account = BotsStore.accountKey
         var all = UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool] ?? [:]
-        all[account] = companion.page?["table"]?.bool == true
+        all[account] = Self.shows(companion)
         UserDefaults.standard.set(all, forKey: Self.kept)
     }
 

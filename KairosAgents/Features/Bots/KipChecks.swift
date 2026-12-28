@@ -191,10 +191,11 @@ enum KipChecks {
                 return "a step lights the seat it works with, and the table brings it forward"
             }),
             ("page.switch", {
-                func page(_ json: String) throws -> Bool { try KJSON.decode(KipCompanionDTO.self, from: json).page?["table"]?.bool == true }
-                try expect(try !page(#"{"bot_id":"kip"}"#) && page(#"{"page":{"designed":true,"table":true,"later":[1]}}"#) && !page(#"{"page":{"table":false}}"#), "page.table is read wrongly")
-                try expect(!KipPageModel.shared.offered, "the new page shows without a desktop that has it")
-                return "only a desktop that says so has the new page"
+                func page(_ json: String) throws -> Bool { KipPageModel.shows(try KJSON.decode(KipCompanionDTO.self, from: json)) }
+                // 2.3.5 says nothing about its page, 2.4.0-beta.2 nothing about the table.
+                try expect(try page(#"{"bot_id":"kip"}"#) && page(#"{"page":{"designed":true,"notices":true}}"#) && page(#"{"page":{"designed":true,"table":true,"later":[1]}}"#) && !page(#"{"page":{"table":false}}"#), "page.table is read wrongly")
+                try expect(!KipPageModel.shared.offered, "the new page shows without a desktop")
+                return "a desktop that says its table is off keeps the page as it was"
             }),
             ("page.work", {
                 let work = try KJSON.decode(KipWorkDTO.self, from: """

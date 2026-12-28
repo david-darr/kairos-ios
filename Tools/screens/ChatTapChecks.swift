@@ -2470,6 +2470,46 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(rule("changed on your computer"), within: 5))
     }
 
+    /// Kip's page with what three desktops really answer (Tools/desk): nothing empty or broken, and what one lacks is not offered.
+    @MainActor func testDesk235() { desk(8601, hasRules: false) }
+    @MainActor func testDeskBeta2() { desk(8602, hasRules: true) }
+    @MainActor func testDeskRoundTable() { desk(8603, hasRules: true) }
+
+    @MainActor
+    private func desk(_ port: Int, hasRules: Bool) {
+        open("-kDesk", "http://127.0.0.1:\(port)")
+        func words(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        func healthy(_ place: String) {
+            sleep(3)
+            for bad in ["went wrong", "Try again", "did not answer", "could not be read", "Not Found"] {
+                XCTAssertFalse(words(bad).exists && words(bad).isHittable, "\(place) says: \(words(bad).label)")
+            }
+        }
+        XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 45), "The first opening is not the new page")
+        XCTAssertTrue(words("Plan the ride").waitForExistence(timeout: 10), "What needs the person is missing")
+        healthy("Overview")
+        for (section, sure) in [("Memory", "All of his memory"), ("Connections", "Kairos Calendar"), ("Activity", "All of his activity"), ("Chat", "Message")] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip, '")).firstMatch.tap()
+            XCTAssertTrue(app.buttons[section].firstMatch.waitForExistence(timeout: 5))
+            sleep(1)
+            app.buttons[section].firstMatch.tap()
+            XCTAssertTrue(kipName(section).waitForExistence(timeout: 5), "\(section) did not open")
+            if section != "Chat" { XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(section) has no '\(sure)'") }
+            healthy(section)
+        }
+        app.terminate()
+        // Opened again he is paired already; now his settings.
+        open("-kDesk", "http://127.0.0.1:\(port)", "-kKipSettings", "root")
+        XCTAssertTrue(words("Memory and data").waitForExistence(timeout: 45), "His settings did not open")
+        healthy("Settings")
+        words("Memory and data").tap()
+        XCTAssertTrue(words("What Kip knows").waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertEqual(app.buttons["Forget everything"].exists, hasRules, "Forget is offered by the wrong desktop")
+        XCTAssertEqual(words("What he may never do").exists, hasRules, "Safety is offered by the wrong desktop")
+        healthy("Memory and data")
+    }
+
     /// Finished background work is told for about five seconds, a failed one stays (F269).
     @MainActor
     func testBackgroundLines() {
