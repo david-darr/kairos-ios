@@ -70,7 +70,7 @@ enum KipReads {
         case .task(let id):
             return task(try await client.botRoutine(id))
         case .vault:
-            let nodes = try await client.vaultGraph().nodes.sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }.prefix(60)
+            let nodes = (try await client.vaultGraph().nodes ?? []).sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }.prefix(60)
             return KipContent(lines: nodes.map { .init(id: $0.id, title: $0.name ?? $0.id, note: $0.folder ?? "", opens: .note($0.id)) }, none: "No notes yet.")
         case .note(let path):
             let note = try await client.vaultNote(path: path)
@@ -281,6 +281,10 @@ private struct KipBotLines: View {
                 }
             }
             if chat.phase == .loaded, chat.transcript.isEmpty { Text("Nothing said here yet.").font(KFont.ui(15)).foregroundStyle(Palette.inkDim) }
+            // An approval or a question of this bot is answered here, on the chat's own card.
+            ForEach(chat.requests) { request in
+                RequestCard(request: request, onChoice: { chat.answer(request, choice: $0) }, onRespond: { chat.respond(request, answers: $0, skip: $1) }).id(request.id)
+            }
             if chat.isBusy { BotStatusLine(text: chat.turn?.request != nil ? "Waiting for your yes" : chat.statusLine ?? "Working", waiting: chat.turn?.request != nil) }
         }
         .task { await chat.load() }

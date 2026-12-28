@@ -26,6 +26,8 @@ nonisolated struct KipWorkDTO: Decodable, Sendable {
         var needsInput: [KipWorkRowDTO]?
         var failed: [KipWorkRowDTO]?
         var readyForReview: [KipWorkRowDTO]?
+        /// What was finished in the last seven days.
+        var resolved: [KipWorkRowDTO]?
     }
     struct Loose: Decodable, Sendable { var questions: [KipWorkRowDTO]? }
 
@@ -35,7 +37,7 @@ nonisolated struct KipWorkDTO: Decodable, Sendable {
 }
 
 extension APIClient {
-    func kipWork() async throws -> KipWorkDTO { try await get("/api/front-desk/work") }
+    func kipWork() async throws -> KipWorkDTO { try await get("/api/front-desk/work", query: ["resolved": "1"]) }
 }
 
 /// Whether this desktop has Kip's page as the round table, and what stands beside the table.
@@ -106,6 +108,16 @@ final class KipPageModel {
 
     var now: [Line] { Self.lines(work?.groups?.working ?? []) }
     var needs: [Line] { Self.lines((work?.groups?.needsInput ?? []) + (work?.loose?.questions ?? [])) }
+    /// What was finished or came back today.
+    var today: [Line] {
+        let from = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        let rows = ((work?.groups?.readyForReview ?? []) + (work?.groups?.failed ?? []) + (work?.groups?.resolved ?? [])).filter { ($0.updatedAt ?? 0) >= from }
+        return rows.sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }.map { row in
+            var line = Self.lines([row])[0]
+            line.tail = row.updatedAt.map { Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) } ?? ""
+            return line
+        }
+    }
     var needsCount: Int { max(needs.count, work?.needsInputCount ?? 0) }
 
     private static var madeUp: KipWorkDTO {
@@ -114,7 +126,8 @@ final class KipPageModel {
         #endif
         return KipWorkDTO(groups: .init(needsInput: [
             KipWorkRowDTO(id: "w1", title: "Alex about the ride", nextStep: "Can I see the route today?"),
-            KipWorkRowDTO(id: "w2", title: "Sam about Saturday", nextStep: "Still on?")]), needsInputCount: 2)
+            KipWorkRowDTO(id: "w2", title: "Sam about Saturday", nextStep: "Still on?")],
+            resolved: [KipWorkRowDTO(id: "w3", title: "Your morning note", nextStep: "Two replies are waiting", updatedAt: Date().timeIntervalSince1970)]), needsInputCount: 2)
     }
 }
 

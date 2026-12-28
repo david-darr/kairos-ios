@@ -150,6 +150,69 @@ enum KipChecks {
                 }
                 return "Do it and Don't suggest this each settle their own suggestion"
             }),
+            ("page.words", {
+                typealias Now = KipWords.Now
+                let morning = KipWords.of(Now(hour: 8)), two = KipWords.of(Now(needs: 2, hour: 8)), one = KipWords.of(Now(needs: 1))
+                try expect(morning.line == "Ready" && morning.words == "Good morning.\nNothing needs you.", morning.words)
+                try expect(two.words == "Two things need you." && one.words == "One thing needs you.", two.words + one.words)
+                let away = KipWords.of(Now(away: true, needs: 2)), off = KipWords.of(Now(enabled: false))
+                try expect(away.line == "Offline" && away.words == "I go on when you are back online." && away.mood == .muted, away.words)
+                try expect(off.line == "Off" && off.words == "I only answer when you write.", off.words)
+                // What needs an answer goes before everything else, in amber.
+                let asks = KipWords.of(Now(away: true, working: true, waiting: true, ask: "Send this mail?"))
+                try expect(asks.line == "Waiting for your yes" && asks.words == "Send this mail?" && asks.amber, asks.words)
+                let works = KipWords.of(Now(working: true, step: "Reading your calendar", seconds: 12))
+                try expect(works.line == "Working · 12 s" && works.words == "Reading your calendar" && works.mood == .working, works.line)
+                let speaks = KipWords.of(Now(working: true, said: "First I looked. **Saturday** is free."))
+                try expect(speaks.line == "Kip is answering" && speaks.words == "Saturday is free.", speaks.words)
+                try expect(KipWords.short(String(repeating: "a", count: 130), "x") == "x" && KipWords.short("Done. ...", "") == "Done.", "a long or empty sentence")
+                return "each state says the desktop's words; a question goes before the rest"
+            }),
+            ("page.seats", {
+                for (tool, seat) in [("calendar_create", "calendar"), ("mcp__mail__send", "mail"), ("WebFetch", "browser"), ("vault_search", "vault"), ("Read", "files")] {
+                    try expect(KipWords.seat(ofTool: tool) == seat, "\(tool): \(KipWords.seat(ofTool: tool) ?? "none")")
+                }
+                try expect(KipWords.seat(ofTool: "think") == nil, "a step without a seat lights one")
+                // The table brings the seat in use to the right front, the short way.
+                let size = CGSize(width: 400, height: 348)
+                for index in 0..<KipScene.seats {
+                    let turn = KipScene.turn(to: index, from: 0.4), at = KipScene.seat(index, turn: turn, in: size)
+                    try expect(abs(turn - 0.4) <= .pi + 0.001 && at.x > 300 && !KipScene.isBack(index, turn: turn), "seat \(index) at \(at)")
+                }
+                return "a step lights the seat it works with, and the table brings it forward"
+            }),
+            ("page.switch", {
+                func page(_ json: String) throws -> Bool { try KJSON.decode(KipCompanionDTO.self, from: json).page?["table"]?.bool == true }
+                try expect(try !page(#"{"bot_id":"kip"}"#) && page(#"{"page":{"designed":true,"table":true,"later":[1]}}"#) && !page(#"{"page":{"table":false}}"#), "page.table is read wrongly")
+                try expect(!KipPageModel.shared.offered, "the new page shows without a desktop that has it")
+                return "only a desktop that says so has the new page"
+            }),
+            ("page.work", {
+                let work = try KJSON.decode(KipWorkDTO.self, from: """
+                {"groups": {"needs_input": [{"id": "t1", "title": "Packing list", "next_step": "Which bag?", "state": "needs_input", "thread_id": "m1", "updated_at": 1766480000}],
+                 "working": [], "failed": [], "ready_for_review": [], "resolved": []}, "loose": {"questions": [{"id": "q1", "body": "Shall I go on?"}], "approvals": []},
+                 "up_next": [], "coming_up": [], "needs_input_count": 2}
+                """)
+                let lines = KipPageModel.lines((work.groups?.needsInput ?? []) + (work.loose?.questions ?? []))
+                try expect(lines.map(\.title) == ["Packing list", "Shall I go on?"] && lines[0].note == "Which bag?" && lines[0].thread == "m1", "\(lines)")
+                return "work and loose questions as lines, each with its conversation"
+            }),
+            ("page.memory-groups", {
+                for (heading, group) in [("Notes", KipMemory.Group.you), ("People", .people), ("About this work", .projects), ("Preferences", .work), ("Corrections", .work)] {
+                    try expect(KipMemory.group(heading) == group, heading)
+                }
+                try expect(KipMemory.group(nil) == .you, "a note without a heading is lost")
+                return "every note stands under one of the four"
+            }),
+            ("page.day", {
+                let day = Calendar.current.startOfDay(for: Date()), text = Date.ISO8601FormatStyle(timeZone: .current)
+                func event(_ title: String, _ hours: Double, _ length: Double) -> CalEventDTO {
+                    CalEventDTO(title: title, start: day.addingTimeInterval(hours * 3600).formatted(text), end: day.addingTimeInterval((hours + length) * 3600).formatted(text))
+                }
+                let lines = KipReads.dayLines([event("Late", 19, 1), event("Early", 9, 1), event("Before", -20, 2), event("Over midnight", -1, 3), event("Tomorrow", 30, 1)], day: day)
+                try expect(lines.map(\.title) == ["Over midnight", "Early", "Late"], "\(lines.map(\.title))")
+                return "only this day's, in order, with one that began before midnight"
+            }),
             ("daily.switches", {
                 live.setDaily("morning_on", false, say: say)
                 try expect(live.shownDaily?.morningOn == false && live.shownDaily?.enabled == true, "\(String(describing: live.shownDaily))")

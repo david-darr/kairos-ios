@@ -12,6 +12,8 @@ struct KipHeader: View {
     let showsFace: Bool
     let usage: Double?
     let popups: ChatPopups
+    /// Where the small face is: his settings open from it.
+    let face: (CGRect) -> Void
     let back: () -> Void
 
     var body: some View {
@@ -23,7 +25,7 @@ struct KipHeader: View {
                 popups.open = .sections
             } label: {
                 HStack(spacing: 6) {
-                    if showsFace { BotFace(bot: bot, size: 22).accessibilityHidden(true) }
+                    if showsFace { BotFace(bot: bot, size: 22).accessibilityHidden(true).onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: face) }
                     Text(bot.name)
                         .font(KFont.ui(16, .semibold, relativeTo: .subheadline))
                         .foregroundStyle(Palette.ink)

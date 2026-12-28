@@ -76,13 +76,300 @@ private struct BotChatScreen: View {
     /// Why the bot picked the model of one reply.
     @State private var why: ModelWhy?
     @FocusState private var typing: Bool
+    /// Kip's page as the round table (Features/Kip): decided when the page opens, never under the person's eyes.
+    @State private var table: Bool?
+    @State private var section = KipSection.overview
+    /// What a seat opened, and how far its sheet is up.
+    @State private var thing: KipThing?
+    @State private var thingSize = KipSheetSize.half
+    @State private var usage: Double?
 
     private enum AfterDrawer { case open(ChatFile), connectorsSettings }
 
     private var bot: Bot { chat.bot }
     private var store: ChatStore { ChatStore.shared }
+    /// This is Kip's page as the round table. Any other bot, and Kip on a desktop without it, keep the chat as it is.
+    private var isTable: Bool { table == true }
+    /// The chat the prompt bar writes to: this one, or the bot's that is open in the sheet.
+    private var writer: BotChatState {
+        if isTable, section != .chat, case .bot(let id) = thing { return store.botChat(id) }
+        return chat
+    }
 
     var body: some View {
+        Group {
+            if isTable, section != .chat { tablePage } else { conversation }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+        .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .modifier(KipSwipe(on: isTable && thing == nil && section != .chat, section: $section))
+        // Esc stops the reply while this chat shows Stop (hardware keyboard).
+        .background {
+            Apart {
+                Color.clear.onChange(of: showsStop, initial: true) {
+                    if showsStop {
+                        router.escapeStop = (hostTab, { stop() })
+                    } else if router.escapeStop?.tab == hostTab {
+                        router.escapeStop = nil
+                    }
+                }
+            }
+        }
+        .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
+        .fullScreenCover(item: $page) { opening in
+            BotPanelView(bot: bot, tab: opening.tab, route: opening.route, flight: opening.flight)
+                .environment(router)
+                .environment(chrome)
+        }
+        .fullScreenCover(isPresented: $showCall) {
+            // A call from this conversation belongs to it: its summary comes back here.
+            CallView(bot: writer.bot, chatID: writer.isSample ? nil : writer.threadID)
+        }
+        .overlay { popupLayer }
+        .overlay { if let arrival { FaceFlightLayer(flight: arrival, bot: bot) } }
+        .environment(popups)
+        .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
+        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: writer.tray,
+                          refuse: { chrome.say($0) })
+        .fullScreenCover(item: $mediaViewer) { start in
+            let files = chat.files
+            if !files.isEmpty {
+                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
+                           thumbChat: chat.isSample ? nil : chat.threadID, close: { mediaViewer = nil }, fetch: chat.fileURL)
+                    .background(Palette.ground.ignoresSafeArea())
+            }
+        }
+        .sheet(isPresented: $showModel) {
+            BotModelSheet(chat: writer)
+        }
+        .sheet(item: $why) { one in
+            ModelWhySheet(botID: bot.id, why: one, edit: { Task { try? await Task.sleep(for: .milliseconds(450)); openPage(.access) } },
+                          runAgain: { key in Task { await chat.runAgain(with: key) } })
+        }
+        .fullScreenCover(item: $openDesign) { design in
+            ChatThumbDesignCover(designID: design.id)
+                .environment(router)
+                .environment(chrome)
+        }
+        // A design opened from one desktop or account closes when the phone unpairs or the account changes.
+        .onChange(of: ChatThumbAccount.key) { openDesign = nil }
+        .task { await chat.load() }
+        .opensSafely("bot|" + chat.botID)
+        .task {
+            if isTable { await readTable() }
+            // What this desktop's Kip page is made of: the next opening follows it.
+            if bot.isKip, !chat.isSample { await KipLive.shared.loadCompanion() }
+            // His page opens on Today at once, instead of changing to it under the face.
+            if bot.isKip { await KipTodayModel.shared.load(sample: chat.isSample) }
+        }
+        .readsWhileOpen(chat)
+        .onChange(of: dictation.phase) {
+            if case .failed(let reason) = dictation.phase {
+                chrome.say(reason)
+                dictation.cancel()
+            }
+        }
+        .onChange(of: chat.phase) {
+            #if DEBUG
+            if chat.phase == .loaded, router.debugScreen == "quill-why", let last = chat.transcript.last(where: { $0.pick != nil }), let pick = last.pick {
+                router.debugScreen = nil
+                why = ModelWhy(pick: pick, runID: last.runID, canRunAgain: true)
+            }
+            #endif
+            // Debug screenshots: open the model drawer once the conversation is read.
+            if modelAfterLoad && chat.phase == .loaded {
+                modelAfterLoad = false
+                showModel = true
+            }
+        }
+        .onAppear(perform: arrive)
+        .onAppear {
+            guard table == nil else { return }
+            KipPageModel.shared.recall()
+            table = bot.isKip && KipPageModel.shared.offered && !Device.isPad
+            #if DEBUG
+            if isTable { openForPictures() }
+            #endif
+        }
+        // What waits for the person may have been answered in the sheet or the chat meanwhile.
+        .onChange(of: chat.isBusy) { if isTable, !chat.isBusy { Task { await KipPageModel.shared.load() } } }
+        .onAppear {
+            switch router.debugScreen {
+            case "botmodel":
+                router.debugScreen = nil
+                if chat.phase == .loaded { showModel = true } else { modelAfterLoad = true }
+            case "botpanel": router.debugScreen = nil; openPage(.inbox)
+            case "bottools": router.debugScreen = nil; popups.open = .plus
+            case "botmore": router.debugScreen = nil; popups.open = .more
+            case "quill-model": router.debugScreen = nil; openPage(.access)
+            case "quill-list": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .conversations }
+            case "botsettings": router.debugScreen = nil; openPage(.access)
+            case "call": router.debugScreen = nil; showCall = true
+            default: break
+            }
+            // Opened by an Ask link (the Ask Kip widget): the keyboard comes up once the push has settled.
+            if NativeLinks.shared.takeAskFocus(for: chat.botID) {
+                Task { try? await Task.sleep(for: .milliseconds(450)); typing = true }
+            }
+        }
+        .onChange(of: writer.notice) {
+            guard let notice = writer.notice else { return }
+            chrome.say(notice)
+            writer.notice = nil
+        }
+        .onChange(of: writer.restoredDraft) {
+            // The store has put the words in the box already.
+            if writer.restoredDraft != nil {
+                selection.range = BoxSelection.end(of: writer.draft)
+                writer.restoredDraft = nil
+            }
+        }
+        .onChange(of: store.generation) { dismiss() }
+    }
+
+    // MARK: Kip's page as the round table
+
+    private var tablePage: some View {
+        GeometryReader { geometry in
+            let room = geometry.size
+            ZStack(alignment: .bottom) {
+                Apart { tableSection(small: thing != nil) }
+                if let thing {
+                    // Half open, Kip and his words stay above it.
+                    KipSheet(size: $thingSize, above: min(272, room.height * 0.42), close: closeThing) {
+                        KipThingView(thing: thing) { next in withAnimation(Motion.gentle) { self.thing = next } }
+                            .id(thing)
+                    }
+                }
+                if !chat.requests.isEmpty || chat.hold != nil { asks(room) }
+            }
+        }
+    }
+
+    /// An approval or a question stands on the page too, on the same card as in the chat: every section can answer it.
+    private func asks(_ room: CGSize) -> some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if let hold = chat.hold {
+                    ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }
+                }
+                ForEach(chat.requests) { request in
+                    RequestCard(request: request, onChoice: { chat.answer(request, choice: $0) }, onRespond: { chat.respond(request, answers: $0, skip: $1) })
+                        .id(request.id)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 18)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: room.height * 0.66)
+        .fixedSize(horizontal: false, vertical: true)
+        .background { UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(Palette.surfaceSolid) }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var tableWords: KipWords {
+        let turn = chat.turn, asked = chat.requests.first, last = chat.transcript.last
+        return KipWords.of(.init(name: bot.name, away: chat.isAway, enabled: bot.status != .offline, working: chat.isBusy, waiting: asked != nil,
+                                 ask: asked?.title ?? "", said: turn?.text ?? "", step: turn?.steps.last { !$0.done }?.text ?? "",
+                                 seconds: turn?.startedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0,
+                                 failed: last?.kind == .theirs && last?.failed == true, needs: KipPageModel.shared.needsCount,
+                                 hour: Calendar.current.component(.hour, from: Date()), section: section))
+    }
+
+    /// The seat in use: what is open, or what the step that runs now works with.
+    private var litSeat: String? {
+        if let thing { return thing.seat }
+        guard chat.isBusy, let step = chat.turn?.steps.last(where: { !$0.done }) else { return nil }
+        return KipWords.seat(ofTool: step.name)
+    }
+
+    @ViewBuilder
+    private func tableSection(small: Bool) -> some View {
+        // Once a second while he works, for the seconds in his line; else only when something changes.
+        TimelineView(.animation(minimumInterval: 1, paused: !chat.isBusy)) { _ in
+            let words = tableWords, model = KipPageModel.shared
+            let face: (CGRect) -> Void = { frame in
+                faceFrame = frame
+                arrival?.hero = frame
+                page?.flight.source = frame
+            }
+            switch section {
+            case .overview, .chat:
+                KipOverview(bot: bot, words: words, lit: litSeat, model: model, small: small, face: face, seat: openSeat, open: openLine)
+            case .memory:
+                KipMemory(bot: bot, words: words, small: small, face: face) { openPage(.settings, route: $0) }
+            case .connections:
+                KipConnections(bot: bot, words: words, small: small, model: modelName, face: face,
+                               openModel: { if chat.phase == .loaded { showModel = true } }, openAccess: { openPage(.settings) })
+            case .activity:
+                KipActivity(bot: bot, words: words, small: small, model: model, face: face, open: { openPage(.details, route: $0) }, openLine: openLine) { show($0) }
+            }
+        }
+        .opacity(arrival?.flying == true && !reduceMotion ? 0 : 1)
+    }
+
+    private func openSeat(_ seat: KipSeat) {
+        guard let thing = KipThing.of(seat) else {
+            if seat.id == "browser" { chrome.say("The browser is on your computer.") }
+            return
+        }
+        Haptics.thud()
+        show(thing)
+    }
+
+    private func openLine(_ line: KipPageModel.Line) {
+        guard let thread = line.thread else { return go(.chat) }
+        go(.chat)
+        if thread != chat.threadID { Task { await chat.load(thread: thread) } }
+    }
+
+    private func show(_ next: KipThing) {
+        typing = false
+        thingSize = .half
+        withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = next }
+    }
+
+    private func closeThing() { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = nil } }
+
+    private func go(_ next: KipSection) {
+        popups.open = nil
+        withAnimation(Motion.gentle) {
+            thing = nil
+            section = next
+        }
+    }
+
+    private func readTable() async {
+        async let work: Void = KipPageModel.shared.load()
+        let groups = try? await store.loadModelUsage()
+        // The ring is the plan of the model that thinks for him; with one plan it can only be that one.
+        let mine = groups?.count == 1 ? groups?.first : groups?.first { modelLogo != nil && $0.name.lowercased().hasPrefix(modelLogo ?? "") }
+        usage = mine?.hour ?? mine?.week
+        await work
+    }
+
+    #if DEBUG
+    /// Screens for pictures and checks: `-kKipSection Memory`, `-kKipThing calendar|mail|task|bot`, `-kKipWhole YES`.
+    private func openForPictures() {
+        let said = UserDefaults.standard
+        if let name = said.string(forKey: "kKipSection"), let one = KipSection(rawValue: name) { section = one }
+        switch said.string(forKey: "kKipThing") {
+        case "calendar": thing = .calendar
+        case "mail": thing = .mail
+        case "task": thing = .task("1")
+        case "bot": thing = store.bots.first { !$0.isKip && $0.members.isEmpty }.map { .bot($0.id) }
+        case "sections": Task { try? await Task.sleep(for: .seconds(1)); popups.open = .sections }
+        default: break
+        }
+        if said.bool(forKey: "kKipWhole") { thingSize = .whole }
+    }
+    #endif
+
+    // MARK: Transcript
+
+    private var conversation: some View {
         // By itself: a word that arrives redraws the conversation, not the bars, the box and the sheets around it.
         Apart {
             let transcript = chat.transcript
@@ -119,121 +406,7 @@ private struct BotChatScreen: View {
                 .onChange(of: chat.requests.last?.id) { if chat.requests.last != nil { follow.toEnd(proxy) } }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { header }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-        .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
-        // Esc stops the reply while this chat shows Stop (hardware keyboard).
-        .background {
-            Apart {
-                Color.clear.onChange(of: showsStop, initial: true) {
-                    if showsStop {
-                        router.escapeStop = (hostTab, { stop() })
-                    } else if router.escapeStop?.tab == hostTab {
-                        router.escapeStop = nil
-                    }
-                }
-            }
-        }
-        .onDisappear { if router.escapeStop?.tab == hostTab { router.escapeStop = nil } }
-        .fullScreenCover(item: $page) { opening in
-            BotPanelView(bot: bot, tab: opening.tab, route: opening.route, flight: opening.flight)
-                .environment(router)
-                .environment(chrome)
-        }
-        .fullScreenCover(isPresented: $showCall) {
-            // A call from this conversation belongs to it: its summary comes back here.
-            CallView(bot: bot, chatID: chat.isSample ? nil : chat.threadID)
-        }
-        .overlay { popupLayer }
-        .overlay { if let arrival { FaceFlightLayer(flight: arrival, bot: bot) } }
-        .environment(popups)
-        .sheet(item: $drawer, onDismiss: runAfterDrawer) { kind in drawerView(kind) }
-        .chatMediaPickers(photos: $showPhotos, camera: $showCamera, files: $showFiles, tray: chat.tray,
-                          refuse: { chrome.say($0) })
-        .fullScreenCover(item: $mediaViewer) { start in
-            let files = chat.files
-            if !files.isEmpty {
-                FileViewer(files: files, index: min(start.id, files.count - 1), load: chat.fileData,
-                           thumbChat: chat.isSample ? nil : chat.threadID, close: { mediaViewer = nil }, fetch: chat.fileURL)
-                    .background(Palette.ground.ignoresSafeArea())
-            }
-        }
-        .sheet(isPresented: $showModel) {
-            BotModelSheet(chat: chat)
-        }
-        .sheet(item: $why) { one in
-            ModelWhySheet(botID: bot.id, why: one, edit: { Task { try? await Task.sleep(for: .milliseconds(450)); openPage(.access) } },
-                          runAgain: { key in Task { await chat.runAgain(with: key) } })
-        }
-        .fullScreenCover(item: $openDesign) { design in
-            ChatThumbDesignCover(designID: design.id)
-                .environment(router)
-                .environment(chrome)
-        }
-        // A design opened from one desktop or account closes when the phone unpairs or the account changes.
-        .onChange(of: ChatThumbAccount.key) { openDesign = nil }
-        .task { await chat.load() }
-        .opensSafely("bot|" + chat.botID)
-        .task {
-            // His page opens on Today at once, instead of changing to it under the face.
-            if bot.isKip { await KipTodayModel.shared.load(sample: chat.isSample) }
-        }
-        .readsWhileOpen(chat)
-        .onChange(of: dictation.phase) {
-            if case .failed(let reason) = dictation.phase {
-                chrome.say(reason)
-                dictation.cancel()
-            }
-        }
-        .onChange(of: chat.phase) {
-            #if DEBUG
-            if chat.phase == .loaded, router.debugScreen == "quill-why", let last = chat.transcript.last(where: { $0.pick != nil }), let pick = last.pick {
-                router.debugScreen = nil
-                why = ModelWhy(pick: pick, runID: last.runID, canRunAgain: true)
-            }
-            #endif
-            // Debug screenshots: open the model drawer once the conversation is read.
-            if modelAfterLoad && chat.phase == .loaded {
-                modelAfterLoad = false
-                showModel = true
-            }
-        }
-        .onAppear(perform: arrive)
-        .onAppear {
-            switch router.debugScreen {
-            case "botmodel":
-                router.debugScreen = nil
-                if chat.phase == .loaded { showModel = true } else { modelAfterLoad = true }
-            case "botpanel": router.debugScreen = nil; openPage(.inbox)
-            case "bottools": router.debugScreen = nil; popups.open = .plus
-            case "botmore": router.debugScreen = nil; popups.open = .more
-            case "quill-model": router.debugScreen = nil; openPage(.access)
-            case "quill-list": router.debugScreen = nil; Task { try? await Task.sleep(for: .seconds(1.2)); drawer = .conversations }
-            case "botsettings": router.debugScreen = nil; openPage(.access)
-            case "call": router.debugScreen = nil; showCall = true
-            default: break
-            }
-            // Opened by an Ask link (the Ask Kip widget): the keyboard comes up once the push has settled.
-            if NativeLinks.shared.takeAskFocus(for: chat.botID) {
-                Task { try? await Task.sleep(for: .milliseconds(450)); typing = true }
-            }
-        }
-        .onChange(of: chat.notice) {
-            guard let notice = chat.notice else { return }
-            chrome.say(notice)
-            chat.notice = nil
-        }
-        .onChange(of: chat.restoredDraft) {
-            // The store has put the words in the box already.
-            if chat.restoredDraft != nil {
-                selection.range = BoxSelection.end(of: chat.draft)
-                chat.restoredDraft = nil
-            }
-        }
-        .onChange(of: store.generation) { dismiss() }
     }
-
-    // MARK: Transcript
 
     @ViewBuilder
     private func content(_ transcript: [BotEntry]) -> some View {
@@ -424,6 +597,11 @@ private struct BotChatScreen: View {
     /// Back · the face with its needs-you badge and its name in a small pill · •••. Call is in the prompt bar.
     private var header: some View {
         VStack(spacing: 8) {
+            if isTable {
+                KipHeader(bot: bot, section: section, showsFace: section == .chat || (thing != nil && thingSize == .whole), usage: usage, popups: popups, face: { faceFrame = $0 }) { leave() }
+                    .padding(.horizontal, -16)
+                    .padding(.vertical, -4)
+            } else {
             HStack(alignment: .top) {
                 GlassIconButton(symbol: "chevron.left", label: "Back to Home") { leave() }
                 Spacer()
@@ -454,6 +632,7 @@ private struct BotChatScreen: View {
                 }
                 .chatPopupSource(.header)
             }
+            }
             if finding {
                 FindBar(query: $findQuery, position: findMatches.isEmpty ? 0 : findAt + 1, count: findMatches.count,
                         previous: { if !findMatches.isEmpty { findAt = (findAt - 1 + findMatches.count) % findMatches.count } },
@@ -461,7 +640,7 @@ private struct BotChatScreen: View {
                         close: { withAnimation(Motion.snappy) { finding = false; findQuery = "" } })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if chat.isAway { AwayPill() }
+            if chat.isAway, !isTable || section == .chat { AwayPill() }
         }
         .kClearOfWindowControls()
         .padding(.horizontal, 16)
@@ -523,8 +702,11 @@ private struct BotChatScreen: View {
     // MARK: Popups and drawers
 
     private var popupLayer: some View {
-        ChatPopupLayer(popups: popups, width: { _ in 252 }, label: { $0 == .more ? "More" : "Add" }) { kind in
-            if kind == .more {
+        ChatPopupLayer(popups: popups, width: { $0 == .sections ? 216 : 252 },
+                       label: { $0 == .more ? "More" : $0 == .sections ? "Sections" : "Add" }) { kind in
+            if kind == .sections {
+                KipSectionList(current: section, choose: go)
+            } else if kind == .more {
                 BotMoreMenu(bot: bot, fileCount: chat.files.count, conversations: chat.threads.count, sample: chat.isSample, choose: moreChoice)
             } else {
                 ChatPlusMenu(choose: plusChoice)
@@ -537,7 +719,7 @@ private struct BotChatScreen: View {
         switch choice {
         case .newConversation: Task { await chat.startConversation() }
         case .conversations: drawer = .conversations
-        case .find: withAnimation(Motion.snappy) { finding = true }
+        case .find: if isTable { go(.chat) }; withAnimation(Motion.snappy) { finding = true }
         case .files: if chat.files.isEmpty { chrome.say("This chat has no files yet.") } else { drawer = .files }
         case .inbox: openPage(bot.isKip ? .details : .inbox)
         case .routines: openPage(.routines)
@@ -553,7 +735,7 @@ private struct BotChatScreen: View {
     private func plusChoice(_ choice: ChatPlusMenu.Choice) {
         popups.open = nil
         // A message already carrying all it can take says so, instead of opening a picker it cannot use.
-        if choice != .connectors, let full = chat.tray.fullRefusal {
+        if choice != .connectors, let full = writer.tray.fullRefusal {
             chrome.say(full)
             return
         }
@@ -626,19 +808,19 @@ private struct BotChatScreen: View {
     @ViewBuilder
     private var bottom: some View {
         VStack(spacing: 8) {
-            if !chat.queue.isEmpty {
+            if !writer.queue.isEmpty {
                 QueueStrip(
-                    items: chat.queue, paused: chat.queuePaused,
-                    sendNow: { chat.steer($0) }, sendNowTitle: "Send now",
-                    edit: { chat.editQueued($0) },
-                    remove: { chat.removeQueued($0) })
+                    items: writer.queue, paused: writer.queuePaused,
+                    sendNow: { writer.steer($0) }, sendNowTitle: "Send now",
+                    edit: { writer.editQueued($0) },
+                    remove: { writer.removeQueued($0) })
             }
             if dictation.isOn {
                 DictationBar(dictation: dictation, cancel: { dictation.cancel() }, stop: {
                     Task {
                         if let words = await dictation.stop() {
                             selection.range = nil
-                            chat.draft = chat.draft.isEmpty ? words : chat.draft + " " + words
+                            writer.draft = writer.draft.isEmpty ? words : writer.draft + " " + words
                         }
                     }
                 })
@@ -649,73 +831,93 @@ private struct BotChatScreen: View {
     }
 
     /// Words or picked files (also ones still being made ready, which the send waits for): something to send.
-    private var hasContent: Bool { !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.tray.isEmpty }
-    private var showsStop: Bool { !hasContent && chat.isBusy }
+    private var hasContent: Bool { !writer.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !writer.tray.isEmpty }
+    private var showsStop: Bool { !hasContent && writer.isBusy }
 
     /// While a card waits, words typed here go to the bot after it: a bot's card is answered on the card only.
-    private var placeholder: String { chat.isBusy ? "Message \(bot.name) while it works" : "Message \(bot.name)" }
+    private var placeholder: String { writer.isBusy ? "Message \(writer.bot.name) while it works" : "Message \(writer.bot.name)" }
 
     private var promptBar: some View { Apart { box } }
 
     private var box: some View {
         ChatPromptBar(
-            text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), selection: $selection.range, focus: $typing, placeholder: placeholder,
-            hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: chat.turn?.stopping == true,
-            sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (chat.isBusy ? "Add to the queue" : "Send"),
+            text: Binding(get: { writer.draft }, set: { writer.draft = $0 }), selection: $selection.range, focus: $typing, placeholder: placeholder,
+            hasDraft: hasContent, showsStop: showsStop, stopBeside: false, stopping: writer.turn?.stopping == true,
+            sendDisabled: false, sendLabel: showsStop ? "Stop the reply" : (writer.isBusy ? "Add to the queue" : "Send"),
             modelName: modelName, modelEffort: modelEffort, modelLogo: modelLogo,
-            canCall: true, callLabel: "Call \(bot.name)", inCall: false, boxID: "kairos-bot-composer",
+            canCall: true, callLabel: "Call \(writer.bot.name)", inCall: false, boxID: writer === chat ? "kairos-bot-composer" : "kairos-bot-composer-" + writer.botID,
             tray: {
-                if !chat.tray.isEmpty {
-                    StagedStrip(items: chat.staged, preparing: chat.tray.preparing,
-                                remove: { item in withAnimation(Motion.snappy) { chat.tray.remove(item) } },
-                                retry: { chat.tray.retry($0) })
+                if !writer.tray.isEmpty {
+                    StagedStrip(items: writer.staged, preparing: writer.tray.preparing,
+                                remove: { item in withAnimation(Motion.snappy) { writer.tray.remove(item) } },
+                                retry: { writer.tray.retry($0) })
                         .padding(.trailing, 8)
                 }
             },
             onPlus: { Haptics.thud(); popups.open = .plus },
-            onModel: { Haptics.tap(); if chat.phase == .loaded { showModel = true } },
+            onModel: { Haptics.tap(); if writer.phase == .loaded { showModel = true } },
             onMic: { Haptics.tap(); Task { await dictation.start() } },
             onCall: { Haptics.tap(); showCall = true },
             onSend: send,
             onStop: stop)
-        .animation(Motion.snappy, value: chat.staged.isEmpty)
+        .animation(Motion.snappy, value: writer.staged.isEmpty)
     }
 
     private var modelLogo: String? {
-        if let model = chat.model, model.modelID != nil { return model.logo }
+        if let model = writer.model, model.modelID != nil { return model.logo }
         if picks { return nil }
-        return ModelLogo.key(chat.modelLine)
+        return ModelLogo.key(writer.modelLine)
     }
 
     private var modelName: String {
-        if let model = chat.model, model.modelID != nil { return model.versionName ?? model.modelName }
-        if picks { return chat.choice?.count.map { "\($0) model\($0 == 1 ? "" : "s")" } ?? "Picks" }
-        return chat.modelLine ?? "Model"
+        if let model = writer.model, model.modelID != nil { return model.versionName ?? model.modelName }
+        if picks { return writer.choice?.count.map { "\($0) model\($0 == 1 ? "" : "s")" } ?? "Picks" }
+        return writer.modelLine ?? "Model"
     }
 
     /// The bot chooses for each job here.
-    private var picks: Bool { chat.choice?.on == true && chat.choice?.pinned == nil && chat.model?.modelID == nil }
+    private var picks: Bool { writer.choice?.on == true && writer.choice?.pinned == nil && writer.model?.modelID == nil }
 
     private var modelEffort: String? {
-        guard let model = chat.model, model.modelID != nil else { return nil }
+        guard let model = writer.model, model.modelID != nil else { return nil }
         return model.effort.map(ChatSettings.effortWord)
     }
 
     private func send() {
-        let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !chat.tray.isEmpty else {
+        let text = writer.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !writer.tray.isEmpty else {
             typing = true
             return
         }
         Haptics.tap()
         selection.range = nil
-        chat.draft = ""
-        withAnimation(Motion.bouncy) { chat.send(text) }
+        writer.draft = ""
+        withAnimation(Motion.bouncy) { writer.send(text) }
     }
 
     private func stop() {
         Haptics.thud()
-        chat.interrupt()
+        writer.interrupt()
+    }
+}
+
+/// Kip's page: a sideways swipe changes the section, along the order of the list. Not in Chat, where wide code and tables scroll
+/// sideways themselves.
+private struct KipSwipe: ViewModifier {
+    let on: Bool
+    @Binding var section: KipSection
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
+            // Not from the edge: that is the way back.
+            guard value.startLocation.x > 30, abs(value.translation.width) > 70, abs(value.translation.width) > abs(value.translation.height) * 2 else { return }
+            let all = KipSection.allCases
+            guard let now = all.firstIndex(of: section) else { return }
+            let next = now + (value.translation.width < 0 ? 1 : -1)
+            guard all.indices.contains(next) else { return }
+            Haptics.select()
+            withAnimation(Motion.gentle) { section = all[next] }
+        }, including: on ? .all : .subviews)
     }
 }
 
