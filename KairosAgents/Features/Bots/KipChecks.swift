@@ -197,6 +197,22 @@ enum KipChecks {
                 try expect(lines.map(\.title) == ["Packing list", "Shall I go on?"] && lines[0].note == "Which bag?" && lines[0].thread == "m1", "\(lines)")
                 return "work and loose questions as lines, each with its conversation"
             }),
+            ("page.rules", {
+                typealias Rules = KipRulesModel
+                for (now, next, more) in [("never", "ask", true), ("ask", "auto", true), ("never", "auto", true), ("auto", "ask", false), ("ask", "never", false), ("ask", "later", true)] {
+                    try expect(Rules.isMore(next, than: now) == more, "\(now) to \(next)")
+                }
+                let rules = Rules.shared
+                await rules.load()
+                rules.set("spend_money", "auto")
+                try expect(rules.kinds?["spend_money"] == "never" && rules.needsComputer.contains("spend_money"), "the phone let Kip spend")
+                rules.protect("never_delete", false)
+                try expect(rules.safety?.neverDelete == true && rules.needsComputer.contains("never_delete"), "the phone switched a protection off")
+                rules.closeCard("spend_money"); rules.closeCard("never_delete")
+                let read = try KJSON.decode(KipSafetyDTO.self, from: #"{"ask_before_send":true,"never_spend":false,"never_delete":true,"outside_text_is_data":true}"#)
+                try expect(read.askBeforeSend == true && read.neverSpend == false && read.neverDelete == true, "\(read)")
+                return "stricter is saved here; more is only for the computer"
+            }),
             ("page.memory-groups", {
                 for (heading, group) in [("Notes", KipMemory.Group.you), ("People", .people), ("About this work", .projects), ("Preferences", .work), ("Corrections", .work)] {
                     try expect(KipMemory.group(heading) == group, heading)

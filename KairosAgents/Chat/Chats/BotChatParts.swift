@@ -11,6 +11,8 @@ nonisolated enum BotDrawerKind: String, Identifiable, Hashable, Sendable {
 /// A bot's •••: the same glass menu as Chats. Kip is never paused or archived.
 struct BotMoreMenu: View {
     let bot: Bot
+    /// Kip's page as the round table: his settings are one sheet, and the look is a line in it.
+    var table = false
     let fileCount: Int
     let conversations: Int
     let sample: Bool
@@ -32,8 +34,12 @@ struct BotMoreMenu: View {
             PopupDivider()
             PopupRow(symbol: "tray", title: "Inbox", detail: waiting > 0 ? "\(waiting)" : nil) { choose(.inbox) }
             PopupRow(symbol: "clock", title: "Routines", detail: routines > 0 ? "\(routines)" : nil) { choose(.routines) }
-            PopupRow(symbol: "lock.shield", title: "Access") { choose(.access) }
-            PopupRow(symbol: "paintbrush", title: "Edit look") { choose(.look) }
+            if table {
+                PopupRow(symbol: "slider.horizontal.3", title: "Kip's settings") { choose(.access) }
+            } else {
+                PopupRow(symbol: "lock.shield", title: "Access") { choose(.access) }
+                PopupRow(symbol: "paintbrush", title: "Edit look") { choose(.look) }
+            }
             if !bot.isKip {
                 PopupDivider()
                 if !sample {

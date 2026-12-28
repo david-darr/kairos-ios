@@ -82,6 +82,9 @@ private struct BotChatScreen: View {
     /// What a seat opened, and how far its sheet is up.
     @State private var thing: KipThing?
     @State private var thingSize = KipSheetSize.half
+    /// Kip's settings, in the same sheet; it wins over a thing.
+    @State private var settings = false
+    @State private var settingsPage = KipSettingsPage.root
     @State private var usage: Double?
 
     private enum AfterDrawer { case open(ChatFile), connectorsSettings }
@@ -92,18 +95,18 @@ private struct BotChatScreen: View {
     private var isTable: Bool { table == true }
     /// The chat the prompt bar writes to: this one, or the bot's that is open in the sheet.
     private var writer: BotChatState {
-        if isTable, section != .chat, case .bot(let id) = thing { return store.botChat(id) }
+        if isTable, section != .chat, !settings, case .bot(let id) = thing { return store.botChat(id) }
         return chat
     }
 
     var body: some View {
         Group {
-            if isTable, section != .chat { tablePage } else { conversation }
+            if isTable, section != .chat || settings { tablePage } else { conversation }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
-        .modifier(KipSwipe(on: isTable && thing == nil && section != .chat, section: $section))
+        .modifier(KipSwipe(on: isTable && thing == nil && !settings && section != .chat, section: $section))
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
         .background {
             Apart {
@@ -234,8 +237,13 @@ private struct BotChatScreen: View {
         GeometryReader { geometry in
             let room = geometry.size
             ZStack(alignment: .bottom) {
-                Apart { tableSection(small: thing != nil) }
-                if let thing {
+                Apart { tableSection(small: thing != nil || settings) }
+                if settings {
+                    KipSheet(size: .constant(.whole), above: 0, close: { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = false } }) {
+                        KipSettingsSheet(bot: bot, page: $settingsPage, open: { openPage(.settings, route: $0) }, openAccounts: { openPage(.settings) },
+                                         openModel: { if chat.phase == .loaded { showModel = true } }, say: { chrome.say($0) })
+                    }
+                } else if let thing {
                     // Half open, Kip and his words stay above it.
                     KipSheet(size: $thingSize, above: min(272, room.height * 0.42), close: closeThing) {
                         KipThingView(thing: thing) { next in withAnimation(Motion.gentle) { self.thing = next } }
@@ -336,6 +344,7 @@ private struct BotChatScreen: View {
     private func go(_ next: KipSection) {
         popups.open = nil
         withAnimation(Motion.gentle) {
+            settings = false
             thing = nil
             section = next
         }
@@ -362,6 +371,10 @@ private struct BotChatScreen: View {
         case "bot": thing = store.bots.first { !$0.isKip && $0.members.isEmpty }.map { .bot($0.id) }
         case "sections": Task { try? await Task.sleep(for: .seconds(1)); popups.open = .sections }
         default: break
+        }
+        if let name = said.string(forKey: "kKipSettings") {
+            settings = true
+            settingsPage = name == "rules" ? .rules : KipSettingsPage(rawValue: name) ?? .root
         }
         if said.bool(forKey: "kKipWhole") { thingSize = .whole }
     }
@@ -598,7 +611,7 @@ private struct BotChatScreen: View {
     private var header: some View {
         VStack(spacing: 8) {
             if isTable {
-                KipHeader(bot: bot, section: section, showsFace: section == .chat || (thing != nil && thingSize == .whole), usage: usage, popups: popups, face: { faceFrame = $0 }) { leave() }
+                KipHeader(bot: bot, section: settings ? "Settings" : section.rawValue, showsFace: settings || section == .chat || (thing != nil && thingSize == .whole), usage: usage, popups: popups, face: { faceFrame = $0 }) { leave() }
                     .padding(.horizontal, -16)
                     .padding(.vertical, -4)
             } else {
@@ -707,7 +720,7 @@ private struct BotChatScreen: View {
             if kind == .sections {
                 KipSectionList(current: section, choose: go)
             } else if kind == .more {
-                BotMoreMenu(bot: bot, fileCount: chat.files.count, conversations: chat.threads.count, sample: chat.isSample, choose: moreChoice)
+                BotMoreMenu(bot: bot, table: isTable, fileCount: chat.files.count, conversations: chat.threads.count, sample: chat.isSample, choose: moreChoice)
             } else {
                 ChatPlusMenu(choose: plusChoice)
             }
@@ -723,6 +736,9 @@ private struct BotChatScreen: View {
         case .files: if chat.files.isEmpty { chrome.say("This chat has no files yet.") } else { drawer = .files }
         case .inbox: openPage(bot.isKip ? .details : .inbox)
         case .routines: openPage(.routines)
+        case .access where isTable:
+            settingsPage = .root
+            withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true }
         case .access: openPage(.access)
         case .look: openPage(bot.isKip ? .look : .access, route: bot.isKip ? nil : .settings(bot.id, .look))
         case .pause: drawer = .pause

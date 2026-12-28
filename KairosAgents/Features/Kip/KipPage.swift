@@ -7,7 +7,7 @@ import SwiftUI
 /// Back · "Kip" with the section's name · the usage ring and •••.
 struct KipHeader: View {
     let bot: Bot
-    let section: KipSection
+    let section: String
     /// Kip himself is not in sight on this section, so his face stands beside his name.
     let showsFace: Bool
     let usage: Double?
@@ -29,7 +29,7 @@ struct KipHeader: View {
                     Text(bot.name)
                         .font(KFont.ui(16, .semibold, relativeTo: .subheadline))
                         .foregroundStyle(Palette.ink)
-                    Text(section.rawValue)
+                    Text(section)
                         .font(KFont.ui(12.5, relativeTo: .caption))
                         .foregroundStyle(Palette.inkDim)
                 }
@@ -41,7 +41,7 @@ struct KipHeader: View {
             }
             .buttonStyle(PressStyle(scale: 0.96))
             .chatPopupSource(.name)
-            .accessibilityLabel("\(bot.name), \(section.rawValue)")
+            .accessibilityLabel("\(bot.name), \(section)")
             .accessibilityHint("Shows the sections")
             Spacer(minLength: 0)
             Button {

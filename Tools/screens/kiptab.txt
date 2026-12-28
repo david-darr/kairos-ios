@@ -16,3 +16,7 @@ overview-large -kScreen bot -kKipTable YES -kKipWork needs -kAppearance night -U
 memory-large -kScreen bot -kKipTable YES -kKipSection Memory -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
 older-desktop -kScreen bot -kAppearance night
 checks -kDebugView chat.kip-checks
+settings -kScreen bot -kKipTable YES -kKipSettings root -kAppearance night
+settings-rules -kScreen bot -kKipTable YES -kKipSettings rules -kAppearance night
+settings-safety-light -kScreen bot -kKipTable YES -kKipSettings Safety -kAppearance light
+settings-notices -kScreen bot -kKipTable YES -kKipSettings Notices -kAppearance night
