@@ -33,7 +33,7 @@ struct LiveFigurePage: View {
         }
         // The figure as it was, for the cost of the new one (testCostStill).
         if asked.bool(forKey: "kFigureStill") { attributes.link = "still" }
-        if asked.bool(forKey: "kFigureEyes") { attributes.link = "eyes" }
+        if let beat = asked.string(forKey: "kFigureBeat") { attributes.link = beat }
         var state = LiveActivities.State(step: who == "call" ? "Listening" : "Reading your notes", startedAt: .now)
         // iOS starts one only for an app that is in front.
         while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
@@ -76,6 +76,38 @@ struct LiveFigurePage: View {
         if end == .failed { state.detail = "model offline" }
         live.finish(attributes.id, state)
         try? await Task.sleep(for: .seconds(4))
+    }
+}
+
+/// Every shape at work, in the island's smallest circle, beside its camera and on the Lock Screen's card. iOS shows its own
+/// small circle only beside another app's activity.
+struct LiveFigureShapes: View {
+    private let since = Date()
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Every shape").foregroundStyle(.white)
+            ForEach([nil] + MascotShape.allCases.map(Optional.some), id: \.self) { shape in
+                let attributes = looks(shape), state = LiveActivities.State(step: "Working", startedAt: since)
+                HStack(spacing: 24) {
+                    IslandMinimal(attributes: attributes, state: state).frame(width: 37, height: 37).background(.black, in: Circle())
+                    IslandCompactLeading(attributes: attributes, state: state).fixedSize().clipped().frame(width: 60, height: 37).background(.black, in: Capsule())
+                    ActivityFace(attributes: attributes, state: state, size: 52, stage: IslandInk.card).frame(width: 80, height: 66).background(IslandInk.card, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LockWallpaper())
+    }
+
+    /// nil is Kip.
+    private func looks(_ shape: MascotShape?) -> KairosActivityAttributes {
+        var attributes = NativeSample.attributes(.reply)
+        if let shape {
+            attributes.botColor = NativeSample.quillColor
+            attributes.botShape = shape.rawValue
+        }
+        return attributes
     }
 }
 
@@ -139,9 +171,10 @@ enum LiveFigureChecks {
                 try expect(!next.isStep(after: first), "a percent makes it hop")
                 return "a percent, a detail or a helper leaves it still"
             }),
-            ("figure.eyes-look-only-at-work", {
+            ("figure.moves-only-at-work", {
                 var state = State(step: "Reading")
-                try expect(state.news(for: .reply).since != nil && state.news(for: .call).since != nil, "still while it works")
+                try expect(state.news(for: .reply).since != nil, "still while it works")
+                try expect(state.news(for: .call).since == nil, "it is not at work in a call")
                 for phase in [ActivityPhase.waiting, .done, .failed, .stopped] {
                     state.phase = phase
                     try expect(state.news(for: .reply).since == nil, "a timer for \(phase)")
@@ -151,20 +184,64 @@ enum LiveFigureChecks {
                 try expect(state.news(for: .reply).since == nil, "a timer for work it lost sight of")
                 return "a timer only while work runs"
             }),
-            ("figure.eyes-font", {
-                guard let font = UIFont(name: MascotLooks.font, size: MascotLooks.box.width) else { throw SampleMismatch("no \(MascotLooks.font)") }
-                func drawn(_ time: String) -> (width: Double, ink: CGRect) {
-                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font]))
-                    return (CTLineGetTypographicBounds(line, nil, nil, nil), CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
+            ("figure.fonts", {
+                let box = MascotLooks.box
+                /// Where a time draws what `counts` as wanted by its colour, in the figure's own 140 by 140.
+                func seen(_ name: String, _ time: String, _ counts: (Int, Int, Int) -> Bool) throws -> CGRect {
+                    guard let font = UIFont(name: name, size: box.width) else { throw SampleMismatch("no \(name)") }
+                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: time, attributes: [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): UIColor(red: 0.5, green: 0.75, blue: 1, alpha: 1).cgColor]))
+                    try expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - box.width) < 0.5, "\(name) at \(time) is not one pose wide")
+                    let scale = 4, wide = Int(box.width) * scale, tall = Int(box.height) * scale
+                    var bytes = [UInt8](repeating: 0, count: wide * tall * 4)
+                    bytes.withUnsafeMutableBytes { memory in
+                        guard let page = CGContext(data: memory.baseAddress, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                        page.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+                        CTLineDraw(line, page)
+                    }
+                    var found = (left: Int.max, top: Int.max, right: -1, bottom: -1)
+                    for y in 0..<tall {
+                        for x in 0..<wide {
+                            let at = (y * wide + x) * 4
+                            guard bytes[at + 3] > 200, counts(Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2])) else { continue }
+                            found = (min(found.left, x), min(found.top, y), max(found.right, x), max(found.bottom, y))
+                        }
+                    }
+                    guard found.right >= 0 else { throw SampleMismatch("\(name) at \(time) draws nothing of it") }
+                    let part = CGFloat(scale)
+                    return CGRect(x: box.minX + CGFloat(found.left) / part, y: box.minY + CGFloat(found.top) / part,
+                                  width: CGFloat(found.right - found.left + 1) / part, height: CGFloat(found.bottom - found.top + 1) / part)
                 }
-                for time in ["0:01", "12:41", "1:02:31", "4:--"] {
-                    let now = drawn(time)
-                    try expect(abs(now.width - MascotLooks.box.width) < 0.5, "\(time) is \(now.width) wide")
-                    try expect(abs(now.ink.minX - 10) < 0.5 && abs(now.ink.width - 36) < 0.5 && abs(now.ink.height - 26) < 0.5, "\(time) draws \(now.ink)")
+                func gold(_ r: Int, _ g: Int, _ b: Int) -> Bool { r > 150 && b < 150 && r - b > 70 }
+                func dark(_ r: Int, _ g: Int, _ b: Int) -> Bool { r + g + b < 200 }
+                for shape in MascotShape.allCases {
+                    let name = MascotLooks.body(shape), head = Mascot.shapePath(shape).boundingRect
+                    let up = try seen(name, "12:40") { _, _, _ in true }, down = try seen(name, "12:41") { _, _, _ in true }
+                    try expect(abs(up.minY - head.minY) < 0.8 && abs(up.maxY - head.maxY) < 0.8 && abs(up.minX - head.minX) < 0.8, "\(shape) is not itself while it is up: \(up)")
+                    // Seen, and still well above the eyes.
+                    try expect(down.minY - head.minY > 5 && down.minY - head.minY < 9, "\(shape) goes down to \(down.minY)")
+                    let hour = try seen(name, "1:02:03") { _, _, _ in true }, dimmed = try seen(name, "4:--") { _, _, _ in true }
+                    try expect(abs(hour.minY - down.minY) < 0.8 && abs(dimmed.minY - up.minY) < 0.8, "\(shape): an hour, or the dimmed display")
                 }
-                try expect(drawn("0:02").ink.minX < 5 && drawn("0:07").ink.minX > 15, "it does not look to both sides")
-                try expect(drawn("0:05").ink.height < 5, "it does not blink")
-                return "one pair of eyes, whatever the time"
+                // The point: from the bite once around in ten equal steps, down with the head, never over the eyes nor out of the box.
+                for shape in [nil] + MascotShape.allCases.map(Optional.some) {
+                    let name = MascotLooks.face(shape)
+                    var last: Double?
+                    for second in 0...10 {
+                        let time = "0:\(second == 10 ? "10" : "0\(second)")", down = second % 2 == 1
+                        let spot = try seen(name, time, gold), eyes = try seen(name, time, dark)
+                        let y = down ? 122 - (122 - spot.midY) / 0.92 : spot.midY
+                        let far = hypot(spot.midX - 70, y - 76), angle = atan2(y - 76, spot.midX - 70) * 180 / .pi
+                        try expect(abs(spot.width - 15.5) < 1.2 && abs(spot.height - 15.5) < 1.2, "\(name): a point of \(spot.size) at \(second) s")
+                        try expect(abs(far - 50) < 1, "\(name): \(far) from the middle at \(second) s")
+                        if let last { try expect(abs((angle - last + 720).truncatingRemainder(dividingBy: 360) - 36) < 2, "\(name): a step from \(last) to \(angle)") }
+                        last = angle
+                        try expect(!spot.insetBy(dx: -2, dy: -2).intersects(eyes), "\(name): over the eyes at \(second) s: \(spot) \(eyes)")
+                        try expect(box.insetBy(dx: 1, dy: 1).contains(spot), "\(name): cut off at \(second) s: \(spot)")
+                        try expect(second == 5 ? eyes.height < 6 : abs(eyes.height - 26) < 1, "\(name): eyes \(eyes.height) tall at \(second) s")
+                    }
+                }
+                return "\(MascotShape.allCases.count) shapes and Kip go down and up, the point goes around in ten steps"
             }),
             ("figure.old-push", {
                 // The desktop's own push, which knows nothing of `beat`.

@@ -105,14 +105,14 @@ struct MoodFace: View {
     var glow = true
     /// A Live Activity's figure moves with every update (`LiveFigure`); a widget's only changes its expression.
     var news: FigureNews? = nil
-    var looksAround = LiveFigure.eyesMove
+    var beat = LiveFigure.everySecond
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             if let news {
                 LiveFigure(drawing: FigureDrawing(color: color, shape: shape, pose: MoodStyle.pose(mood), stage: stage),
-                           news: news, size: size, looksAround: looksAround)
+                           news: news, size: size, beat: beat)
             } else {
                 Mascot(shape: MascotShape(rawValue: shape) ?? .round, colorHex: color, pose: MoodStyle.pose(mood), size: size, stage: stage)
                     .id(mood)

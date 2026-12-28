@@ -35,6 +35,19 @@ def tops(film):
         found.append((video.get(cv2.CAP_PROP_POS_MSEC) / 1000, body_top(frame)))
 
 
+def own(found):
+    """Without the figure an earlier check left behind: what comes after the app itself was last in front (3 s without an island)."""
+    start, gone = 0, None
+    for index, (at, top) in enumerate(found):
+        if top is None:
+            gone = at if gone is None else gone
+        else:
+            if gone is not None and at - gone >= 3:
+                start = index
+            gone = None
+    return found[start:]
+
+
 def hops(found):
     seen = [top for _, top in found if top is not None]
     if not seen:
@@ -63,7 +76,7 @@ def hops(found):
 if __name__ == "__main__":
     film, least = sys.argv[1], int(sys.argv[2])
     most = int(sys.argv[3]) if len(sys.argv) > 3 else 99
-    count = hops(tops(film))
+    count = hops(own(tops(film)))
     if count is None:
         sys.exit("The figure was not found in the island")
     print(f"MEASURED hops: {len(count)}, at " + ", ".join(f"{at:.1f}" for at in count))

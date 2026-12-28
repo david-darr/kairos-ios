@@ -10,12 +10,15 @@ enum MascotPose: Int { case idle, thinking, needs, sleeping }
 /// The whole mascot, or its two layers apart (they lie exactly on each other).
 enum MascotPart { case whole, body, eyes }
 
-/// Eyes that look around where no code runs (a Live Activity): the system's timer text in a font whose digits are eyes.
-/// Font and poses: Tools/build_fonts.py, `eyes`.
+/// Movement where no code runs (a Live Activity): the system's timer text, once a second, in a font whose digits are poses.
+/// Fonts and poses: Tools/build_fonts.py, `figures`.
 nonisolated enum MascotLooks {
-    static let font = "KairosEyes"
     /// The text's box in the 140 by 140 drawing.
-    static let box = CGRect(x: 39, y: 54, width: 56, height: 42)
+    static let box = CGRect(x: 8, y: 12, width: 124, height: 128)
+    /// The whole figure at work: its body in the text's colour, the eyes and the gold point in their own. nil is Kip.
+    static func face(_ shape: MascotShape?) -> String { "KairosFace-\(shape?.rawValue ?? "kip")" }
+    /// What is seen of a bot's body, for the shadow under it. Kip is flat.
+    static func body(_ shape: MascotShape) -> String { "KairosBody-\(shape.rawValue)" }
 }
 
 /// Kip, the Kairos mascot, drawn from the desktop app's own flat design
@@ -36,8 +39,9 @@ struct Mascot: View {
     /// The colour behind the mascot; it rings the point.
     var stage: Color = Palette.ground
     var part: MascotPart = .whole
-    /// With a time, the eyes look around once a second, moved on by a timer text counting from it.
-    var looksSince: Date? = nil
+    /// With a time, it moves once a second as it does while it thinks: the point goes around the head, the eyes follow it, and
+    /// the head goes down and up. All of it is drawn here then, whatever `part` says.
+    var movesSince: Date? = nil
     /// Degrees the gold point has gone around the body, beyond where its pose puts it.
     var turned = 0.0
 
@@ -64,7 +68,12 @@ struct Mascot: View {
             }
             ZStack {
                 if part != .eyes {
-                    bodyFill
+                    if let movesSince {
+                        if let colorHex { clock(movesSince, MascotLooks.body(shape)).foregroundStyle(Palette.celShade(colorHex)) }
+                        clock(movesSince, MascotLooks.face(colorHex == nil ? nil : shape)).foregroundStyle(bodyColor)
+                    } else {
+                        bodyFill
+                    }
                     neck
                     brows
                 }
@@ -76,7 +85,9 @@ struct Mascot: View {
             }
             .scaleEffect(x: breathing ? 1.015 : 1, y: breathing ? 0.985 : 1, anchor: feet)
             .rotationEffect(.degrees(pose == .sleeping ? 5 : 0), anchor: feet)
-            if part != .eyes { point }
+            if part != .eyes, movesSince == nil {
+                point
+            }
         }
         .frame(width: 140, height: 140)
         .scaleEffect(scale)
@@ -197,18 +208,6 @@ struct Mascot: View {
                 path.move(to: CGPoint(x: 72, y: 78)); path.addLine(to: CGPoint(x: 86, y: 78))
             }
             .stroke(eyeColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-        } else if let looksSince {
-            Text(looksSince, style: .timer)
-                .font(.custom(MascotLooks.font, fixedSize: MascotLooks.box.width))
-                .foregroundStyle(eyeColor)
-                .lineLimit(1)
-                .multilineTextAlignment(.trailing)
-                .frame(width: MascotLooks.box.width, height: MascotLooks.box.height, alignment: .trailing)
-                .clipped()
-                // The font has the digits 0 to 9 only, whatever language the phone counts in.
-                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
-                .offset(x: MascotLooks.box.midX - 70, y: MascotLooks.box.midY - 70)
-                .offset(pose == .thinking ? CGSize(width: 2, height: -2) : .zero)
         } else {
             Path { path in
                 path.addRoundedRect(in: CGRect(x: 49, y: 62, width: 12, height: 26), cornerSize: CGSize(width: 6, height: 6))
@@ -218,6 +217,26 @@ struct Mascot: View {
             .scaleEffect(x: 1, y: eyesShut ? 0.08 : 1, anchor: UnitPoint(x: 0.5, y: 75.0 / 140.0))
             .offset(pose == .thinking ? CGSize(width: 4, height: -2) : glance)
         }
+    }
+
+    /// The system's own seconds, drawn as poses.
+    private func clock(_ since: Date, _ font: String) -> some View {
+        let box = MascotLooks.box
+        return Text(since, style: .timer)
+            .font(.custom(font, fixedSize: box.width))
+            .lineLimit(1)
+            .multilineTextAlignment(.trailing)
+            .frame(width: box.width, height: box.height, alignment: .trailing)
+            .clipped()
+            // The fonts have the digits 0 to 9 only, whatever language the phone counts in.
+            .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+            // With an update iOS takes this for another text and fades from the old one to the new: for half a second the
+            // figure would be pale, or two would lie on each other. The last two lines end that, the others alone do not.
+            .contentTransition(.identity)
+            .transaction { $0.animation = nil }
+            .offset(x: box.midX - 70, y: box.midY - 70)
+            .id("same")
+            .transition(.identity)
     }
 
     @ViewBuilder

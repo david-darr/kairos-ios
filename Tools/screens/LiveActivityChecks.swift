@@ -103,8 +103,16 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testIslandKipDone() {
-        start("-kFigure", "kip", "-kFigureEnd", "done")
+        // Its moves with each update alone, or the film would count the head that goes down and up as hops.
+        start("-kFigure", "kip", "-kFigureEnd", "done", "-kFigureBeat", "none")
         _ = watch(compactFace, for: 19, "compact, Kip")
+    }
+
+    /// As the app has it: the moves with each update, and once a second in between.
+    @MainActor
+    func testIslandKipWorks() {
+        start("-kFigure", "kip", "-kFigureEnd", "done")
+        _ = watch(compactFace, for: 19, "compact, Kip, as it is")
     }
 
     @MainActor
@@ -131,7 +139,42 @@ final class LiveActivityChecks: XCTestCase {
     func testIslandQuiet() {
         start("-kFigure", "kip", "-kFigureQuiet", "YES")
         sleep(3)
-        _ = watch(compactFace, for: 14, "compact, no update")
+        let moved = watch(compactFace, for: 14, "compact, no update").filter { $0.moved > 1 }
+        XCTAssertGreaterThan(moved.count, 5, "It stands still while work runs")
+    }
+
+    /// Every shape at work at every size, drawn by the app: iOS shows the smallest circle only beside another app's activity.
+    @MainActor
+    func testFigureShapes() {
+        app.launchArguments = ["-onboarded", "YES", "-kAppearance", "night", "-kDebugView", "native.live-figure-shapes"]
+        app.launch()
+        // After an earlier check iOS may bring the app back by itself, without its arguments: once more then.
+        if !app.staticTexts["Every shape"].waitForExistence(timeout: 15) {
+            app.terminate()
+            app.launch()
+        }
+        XCTAssertTrue(app.staticTexts["Every shape"].waitForExistence(timeout: 30), "Another page: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        sleep(4)
+        let moved = watch(app.frame, for: 14, "every shape").filter { $0.moved > 0.05 }
+        XCTAssertGreaterThan(moved.count, 5, "They stand still")
+    }
+
+    /// The switch off: nothing moves without an update.
+    @MainActor
+    func testIslandQuietOff() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES", "-kFigureBeat", "none")
+        sleep(3)
+        let moved = watch(compactFace, for: 14, "compact, no update, switched off").filter { $0.moved > 1 }
+        XCTAssertEqual(moved.count, 0, "It moves although it is switched off")
+    }
+
+    /// With Reduce Motion (the name's ending switches it on) nothing moves without an update either.
+    @MainActor
+    func testIslandQuietReduceMotion() {
+        start("-kFigure", "kip", "-kFigureQuiet", "YES")
+        sleep(3)
+        let moved = watch(compactFace, for: 14, "compact, no update, Reduce Motion").filter { $0.moved > 1 }
+        XCTAssertEqual(moved.count, 0, "It moves with Reduce Motion")
     }
 
     @MainActor
@@ -153,7 +196,7 @@ final class LiveActivityChecks: XCTestCase {
 
     @MainActor
     func testCall() {
-        start("-kFigure", "call")
+        start("-kFigure", "call", "-kFigureBeat", "none")
         _ = watch(compactFace, for: 19, "compact, a call")
     }
 
@@ -162,16 +205,24 @@ final class LiveActivityChecks: XCTestCase {
     @MainActor
     func testCostStill() { cost("-kFigureStill", "YES") }
 
+    /// It moves with every update and stands still in between (builds 55 and 56).
     @MainActor
-    func testCostMoving() { cost() }
+    func testCostMoving() { cost("-kFigureBeat", "none") }
 
-    /// With eyes that look around once a second, which the app has switched off (LiveFigure.eyesMove).
+    /// And once a second the point goes on around the head, and the head down or up, as the app has it now (LiveFigure.everySecond).
     @MainActor
-    func testCostEyes() { cost("-kFigureEyes", "YES") }
+    func testCostBody() { cost("-kFigureBeat", "body") }
+
+    /// A bot's figure is two texts, for the shadow of its own colour.
+    @MainActor
+    func testCostBotMoving() { cost("-kFigureBeat", "none", figure: "bot") }
 
     @MainActor
-    private func cost(_ arguments: String...) {
-        start(["-kFigure", "kip", "-kFigureEnd", "none"] + arguments)
+    func testCostBotBody() { cost("-kFigureBeat", "body", figure: "bot") }
+
+    @MainActor
+    private func cost(_ arguments: String..., figure: String = "kip") {
+        start(["-kFigure", figure, "-kFigureEnd", "none"] + arguments)
         mark("updates")
         sleep(15)
         mark("rest")
