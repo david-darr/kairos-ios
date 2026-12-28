@@ -88,7 +88,7 @@ def report(data, log):
         lasted = times[-1] - times[0]
         top = ", ".join(f"{name} {used:.2f}" for name, used in sorted(drawing.items()))
         print(f"MEASURED cost {title} {part}: {lasted:.0f} s, drawing {sum(drawing.values()):.2f} s of processor, extension {spent['Widget extension']:.2f} s, "
-              f"in memory {peak:.0f} MB, footprint {foot:.1f} MB | {top} | everything {sum(spent.values()):.1f}")
+              f"app {spent['KairosAgents']:.2f} s, in memory {peak:.0f} MB, footprint {foot:.1f} MB | {top} | everything {sum(spent.values()):.1f}")
 
 
 if __name__ == "__main__":
