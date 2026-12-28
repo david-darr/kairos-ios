@@ -571,6 +571,7 @@ private struct ModelChatScreen: View {
             case .more: "More"
             case .plus: "Add"
             case .model: "Model"
+            case .sections: ""
             }
         }) { kind in
             switch kind {
@@ -587,6 +588,8 @@ private struct ModelChatScreen: View {
                     closePopup()
                     confirmFull = true
                 }, say: { chrome.say($0) })
+            // Kip's page alone has sections.
+            case .sections: EmptyView()
             }
         }
     }
