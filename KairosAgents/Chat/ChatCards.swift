@@ -18,9 +18,9 @@ struct UserLine: View {
                 .foregroundStyle(Palette.ink)
             if head != nil { ShowAll(text: text, sent: true) }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 15)
         .padding(.vertical, 10)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.said, in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
         .frame(maxWidth: 310, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -42,10 +42,10 @@ struct WaitingLine: View {
             Text(LongText.short(text))
                 .font(KFont.ui(16.5))
                 .foregroundStyle(Palette.inkDim)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 15)
                 .padding(.vertical, 10)
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .contentShape(RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.inset, style: .continuous)
                     .strokeBorder(Palette.inkFaint, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 .contextMenu {
                     if !away, !asks { Button("Send now", systemImage: "arrow.up", action: send) }

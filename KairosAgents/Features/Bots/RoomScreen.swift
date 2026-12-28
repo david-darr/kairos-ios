@@ -446,7 +446,7 @@ struct RoomBubble: View {
     var body: some View {
         if message.from == "you" {
             UserLine(text: message.text)
-                .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+                .overlay { if highlighted { RoundedRectangle(cornerRadius: Radius.inset, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 RoomReply(botID: message.from, name: store.bot(message.from).name, time: message.time, text: message.text,
@@ -1117,7 +1117,7 @@ struct BotRoomLiveBubble: View {
             if !files.isEmpty { SentMedia(files: files, load: live.fileData, thumbChat: roomID, open: open) }
             if message.text?.isEmpty == false || files.isEmpty {
                 UserLine(text: live.held(message) ?? message.text ?? "")
-                    .overlay { if highlighted { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
+                    .overlay { if highlighted { RoundedRectangle(cornerRadius: Radius.inset, style: .continuous).strokeBorder(Palette.gold, lineWidth: 2) } }
             }
         }
     }

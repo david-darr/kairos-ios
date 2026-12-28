@@ -319,10 +319,11 @@ struct KipTable: View {
     @State private var turn = 0.0
     @State private var clock = KipClock()
     @State private var onScreen = false
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    /// Movement only for something that is going on.
+    /// Movement only for something that is going on, and none in Low Power Mode.
     private var moving: Bool {
-        guard onScreen, phase == .active, !reduceMotion else { return false }
+        guard onScreen, phase == .active, !reduceMotion, !lowPower else { return false }
         #if DEBUG
         // Measured against the same page without movement (testCostTableStill).
         if UserDefaults.standard.bool(forKey: "kKipStill") { return false }
@@ -364,7 +365,10 @@ struct KipTable: View {
         .aspectRatio(1 / KipScene.ratio, contentMode: .fit)
         .onAppear { onScreen = true; focus(still: true) }
         .onDisappear { onScreen = false }
-        .onChange(of: lit) { focus(still: reduceMotion) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .onChange(of: lit) { focus(still: reduceMotion || lowPower) }
     }
 
     private func focus(still: Bool) {

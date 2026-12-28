@@ -1,0 +1,10 @@
+# The person's message as a quiet bubble, in every kind of chat and all three looks.
+chat -kScreen chat -kAppearance night
+chat-parchment -kScreen chat -kAppearance light
+chat-night -kScreen chat -kAppearance black
+kip -kScreen bot -kAppearance night
+kip-parchment -kScreen bot -kAppearance light
+kip-night -kScreen bot -kAppearance black
+room -kScreen room -kAppearance night
+room-parchment -kScreen room -kAppearance light
+room-night -kScreen room -kAppearance black

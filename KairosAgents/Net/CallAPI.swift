@@ -950,12 +950,19 @@ nonisolated enum CallSamples {
         {"choice": "kairos", "url": "", "protocol": "kokoro", "voices": [], "models": [],
          "error": "Kokoro is not downloaded. The device voice is used instead."}
         """)
+        // The desktop decides the voice: a bot's own one is spoken, "none chosen" is the first one it lists.
+        let listed = try KJSON.decode(CallVoiceCatalogDTO.self, from: """
+        {"choice": "kairos", "url": "pocket://local", "protocol": "pocket",
+         "voices": [{"id": "voice_b", "name": "B"}, {"id": "voice_a", "name": "A"}], "models": ["pocket"]}
+        """)
+        guard CallDefaults.voice(listed, botVoice: nil) == .neural(model: "pocket", voice: "voice_b"),
+              CallDefaults.voice(listed, botVoice: "voice_a") == .neural(model: "pocket", voice: "voice_a") else { throw SampleMismatch("the desktop's voice") }
         guard CallDefaults.voice(ready, botVoice: nil) == .neural(model: "kokoro", voice: "default"),
               CallDefaults.voice(ready, botVoice: "af_one") == .neural(model: "kokoro", voice: "af_one"),
               CallDefaults.voice(ready, botVoice: "gone") == .neural(model: "kokoro", voice: "default"),
               CallDefaults.voice(missing, botVoice: "af_one") == .device,
               CallDefaults.voice(nil, botVoice: nil) == .device else { throw SampleMismatch("voice picks") }
-        return "ready engine, missing engine"
+        return "ready engine, missing engine, the desktop's own order"
     }
 
     static func checkSpeech() throws -> String {
