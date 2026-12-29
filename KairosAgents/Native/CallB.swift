@@ -686,6 +686,8 @@ struct CallPill: View {
         .padding(.trailing, 4)
         .frame(height: 52)
         .kGlass(Capsule(), interactive: true)
+        // Two lines in a capsule: larger text than this would run out of it. VoiceOver reads the same words.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
