@@ -193,9 +193,10 @@ enum KipChecks {
             ("page.switch", {
                 func page(_ json: String) throws -> Bool { KipPageModel.shows(try KJSON.decode(KipCompanionDTO.self, from: json)) }
                 // 2.3.5 says nothing about its page, 2.4.0-beta.2 nothing about the table.
-                try expect(try page(#"{"bot_id":"kip"}"#) && page(#"{"page":{"designed":true,"notices":true}}"#) && page(#"{"page":{"designed":true,"table":true,"later":[1]}}"#) && !page(#"{"page":{"table":false}}"#), "page.table is read wrongly")
+                try expect(try page(#"{"bot_id":"kip"}"#) && page(#"{"page":{"designed":true,"notices":true}}"#) && page(#"{"page":{"designed":true,"table":true,"later":[1]}}"#) && page(#"{"page":{"designed":true,"table":false}}"#), "a desktop without the round table takes the phone's page away")
+                try expect(try !page(#"{"page":{"table":true,"kip_phone_page":false}}"#) && page(#"{"page":{"kip_phone_page":true}}"#) && page(#"{"page":{"kip_phone_page":"later"}}"#), "kip_phone_page is read wrongly")
                 try expect(!KipPageModel.shared.offered, "the new page shows without a desktop")
-                return "a desktop that says its table is off keeps the page as it was"
+                return "only kip_phone_page false keeps the page as it was"
             }),
             ("page.work", {
                 let work = try KJSON.decode(KipWorkDTO.self, from: """

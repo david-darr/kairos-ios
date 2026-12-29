@@ -2,7 +2,8 @@
 
 The answers (2.3.5.json, 2.4.0-beta.2.json, round-table.json) were recorded from an empty throwaway copy of each version with a made-up
 account. Added by hand: one made-up piece of work that needs the person. A route nobody recorded answers 404 and is named in the log.
-Usage: python3 stand_in.py <log file>. Ports 8601 (2.3.5), 8602 (2.4.0-beta.2), 8603 (the round table), this computer only.
+Usage: python3 stand_in.py <log file>. Ports 8601 (2.3.5), 8602 (2.4.0-beta.2), 8603 (the round table), 8604 (the same with its
+round table switched off), this computer only.
 """
 import json
 import sys
@@ -15,11 +16,14 @@ HERE = Path(__file__).parent
 LOG = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
 
 
-def serve(port, name):
+def serve(port, name, table=None):
     known = json.loads((HERE / f"{name}.json").read_text(encoding="utf-8"))
     known["/api/front-desk/work?resolved=1"]["groups"]["needs_input"] = [
         {"id": "w1", "thread_id": "w1", "title": "Plan the ride", "state": "needs_input", "next_step": "Which Saturday?", "updated_at": time.time()}]
     known["/api/front-desk/work?resolved=1"]["needs_input_count"] = 1
+    if table is not None:
+        known["/api/front-desk/companion"]["page"]["table"] = table
+        name += ", table " + ("on" if table else "off")
 
     class Answer(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -68,4 +72,5 @@ def serve(port, name):
 
 for port, name in ((8601, "2.3.5"), (8602, "2.4.0-beta.2")):
     threading.Thread(target=serve, args=(port, name), daemon=True).start()
+threading.Thread(target=serve, args=(8604, "round-table", False), daemon=True).start()
 serve(8603, "round-table")

@@ -44,10 +44,10 @@ extension APIClient {
 @Observable
 final class KipPageModel {
     static let shared = KipPageModel()
-    nonisolated static let kept = "kipTableByDesktop"
+    nonisolated static let kept = "kipPhonePageByDesktop"
 
     /// Every desktop that answers for Kip has what the page shows (2.3.5 and 2.4.0-beta.2 were tried), and what one lacks stays
-    /// away: notices, reminders, rules, safety, export. Only one that says its round table is off keeps the page as it was.
+    /// away: notices, reminders, rules, safety, export. Only one that says so by name keeps the page as it was (`shows`).
     private(set) var offered = false
     private(set) var work: KipWorkDTO?
     @ObservationIgnored private var owner: String?
@@ -70,7 +70,9 @@ final class KipPageModel {
         offered = !sample && (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] != false
     }
 
-    nonisolated static func shows(_ companion: KipCompanionDTO) -> Bool { companion.page?["table"]?.bool != false }
+    /// The desktop's own round table (`page.table`) says nothing about the phone: the page works with what every desktop answers. A desktop
+    /// can switch the phone's page back with a name of its own; unknown or missing means the page shows.
+    nonisolated static func shows(_ companion: KipCompanionDTO) -> Bool { companion.page?["kip_phone_page"]?.bool != false }
 
     /// The companion was read. The next opening of the page follows it; the one on the screen stays as it is.
     func heard(_ companion: KipCompanionDTO?) {

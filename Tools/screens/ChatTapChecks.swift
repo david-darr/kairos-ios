@@ -2474,6 +2474,8 @@ extension ChatTapChecks {
     @MainActor func testDesk235() { desk(8601, hasRules: false) }
     @MainActor func testDeskBeta2() { desk(8602, hasRules: true) }
     @MainActor func testDeskRoundTable() { desk(8603, hasRules: true) }
+    /// The desktop's round table is built in and off: the phone's page is not its business.
+    @MainActor func testDeskRoundTableOff() { desk(8604, hasRules: true) }
 
     @MainActor
     private func desk(_ port: Int, hasRules: Bool) {
