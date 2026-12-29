@@ -142,7 +142,7 @@ enum CallVoiceChecks {
 
     /// A calculated voice (220 Hz, four syllables a second) and calculated noise, the same as in the script that ran them
     /// through the desktop's own rules (speechSegments.js). The times below are the desktop's answers.
-    private enum Part { case voice(Double, Int), flat(Double, Int), none(Int) }
+    private enum Part { case voice(Double, Int), flat(Double, Int), none(Int), rising(Double, Int, over: Int) }
 
     private static func calculated(_ parts: [Part]) -> [Double] {
         var out: [Double] = []
@@ -150,6 +150,8 @@ enum CallVoiceChecks {
             switch part {
             case .none(let ms): out += [Double](repeating: 0, count: ms * 16)
             case .flat(let level, let ms): for _ in 0..<(ms * 16) { out.append(out.count.isMultiple(of: 2) ? level : -level) }
+            case .rising(let level, let ms, let over):
+                for at in 0..<(ms * 16) { out.append((out.count.isMultiple(of: 2) ? level : -level) * min(1, 0.1 + 0.9 * Double(at) / Double(over * 16))) }
             case .voice(let level, let ms):
                 for at in 0..<(ms * 16) {
                     let tone = sin(2 * Double.pi * 220 * Double(out.count) / 16000)
@@ -238,6 +240,9 @@ enum CallVoiceChecks {
                 ("a person over loud echo, without the echo before", [loudly, .flat(0.05, 320), .none(800)], nil, "duck 2472, hold 2616 304, duck 2696, short 3064 448"),
                 ("a person after a cough", cough, false, "duck 2472, short 2904 592, duck 3432, hold 3576 304, duck 3656, short 4024 448"),
                 ("the same after its own loud words", cough, true, "duck 2472, short 2904 592"),
+                ("a voice that rises slowly over loud echo", [loudly, .rising(0.05, 320, over: 120), .none(600)], nil, "duck 2512, hold 2656 304"),
+                ("one that rises all the way", [loudly, .rising(0.05, 320, over: 320), .none(600)], nil, "duck 2568, hold 2712 304"),
+                ("one that rises slowly over quiet echo", [quietly, .rising(0.05, 320, over: 160), .none(600)], nil, "duck 2480, hold 2624 528, duck 2704, short 3064 440"),
             ]
             for (name, parts, sure, wanted) in cases {
                 let found = heard(parts, sure: sure)

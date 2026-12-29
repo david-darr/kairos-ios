@@ -253,6 +253,9 @@ nonisolated struct BargeInDetector {
     private let loudPreRoll = 1280
     /// Until this much of the bot was heard, the ratio over the floor holds as well.
     private let learnFor = 19_200
+    /// A sound counts as the bot's own only when no voice began in this time (100 ms): one that swells slowly would teach the
+    /// ear, block by block, that it is the bot, and never be heard.
+    private let learnAfter = 1600
     /// Half in about a minute (a block is 8 ms), so a volume turned down is noticed.
     private let leakFade: Float = 0.9999
 
@@ -266,6 +269,8 @@ nonisolated struct BargeInDetector {
     private var size = 0
     /// Samples since the run began.
     private var since = 0
+    /// Levels under the threshold that are not learned yet, the oldest first.
+    private var young: [Float] = []
     // Kept over the whole call.
     private var leak: Float = 0
     private var learned = 0
@@ -279,7 +284,7 @@ nonisolated struct BargeInDetector {
     mutating func reset(ambient: Float) {
         floor = max(0.0005, ambient)
         warmed = 0; voiced = 0; quiet = 0; run = false; ducked = false
-        buffer = []; size = 0; since = 0
+        buffer = []; size = 0; since = 0; young = []
     }
 
     /// The last sound that paused the voice was no person. Its own words (`sure`): that loud is the bot itself. No words may also
@@ -309,7 +314,7 @@ nonisolated struct BargeInDetector {
         }
         var event: Event?
         if level > threshold {
-            if !run { loudest = 0; since = 0 }
+            if !run { loudest = 0; since = 0; young = [] }
             since += samples.count
             loudest = max(loudest, level); last = loudest
             run = true; voiced += samples.count; quiet = 0
@@ -330,8 +335,12 @@ nonisolated struct BargeInDetector {
             // the next word was "a voice" and the bot stopped itself.
             floor += (level - floor) * (level < floor ? 0.004 : 0.05)
             if !run {
-                leak = max(level, leak * leakFade)
-                learned += samples.count
+                leak *= leakFade
+                young.append(level)
+                while young.count * samples.count > learnAfter {
+                    leak = max(leak, young.removeFirst())
+                    learned += samples.count
+                }
             }
             if run {
                 quiet += samples.count
