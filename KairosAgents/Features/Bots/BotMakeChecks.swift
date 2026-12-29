@@ -117,8 +117,26 @@ nonisolated enum BotMakeChecks {
                        && routine?["run_time"] as? String == "09:00" && routine?["report_when"] as? String == "notable", "routine")
             draft.colorHex = 0xD9B260
             let changed = profile(BotMakeWire.body(draft, base: draft, defaults: saved))["avatar"] as? [String: Any]
-            try expect(changed?["version"] as? Int == 3 && changed?["acc"] as? String == "spectacles", "a changed look is ours")
+            try expect(changed?["version"] as? Int == 4 && changed?["color"] as? String == "#D9B260" && changed?["glasses"] as? String == "round"
+                       && changed?["eyes"] as? String == "sleepy" && changed?["shape"] as? String == "tall", "a new colour changes the colour alone")
             return "a preset keeps its look, days and time zone"
+        },
+        DecodeCheck("botlook.kept") {
+            func look(_ json: String) throws -> AgentAvatarDTO { try KJSON.decode(AgentAvatarDTO.self, from: json) }
+            func same(_ sent: [String: Any], _ json: String) throws -> Bool { try look(json).raw == AgentAvatarDTO(sent: sent).raw }
+            let cat = try look(##"{"version":4,"character":"ajar","shape":"cat","color":"#B9D2E3","eyes":"wide","glasses":"round","extra":"cape","texture":"clay","equipment":"longbow","later":"kept"}"##)
+            let blue = cat.with(shape: nil, color: 0xD9B260, accessory: nil)
+            try expect(try same(blue, ##"{"version":4,"character":"ajar","shape":"cat","color":"#D9B260","eyes":"wide","glasses":"round","extra":"cape","texture":"clay","equipment":"longbow","later":"kept"}"##),
+                       "a new colour keeps the cat and all it wears")
+            let laurel = cat.with(shape: .tall, color: nil, accessory: .laurel)
+            try expect(laurel["shape"] as? String == "tall" && laurel["glasses"] as? String == "none" && laurel["extra"] as? String == "laurel"
+                       && laurel["eyes"] as? String == "wide" && laurel["equipment"] as? String == "longbow" && laurel["acc"] == nil, "a new shape and accessory")
+            try expect(cat.accessory == .spectacles && AgentAvatarDTO(sent: laurel).accessory == .laurel, "a version 4 accessory is shown")
+            let old = try look(##"{"version":3,"character":"ajar","shape":"round","color":"#D9B260","acc":"quill","finish":"halftone"}"##)
+            try expect(try same(old.with(shape: nil, color: nil, accessory: .spectacles), ##"{"version":3,"character":"ajar","shape":"round","color":"#D9B260","acc":"spectacles","finish":"halftone"}"##), "version 3 stays 3")
+            let fresh = AgentAvatarDTO([:]).with(shape: .hex, color: 0xD9B260, accessory: MascotAccessory.none)
+            try expect(try same(fresh, ##"{"version":3,"character":"ajar","shape":"hex","color":"#D9B260","acc":"none","finish":"flat"}"##), "a bot without a look")
+            return "a saved look keeps what this app does not draw"
         },
         DecodeCheck("botmake.ready") {
             let saved = try defaults()

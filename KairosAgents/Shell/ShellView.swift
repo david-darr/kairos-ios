@@ -51,6 +51,15 @@ struct ShellView: View {
         .environment(chrome)
         .onAppear { DebugScreens.open(app.debugScreen, router: router, chrome: chrome) }
         #if DEBUG
+        // "-kDesk http://127.0.0.1:8601": pair with the tests' stand-in desktop (Tools/desk) and open Kip as a person would.
+        .task {
+            guard let desk = UserDefaults.standard.string(forKey: "kDesk") else { return }
+            do { try await Connection.shared.pair(address: desk, code: "123456") } catch { return print("kDesk", error) }
+            for _ in 0..<60 {
+                if let kip = ChatStore.shared.bots.first(where: \.isKip), !Connection.shared.usesSampleData { return router.push(.bot(kip.id), on: .home) }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         .overlay(alignment: .top) { if SpeedBench.on { SpeedBenchCard() } }
         // "-kMemory YES": the app's memory now and at its highest, for the tap checks.
         .overlay(alignment: .top) { if FootprintBadge.asked { FootprintBadge().allowsHitTesting(false) } }

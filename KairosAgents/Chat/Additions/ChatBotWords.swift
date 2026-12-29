@@ -40,7 +40,7 @@ nonisolated struct ChatBotFace: Decodable, Identifiable, Hashable, Sendable {
         Bot(id: id, name: shownName, role: job ?? "",
             colorHex: BotAvatarRules.hex(avatar?.color) ?? BotAvatarRules.hex(color) ?? BotAvatarRules.defaultColor(id), status: .online,
             shape: MascotShape(rawValue: avatar?.shape ?? "") ?? BotAvatarRules.defaultShape(id),
-            accessory: MascotAccessory(rawValue: avatar?.acc ?? "") ?? MascotAccessory.none)
+            accessory: avatar?.accessory ?? MascotAccessory.none)
     }
 }
 

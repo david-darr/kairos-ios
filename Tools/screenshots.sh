@@ -174,6 +174,12 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
   xcodebuild build-for-testing -project KairosAgents.xcodeproj -scheme KairosIPadScreenshots \
     -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build $SIGNING > tap-build.log 2>&1 \
     || { grep -E "error:" tap-build.log | sort -u | head -40; exit 1; }
+  # The stand-in desktop of testDesk* is plain http on this Mac; the shipped app allows that nowhere, so only this built copy does.
+  for plist in build/Build/Products/*-iphonesimulator/KairosAgents.app/Info.plist; do
+    /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$plist" || true
+  done
+  python3 Tools/desk/stand_in.py "$OUT/desk-log.txt" & DESK=$!
+  trap 'kill "$DESK" 2>/dev/null || true' EXIT
   BAD=0 LOST=0
   # The result of every test, on the run's own page.
   SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -201,6 +207,8 @@ if [ "${AREA:-}" = "chat-taps" ] || [ "${AREA:-}" = "live-activity" ]; then
       grep -q "Executed 1 test" "$OUT/$FILE.log" || LOST=$((LOST + 1))
       echo "| $FILE | **failed** | $(grep -m1 'error: -\[' "$OUT/$FILE.log" | sed 's/.*\] : //' | tr '|' '/' | cut -c1-200 || true) |" >> "$SUMMARY"
     fi
+    # It paired with the stand-in desktop: the next check starts with a new app.
+    case "$name" in testDesk*) xcrun simctl uninstall "$UDID" app.kairos-agents.mobile || true ;; esac
     # The numbers a check took down, such as memory.
     grep -h '^MEASURED' "$OUT/$FILE.log" || true
     kill "$WATCH" 2>/dev/null || true

@@ -45,6 +45,8 @@ final class CallSession {
     private(set) var modelWords: String?
     /// The microphone's level while listening, the bot's voice while it speaks. 0 to 1.
     private(set) var level: Double = 0
+    /// What the call has started and is not done with.
+    private(set) var work = CallWork()
     /// When the call was really open (the microphone listening). The call screen's timer starts here.
     private(set) var openedAt: Date?
     /// The call this voice belongs to.
@@ -87,6 +89,9 @@ final class CallSession {
         let asked: Bool
         /// An approval was being answered by voice when it ended.
         var approval: CallApprover.Spoken? = nil
+        /// Said over the bot's voice, which waits for these words.
+        var over: Int? = nil
+        var times = CallTimes.Turn()
     }
 
     /// A reply kept until the person has finished: its words, or its pieces when the desktop phrased it.
@@ -145,6 +150,16 @@ final class CallSession {
     @ObservationIgnored private var announced: Set<String> = []
     @ObservationIgnored private var deferredReply: KeptReply?
     @ObservationIgnored private var utterance: (during: Bool, asked: Bool) = (false, false)
+    /// Somebody talks over the bot: its voice waits, nothing is cancelled yet. What was said decides (Backchannel.over).
+    @ObservationIgnored private var waiting: (id: Int, heard: [String])?
+    @ObservationIgnored private var waitings = 0
+    /// The number of the reply being taken in or said. nil until its first event, and on a desktop that gives it none.
+    @ObservationIgnored private var replyNumber: Int?
+    /// How long the steps of the last answers took. Numbers only, on this phone only, gone with the app.
+    private(set) var times = CallTimes()
+    @ObservationIgnored private var turnTimes = CallTimes.Turn()
+    @ObservationIgnored private var nextTimes: CallTimes.Turn?
+    @ObservationIgnored private var captionTask: Task<Void, Never>?
     /// When the microphone last opened, when the person began to speak, and when the call's own voice last stopped:
     /// what an answer by voice is checked against, so the phone never hears itself.
     @ObservationIgnored private var micOpened: Date?
@@ -265,7 +280,8 @@ final class CallSession {
         guard active, !text.isEmpty, recordID != nil else { return false }
         texts.append(Self.clip(text, turnLimit))
         batchTyped = true
-        caption = text; captionIsYou = true
+        captionTask?.cancel()
+        caption = CallCaption.parts(text).last; captionIsYou = true
         scheduleFlush()
         return true
     }
@@ -295,6 +311,7 @@ final class CallSession {
             utterance = (false, false)
             overVoice = false
             level = 0
+            if let waiting { goOn(waiting.id) }
         }
         applyMicrophone()
         updatePhase()
@@ -612,6 +629,7 @@ final class CallSession {
         recordID = nil
         caption = nil; captionIsYou = false; speaking = nil; roomVoices = [:]
         audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; workUpdates = []; announced = []; deferredReply = nil
+        work = CallWork()
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
         failureStreak = 0; errorLine = nil; replyPending = false
@@ -633,13 +651,18 @@ final class CallSession {
     /// (agent_calls.py: schedule_summary), so the record is asked until it is there, as the desktop's own page does.
     private static func followSummary(_ id: String, client: APIClient) {
         Task {
-            for _ in 0..<30 {
-                try? await Task.sleep(for: .seconds(3))
+            var shown = false
+            for look in 0..<60 {
+                // A short call's summary is there quickly, a long one's takes a slow desktop minutes.
+                try? await Task.sleep(for: .seconds(look < 5 ? 1 : look < 30 ? 3 : 6))
                 guard let record = try? await client.callStatus(id) else { continue }
-                if record.summaryState == "failed" { return }
-                if record.summaryState == "saved" {
+                if record.summaryState == "saved" || record.summaryState == "failed" {
                     if let parent = record.parentId { ChatStore.shared.callSummarySaved(in: parent) }
                     return
+                }
+                if record.linesSaved == true, !shown, let parent = record.parentId {
+                    shown = true
+                    ChatStore.shared.callSummarySaved(in: parent)
                 }
             }
         }
@@ -674,6 +697,9 @@ final class CallSession {
                     endedByDesktop()
                     return
                 }
+                var known = self.work
+                known.read(record.jobs ?? [])
+                if self.work != known { self.work = known }
                 for job in record.jobs ?? [] where !["ready", "running"].contains(job.status ?? "") {
                     announceWork(job.taskId)
                 }
@@ -740,6 +766,7 @@ final class CallSession {
     }
 
     private func announceWork(_ taskID: String) {
+        if work.isRunning { work.finished(taskID) }
         guard active, !announced.contains(taskID), announced.count < 50 else { return }
         announced.insert(taskID)
         workUpdates.append(taskID)
@@ -769,19 +796,20 @@ final class CallSession {
             if !utterance.during { utterance = (mode == .speaking || mode == .thinking || voiceBusy, false) }
             if mode == .speaking { overVoice = true }
             speechActive = true
-        case .utterance(let wav, _):
-            segmentEnded(wav)
+        case .utterance(let wav, let endpointMs):
+            segmentEnded(wav, quiet: Double(endpointMs) / 1000)
         case .askTurn(let id, let wav):
             askTurn(id, wav: wav)
         case .bargeDuck, .bargeClear:
             // The engine pauses and resumes the bot's voice itself, on its own queue.
             break
         case .bargeIn:
-            bargeIn()
+            talkedOver()
         case .sentenceBegan(let generation, let index):
             guard generation == playGeneration, sentences.indices.contains(index) else { return }
             sentences[index].began = true
-            caption = sentences[index].caption; captionIsYou = false
+            if times.heard(turnTimes) { turnTimes = CallTimes.Turn() }
+            showCaption(index)
             if active, mode != .speaking {
                 setMode(.speaking)
             }
@@ -836,7 +864,7 @@ final class CallSession {
             revision += 1
             // Utterances already cut still count; only the reply is dropped.
             let next = revision
-            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval) }
+            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, times: $0.times) }
             turnTask?.cancel()
         }
         stopPlayback()
@@ -884,13 +912,15 @@ final class CallSession {
 
     // MARK: Your turn
 
-    private func segmentEnded(_ wav: Data?) {
+    private func segmentEnded(_ wav: Data?, quiet: Double) {
         speechActive = false
         let spoke = utterance, began = speechBegan, over = overVoice
         utterance = (false, false)
         speechBegan = nil
         overVoice = false
         guard active, !muted, !approver.deaf else { return }
+        // Too short to be speech: the bot goes on.
+        if wav == nil, let waiting { goOn(waiting.id) }
         if let wav {
             if audioQueue.count >= 6 {
                 line = "Speech is arriving faster than your desktop can follow. The microphone is muted while it catches up."
@@ -900,7 +930,9 @@ final class CallSession {
             // The segmenter keeps the last 0.46 seconds before the start it reports, but none from before it was open.
             let from = began.map { max($0.addingTimeInterval(-0.46), micOpened ?? .distantPast) }
             audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked,
-                                        approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded, asked: askedLast)))
+                                        approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded, asked: askedLast),
+                                        over: waiting?.id, times: CallTimes.Turn(spoken: Date().addingTimeInterval(-quiet), decided: Date())))
+            if let waiting { hurry(waiting.id) }
             transcribeQueued()
         }
         scheduleFlush()
@@ -917,11 +949,12 @@ final class CallSession {
         while active, current(mine), !audioQueue.isEmpty, let client {
             let item = audioQueue.removeFirst()
             if item.revision != revision { continue }
-            if !voiceBusy, audioRunning { setMode(.transcribing) }
+            if !voiceBusy, audioRunning, waiting == nil { setMode(.transcribing) }
             // An approval is waiting for its answer: these words may be it. The desktop decides, and an answer never goes
             // to the bot. Anything else goes on below as usual.
             if let spoken = item.approval, await approver.hear(item.wav, spoken) == .answer {
                 guard active, current(mine) else { return }
+                if let over = item.over { goOn(over) }
                 continue
             }
             guard active, current(mine) else { return }
@@ -931,13 +964,25 @@ final class CallSession {
                 guard active, current(mine), revision == item.revision else { continue }
                 stepWorked()
                 let text = (heard.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                // Said over the bot's voice while that waits: words stop it, anything else lets it go on.
+                if let over = item.over, let waiting, waiting.id == over {
+                    guard Backchannel.over(text, asked: item.asked, spoken: waiting.heard, names: names) == .turn else {
+                        goOn(over)
+                        continue
+                    }
+                    takeTheFloor(heard: waiting.heard)
+                }
                 // A nod over the bot's voice ("mm-hm") is not a turn: nothing is sent, nothing interrupts.
-                if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
+                else if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
                 if let spoken = item.approval, approver.keeps(text, spoken) { continue }
                 if !text.isEmpty {
                     texts.append(text)
                     batchSpoken = true
-                    caption = text; captionIsYou = true
+                    var times = item.times
+                    times.words = Date()
+                    nextTimes = times
+                    captionTask?.cancel()
+                    caption = CallCaption.parts(text).last; captionIsYou = true
                     if mode == .speaking {
                         // A reply already fully sent is being cut off in the person's ears: the desktop keeps only
                         // what was heard. One still streaming is held back instead (runTurn defers it).
@@ -949,13 +994,14 @@ final class CallSession {
             } catch is CancellationError {
                 return
             } catch {
+                if current(mine), let over = item.over { goOn(over) }
                 if active, current(mine), item.revision == revision { stepFailed(APIError.plain(error)) }
             }
         }
         guard current(mine) else { return }
         transcribing = false
         if active {
-            if !voiceBusy, !speechActive { listen() }
+            if !voiceBusy, !speechActive, mode != .speaking { listen() }
             scheduleFlush()
         }
     }
@@ -987,21 +1033,62 @@ final class CallSession {
         }
     }
 
-    /// The person talked over the bot for about a third of a second: stop the voice now, tell the desktop what was
-    /// heard, and keep recording what they are saying as the next utterance.
-    private func bargeIn() {
-        guard active, mode == .speaking, !approver.deaf else { return }
+    /// Sound held over the bot's voice, which the engine has already paused and keeps paused while it records what is said.
+    /// Nothing is cancelled until that is known to be words: a cough, a "mm-hm" or the bot's own voice heard back used to
+    /// stop the reply for good.
+    private func talkedOver() {
+        guard active, !approver.deaf else { return }
+        speechActive = true
+        guard waiting == nil else { return }
+        guard mode == .speaking || voiceBusy || replyPending else {
+            audio?.carryOn()
+            return
+        }
         let heard = heardNow()
         overVoice = true
         utterance = (true, Backchannel.endsInQuestion(heard))
+        waitings += 1
+        waiting = (waitings, heard)
+    }
+
+    /// It was no turn: the bot goes on where its voice waits.
+    private func goOn(_ id: Int) {
+        guard let waiting, waiting.id == id else { return }
+        self.waiting = nil
+        audio?.carryOn()
+    }
+
+    /// A desktop too slow to say what was heard must not keep the bot silent. Words that arrive later still stop it.
+    private func hurry(_ id: Int) {
+        let mine = epoch
+        chore {
+            try? await Task.sleep(for: .seconds(4))
+            guard self.current(mine) else { return }
+            self.goOn(id)
+        }
+    }
+
+    /// Real words over the bot's voice: it stops now, the desktop is told what was heard of the reply, and what was said
+    /// after them is still the person's turn.
+    private func takeTheFloor(heard: [String]) {
+        waiting = nil
         sendInterrupt(spoken: true, heard: heard)
         voiceBusy = false
         revision += 1
-        audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
+        let next = revision
+        audioQueue = audioQueue.map { item in
+            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, times: item.times)
+        }
+        texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
         turnTask?.cancel()
         stopPlayback()
-        speechActive = true
         listen()
+    }
+
+    /// Who the call is with: a name said over the voice always counts.
+    private var names: [String] {
+        let session = CallCenter.shared.session
+        return ["Kairos", session?.bot.name ?? "", speaking?.name ?? ""] + (session?.room?.members.map(\.name) ?? [])
     }
 
     /// Stop the reply for good (the audio route changed under it), as the web's Interrupt does.
@@ -1019,7 +1106,8 @@ final class CallSession {
 
     private func sendInterrupt(spoken: Bool, heard: [String]?) {
         guard let client, let id = recordID else { return }
-        chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard) }
+        let reply = replyNumber
+        chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard, reply: reply) }
     }
 
     // MARK: Live video
@@ -1126,12 +1214,27 @@ final class CallSession {
             }
             return
         }
+        // Stopped in the middle of a sentence: the person is thinking. What they say next joins it; if nothing comes, it goes as it is.
+        if let last = texts.last, batchSpoken, !batchTyped, let spoken = nextTimes?.spoken, Backchannel.leavesOpen(last) {
+            let left = Backchannel.openWait - Date().timeIntervalSince(spoken)
+            if left > 0 {
+                let mine = epoch
+                chore {
+                    try? await Task.sleep(for: .seconds(left))
+                    if self.current(mine) { self.scheduleFlush() }
+                }
+                return
+            }
+        }
         let text = Self.clip(texts.joined(separator: " "), turnLimit)
         let work = text.isEmpty && !workUpdates.isEmpty ? workUpdates.removeFirst() : nil
         let typed = batchTyped && !batchSpoken
         texts = []; batchTyped = false; batchSpoken = false
         guard !text.isEmpty || work != nil else { return }
         deferredReply = nil
+        turnTimes = text.isEmpty ? CallTimes.Turn() : nextTimes ?? CallTimes.Turn()
+        nextTimes = nil
+        replyNumber = nil
         let mine = epoch, turn = revision
         dispatching = true
         if work == "ring-opening" { openingRunning = true }
@@ -1154,20 +1257,27 @@ final class CallSession {
         }
         var reply = CallReply()
         var deferred = false
+        var heard: [String] = []
         // With the camera on, the bot sees how it looks as the person finishes speaking.
         if work == nil { await share.beforeTurn(id, client: client) }
         do {
             for try await data in try client.callLines(path, json: body, idle: 90, limit: 300) {
                 guard active, current(mine), revision == turn else { break }
                 guard let event = try? KJSON.decode(CallLineDTO.self, from: data) else { continue }
+                if let number = event.generation { replyNumber = number }
                 switch event.type {
                 case "error":
                     throw APIError.server(status: 0, detail: event.message ?? "The conversation model failed. Check its connection on your desktop.")
                 case "text", "speech":
                     let said = reply.take(event)
+                    if turnTimes.first == nil, !deferred { turnTimes.first = Date() }
                     // The person is already talking again: keep the reply until they finish instead of talking over them.
-                    if speechActive || transcribing || !audioQueue.isEmpty || !texts.isEmpty {
+                    // Over its voice it only waits; what they say decides.
+                    if !deferred, waiting == nil, speechActive || transcribing || !audioQueue.isEmpty || !texts.isEmpty {
                         deferred = true
+                        // The last sentence that began was cut: it is said again, those before it are not.
+                        heard = Array(heardNow().dropLast())
+                        turnTimes = CallTimes.Turn()
                         stopPlayback()
                     }
                     if !deferred {
@@ -1182,6 +1292,8 @@ final class CallSession {
                         speaking = bot
                         voice = roomVoices[id] ?? voice
                     }
+                case "job":
+                    self.work.started(event.job)
                 case "notice":
                     if let message = event.message, !message.isEmpty { line = message }
                 default:
@@ -1192,7 +1304,8 @@ final class CallSession {
                 voiceBusy = false
                 stepWorked()
                 if deferred {
-                    deferredReply = KeptReply(text: reply.text, pieces: reply.pieces)
+                    let rest = reply.rest(after: heard)
+                    deferredReply = KeptReply(text: rest.text, pieces: rest.pieces)
                     openingRunning = false
                     listen()
                 } else {
@@ -1230,6 +1343,7 @@ final class CallSession {
         guard active else { return }
         openingRunning = false
         replyPending = false
+        waiting = nil
         voiceEnded = Date()
         askedLast = Backchannel.endsInQuestion(sentences.last(where: \.began).map { [$0.raw] } ?? [])
         if approver.stage == .reading {
@@ -1262,6 +1376,8 @@ final class CallSession {
         if !sentences.isEmpty { lastHeard = heardNow() }
         if mode == .speaking || mode == .paused { voiceEnded = Date() }
         replyPending = false
+        waiting = nil
+        captionTask?.cancel()
         playGeneration += 1
         audio?.cancelPlayback(generation: playGeneration)
         for task in fetches.values { task.cancel() }
@@ -1281,6 +1397,29 @@ final class CallSession {
     /// The sentences that began to play, as said: what the desktop keeps of a reply the person talked over.
     private func heardNow() -> [String] {
         sentences.isEmpty ? lastHeard : CallSentence.heard(sentences)
+    }
+
+    /// The words being said, a few lines at a time: a long sentence moves on with the voice instead of ending in "…".
+    private func showCaption(_ index: Int) {
+        captionTask?.cancel()
+        let parts = CallCaption.parts(sentences[index].caption), generation = playGeneration
+        guard let first = parts.first else { return }
+        caption = first; captionIsYou = false
+        guard parts.count > 1 else { return }
+        captionTask = Task {
+            for (at, part) in parts.enumerated().dropFirst() {
+                // As long as its sound lasts, once all of it is here; until then as long as such words usually take.
+                var spent = 0.0
+                while true {
+                    guard !Task.isCancelled, self.playGeneration == generation, self.sentences.indices.contains(index) else { return }
+                    let sentence = self.sentences[index]
+                    if spent >= CallCaption.seconds(parts, until: at, sound: sentence.done ? sentence.seconds : nil, pace: sentence.pace) { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if self.waiting == nil { spent += 0.1 }
+                }
+                self.caption = part
+            }
+        }
     }
 
     private func feedSpeech(_ delta: String) {
@@ -1382,6 +1521,7 @@ final class CallSession {
     /// Audio of one sentence: the sentence playing now goes to the player at once; a later one waits its turn.
     private func deliver(_ index: Int, bytes: Data, rate: Double) {
         guard sentences.indices.contains(index), let audio else { return }
+        sentences[index].seconds += Double(bytes.count) / 2 / rate
         if index == head {
             audio.play(pcm16: bytes, rate: rate, sentence: index, generation: playGeneration)
         } else if heldBytes + bytes.count <= heldLimit {

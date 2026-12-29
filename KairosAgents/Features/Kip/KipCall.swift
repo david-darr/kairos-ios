@@ -28,17 +28,22 @@ struct KipCall {
         guard let openedAt else { return KipSaying(line: isLive ? "Connecting" : "Calling", words: "", mood: .listening) }
         let phase: Phase = calls.muted ? .muted : !isLive ? .listens : voice.phase == .paused ? .held : voice.phase == .thinking ? .works
             : voice.phase == .speaking || voice.phase == .opening ? .speaks : .listens
-        return Self.words(phase, clock: CallScreen.timer(now, since: openedAt), caption: captions ? voice.caption : nil, isYou: voice.captionIsYou, notice: voice.line)
+        return Self.words(phase, clock: CallScreen.timer(now, since: openedAt), caption: captions ? voice.caption : nil, isYou: voice.captionIsYou, notice: voice.line,
+                          work: voice.work)
     }
 
     enum Phase { case listens, speaks, works, muted, held }
 
-    nonisolated static func words(_ phase: Phase, clock: String, caption: String?, isYou: Bool, notice: String? = nil) -> KipSaying {
-        let said = notice ?? caption.map { KipSaying.short($0, String($0.suffix(110))) } ?? ""
+    nonisolated static func words(_ phase: Phase, clock: String, caption: String?, isYou: Bool, notice: String? = nil, work: CallWork = CallWork()) -> KipSaying {
+        // The caption already comes in parts that fit here (CallCaption).
+        let said = notice ?? caption ?? ""
+        let busy = work.isRunning && notice == nil && (caption == nil || !isYou)
         return switch phase {
         case .muted: KipSaying(line: "You are muted · \(clock)", words: notice ?? "Unmute, and I hear you again.", mood: .muted)
         case .held: KipSaying(line: "On hold · \(clock)", words: said, mood: .muted)
-        case .works: KipSaying(line: "Working · \(clock)", words: said.isEmpty ? "One moment." : said, mood: .working)
+        case .works where busy, .listens where busy:
+            KipSaying(line: "Working · \(clock)", words: work.title ?? "One moment.", mood: phase == .works ? .working : .listening)
+        case .works: KipSaying(line: "Thinking · \(clock)", words: said.isEmpty ? "One moment." : said, mood: .working)
         case .speaks: KipSaying(line: "Call · \(clock)", words: said, mood: .speaking)
         case .listens: KipSaying(line: "Call · \(clock)", words: said.isEmpty ? "I am listening." : said, mood: isYou && caption != nil ? .you : .listening)
         }

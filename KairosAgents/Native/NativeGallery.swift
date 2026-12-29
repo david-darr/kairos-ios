@@ -637,10 +637,13 @@ struct NoticeActionsPage: View {
 
 /// The call minimized over Home: the pill at the top keeps the call one tap away.
 struct CallPillPage: View {
+    var inChat = false
+
     var body: some View {
         HomeView()
             .nativeLinks()
             .onAppear {
+                if inChat { return CallCenter.shared.startChatCall(sessionID: "sample", present: false) }
                 CallCenter.shared.startCall(with: SampleData.kip, present: false)
             }
     }

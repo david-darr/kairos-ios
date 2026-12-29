@@ -999,6 +999,13 @@ final class ModelChatState {
         return nil
     }
 
+    /// What a call in this chat shows of the chat's own turn: that it waits for the person, or the step running now.
+    var callActivity: String? {
+        guard let run = turn, run.isRunning, !run.stopping else { return nil }
+        if run.request != nil { return "Waiting for you" }
+        return run.steps.last(where: { !$0.done })?.plainLabel(running: true)
+    }
+
     // MARK: Loading
 
     /// The desktop's switches were read. A chat opened before that (from a notification, or at a start) could not

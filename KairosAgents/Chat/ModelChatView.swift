@@ -365,7 +365,10 @@ private struct ModelChatScreen: View {
     }
 
     /// The person can see this chat: the app in front, the screen up, and no sheet or cover over it.
-    private var canSeeChat: Bool {
+    private var canSeeChat: Bool { inFront(card: cardInView) }
+
+    /// The conversation itself, whether or not a card in it is in view.
+    private func inFront(card: Bool) -> Bool {
         let covered = showModel || showDetails || confirmFull || showPhotos || showCamera || showFiles
             || viewer != nil || mediaViewer != nil || openDesign != nil || openingBot != nil || popup != nil || drawer != nil || why != nil || renaming
         // The app's own presentations over the whole shell: Search or You, a bar panel, a call, notification
@@ -373,7 +376,7 @@ private struct ModelChatScreen: View {
         let shellCovered = router.sheet != nil || chrome.jumpOpen || CallCenter.shared.showingCall
             || NativeLinks.shared.showSettings || PairedAsk.shared.showing
         return ApprovalTextVisibility.canSee(open: onScreen, active: scenePhase == .active, chatCovered: covered,
-                                             shellCovered: shellCovered, cardInView: cardInView,
+                                             shellCovered: shellCovered, cardInView: card,
                                              tabShown: hostTab.map { router.tab == $0 } ?? true)
     }
 
@@ -791,7 +794,7 @@ private struct ModelChatScreen: View {
                     ChatRowState(busy: busy, newest: entry.id == newest, designs: entry.isAssistant ? chat.designCards(for: entry) : [])
                 }) { line($0, $1) }
                 if !chat.news.passing.isEmpty {
-                    BackgroundPassing(notes: chat.news.passing, seen: canSeeChat) { chat.newsPassed() }
+                    BackgroundPassing(notes: chat.news.passing, seen: inFront(card: true)) { chat.newsPassed() }
                         .transition(.opacity)
                 }
                 if let hold = chat.answerer.hold {

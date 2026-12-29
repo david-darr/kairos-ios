@@ -78,9 +78,7 @@ nonisolated enum BotSetChange {
                 }
             case "avatar":
                 if let look = value as? [String: Any] {
-                    out.avatar = AgentAvatarDTO(version: 3, character: "ajar", shape: look["shape"] as? String,
-                                                color: look["color"] as? String, acc: look["acc"] as? String,
-                                                finish: look["finish"] as? String)
+                    out.avatar = AgentAvatarDTO(sent: look)
                     out.color = (look["color"] as? String)?.lowercased()
                 }
             default:
@@ -120,10 +118,11 @@ nonisolated enum BotSetChange {
             case "outbound":
                 holds = BotSetWire.outboundPolicy(agent.outbound) == ((value as? [String: Any])?["policy"] as? String)
             case "avatar":
-                let look = (value as? [String: Any]) ?? [:]
-                holds = agent.avatar?.shape == look["shape"] as? String
-                    && agent.avatar?.color?.uppercased() == (look["color"] as? String)?.uppercased()
-                    && (agent.avatar?.acc ?? "none") == ((look["acc"] as? String) ?? "none")
+                // The desktop may store a plain version 4 look as version 3, so what is compared is what this app changes.
+                let look = AgentAvatarDTO(sent: (value as? [String: Any]) ?? [:])
+                holds = agent.avatar?.shape == look.shape
+                    && agent.avatar?.color?.uppercased() == look.color?.uppercased()
+                    && (agent.avatar?.accessory ?? MascotAccessory.none) == look.accessory
             default:
                 holds = true
             }

@@ -1687,6 +1687,67 @@ extension ChatTapChecks {
         XCTAssertGreaterThanOrEqual(more.frame.minY, back.frame.maxY - 6, "The pill lies over the chat's header")
     }
 
+    /// The rules for hearing, captions, the times and the small call view, and approving by voice.
+    @MainActor
+    func testCallVoiceChecks() { allPass("native.call-voice-checks") }
+
+    @MainActor
+    private func moveCall(_ element: XCUIElement, by points: CGFloat) {
+        let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: points)))
+        sleep(2)
+    }
+
+    /// Kip's minimised call moves to the bottom and back with a finger; it still opens with a tap, and a small slip leaves it.
+    @MainActor
+    func testCallMovesKip() {
+        open("-kScreen", "bot")
+        let call = app.buttons["Call Kip"].firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "The chat has no Call")
+        sleep(1)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        sleep(1)
+        app.buttons["Minimize the call. It keeps going."].tap()
+        let back = app.buttons["Back to the call with Kip"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        sleep(1)
+        let half = app.frame.midY, top = back.frame.minY
+        XCTAssertLessThan(top, half, "It does not start at the top")
+        moveCall(back, by: 45)
+        XCTAssertEqual(back.frame.minY, top, accuracy: 3, "A small slip moved it")
+        moveCall(back, by: 420)
+        XCTAssertGreaterThan(back.frame.minY, half, "It did not go to the bottom")
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
+        XCTAssertLessThan(more.frame.minY, top + 40, "The row at the top stayed empty")
+        XCTAssertTrue(app.buttons["Mute"].firstMatch.isHittable && app.buttons["End call"].firstMatch.isHittable, "Its buttons are out of reach")
+        back.tap()
+        XCTAssertTrue(app.buttons["Minimize the call. It keeps going."].waitForExistence(timeout: 5), "A tap does not open the call")
+        app.buttons["Minimize the call. It keeps going."].tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertGreaterThan(back.frame.minY, half, "It forgot where it was put")
+        moveCall(back, by: -420)
+        XCTAssertLessThan(back.frame.minY, half, "It did not go back to the top")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(back, within: 5), "The call did not end")
+    }
+
+    /// A chat's minimised call starts above the tab bar and moves to the top.
+    @MainActor
+    func testCallMovesChat() {
+        open("-kDebugView", "native.call-pill-chat")
+        let back = app.buttons["Back to the call"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 25), "Outside its chat the call is not shown")
+        sleep(1)
+        let half = app.frame.midY
+        XCTAssertGreaterThan(back.frame.minY, half, "It does not start at the bottom")
+        moveCall(back, by: -420)
+        XCTAssertLessThan(back.frame.minY, half, "It did not go to the top")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(back, within: 5), "The call did not end")
+    }
+
     private var pill: XCUIElement { button("live-work") }
 
     /// Wait for the pill to say `words`, then tap it.
@@ -2491,16 +2552,87 @@ extension ChatTapChecks {
         XCTAssertTrue(gone(rule("changed on your computer"), within: 5))
     }
 
+    /// Kip's page with what three desktops really answer (Tools/desk): nothing empty or broken, and what one lacks is not offered.
+    @MainActor func testDesk235() { desk(8601, hasRules: false) }
+    @MainActor func testDeskBeta2() { desk(8602, hasRules: true) }
+    @MainActor func testDeskRoundTable() { desk(8603, hasRules: true) }
+    /// The desktop's round table is built in and off: the phone's page is not its business.
+    @MainActor func testDeskRoundTableOff() { desk(8604, hasRules: true) }
+
+    @MainActor
+    private func desk(_ port: Int, hasRules: Bool) {
+        open("-kDesk", "http://127.0.0.1:\(port)")
+        func words(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        func healthy(_ place: String) {
+            sleep(3)
+            for bad in ["went wrong", "Try again", "did not answer", "could not be read", "Not Found"] {
+                XCTAssertFalse(words(bad).exists && words(bad).isHittable, "\(place) says: \(words(bad).label)")
+            }
+            XCTAssertTrue(gone(app.activityIndicators.firstMatch, within: 5), "\(place) is still loading")
+        }
+        // Each new pairing asks for notifications first.
+        func notNow() {
+            guard app.buttons["Not now"].waitForExistence(timeout: 30) else { return }
+            app.buttons["Not now"].tap()
+            XCTAssertTrue(gone(app.buttons["Not now"], within: 5), "The question about notifications stays")
+        }
+        notNow()
+        XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 45), "The first opening is not the new page")
+        XCTAssertTrue(words("Plan the ride").waitForExistence(timeout: 10), "What needs the person is missing")
+        healthy("Overview")
+        let edge = app.windows.firstMatch.frame.width
+        // Every sign on the table opens what this desktop has.
+        let half = app.descendants(matching: .any)["Open sheet, half"].firstMatch
+        for (sign, sure) in [("Calendar", "Nothing on this day"), ("Mail", "has not been read yet"), ("Tasks", "No automations yet"), ("Files", "No files yet"), ("Vault", "Active Priorities")] {
+            app.buttons["Open " + sign].firstMatch.tap()
+            XCTAssertTrue(half.waitForExistence(timeout: 5), "\(sign) did not open")
+            XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(sign) has no '\(sure)'")
+            healthy(sign)
+            drag(half, by: 700)
+            XCTAssertTrue(gone(half, within: 5), "\(sign) did not close")
+            sleep(1)
+        }
+        let row = words("Plan the ride").frame
+        XCTAssertEqual(row.minX, edge - row.maxX, accuracy: 3, "The list has not the same edge on both sides")
+        let tabs = ["Memory": ["People", "Projects", "How you work"], "Connections": ["Devices", "Models", "What Kip may do"], "Activity": ["Running now", "Automations", "Usage"]]
+        for (section, sure) in [("Memory", "Nothing here yet."), ("Connections", "Kairos Calendar"), ("Activity", "All of his activity"), ("Chat", "I keep an eye on your day")] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip, '")).firstMatch.tap()
+            XCTAssertTrue(app.buttons[section].firstMatch.waitForExistence(timeout: 5))
+            sleep(1)
+            app.buttons[section].firstMatch.tap()
+            XCTAssertTrue(kipName(section).waitForExistence(timeout: 5), "\(section) did not open")
+            XCTAssertTrue(words(sure).waitForExistence(timeout: 10), "\(section) has no '\(sure)'")
+            healthy(section)
+            for tab in tabs[section] ?? [] {
+                app.buttons[tab].firstMatch.tap()
+                healthy(section + ", " + tab)
+            }
+        }
+        app.terminate()
+        // Opened again it pairs again; now his settings.
+        open("-kDesk", "http://127.0.0.1:\(port)", "-kKipSettings", "root")
+        notNow()
+        XCTAssertTrue(words("Memory and data").waitForExistence(timeout: 45), "His settings did not open")
+        healthy("Settings")
+        words("Memory and data").tap()
+        XCTAssertTrue(words("What Kip knows").waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertEqual(app.buttons["Forget everything"].exists, hasRules, "Forget is offered by the wrong desktop")
+        XCTAssertEqual(words("What he may never do").exists, hasRules, "Safety is offered by the wrong desktop")
+        healthy("Memory and data")
+    }
+
     /// Finished background work is told for about five seconds, a failed one stays (F269).
     @MainActor
     func testBackgroundLines() {
         open("-kScreen", "openlong", "-kNews", "3")
         let done = connectorWords("finished: Sort the pictures"), failed = connectorWords("failed: Build the site")
         XCTAssertTrue(done.waitForExistence(timeout: 30), "The finished work is not told")
-        XCTAssertTrue(failed.exists, "The failed work is not told")
-        XCTAssertFalse(connectorWords("Old work").exists, "Work from before is told")
+        // First the look that depends on time: on a crowded Mac each look takes more than a second of the five.
         sleep(2)
         XCTAssertTrue(done.exists, "It went too soon")
+        XCTAssertTrue(failed.exists, "The failed work is not told")
+        XCTAssertFalse(connectorWords("Old work").exists, "Work from before is told")
         XCTAssertTrue(gone(done, within: 9), "It is still there")
         XCTAssertFalse(connectorWords("finished: Export the prices").exists, "They did not go together")
         XCTAssertTrue(failed.exists, "The failed one went too")
