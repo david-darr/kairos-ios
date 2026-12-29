@@ -16,7 +16,7 @@ struct ProjectsRow: View {
     var body: some View {
         // 3 + the chips' own 5 above their 34 points of 44 make the board's 8.
         VStack(alignment: .leading, spacing: 3) {
-            SectionLabel(text: "Projects").padding(.horizontal, 4)
+            SectionLabel(text: "Projects").modifier(OnDrawing()).padding(.horizontal, 4)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(projects) { project in
