@@ -25,51 +25,43 @@ struct HomeView: View {
     @State private var swiped: String?
     @State private var picked: Set<String>?
     @State private var deletingPicked = false
-    /// Where the header ends on the screen, for the Ink look's drawing.
-    @State private var headerEnd: CGFloat = 0
     private var picking: Bool { picked != nil }
     private var archive: ChatArchive { ChatArchive.shared }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // The part above the chats: in the Ink look the drawing stands behind it (Chat/Chats/InkScene.swift).
-                VStack(alignment: .leading, spacing: 18) {
-                    if let banner = bannerText {
-                        connectionBanner(banner).arrives(0)
-                    }
-                    // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
-                    if !picking, regular ? showsUsageCard : showsUsageCard || needsYou > 0 {
-                        glanceRow.arrives(0)
-                    }
-
-                    if !regular, !picking {
-                        PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
-                            switch face {
-                            case .bot(let bot): FaceDeparture.shared.leave("home", bot.id, home: true) { router.push(.bot(bot.id), on: .home) }
-                            case .allBots: router.allBotsShown = true
-                            case .team(let team): openTeam = team
-                            }
-                        }
-                        .padding(.top, 2)
-                        .animation(Motion.snappy, value: store.pinnedIDs)
-                        .animation(Motion.snappy, value: store.pinnedTeamIDs)
-                    }
-
-                    if store.homeLoaded, !picking {
-                        if regular {
-                            RegularProjects(projects: store.projects, selectedID: openProjectID) { router.push(.project($0.id), on: .home) }
-                                .arrives(3)
-                        } else {
-                            ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
-                                // The board's 10 to the first chat, with the chips' 5 below their 34 points of 44.
-                                .padding(.bottom, -13)
-                                .arrives(3)
-                        }
-                    }
+                if let banner = bannerText {
+                    connectionBanner(banner).arrives(0)
                 }
-                .background(alignment: .top) {
-                    if !regular, !picking { HomeDrawing(above: headerEnd + 4).padding(.horizontal, -16) }
+                // Wide layout: this column keeps the usage card; the other glances are tiles on Home, beside it.
+                if !picking, regular ? showsUsageCard : showsUsageCard || needsYou > 0 {
+                    glanceRow.arrives(0)
+                }
+
+                if !regular, !picking {
+                    PinnedFacesGrid(faces: HomeFaces.pinned(store: store, bots: BotsStore.shared, withAllBots: true)) { face in
+                        switch face {
+                        case .bot(let bot): FaceDeparture.shared.leave("home", bot.id, home: true) { router.push(.bot(bot.id), on: .home) }
+                        case .allBots: router.allBotsShown = true
+                        case .team(let team): openTeam = team
+                        }
+                    }
+                    .padding(.top, 2)
+                    .animation(Motion.snappy, value: store.pinnedIDs)
+                    .animation(Motion.snappy, value: store.pinnedTeamIDs)
+                }
+
+                if store.homeLoaded, !picking {
+                    if regular {
+                        RegularProjects(projects: store.projects, selectedID: openProjectID) { router.push(.project($0.id), on: .home) }
+                            .arrives(3)
+                    } else {
+                        ProjectsRow(projects: store.projects) { router.push(.project($0.id), on: .home) }
+                            // The board's 10 to the first chat, with the chips' 5 below their 34 points of 44.
+                            .padding(.bottom, -13)
+                            .arrives(3)
+                    }
                 }
 
                 if store.chats.isEmpty {
@@ -144,7 +136,6 @@ struct HomeView: View {
                 TabHeader(title: "Chats") { EmptyView() }
             } else {
                 phoneHeader
-                    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxY }) { headerEnd = $0 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

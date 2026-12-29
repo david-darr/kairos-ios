@@ -92,7 +92,6 @@ struct PinnedFacesGrid: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .modifier(OnDrawing())
             }
             .frame(maxWidth: .infinity)
         }

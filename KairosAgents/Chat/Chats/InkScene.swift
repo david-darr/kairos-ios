@@ -116,41 +116,6 @@ struct NewChatDrawing: View {
     }
 }
 
-/// The same drawing on Home, behind its top part: it scrolls away with it and is gone before the first chat.
-struct HomeDrawing: View {
-    /// How far the top of the screen is above the part it stands behind.
-    let above: CGFloat
-    @Environment(\.inkLook) private var ink
-    @Environment(\.colorScheme) private var scheme
-    @AppStorage(InkScene.key) private var choice = ""
-
-    var body: some View {
-        if InkScene.shows(ink: ink), above > 0 {
-            GeometryReader { part in
-                let width = part.size.width, height = part.size.height + above
-                InkDrawing(scene: InkScene.shown(InkScene.forced ?? choice, light: scheme == .light), light: scheme == .light)
-                    .frame(width: width, height: width * 1950 / 900)
-                    .frame(width: width, height: height, alignment: .top)
-                    .clipped()
-                    // The ground over the drawing, not a mask on it: a mask would be worked out again in every frame of a scroll.
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [Palette.ground.opacity(0), Palette.ground], startPoint: .top, endPoint: .bottom).frame(height: 150)
-                    }
-                    .offset(y: -above)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
-/// The drawing on screen now. Home stays under a new chat and shows the same one, so it is made and kept once.
-@MainActor
-private enum InkPicture {
-    static weak var last: CGImage?
-    static var name = ""
-}
-
 private struct InkDrawing: View {
     let scene: InkScene
     let light: Bool
@@ -172,14 +137,10 @@ private struct InkDrawing: View {
         .clipped()
         .ignoresSafeArea()
         .task(id: scene.rawValue + (light ? "-light" : "")) {
-            let name = scene.rawValue + (light ? "-light" : "")
-            if InkPicture.name == name, let made = InkPicture.last { picture = made; return }
             guard let url = scene.file(light: light) else { picture = nil; return }
             let light = light, rises = InkScene.rises(scene, light: light)
             let made = await Task.detached(priority: .userInitiated) { InkScene.lines(url, light: light, rises: rises) }.value
             guard !Task.isCancelled else { return }
-            InkPicture.last = made
-            InkPicture.name = name
             withAnimation(Motion.gentle) { picture = made }
         }
     }
@@ -191,7 +152,7 @@ struct OnDrawing: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            // A gradient, not a blur: on Home a blur under every name would be worked out again in each frame of a scroll.
+            // A gradient, not a blur: measured on a page that scrolls, a blur was worked out again in each frame.
             if InkScene.shows(ink: ink) {
                 EllipticalGradient(stops: [.init(color: Palette.ground.opacity(0.92), location: 0), .init(color: Palette.ground.opacity(0.88), location: 0.55),
                                            .init(color: Palette.ground.opacity(0), location: 1)])
