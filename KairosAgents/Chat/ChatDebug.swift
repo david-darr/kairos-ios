@@ -7,8 +7,6 @@ enum ChatDebug {
         switch name {
         // The decoders, as a pass or fail list.
         case "decoders": return AnyView(DecodeChecksView())
-        case "ink-cost-home": return AnyView(InkCostPage(home: true))
-        case "ink-cost-new": return AnyView(InkCostPage(home: false))
 
         // Pairing.
         case "connect":
@@ -32,6 +30,8 @@ enum ChatDebug {
             return AnyView(ConnectionScreen(connection: Connection(preview: .sample)))
 
         #if DEBUG
+        case "ink-cost-home": return AnyView(InkCostPage(home: true))
+        case "ink-cost-new": return AnyView(InkCostPage(home: false))
         // Restart to update on that page: each state against a made-up desktop, and its checks.
         case "update-checks": return AnyView(ChecksPage(title: "Restart to update", run: RestartUpdateChecks.run))
         case "update-checks-2": return AnyView(ChecksPage(title: "Restart to update", page: 2, run: RestartUpdateChecks.run))
