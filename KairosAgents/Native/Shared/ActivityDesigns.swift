@@ -4,18 +4,24 @@ import SwiftUI
 // The Live Activity and Dynamic Island designs, one set of views for every kind.
 // The widget extension draws them for real; the app's gallery draws the same views so they can be photographed.
 
-// MARK: - Colours that never change with the look (the island is always black, the card always night)
+// MARK: - Colours: always on a dark ground (the island is black, the card is night), warm or in Ink
 
+/// `gold` is what works and moves, `needs` is what waits for the person. The warm looks have one colour for both; in Ink the
+/// first is ivory and only the second stays amber, as in the app itself.
 nonisolated enum IslandInk {
-    static let cream = Color(hex: 0xF2E8D8)
-    static let dim = Color(hex: 0xF2E8D8, alpha: 0.62)
-    static let faint = Color(hex: 0xF2E8D8, alpha: 0.38)
-    static let gold = Color(hex: 0xE2B154)
+    private static var ink: Bool { NativeSettings.inkLook }
+    static func pick(_ warm: UInt32, _ cool: UInt32, alpha: Double = 1, ink: Bool) -> Color { Color(hex: ink ? cool : warm, alpha: alpha) }
+
+    static var cream: Color { pick(0xF2E8D8, 0xFFFFFF, ink: ink) }
+    static var dim: Color { pick(0xF2E8D8, 0xFFFFFF, alpha: ink ? 0.72 : 0.62, ink: ink) }
+    static var faint: Color { pick(0xF2E8D8, 0xFFFFFF, alpha: ink ? 0.55 : 0.38, ink: ink) }
+    static var gold: Color { pick(0xE2B154, 0xEFE9DB, ink: ink) }
+    static let needs = Color(hex: 0xE2B154)
     static let success = Color(hex: 0x8BCB8E)
     static let danger = Color(hex: 0xE8836E)
     static let working = Color(hex: 0x8CB8D9)
-    static let card = Color(hex: 0x1F1813)
-    static let chip = Color(hex: 0xF2E8D8, alpha: 0.1)
+    static var card: Color { pick(0x1F1813, 0x0B0D11, ink: ink) }
+    static var chip: Color { pick(0xF2E8D8, 0xFFFFFF, alpha: 0.1, ink: ink) }
     static let hangUp = Color(hex: 0xC2412C)
 }
 
@@ -326,7 +332,7 @@ private struct ActivityTexts: View {
         VStack(alignment: .leading, spacing: 1) {
             TickerText(text: topLine, previous: previous,
                        font: KFont.ui(13, relativeTo: .caption),
-                       color: state.phase == .waiting ? IslandInk.gold : IslandInk.dim,
+                       color: state.phase == .waiting ? IslandInk.needs : IslandInk.dim,
                        dimColor: IslandInk.faint, dimFont: KFont.ui(11, relativeTo: .caption2))
             Text(state.headline(for: attributes, hidingTitles: hidingTitles))
                 .font(KFont.ui(titleSize, .semibold, relativeTo: .headline))
@@ -553,7 +559,7 @@ struct IslandCompactTrailing: View {
         case .done: ("checkmark.circle.fill", IslandInk.success)
         case .failed: ("exclamationmark.circle.fill", IslandInk.danger)
         case .idle: ("stop.circle.fill", IslandInk.dim)
-        case .needsYou: ("hand.raised.fill", IslandInk.gold)
+        case .needsYou: ("hand.raised.fill", IslandInk.needs)
         case .offline: ("link", IslandInk.faint)
         case .working: nil
         }

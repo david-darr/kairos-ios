@@ -77,6 +77,15 @@ final class LiveActivities {
         }
     }
 
+    /// The look changed: what runs is sent once more as it is, so its card is drawn in the new colours. An end card keeps its own.
+    func redraw() {
+        for activity in Activity<KairosActivityAttributes>.activities where activity.activityState == .active && !activity.content.state.phase.ended {
+            let content = ActivityContent(state: activity.content.state, staleDate: Date().addingTimeInterval(15 * 60),
+                                          relevanceScore: relevance(activity.attributes.kind))
+            Task { await activity.update(content) }
+        }
+    }
+
     /// End with the Done or Couldn't finish card, which leaves the Lock Screen on its own: five minutes
     /// for done or stopped, thirty for failed. The desktop's end push uses the same times.
     ///

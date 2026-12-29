@@ -52,6 +52,12 @@ nonisolated enum NativeSettings {
         set { store.set(newValue, forKey: "liveActivitiesOn") }
     }
 
+    /// The Ink look is on. The app writes it; the Lock Screen card and the island take their colours from it.
+    static var inkLook: Bool {
+        get { store.bool(forKey: "inkLook") }
+        set { store.set(newValue, forKey: "inkLook") }
+    }
+
     static var widgetsShareData: Bool {
         get { store.object(forKey: "widgetsShareData") as? Bool ?? true }
         set { store.set(newValue, forKey: "widgetsShareData") }

@@ -165,7 +165,39 @@ struct OnDrawing: ViewModifier {
 nonisolated enum InkSceneChecks {
     private static func expect(_ holds: Bool, _ what: String) throws { if !holds { throw SampleMismatch(what) } }
 
+    /// How far two colours stand apart (1 to 21), the first laid over the second at its own strength.
+    private static func contrast(_ front: Color, on back: Color) -> Double {
+        func parts(_ color: Color) -> [Double] {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [r, g, b, a].map { Double($0) }
+        }
+        func light(_ rgb: [Double]) -> Double {
+            let line = rgb.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * line[0] + 0.7152 * line[1] + 0.0722 * line[2]
+        }
+        let top = parts(front), under = parts(back)
+        let laid = (0..<3).map { top[$0] * top[3] + under[$0] * (1 - top[3]) }
+        let one = light(laid), two = light(Array(under.prefix(3)))
+        return (max(one, two) + 0.05) / (min(one, two) + 0.05)
+    }
+
     static let all: [DecodeCheck] = [
+        DecodeCheck("look.island") {
+            let before = NativeSettings.inkLook
+            defer { NativeSettings.inkLook = before }
+            NativeSettings.inkLook = false
+            let warm = [IslandInk.gold, IslandInk.card, IslandInk.cream]
+            try expect(warm == [Color(hex: 0xE2B154), Color(hex: 0x1F1813), Color(hex: 0xF2E8D8)], "the warm looks changed")
+            NativeSettings.inkLook = true
+            try expect(IslandInk.gold == Color(hex: 0xEFE9DB) && IslandInk.card == Color(hex: 0x0B0D11), "Ink does not reach the island")
+            try expect(IslandInk.needs == Color(hex: 0xE2B154), "what waits for the person is not amber")
+            for (name, color) in [("words", IslandInk.cream), ("dim words", IslandInk.dim), ("faint words", IslandInk.faint), ("ivory", IslandInk.gold), ("amber", IslandInk.needs)] {
+                let far = contrast(color, on: IslandInk.card)
+                try expect(far >= 4.5, "\(name) on the card: only \(far)")
+            }
+            return "ivory works, amber waits, every word reads"
+        },
         DecodeCheck("look.scenes") { try MainActor.assumeIsolated {
             for light in [false, true] {
                 for scene in InkScene.offered(light: light) {

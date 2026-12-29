@@ -65,7 +65,7 @@ enum MoodStyle {
     static func tint(_ mood: BotMood, island: Bool = false) -> Color {
         switch mood {
         case .working: island ? IslandInk.working : Palette.working
-        case .needsYou: island ? IslandInk.gold : Palette.needs
+        case .needsYou: island ? IslandInk.needs : Palette.needs
         case .done: island ? IslandInk.success : Palette.success
         case .failed: island ? IslandInk.danger : Palette.danger
         case .idle, .offline: island ? IslandInk.faint : Palette.inkFaint

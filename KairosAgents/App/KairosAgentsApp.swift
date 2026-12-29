@@ -119,6 +119,7 @@ final class AppModel {
         debugView = nil
         #endif
         appearance = look
+        if NativeSettings.inkLook != look.isInk { NativeSettings.inkLook = look.isInk }
     }
 
     func finishOnboarding() {
@@ -135,6 +136,10 @@ final class AppModel {
         appearance = value
         UserDefaults.standard.set(value.rawValue, forKey: "appearance")
         applyLook()
+        if NativeSettings.inkLook != value.isInk {
+            NativeSettings.inkLook = value.isInk
+            LiveActivities.shared.redraw()
+        }
     }
 
     /// Night's trait on every window, so sheets, covers and UIKit views resolve the same colours as the screens.
