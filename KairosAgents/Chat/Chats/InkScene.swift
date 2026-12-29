@@ -191,7 +191,12 @@ struct OnDrawing: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if InkScene.shows(ink: ink) { Palette.ground.opacity(0.9).padding(.horizontal, -10).padding(.vertical, -4).blur(radius: 12) }
+            // A gradient, not a blur: on Home a blur under every name would be worked out again in each frame of a scroll.
+            if InkScene.shows(ink: ink) {
+                EllipticalGradient(stops: [.init(color: Palette.ground.opacity(0.92), location: 0), .init(color: Palette.ground.opacity(0.88), location: 0.55),
+                                           .init(color: Palette.ground.opacity(0), location: 1)])
+                    .padding(.horizontal, -26).padding(.vertical, -14)
+            }
         }
     }
 }
