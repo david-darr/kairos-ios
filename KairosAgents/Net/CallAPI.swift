@@ -166,6 +166,8 @@ nonisolated struct CallLineDTO: Decodable, Hashable, Sendable {
     var planned: Bool?
     var pace: Double?
     var offer: Bool?
+    /// The reply's number, on its events: a turn's, and on newer desktops also a work report's and the call's first words'.
+    @Lenient var generation: Int?
 }
 
 // MARK: - The routes
@@ -254,11 +256,17 @@ extension APIClient {
     }
 
     /// POST /api/agent-calls/{id}/interrupt. `spoken`: the person talked over the reply. `heard`: the sentences
-    /// that had begun to play, so the desktop keeps only those.
-    func callInterrupt(_ callID: String, spoken: Bool, heard: [String]?) async throws {
+    /// that had begun to play, so the desktop keeps only those. `reply`: the number its events carried. The desktop then changes
+    /// nothing if a newer reply has begun by the time this arrives.
+    func callInterrupt(_ callID: String, spoken: Bool, heard: [String]?, reply: Int? = nil) async throws {
+        _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/interrupt", json: Self.interruptBody(spoken: spoken, heard: heard, reply: reply), timeout: 10))
+    }
+
+    static func interruptBody(spoken: Bool, heard: [String]?, reply: Int?) -> [String: Any] {
         var body: [String: Any] = ["spoken": spoken]
         if let heard { body["heard"] = Array(heard.prefix(60)).map { String($0.prefix(1600)) } }
-        _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/interrupt", json: body, timeout: 10))
+        if let reply { body["generation"] = reply }
+        return body
     }
 
     /// POST /api/agent-calls/{id}/transcript: Call settings' "Save the transcript", and "Keep it" as its own request

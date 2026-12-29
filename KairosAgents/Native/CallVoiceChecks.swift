@@ -259,6 +259,15 @@ enum CallVoiceChecks {
             try expect(phrased.rest(after: ["The shop opens at nine,"]).pieces.map(\.text) == ["and the van is ready.", "Bring the key."], "phrased pieces")
             return "a reply held back is not said again from the start"
         }),
+        ("hearing.which-reply-was-stopped", {
+            let turn = try piece(#"{"type":"text","delta":"On it.","generation":4}"#), old = try piece(#"{"type":"text","delta":"On it."}"#)
+            let odd = try piece(#"{"type":"text","delta":"On it.","generation":"x"}"#)
+            try expect(turn.generation == 4 && old.generation == nil && odd.generation == nil && odd.delta == "On it.", "the reply's number")
+            let named = APIClient.interruptBody(spoken: true, heard: ["On it."], reply: 4), plain = APIClient.interruptBody(spoken: true, heard: nil, reply: nil)
+            try expect(named["generation"] as? Int == 4 && named["heard"] as? [String] == ["On it."], "\(named)")
+            try expect(plain.count == 1 && plain["spoken"] as? Bool == true, "a desktop without numbers gets another request: \(plain)")
+            return "named by its number, where the desktop gives one"
+        }),
         ("hearing.captions", {
             let long = "The shop on the corner opens at nine tomorrow and they have both tires in stock, the chain comes on Thursday, and I can book the repair for Friday morning if that still works for you after the meeting."
             let parts = CallCaption.parts(long)

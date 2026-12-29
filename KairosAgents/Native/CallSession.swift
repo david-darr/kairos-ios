@@ -153,6 +153,8 @@ final class CallSession {
     /// Somebody talks over the bot: its voice waits, nothing is cancelled yet. What was said decides (Backchannel.over).
     @ObservationIgnored private var waiting: (id: Int, heard: [String])?
     @ObservationIgnored private var waitings = 0
+    /// The number of the reply being taken in or said. nil until its first event, and on a desktop that gives it none.
+    @ObservationIgnored private var replyNumber: Int?
     /// How long the steps of the last answers took. Numbers only, on this phone only, gone with the app.
     private(set) var times = CallTimes()
     @ObservationIgnored private var turnTimes = CallTimes.Turn()
@@ -1104,7 +1106,8 @@ final class CallSession {
 
     private func sendInterrupt(spoken: Bool, heard: [String]?) {
         guard let client, let id = recordID else { return }
-        chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard) }
+        let reply = replyNumber
+        chore { try? await client.callInterrupt(id, spoken: spoken, heard: heard, reply: reply) }
     }
 
     // MARK: Live video
@@ -1231,6 +1234,7 @@ final class CallSession {
         deferredReply = nil
         turnTimes = text.isEmpty ? CallTimes.Turn() : nextTimes ?? CallTimes.Turn()
         nextTimes = nil
+        replyNumber = nil
         let mine = epoch, turn = revision
         dispatching = true
         if work == "ring-opening" { openingRunning = true }
@@ -1260,6 +1264,7 @@ final class CallSession {
             for try await data in try client.callLines(path, json: body, idle: 90, limit: 300) {
                 guard active, current(mine), revision == turn else { break }
                 guard let event = try? KJSON.decode(CallLineDTO.self, from: data) else { continue }
+                if let number = event.generation { replyNumber = number }
                 switch event.type {
                 case "error":
                     throw APIError.server(status: 0, detail: event.message ?? "The conversation model failed. Check its connection on your desktop.")
