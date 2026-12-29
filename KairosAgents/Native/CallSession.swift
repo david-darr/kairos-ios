@@ -91,6 +91,10 @@ final class CallSession {
         var approval: CallApprover.Spoken? = nil
         /// Said over the bot's voice, which waits for these words.
         var over: Int? = nil
+        /// Too short to hold the voice back for, which goes on: "mm-hm", but also "no" and "stop". Its words decide.
+        var short = false
+        /// What the bot was saying then.
+        var said: [String] = []
         var times = CallTimes.Turn()
     }
 
@@ -139,6 +143,8 @@ final class CallSession {
     @ObservationIgnored private var openingRunning = false
     @ObservationIgnored private var speechActive = false
     @ObservationIgnored private var transcribing = false
+    /// What is being read now.
+    @ObservationIgnored private var reading: Utterance?
     @ObservationIgnored private var dispatching = false
     @ObservationIgnored private var voiceBusy = false
     @ObservationIgnored private var flushQueued = false
@@ -800,9 +806,11 @@ final class CallSession {
             segmentEnded(wav, quiet: Double(endpointMs) / 1000)
         case .askTurn(let id, let wav):
             askTurn(id, wav: wav)
-        case .bargeDuck, .bargeClear:
+        case .bargeDuck:
             // The engine pauses and resumes the bot's voice itself, on its own queue.
             break
+        case .bargeClear(let wav):
+            shortSound(wav)
         case .bargeIn:
             talkedOver()
         case .sentenceBegan(let generation, let index):
@@ -864,7 +872,7 @@ final class CallSession {
             revision += 1
             // Utterances already cut still count; only the reply is dropped.
             let next = revision
-            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, times: $0.times) }
+            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, short: $0.short, said: $0.said, times: $0.times) }
             turnTask?.cancel()
         }
         stopPlayback()
@@ -920,7 +928,10 @@ final class CallSession {
         overVoice = false
         guard active, !muted, !approver.deaf else { return }
         // Too short to be speech: the bot goes on.
-        if wav == nil, let waiting { goOn(waiting.id) }
+        if wav == nil, let waiting {
+            audio?.notAPerson(sure: false)
+            goOn(waiting.id)
+        }
         if let wav {
             if audioQueue.count >= 6 {
                 line = "Speech is arriving faster than your desktop can follow. The microphone is muted while it catches up."
@@ -949,7 +960,9 @@ final class CallSession {
         while active, current(mine), !audioQueue.isEmpty, let client {
             let item = audioQueue.removeFirst()
             if item.revision != revision { continue }
-            if !voiceBusy, audioRunning, waiting == nil { setMode(.transcribing) }
+            reading = item
+            defer { reading = nil }
+            if !voiceBusy, audioRunning, waiting == nil, !item.short { setMode(.transcribing) }
             // An approval is waiting for its answer: these words may be it. The desktop decides, and an answer never goes
             // to the bot. Anything else goes on below as usual.
             if let spoken = item.approval, await approver.hear(item.wav, spoken) == .answer {
@@ -964,9 +977,14 @@ final class CallSession {
                 guard active, current(mine), revision == item.revision else { continue }
                 stepWorked()
                 let text = (heard.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                // A short sound over the bot's voice, which went on meanwhile: "no" or "stop" ends it now, the rest changes nothing.
+                if item.short {
+                    guard isWords(text, item, over: item.said) else { continue }
+                    if waiting == nil, mode == .speaking { takeTheFloor(heard: heardNow()) }
+                }
                 // Said over the bot's voice while that waits: words stop it, anything else lets it go on.
-                if let over = item.over, let waiting, waiting.id == over {
-                    guard Backchannel.over(text, asked: item.asked, spoken: waiting.heard, names: names) == .turn else {
+                else if let over = item.over, let waiting, waiting.id == over {
+                    guard isWords(text, item, over: waiting.heard) else {
                         goOn(over)
                         continue
                     }
@@ -1051,6 +1069,25 @@ final class CallSession {
         waiting = (waitings, heard)
     }
 
+    /// The voice paused for a moment and has gone on: what was said decides. Never an answer to an approval, it is too short.
+    private func shortSound(_ wav: Data) {
+        guard active, !muted, !approver.deaf, mode == .speaking, waiting == nil, audioQueue.count < 3 else { return }
+        let said = heardNow()
+        audioQueue.append(Utterance(wav: wav, revision: revision, during: true, asked: Backchannel.endsInQuestion(said), short: true, said: said,
+                                    times: CallTimes.Turn(spoken: Date(), decided: Date())))
+        transcribeQueued()
+    }
+
+    /// Whether what was said over the voice is a turn. The microphone's watch learns from what was not a person.
+    private func isWords(_ text: String, _ item: Utterance, over said: [String]) -> Bool {
+        let found = Backchannel.over(text, asked: item.asked, spoken: said, names: names, short: item.short)
+        if found == .echo || found == .noise { audio?.notAPerson(sure: found == .echo) }
+        return found == .turn
+    }
+
+    /// Something longer than a short sound is still to be read: the person may be talking on.
+    private var wordsComing: Bool { audioQueue.contains { !$0.short } || reading.map { !$0.short } == true }
+
     /// It was no turn: the bot goes on where its voice waits.
     private func goOn(_ id: Int) {
         guard let waiting, waiting.id == id else { return }
@@ -1077,7 +1114,7 @@ final class CallSession {
         revision += 1
         let next = revision
         audioQueue = audioQueue.map { item in
-            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, times: item.times)
+            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, short: item.short, said: item.said, times: item.times)
         }
         texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
         turnTask?.cancel()
@@ -1273,7 +1310,7 @@ final class CallSession {
                     if turnTimes.first == nil, !deferred { turnTimes.first = Date() }
                     // The person is already talking again: keep the reply until they finish instead of talking over them.
                     // Over its voice it only waits; what they say decides.
-                    if !deferred, waiting == nil, speechActive || transcribing || !audioQueue.isEmpty || !texts.isEmpty {
+                    if !deferred, waiting == nil, speechActive || wordsComing || !texts.isEmpty {
                         deferred = true
                         // The last sentence that began was cut: it is said again, those before it are not.
                         heard = Array(heardNow().dropLast())

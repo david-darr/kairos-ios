@@ -37,7 +37,12 @@ nonisolated struct SpeechSegmenter {
     /// raised after they stopped, or a far-off voice, is not them still talking.
     static let levelFloor: Float = 0.1
 
+    /// Said over the bot's voice, which waits paused: its words are looked at after this much quiet.
+    static let overVoiceSilenceMs = 400.0
+
     var silenceMs = 700.0
+    /// This utterance began over the bot's voice.
+    private var quick = false
     private(set) var smart = false
     private(set) var active = false
     private(set) var noise: Float = 0.002
@@ -66,7 +71,7 @@ nonisolated struct SpeechSegmenter {
     mutating func reset(keepNoise: Bool = false) {
         let previousNoise = noise, wasCalibrated = calibrated
         ring = []; ringSize = 0; parts = []; length = 0
-        active = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0
+        active = false; quick = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0
         asked = 0; verdict = nil
         noise = 0.002; calibration = []; calibrated = 0; lastVoice = 0
         if keepNoise && wasCalibrated >= Int(rate * 0.2) {
@@ -139,7 +144,9 @@ nonisolated struct SpeechSegmenter {
                 if smart, asked == 0, Double(quiet) >= rate * Self.smartPauseMs / 1000, Double(voiced) >= rate * 0.12 {
                     ask(&events)
                 }
-                if smart, verdict != nil {
+                if quick, Double(quiet) >= rate * Self.overVoiceSilenceMs / 1000 {
+                    finish(&events)
+                } else if smart, verdict != nil {
                     decide(&events)
                 } else if Double(quiet) >= rate * silenceMs / 1000 {
                     finish(&events)
@@ -150,7 +157,8 @@ nonisolated struct SpeechSegmenter {
     }
 
     /// The utterance began in the barge-in detector, which already heard its first part.
-    mutating func begin(parts: [[Float]], voiced: Int) -> [Event] {
+    mutating func begin(parts: [[Float]], voiced: Int, quick: Bool = true) -> [Event] {
+        self.quick = quick
         self.parts = parts
         length = parts.reduce(0) { $0 + $1.count }
         ring = []; ringSize = 0; active = true; attack = 0
@@ -205,7 +213,7 @@ nonisolated struct SpeechSegmenter {
             }
         }
         let endpointMs = Int((Double(quiet) / rate * 1000).rounded())
-        active = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0; parts = []; length = 0; lastVoice = 0
+        active = false; quick = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0; parts = []; length = 0; lastVoice = 0
         asked = 0; verdict = nil
         ring = []; ringSize = 0
         if let tail { ring = [tail]; ringSize = tail.count }
@@ -216,14 +224,17 @@ nonisolated struct SpeechSegmenter {
 // MARK: - Talking over the bot (speechSegments.js: BargeIn)
 
 /// While the bot speaks, the microphone stays open (echo-cancelled) and this watches for the person's voice over
-/// whatever of the bot's voice still leaks in. 120 ms of voice pauses the bot (duck). 220 ms holds it paused and what
+/// whatever of the bot's voice still leaks in. 80 ms of voice pauses the bot (duck). 220 ms holds it paused and what
 /// is said is recorded (barge): it is stopped for good only once those are words (Backchannel.over), since a cough, a
-/// "mm-hm" or its own voice heard back is energy too. Voice that stops between the two and stays quiet 350 ms was a
-/// nod, and the bot carries on (clear). The numbers are the desktop's (speechSegments.js, agentCall.js); keep them equal.
+/// "mm-hm" or its own voice heard back is energy too. Voice that stops between the two and stays quiet 350 ms lets the
+/// bot carry on (clear), and is handed over all the same: a "stop" is about 100 ms.
+///
+/// How loud the bot's own sound comes back is learned over the whole call: a person is anything over 1.35 times that.
+/// The numbers are the desktop's (speechSegments.js: BargeIn, BARGE_CALL); keep them equal.
 nonisolated struct BargeInDetector {
     nonisolated enum Event {
         case duck
-        case clear
+        case clear(parts: [[Float]])
         case barge(parts: [[Float]], voiced: Int)
     }
 
@@ -231,11 +242,19 @@ nonisolated struct BargeInDetector {
     private let gap = 1600
     /// Learns the bot's own leak first: its loudest syllable, not its first.
     private let warmup = 4800
-    private let minLevel: Float = 0.012
+    private let minLevel: Float = 0.008
     private let ratio: Float = 3
+    private let over: Float = 1.35
     private let preRoll = 4800
-    private let duckAfter = 1920
+    private let duckAfter = 1280
     private let clearGap = 5600
+    /// The bot hears itself this loud: what came before the person's first sound is its own words, so only 80 ms go along.
+    private let loudLeak: Float = 0.004
+    private let loudPreRoll = 1280
+    /// Until this much of the bot was heard, the ratio over the floor holds as well.
+    private let learnFor = 19_200
+    /// Half in about a minute (a block is 8 ms), so a volume turned down is noticed.
+    private let leakFade: Float = 0.9999
 
     private var floor: Float = 0.002
     private var warmed = 0
@@ -245,19 +264,44 @@ nonisolated struct BargeInDetector {
     private var ducked = false
     private var buffer: [[Float]] = []
     private var size = 0
+    /// Samples since the run began.
+    private var since = 0
+    // Kept over the whole call.
+    private var leak: Float = 0
+    private var learned = 0
+    private var loudest: Float = 0
+    private var last: Float = 0
 
-    var threshold: Float { max(minLevel, floor * ratio) }
+    var threshold: Float {
+        learned >= learnFor ? max(minLevel, leak * over) : max(minLevel, floor * ratio, leak * over)
+    }
 
     mutating func reset(ambient: Float) {
         floor = max(0.0005, ambient)
         warmed = 0; voiced = 0; quiet = 0; run = false; ducked = false
-        buffer = []; size = 0
+        buffer = []; size = 0; since = 0
+    }
+
+    /// The last sound that paused the voice was no person. Its own words (`sure`): that loud is the bot itself. No words may also
+    /// have been a cough or a door, so then it counts only up to twice what the bot is known to come back with.
+    mutating func harder(sure: Bool) { leak = max(leak, sure ? last : min(last, leak * 2)) }
+
+    /// What to hand over: the sound, and before it only as much as is not the bot's own voice.
+    private func taken() -> [[Float]] {
+        guard leak >= loudLeak else { return buffer }
+        var parts = buffer[...], left = size
+        while parts.count > 1, let first = parts.first, left - first.count >= since + loudPreRoll {
+            left -= first.count
+            parts.removeFirst()
+        }
+        return Array(parts)
     }
 
     mutating func push(_ samples: [Float]) -> (rms: Float, event: Event?) {
         let level = SpeechSegmenter.rms(samples)
         buffer.append(samples); size += samples.count
         if warmed < warmup {
+            leak = max(leak, min(level, 0.03))
             warmed += samples.count
             floor += (level - floor) * (level > floor ? 0.25 : 0.02)
             trim(all: false)
@@ -265,6 +309,9 @@ nonisolated struct BargeInDetector {
         }
         var event: Event?
         if level > threshold {
+            if !run { loudest = 0; since = 0 }
+            since += samples.count
+            loudest = max(loudest, level); last = loudest
             run = true; voiced += samples.count; quiet = 0
             floor += (level - floor) * 0.002
             if !ducked, voiced >= duckAfter, voiced < voice {
@@ -272,20 +319,25 @@ nonisolated struct BargeInDetector {
                 event = .duck
             }
             if voiced >= voice {
-                let parts = buffer, heard = voiced
+                let parts = taken(), heard = voiced
                 reset(ambient: floor)
                 warmed = warmup
                 return (level, .barge(parts: parts, voiced: heard))
             }
         } else {
+            if run { since += samples.count }
             // It falls slowly (about 2 s) through the gaps between the bot's words: falling as fast as it rises, the leak of
             // the next word was "a voice" and the bot stopped itself.
             floor += (level - floor) * (level < floor ? 0.004 : 0.05)
+            if !run {
+                leak = max(level, leak * leakFade)
+                learned += samples.count
+            }
             if run {
                 quiet += samples.count
                 if quiet > (ducked ? clearGap : gap) {
-                    run = false; voiced = 0; quiet = 0
-                    if ducked { ducked = false; event = .clear }
+                    if ducked { event = .clear(parts: taken()) }
+                    run = false; voiced = 0; quiet = 0; ducked = false
                 }
             }
             if !run { trim(all: false) }
@@ -314,7 +366,8 @@ nonisolated enum CallAudioEvent: Sendable {
     /// A short pause: ask the desktop whether the sentence is finished.
     case askTurn(id: Int, wav: Data)
     case bargeDuck
-    case bargeClear
+    /// It was short, and the voice has gone on. Its words may still be "no" or "stop".
+    case bargeClear(wav: Data)
     /// Somebody talks over the bot: its voice waits, and what is said comes as the next utterance. `carryOn` or
     /// `cancelPlayback` decides.
     case bargeIn
@@ -695,6 +748,11 @@ nonisolated final class CallAudio: @unchecked Sendable {
         }
     }
 
+    /// What paused the voice was not a person: the bot's own words (`sure`), or no words at all.
+    func notAPerson(sure: Bool) {
+        queue.async { self.bargeIn.harder(sure: sure) }
+    }
+
     private func undock() {
         ducked = false
         if running, engine.isRunning { player.play() }
@@ -755,9 +813,9 @@ nonisolated final class CallAudio: @unchecked Sendable {
                     ducked = true
                 }
                 continuation.yield(.bargeDuck)
-            case .clear?:
+            case .clear(let parts)?:
                 if ducked { undock() }
-                continuation.yield(.bargeClear)
+                continuation.yield(.bargeClear(wav: CallWAV.encode(parts.flatMap { $0 }, rate: SpeechSegmenter.rate)))
             case .barge(let parts, let voiced)?:
                 barge = false
                 continuation.yield(.bargeIn)

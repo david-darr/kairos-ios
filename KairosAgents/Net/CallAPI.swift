@@ -703,13 +703,13 @@ nonisolated enum Backchannel {
     private static let acks: Set<String> = ["yeah", "yep", "yup", "yes", "right", "okay", "ok", "sure", "alright", "gotcha", "cool",
                                             "nice", "interesting", "wow", "exactly", "true", "absolutely", "really", "indeed",
                                             "totally", "definitely", "correct", "great", "good", "fine", "kay", "continue"]
-    private static let phrases = ["uh huh", "mm hm", "mm hmm", "got it", "i see", "go on", "makes sense", "fair enough", "i get it", "sounds good",
+    private static let phrases = ["uh huh", "mm hm", "mm hmm", "ah ha", "got it", "i see", "go on", "makes sense", "fair enough", "i get it", "sounds good",
                                   "keep going", "carry on"]
     private static let takesTheFloor: Set<String> = ["no", "nope", "wait", "stop", "hold", "actually", "but", "however", "sorry", "pause",
                                                      "what", "why", "how", "when", "where", "who", "can", "could", "would", "please",
                                                      "don't", "dont", "not", "never"]
     private static let nodUnits = Set(phrases.map { $0.replacingOccurrences(of: " ", with: "-") })
-    private static let noiseUnits = Set(phrases.prefix(3).map { $0.replacingOccurrences(of: " ", with: "-") })
+    private static let noiseUnits = Set(phrases.prefix(4).map { $0.replacingOccurrences(of: " ", with: "-") })
 
     /// Typed quotes and dashes as the plain ones the lists are written with.
     private static func plain(_ text: String) -> String {
@@ -780,7 +780,8 @@ nonisolated enum Backchannel {
         }
     }
 
-    static func over(_ text: String, asked: Bool, spoken: [String], names: [String]) -> Over {
+    /// `short`: under a quarter of a second, which holds one word. Anything but "no", "stop" or a name is then a recogniser's guess.
+    static func over(_ text: String, asked: Bool, spoken: [String], names: [String], short: Bool = false) -> Over {
         let plain = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*"#, with: " ", options: .regularExpression)
         let list = spokenWords(plain)
         guard !list.isEmpty else { return .noise }
@@ -789,7 +790,12 @@ nonisolated enum Backchannel {
         let own = spoken.suffix(2).flatMap(spokenWords)
         if list.count > 1, own.count >= list.count, (0...(own.count - list.count)).contains(where: { Array(own[$0..<($0 + list.count)]) == list }) { return .echo }
         let named = Set(names.flatMap(spokenWords))
-        if list.contains(where: { takesTheFloor.contains($0) || named.contains($0) }) { return .turn }
+        let takes = list.contains { takesTheFloor.contains($0) || named.contains($0) }
+        if short, list.count <= 2 {
+            if list.allSatisfy(own.contains) { return .echo }
+            return takes ? .turn : isBackchannel(plain, asked: asked) ? .nod : .noise
+        }
+        if takes { return .turn }
         if isBackchannel(plain, asked: asked) { return .nod }
         if noiseTexts.contains(list.joined(separator: " ")) { return .noise }
         // Nearly every word was in the last two sentences the bot was saying.

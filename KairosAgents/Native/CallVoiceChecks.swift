@@ -190,14 +190,18 @@ enum CallVoiceChecks {
         return out
     }
 
-    private static func over(_ blocks: [[Float]]) -> [String] {
+    /// `sure`: what the words of each short sound said about it, if anything.
+    private static func over(_ blocks: [[Float]], sure: Bool? = nil) -> [String] {
+        func ms(_ parts: [[Float]]) -> Int { parts.reduce(0) { $0 + $1.count } / 16 }
         var detector = BargeInDetector(), out: [String] = []
         detector.reset(ambient: 0.002)
         for (at, block) in blocks.enumerated() {
             switch detector.push(block).event {
             case .duck?: out.append("duck \(at * 8)")
-            case .clear?: out.append("clear \(at * 8)")
-            case .barge?: out.append("hold \(at * 8)")
+            case .clear(let parts)?:
+                out.append("short \(at * 8) \(ms(parts))")
+                if let sure { detector.harder(sure: sure) }
+            case .barge(let parts, _)?: out.append("hold \(at * 8) \(ms(parts))")
             case nil: break
             }
         }
@@ -218,14 +222,51 @@ enum CallVoiceChecks {
             return "0.7 s after the last word, also with clicks and a hiss, as on the desktop"
         }),
         ("hearing.over-the-voice", {
-            let room = calculated([.flat(0.001, 3000)])
-            let own = over(together(calculated([.voice(0.04, 900), .none(600), .voice(0.04, 1500)]), room))
-            try expect(own.isEmpty, "its own voice after a pause: \(own)")
-            let stop = over(together(calculated([.voice(0.003, 1200), .voice(0.1, 260), .none(1540)]), room))
-            try expect(stop == ["duck 1312", "hold 1416"], "a short \"stop\": \(stop)")
-            let nod = over(together(calculated([.voice(0.003, 1200), .voice(0.1, 170), .none(1630)]), room))
-            try expect(nod == ["duck 1312", "clear 1720"], "a nod: \(nod)")
-            return "a short word holds the voice, a nod only pauses it, its own voice does nothing"
+            func heard(_ parts: [Part], sure: Bool? = nil) -> String {
+                let sound = calculated(parts)
+                return over(together(sound, calculated([.flat(0.001, sound.count / 16)])), sure: sure).joined(separator: ", ")
+            }
+            let quietly = Part.voice(0.003, 2400), loudly = Part.voice(0.02, 2400)
+            let cough: [Part] = [loudly, .flat(0.2, 160), .none(800), .flat(0.05, 320), .none(800)]
+            let cases: [(String, [Part], Bool?, String)] = [
+                ("its own voice after a pause", [.voice(0.04, 900), .none(600), .voice(0.04, 1500)], nil, ""),
+                ("its own voice, as loud as before", [loudly, .flat(0.014, 320), .none(800)], nil, ""),
+                ("a word", [quietly, .voice(0.1, 260), .none(940)], nil, "duck 2472, hold 2616 528"),
+                ("a short stop", [quietly, .flat(0.05, 104), .none(896)], nil, "duck 2472, short 2848 760"),
+                ("a nod", [quietly, .voice(0.1, 170), .none(1030)], nil, "duck 2472, short 2920 832"),
+                ("a quiet person", [quietly, .flat(0.012, 320), .none(800)], nil, "duck 2472, hold 2616 528, duck 2696, short 3064 448"),
+                ("a person over loud echo, without the echo before", [loudly, .flat(0.05, 320), .none(800)], nil, "duck 2472, hold 2616 304, duck 2696, short 3064 448"),
+                ("a person after a cough", cough, false, "duck 2472, short 2904 592, duck 3432, hold 3576 304, duck 3656, short 4024 448"),
+                ("the same after its own loud words", cough, true, "duck 2472, short 2904 592"),
+            ]
+            for (name, parts, sure, wanted) in cases {
+                let found = heard(parts, sure: sure)
+                try expect(found == wanted, "\(name): \(found)")
+            }
+            return "\(cases.count) sounds, each as the desktop hears it"
+        }),
+        ("hearing.short-silence-over-it", {
+            let sound = together(calculated([.voice(0.1, 600), .none(1500)]), calculated([.flat(0.001, 2100)]))
+            for (quick, wanted) in [(false, "1296 760"), (true, "992 760")] {
+                var segmenter = SpeechSegmenter(), found = ""
+                _ = segmenter.begin(parts: Array(sound.prefix(50)), voiced: 3520, quick: quick)
+                for (at, block) in sound.enumerated().dropFirst(50) {
+                    for event in segmenter.push(block).events { if case .segment(let pcm, _) = event { found = "\(at * 8) \(pcm.count / 16)" } }
+                }
+                try expect(found == wanted, "over the voice \(quick): \(found)")
+            }
+            return "0.4 s of quiet ends what is said over the voice, 0.7 s any other sentence"
+        }),
+        ("hearing.a-short-word", {
+            let saying = ["Good morning.", "The shop opens at nine and the van is ready."]
+            let cases: [(String, Backchannel.Over)] = [("Stop.", .turn), ("no", .turn), ("Kip", .turn), ("The car.", .noise), ("да", .noise), ("shop", .echo),
+                                                       ("Yeah.", .nod), ("ah ha", .nod), ("", .noise), ("not that one", .turn)]
+            for (text, wanted) in cases {
+                let found = Backchannel.over(text, asked: false, spoken: saying, names: ["Kip", "Kairos"], short: true)
+                try expect(found == wanted, "\"\(text)\" is \(found), not \(wanted)")
+            }
+            try expect(Backchannel.isBackchannel("Ah ha.", asked: true), "ah ha answers a question")
+            return "\(cases.count) cases: only a word for it stops the reply"
         }),
         ("hearing.what-was-said-over-it", {
             let saying = ["Good morning.", "The shop opens at nine and the van is ready."]
