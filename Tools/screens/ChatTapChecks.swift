@@ -108,6 +108,27 @@ final class ChatTapChecks: XCTestCase {
         return numbers.count >= 2 ? (numbers[0], numbers[1]) : (-1, -1)
     }
 
+    /// What the Ink look's drawing costs on Home and on a new chat, with it and without it in turns. It only measures; what the numbers mean
+    /// is decided by who reads them.
+    @MainActor
+    func testInkCost() {
+        for round in 1...5 {
+            for page in ["home", "new"] {
+                for drawing in round.isMultiple(of: 2) ? [true, false] : [false, true] {
+                    let scene = drawing ? ["-kInkScene", "standard"] : []
+                    app.launchArguments = ["-onboarded", "YES", "-kAppearance", "ink", "-kDebugView", "chat.ink-cost-" + page] + scene
+                    app.launch()
+                    let line = app.staticTexts["cost"]
+                    XCTAssertTrue(line.waitForExistence(timeout: 25), "No numbers")
+                    // Nothing is asked of the app while it measures.
+                    sleep(page == "home" ? 52 : 22)
+                    XCTAssertTrue(line.label.hasPrefix("done"), "Not done: \(line.label)")
+                    print("MEASURED round \(round) \(page) \(drawing ? "with" : "without"): \(line.label)")
+                }
+            }
+        }
+    }
+
     /// Megabytes: a chat just opened stays under 300, and under 500 after reading far up or a long message to its end.
     @MainActor
     private func holds(_ what: String, under most: Int = 500) {

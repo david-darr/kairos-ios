@@ -7,6 +7,8 @@ enum ChatDebug {
         switch name {
         // The decoders, as a pass or fail list.
         case "decoders": return AnyView(DecodeChecksView())
+        case "ink-cost-home": return AnyView(InkCostPage(home: true))
+        case "ink-cost-new": return AnyView(InkCostPage(home: false))
 
         // Pairing.
         case "connect":
