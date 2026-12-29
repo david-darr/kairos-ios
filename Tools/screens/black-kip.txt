@@ -1,0 +1,15 @@
+# Kip as the black knight (figure "knight"), in the looks, the island and the widgets; the round one as before.
+home -kScreen home -kKipFigure knight -kAppearance ink
+home-light -kScreen home -kKipFigure knight -kAppearance light
+home-round -kScreen home
+page -kScreen bot -kKipTable YES -kKipFigure knight -kAppearance ink
+page-light -kScreen bot -kKipTable YES -kKipFigure knight -kAppearance inkLight
+bots -kScreen allbots -kKipFigure knight -kAppearance night
+reply -kDebugView native.activity-reply -kKipFigure knight -kAppearance ink
+needs -kDebugView native.activity-state-needs -kKipFigure knight -kAppearance ink
+done -kDebugView native.activity-state-done -kKipFigure knight
+failed -kDebugView native.activity-state-failed -kKipFigure knight
+widgets -kDebugView native.widgets-small-working -kKipFigure knight -kAppearance light
+widgets-lock -kDebugView native.widgets-lock-needs -kKipFigure knight
+look -kDebugView you.look -kKipFigure knight -kAppearance ink
+call -kDebugView native.call -kKipFigure knight -kAppearance ink

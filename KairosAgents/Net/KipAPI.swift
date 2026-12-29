@@ -34,6 +34,8 @@ nonisolated struct KipCompanionDTO: Decodable, Sendable {
     var fullAccess: Bool?
     /// Which parts of its Kip page this desktop has (front_desk.py: _page_features). `table`: the desktop's own round table. `kip_phone_page`: false keeps the phone's page as it was.
     var page: JSONValue?
+    /// "knight" or "classic". Missing where the desktop has only the round one.
+    var figure: JSONValue?
 }
 
 // MARK: - Daily notes
