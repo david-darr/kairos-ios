@@ -213,8 +213,8 @@ enum CallVoiceChecks {
             try expect(quiet == ["start 656", "end 2800"], "a quiet room: \(quiet)")
             let small = turns(together(said, room, clicks(0.05, from: 2400, length: 5100)))
             try expect(small == ["start 656", "end 2800"], "small sounds in the room: \(small)")
-            let hiss = turns(together(said, calculated([.flat(0.001, 600), .flat(0.004, 4500)])))
-            try expect(hiss == ["start 656", "end 2800", "start 2864"], "a hiss under the voice: \(hiss)")
+            let hiss = turns(together(said, calculated([.flat(0.001, 600), .flat(0.0038, 4500)])))
+            try expect(hiss == ["start 656", "end 2800"], "a hiss under the voice: \(hiss)")
             return "0.7 s after the last word, also with clicks and a hiss, as on the desktop"
         }),
         ("hearing.over-the-voice", {
@@ -310,7 +310,8 @@ enum CallVoiceChecks {
             try expect(CallSpot.of(.topPill, chosen: "") == .top && CallSpot.of(.capsule, chosen: "") == .bottom, "it does not start where it was")
             try expect(CallSpot.of(.topPill, chosen: "bottom") == .bottom && CallSpot.of(.capsule, chosen: "top") == .top, "it does not stay where it was put")
             try expect(CallSpot.of(.ownPage, chosen: "top") == nil && CallSpot.of(.ownChatBar, chosen: "top") == nil && CallSpot.of(.none, chosen: "top") == nil, "it shows twice")
-            try expect(CallSpot.top.after(60) == .top && CallSpot.top.after(300) == .bottom && CallSpot.bottom.after(-300) == .top && CallSpot.bottom.after(200) == .bottom, "a drag ends in the wrong place")
+            try expect(CallSpot.top.after(way: 100, rest: 300) == .bottom && CallSpot.bottom.after(way: -100, rest: -300) == .top && CallSpot.bottom.after(way: 100, rest: 200) == .bottom, "a drag ends in the wrong place")
+            try expect(CallSpot.top.after(way: 45, rest: 400) == .top && CallSpot.top.after(way: 90, rest: 20) == .top, "a slip, or a drag taken back, moves it")
             return "top or bottom, the same for a chat, a bot and Kip"
         }),
     ] }

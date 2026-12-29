@@ -39,6 +39,10 @@ enum NativeServices {
     static func start() {
         guard !started else { return }
         started = true
+        #if DEBUG
+        // A test starts with the small call view where a new phone has it, not where the test before left it.
+        if ["kScreen", "kDebugView"].contains(where: { UserDefaults.standard.string(forKey: $0) != nil }) { UserDefaults.standard.removeObject(forKey: CallSpot.key) }
+        #endif
         startConnection()
         NativeNotifications.shared.start()
         CallCenter.shared.start()
@@ -250,11 +254,12 @@ enum CallSpot: String {
 
     var other: CallSpot { self == .top ? .bottom : .top }
 
-    /// Where a drag that would come to rest `distance` points further down leaves it.
-    func after(_ distance: CGFloat) -> CallSpot {
+    /// Where a drag leaves it that went `way` points down and would come to rest at `rest`. A thumb that slips while it taps,
+    /// however fast, moves nothing: it has to go some way by itself.
+    func after(way: CGFloat, rest: CGFloat) -> CallSpot {
         switch self {
-        case .top: distance > 120 ? .bottom : .top
-        case .bottom: distance < -120 ? .top : .bottom
+        case .top: way > 70 && rest > 120 ? .bottom : .top
+        case .bottom: way < -70 && rest < -120 ? .top : .bottom
         }
     }
 }
@@ -273,7 +278,7 @@ private struct CallMoves: ViewModifier {
                     // Not past its own edge of the screen.
                     .onChanged { way = spot == .top ? max(-8, $0.translation.height) : min(24, $0.translation.height) }
                     .onEnded { drag in
-                        let next = spot.after(drag.predictedEndTranslation.height)
+                        let next = spot.after(way: drag.translation.height, rest: drag.predictedEndTranslation.height)
                         withAnimation(Motion.snappy) { way = 0 }
                         if next != spot {
                             Haptics.select()

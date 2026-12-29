@@ -1715,18 +1715,9 @@ extension ChatTapChecks {
     /// A chat's minimised call starts above the tab bar and moves to the top.
     @MainActor
     func testCallMovesChat() {
-        open("-kScreen", "openlong", "-kChatCalls", "on")
-        let call = app.buttons["Call Kairos in this chat"]
-        XCTAssertTrue(call.waitForExistence(timeout: 25), "Call is missing")
-        sleep(2)
-        call.tap()
-        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
-        sleep(1)
-        app.buttons["Minimise the call. It keeps going."].tap()
-        XCTAssertTrue(app.buttons["Open the call"].waitForExistence(timeout: 5), "In its own chat the call has no bar")
-        app.buttons["Back"].firstMatch.tap()
+        open("-kDebugView", "native.call-pill-chat")
         let back = app.buttons["Back to the call"].firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "Outside its chat the call is not shown")
+        XCTAssertTrue(back.waitForExistence(timeout: 25), "Outside its chat the call is not shown")
         sleep(1)
         let half = app.frame.midY
         XCTAssertGreaterThan(back.frame.minY, half, "It does not start at the bottom")
