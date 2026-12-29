@@ -282,9 +282,9 @@ private struct ModelChatScreen: View {
             chat.screenChanged(open: false, visible: false)
             if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
         }
-        .background { NewChatDrawing(chat: chat) }
-        // Esc stops the reply while this chat shows Stop (hardware keyboard).
+        // The drawing behind a new chat's words, and: Esc stops the reply while this chat shows Stop (hardware keyboard).
         .background {
+            NewChatDrawing(chat: chat)
             Apart {
                 Color.clear
                     .onChange(of: showsStop, initial: true) {
