@@ -30,6 +30,12 @@ nonisolated struct SpeechSegmenter {
     static let smartCapMs = 2500.0
     static let smartWindowMs = 8000.0
     static let trailingKeepMs = 160.0
+    /// Only voice that lasts this long starts the silence count again: a click, a knock or a breath used to do it, so in a
+    /// room with small sounds a turn stayed open long after the person had stopped.
+    static let resumeMs = 30.0
+    /// A block under this share of the person's own voice in this utterance (-20 dB) is quiet: a hiss the automatic gain
+    /// raised after they stopped, or a far-off voice, is not them still talking.
+    static let levelFloor: Float = 0.1
 
     var silenceMs = 700.0
     private(set) var smart = false
@@ -46,6 +52,8 @@ nonisolated struct SpeechSegmenter {
     private var attack = 0.0
     private var voiced = 0
     private var quiet = 0
+    private var loud = 0
+    private var voiceLevel: Float = 0
     private var lastVoice = 0
     private var calibration: [Float] = []
     private var pauseID = 0
@@ -58,7 +66,7 @@ nonisolated struct SpeechSegmenter {
     mutating func reset(keepNoise: Bool = false) {
         let previousNoise = noise, wasCalibrated = calibrated
         ring = []; ringSize = 0; parts = []; length = 0
-        active = false; attack = 0; voiced = 0; quiet = 0
+        active = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0
         asked = 0; verdict = nil
         noise = 0.002; calibration = []; calibrated = 0; lastVoice = 0
         if keepNoise && wasCalibrated >= Int(rate * 0.2) {
@@ -106,16 +114,23 @@ nonisolated struct SpeechSegmenter {
             if !speech { noise = noise * 0.96 + min(level, noise * 1.3) * 0.04 }
             if attack >= rate * 0.06 {
                 active = true; parts = ring; length = ringSize
-                ring = []; ringSize = 0; voiced = Int(attack); quiet = 0; lastVoice = length
+                ring = []; ringSize = 0; voiced = Int(attack); quiet = 0; loud = 0; voiceLevel = 0; lastVoice = length
                 asked = 0; verdict = nil
                 events.append(.started)
             }
         } else {
             parts.append(samples); length += count
-            if level > max(0.0025, noise * 1.6) {
-                voiced += count; lastVoice = length; quiet = 0
-                asked = 0; verdict = nil
+            if level > max(0.0025, noise * 1.6, voiceLevel * Self.levelFloor) {
+                voiced += count; loud += count
+                if Double(loud) >= rate * Self.resumeMs / 1000 {
+                    voiceLevel += (level - voiceLevel) * (level > voiceLevel ? 0.2 : 0.01)
+                    lastVoice = length; quiet = 0
+                    asked = 0; verdict = nil
+                } else {
+                    quiet += count
+                }
             } else {
+                loud = 0
                 quiet += count
             }
             if length >= maxLength {
@@ -139,7 +154,7 @@ nonisolated struct SpeechSegmenter {
         self.parts = parts
         length = parts.reduce(0) { $0 + $1.count }
         ring = []; ringSize = 0; active = true; attack = 0
-        self.voiced = voiced; quiet = 0; lastVoice = length
+        self.voiced = voiced; quiet = 0; loud = 0; voiceLevel = 0; lastVoice = length
         asked = 0; verdict = nil
         return [.started]
     }
@@ -190,7 +205,7 @@ nonisolated struct SpeechSegmenter {
             }
         }
         let endpointMs = Int((Double(quiet) / rate * 1000).rounded())
-        active = false; attack = 0; voiced = 0; quiet = 0; parts = []; length = 0; lastVoice = 0
+        active = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0; parts = []; length = 0; lastVoice = 0
         asked = 0; verdict = nil
         ring = []; ringSize = 0
         if let tail { ring = [tail]; ringSize = tail.count }
@@ -201,8 +216,10 @@ nonisolated struct SpeechSegmenter {
 // MARK: - Talking over the bot (speechSegments.js: BargeIn)
 
 /// While the bot speaks, the microphone stays open (echo-cancelled) and this watches for the person's voice over
-/// whatever of the bot's voice still leaks in. 120 ms of voice pauses the bot (duck), 320 ms interrupts it (barge);
-/// voice that stops between the two and stays quiet 350 ms was a nod, and the bot carries on (clear).
+/// whatever of the bot's voice still leaks in. 120 ms of voice pauses the bot (duck). 220 ms holds it paused and what
+/// is said is recorded (barge): it is stopped for good only once those are words (Backchannel.over), since a cough, a
+/// "mm-hm" or its own voice heard back is energy too. Voice that stops between the two and stays quiet 350 ms was a
+/// nod, and the bot carries on (clear). The numbers are the desktop's (speechSegments.js, agentCall.js); keep them equal.
 nonisolated struct BargeInDetector {
     nonisolated enum Event {
         case duck
@@ -210,9 +227,10 @@ nonisolated struct BargeInDetector {
         case barge(parts: [[Float]], voiced: Int)
     }
 
-    private let voice = 5120
+    private let voice = 3520
     private let gap = 1600
-    private let warmup = 2400
+    /// Learns the bot's own leak first: its loudest syllable, not its first.
+    private let warmup = 4800
     private let minLevel: Float = 0.012
     private let ratio: Float = 3
     private let preRoll = 4800
@@ -241,7 +259,7 @@ nonisolated struct BargeInDetector {
         buffer.append(samples); size += samples.count
         if warmed < warmup {
             warmed += samples.count
-            floor += (level - floor) * 0.25
+            floor += (level - floor) * (level > floor ? 0.25 : 0.02)
             trim(all: false)
             return (level, nil)
         }
@@ -260,7 +278,9 @@ nonisolated struct BargeInDetector {
                 return (level, .barge(parts: parts, voiced: heard))
             }
         } else {
-            floor += (level - floor) * 0.05
+            // It falls slowly (about 2 s) through the gaps between the bot's words: falling as fast as it rises, the leak of
+            // the next word was "a voice" and the bot stopped itself.
+            floor += (level - floor) * (level < floor ? 0.004 : 0.05)
             if run {
                 quiet += samples.count
                 if quiet > (ducked ? clearGap : gap) {
@@ -295,8 +315,10 @@ nonisolated enum CallAudioEvent: Sendable {
     case askTurn(id: Int, wav: Data)
     case bargeDuck
     case bargeClear
+    /// Somebody talks over the bot: its voice waits, and what is said comes as the next utterance. `carryOn` or
+    /// `cancelPlayback` decides.
     case bargeIn
-    /// The first audio of this sentence of this reply was played.
+    /// The first audio of this sentence of this reply is starting.
     case sentenceBegan(generation: Int, sentence: Int)
     /// Everything of this reply has played.
     case replyPlayed(generation: Int)
@@ -371,6 +393,8 @@ nonisolated final class CallAudio: @unchecked Sendable {
     private var inputConverter: AVAudioConverter?
     private var capturing = false
     private var barge = false
+    /// What the call asked for; the watch also runs whenever the bot can be heard (`setWatch`).
+    private var askedBarge = false
     private var segmenter = SpeechSegmenter()
     private var bargeIn = BargeInDetector()
     private var pending: [Float] = []
@@ -380,6 +404,8 @@ nonisolated final class CallAudio: @unchecked Sendable {
     private var replyEnding = false
     private var converters: [Int: AVAudioConverter] = [:]
     private var began: Set<Int> = []
+    /// The sentence of each buffer still to play, in order.
+    private var line: [Int] = []
     /// The most audio the player may hold, in seconds; more is dropped (a runaway stream cannot fill memory).
     private let playbackCap = 120.0
     private var queuedSeconds = 0.0
@@ -490,6 +516,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
         removeTaps()
         running = false
         outstanding = 0
+        line = []
         queuedSeconds = 0
         converters = [:]
         replyEnding = false
@@ -553,6 +580,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
         removeTaps()
         running = false
         outstanding = 0
+        line = []
         queuedSeconds = 0
         converters = [:]
         replyEnding = false
@@ -641,20 +669,36 @@ nonisolated final class CallAudio: @unchecked Sendable {
                 self.segmenter.reset(keepNoise: true)
                 self.pending = []
             }
-            let watching = enabled && barge
-            if watching != self.barge {
-                self.barge = watching
-                if watching { self.bargeIn.reset(ambient: self.segmenter.noise) }
-            }
+            self.askedBarge = barge
+            self.setWatch()
             // No longer watching for barge-in (muted, held, the reply over): a voice paused by the duck carries on,
             // since no "clear" can come for it any more.
-            if !watching, self.ducked { self.undock() }
+            if !self.barge, self.ducked { self.undock() }
+        }
+    }
+
+    /// While the bot can be heard, the microphone only watches for somebody talking over it, from the first sound of a reply
+    /// on: listening as usual until the call knew it spoke, it took the bot's own first syllable for the person's.
+    private func setWatch() {
+        let watching = capturing && (askedBarge || outstanding > 0)
+        guard watching != barge else { return }
+        barge = watching
+        if watching { bargeIn.reset(ambient: segmenter.noise) }
+    }
+
+    /// What was said over the bot was not for it ("mm-hm", a cough, its own voice): it goes on where it waits.
+    func carryOn() {
+        queue.async {
+            guard self.ducked else { return }
+            self.undock()
+            self.setWatch()
         }
     }
 
     private func undock() {
         ducked = false
         if running, engine.isRunning { player.play() }
+        announce()
     }
 
     func setSmartTurn(_ value: Bool) {
@@ -797,8 +841,10 @@ nonisolated final class CallAudio: @unchecked Sendable {
             self.queuedSeconds = 0
             self.converters = [:]
             self.began = []
+            self.line = []
             self.replyEnding = false
             self.ducked = false
+            self.setWatch()
             guard self.built else { return }
             self.player.stop()
             if self.running, self.engine.isRunning { self.player.play() }
@@ -848,22 +894,32 @@ nonisolated final class CallAudio: @unchecked Sendable {
         guard queuedSeconds + seconds <= playbackCap else { return }
         queuedSeconds += seconds
         outstanding += 1
+        line.append(sentence)
+        // Somebody already talking keeps the floor: the call holds this reply back.
+        if !segmenter.active { setWatch() }
         let mine = generation
-        let first = !began.contains(sentence)
-        if first { began.insert(sentence) }
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
             guard let self else { return }
-            self.queue.async { self.played(mine, sentence: sentence, first: first, seconds: seconds) }
+            self.queue.async { self.played(mine, seconds: seconds) }
         }
         if engine.isRunning, !player.isPlaying, !ducked { player.play() }
+        announce()
     }
 
-    private func played(_ mine: Int, sentence: Int, first: Bool, seconds: Double) {
+    private func played(_ mine: Int, seconds: Double) {
         guard mine == generation, outstanding > 0 else { return }
         outstanding -= 1
+        if !line.isEmpty { line.removeFirst() }
         queuedSeconds = max(0, queuedSeconds - seconds)
-        if first { continuation.yield(.sentenceBegan(generation: mine, sentence: sentence)) }
+        announce()
         settle()
+    }
+
+    /// The sentence whose sound is next in the player starts now: the call says so the moment it can be heard, not once its
+    /// first piece is over.
+    private func announce() {
+        guard !ducked, let next = line.first, began.insert(next).inserted else { return }
+        continuation.yield(.sentenceBegan(generation: generation, sentence: next))
     }
 
     private func settle() {

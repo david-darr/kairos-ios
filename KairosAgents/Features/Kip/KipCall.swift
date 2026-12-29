@@ -34,7 +34,8 @@ struct KipCall {
     enum Phase { case listens, speaks, works, muted, held }
 
     nonisolated static func words(_ phase: Phase, clock: String, caption: String?, isYou: Bool, notice: String? = nil) -> KipSaying {
-        let said = notice ?? caption.map { KipSaying.short($0, String($0.suffix(110))) } ?? ""
+        // The caption already comes in parts that fit here (CallCaption).
+        let said = notice ?? caption ?? ""
         return switch phase {
         case .muted: KipSaying(line: "You are muted · \(clock)", words: notice ?? "Unmute, and I hear you again.", mood: .muted)
         case .held: KipSaying(line: "On hold · \(clock)", words: said, mood: .muted)

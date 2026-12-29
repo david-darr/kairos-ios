@@ -290,6 +290,7 @@ struct CallScreen: View {
                         .foregroundStyle(line.quiet ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
                         .lineLimit(approving ? 2 : 5)
+                        .minimumScaleFactor(0.7)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.updatesFrequently)
                 }

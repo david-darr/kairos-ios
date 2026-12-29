@@ -233,6 +233,57 @@ extension View {
     func callPillOnCover() -> some View { modifier(CallPillOnCover()) }
 }
 
+/// The two places of a minimised call: the row at the top, above every header, and above the tab bar.
+enum CallSpot: String {
+    case top, bottom
+
+    static let key = "kairos.call.spot"
+
+    /// A chat's call starts at the bottom and a bot's or Kip's at the top, until the person moves one; then it stays there.
+    static func of(_ place: CallCenter.MinimizedPlace, chosen: String) -> CallSpot? {
+        switch place {
+        case .none, .ownChatBar, .ownPage: nil
+        case .topPill: CallSpot(rawValue: chosen) ?? .top
+        case .capsule: CallSpot(rawValue: chosen) ?? .bottom
+        }
+    }
+
+    var other: CallSpot { self == .top ? .bottom : .top }
+
+    /// Where a drag that would come to rest `distance` points further down leaves it.
+    func after(_ distance: CGFloat) -> CallSpot {
+        switch self {
+        case .top: distance > 120 ? .bottom : .top
+        case .bottom: distance < -120 ? .top : .bottom
+        }
+    }
+}
+
+/// The minimised call follows the finger up or down and goes to the place it is let go nearest to.
+private struct CallMoves: ViewModifier {
+    let spot: CallSpot
+    let moved: (CallSpot) -> Void
+    @State private var way: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: way)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                    // Not past its own edge of the screen.
+                    .onChanged { way = spot == .top ? max(-8, $0.translation.height) : min(24, $0.translation.height) }
+                    .onEnded { drag in
+                        let next = spot.after(drag.predictedEndTranslation.height)
+                        withAnimation(Motion.snappy) { way = 0 }
+                        if next != spot {
+                            Haptics.select()
+                            moved(next)
+                        }
+                    })
+            .accessibilityAction(named: spot == .top ? "Move to the bottom" : "Move to the top") { moved(spot.other) }
+    }
+}
+
 private struct CallPillOnCover: ViewModifier {
     private var calls = CallCenter.shared
     @State private var opened: Bot?
@@ -257,6 +308,20 @@ private struct NativeLinksModifier: ViewModifier {
     private var links = NativeLinks.shared
     private var calls = CallCenter.shared
     @State private var pillRow: CGFloat = 54
+    @AppStorage(CallSpot.key) private var chosen = ""
+
+    /// Where the minimised call is on this screen. nil: there is none, or its own chat shows it.
+    private var spot: CallSpot? {
+        guard calls.session != nil else { return nil }
+        return CallSpot.of(calls.minimizedPlace, chosen: chosen)
+    }
+
+    private func minimised(_ session: CallCenter.Session) -> some View {
+        Group {
+            if session.chatCall { CallBCapsule(session: session) } else { CallPill(session: session) { calls.showingCall = true } }
+        }
+        .modifier(CallMoves(spot: spot ?? .top) { chosen = $0.rawValue })
+    }
 
     func body(content: Content) -> some View {
         @Bindable var calls = calls
@@ -264,12 +329,13 @@ private struct NativeLinksModifier: ViewModifier {
         content
             // The pill takes its own row so it never covers a screen's header: the whole app moves down under it. A safe
             // area inset does not do that, the screens inside a navigation stack never hear of it. A Chats call shows
-            // instead as Call B's capsule above the tab bar, or as the call bar in its own chat.
-            .padding(.top, calls.minimizedPlace == .topPill && calls.session != nil ? pillRow : 0)
-            .background { if calls.minimizedPlace == .topPill { Palette.ground.ignoresSafeArea() } }
+            // instead as Call B's capsule above the tab bar, or as the call bar in its own chat. Either can be moved to the
+            // other place with a finger (CallSpot).
+            .padding(.top, spot == .top ? pillRow : 0)
+            .background { if spot == .top { Palette.ground.ignoresSafeArea() } }
             .overlay(alignment: .top) {
-                if calls.minimizedPlace == .topPill, let session = calls.session {
-                    CallPill(session: session) { calls.showingCall = true }
+                if spot == .top, let session = calls.session {
+                    minimised(session)
                         .padding(.top, 4)
                         .padding(.bottom, 6)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { pillRow = $0 }
@@ -277,13 +343,14 @@ private struct NativeLinksModifier: ViewModifier {
                 }
             }
             .overlay(alignment: .bottom) {
-                if calls.minimizedPlace == .capsule, let session = calls.session {
-                    CallBCapsule(session: session)
+                if spot == .bottom, let session = calls.session {
+                    minimised(session)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 96)   // above the tab bar (CallB-min-home)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .animation(Motion.snappy, value: spot)
             .animation(Motion.snappy, value: calls.minimized)
             .animation(Motion.snappy, value: calls.minimizedPlace)
             .onOpenURL { url in

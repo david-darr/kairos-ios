@@ -50,6 +50,25 @@ nonisolated struct CallReply {
         }
     }
 
+    /// What is still to be said of a reply that was held back after `heard`: from the first sentence after those on. A
+    /// sentence that is not found in it (another desktop's cleaning) stops the search, so nothing is ever left out.
+    func rest(after heard: [String]) -> (text: String, pieces: [CallPiece]) {
+        if !pieces.isEmpty {
+            var from = 0
+            for words in heard {
+                guard from < pieces.count, pieces[from].text.trimmingCharacters(in: .whitespacesAndNewlines) == words else { break }
+                from += 1
+            }
+            return (text, Array(pieces[from...]))
+        }
+        var from = text.startIndex
+        for words in heard {
+            guard let found = text.range(of: words, range: from..<text.endIndex) else { break }
+            from = found.upperBound
+        }
+        return (String(text[from...]), [])
+    }
+
     /// The body of POST .../turn. A desktop is asked for pieces only when it has them and its own voice speaks: the
     /// phone's voice takes no pace and no pauses, so it goes on as before.
     static func turnBody(_ text: String, typed: Bool, pieces: Bool, requestID: String = UUID().uuidString) -> [String: Any] {
@@ -75,6 +94,8 @@ nonisolated struct CallSentence {
     var done = false
     var began = false
     var held: [(Data, Double)] = []
+    /// How long its sound is, as far as it has arrived.
+    var seconds = 0.0
 
     /// A sentence the phone cut. nil when nothing in it can be said.
     init?(index: Int, sentence raw: String) {
@@ -108,5 +129,84 @@ nonisolated struct CallSentence {
     /// What the desktop keeps of a reply the person talked over: everything that began, except the offer of the rest.
     static func heard(_ sentences: [CallSentence]) -> [String] {
         sentences.filter { $0.began && !$0.offer }.map(\.raw)
+    }
+}
+
+/// Captions show whole words, and never more than fits: a long sentence is cut at its commas or between words, and its
+/// parts follow one another with the voice.
+nonisolated enum CallCaption {
+    /// Fits four lines of the largest of the three text sizes, and the line under Kip's table.
+    static let limit = 110
+
+    static func parts(_ text: String, limit: Int = CallCaption.limit) -> [String] {
+        var parts: [String] = [], part = ""
+        func close() { if !part.isEmpty { parts.append(part); part = "" } }
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init), whole = words.joined(separator: " ")
+        if whole.count <= limit { return whole.isEmpty ? [] : [whole] }
+        for word in words {
+            if !part.isEmpty, part.count + 1 + word.count > limit { close() }
+            // A single word longer than a part (an address) stands alone; the screen shortens it.
+            part += part.isEmpty ? word : " " + word
+            // A natural end late in the part is a better place than the middle of a phrase.
+            if part.count > limit * 6 / 10, let last = word.last, ".!?;:,".contains(last) { close() }
+        }
+        close()
+        // A last word on its own would only flash by.
+        if parts.count > 1, let last = parts.last, last.count < 12, parts[parts.count - 2].count + 1 + last.count <= limit + 12 {
+            parts.removeLast()
+            parts[parts.count - 1] += " " + last
+        }
+        return parts
+    }
+
+    /// How long part `at - 1` stays: its share of the sentence's sound, or what its letters usually take (15 a second).
+    static func seconds(_ parts: [String], until at: Int, sound: Double?, pace: Double?) -> Double {
+        let letters = Double(parts[at - 1].count), all = Double(max(1, parts.reduce(0) { $0 + $1.count }))
+        if let sound, sound > 0 { return sound * letters / all }
+        return letters / (15 * (pace ?? 1))
+    }
+}
+
+/// How long the steps between the end of the person's speech and the first sound of the answer took. No words, no chat, no
+/// name: seconds only, kept while the app runs, so "slow" can be told apart into phone, network and desktop.
+nonisolated struct CallTimes: Equatable, Sendable {
+    struct Turn: Equatable, Sendable {
+        /// The last sound of the person's voice.
+        var spoken: Date?
+        /// The phone took it for the end.
+        var decided: Date?
+        /// Their words came back from the desktop.
+        var words: Date?
+        /// The first words of the answer.
+        var first: Date?
+    }
+
+    struct Answer: Equatable, Sendable {
+        var pause: Double, words: Double, thinking: Double, voice: Double
+        var all: Double { pause + words + thinking + voice }
+    }
+
+    private(set) var answers: [Answer] = []
+
+    /// The answer can be heard now. True: it was the first sound of a turn that was spoken, and is counted.
+    mutating func heard(_ turn: Turn, now: Date = Date()) -> Bool {
+        guard let spoken = turn.spoken, let decided = turn.decided, let words = turn.words, let first = turn.first else { return false }
+        answers.append(Answer(pause: decided.timeIntervalSince(spoken), words: words.timeIntervalSince(decided),
+                              thinking: first.timeIntervalSince(words), voice: now.timeIntervalSince(first)))
+        if answers.count > 50 { answers.removeFirst() }
+        return true
+    }
+
+    var middle: Double? {
+        guard !answers.isEmpty else { return nil }
+        return answers.map(\.all).sorted()[answers.count / 2]
+    }
+
+    /// "Last answer after 2.4 s: 0.7 pause, 0.5 your words, 0.9 thinking, 0.3 voice. Middle of 6: 2.6 s, slowest 4.1 s."
+    var line: String? {
+        guard let last = answers.last, let middle, let slowest = answers.map(\.all).max() else { return nil }
+        func say(_ value: Double) -> String { String(format: "%.1f", max(0, value)) }
+        let now = "Last answer after \(say(last.all)) s: \(say(last.pause)) pause, \(say(last.words)) your words, \(say(last.thinking)) thinking, \(say(last.voice)) voice."
+        return answers.count < 2 ? now : now + " Middle of \(answers.count): \(say(middle)) s, slowest \(say(slowest)) s."
     }
 }

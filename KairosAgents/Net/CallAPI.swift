@@ -723,6 +723,42 @@ nonisolated enum Backchannel {
         return Set(list).count <= 3
     }
 
+    /// What was said over the bot's voice, while that waits (the desktop's bargeConfirm.js). Only a turn stops the reply.
+    enum Over: Equatable {
+        /// Real words: "no", "stop", a name, or anything the bot was not just saying itself.
+        case turn
+        /// "Mm-hm", "yeah": the person is only listening.
+        case nod
+        /// The bot's own words, heard back through the speaker.
+        case echo
+        /// No words, a sound tag ("[coughing]"), or what a recogniser makes of noise ("you", "thank you").
+        case noise
+    }
+
+    private static let noiseTexts: Set<String> = ["you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye"]
+
+    private static func spokenWords(_ text: String) -> [String] {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789' ")
+        return String(text.lowercased().map { allowed.contains($0) ? $0 : " " }).split(separator: " ")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty }
+    }
+
+    static func over(_ text: String, asked: Bool, spoken: [String], names: [String]) -> Over {
+        let plain = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*"#, with: " ", options: .regularExpression)
+        // A script without these letters is still words: nothing here can judge it, so it counts.
+        guard plain.contains(where: \.isLetter) || plain.contains(where: \.isNumber) else { return .noise }
+        let list = spokenWords(plain)
+        guard !list.isEmpty else { return .turn }
+        let named = Set(names.flatMap(spokenWords))
+        if list.contains(where: { takesTheFloor.contains($0) || named.contains($0) }) { return .turn }
+        if isBackchannel(plain, asked: asked) { return .nod }
+        if noiseTexts.contains(list.joined(separator: " ")) { return .noise }
+        // Nearly every word was in the last two sentences the bot was saying.
+        let said = Set(spoken.suffix(2).flatMap(spokenWords))
+        if !said.isEmpty, list.filter(said.contains).count >= max(1, Int((Double(list.count) * 0.8).rounded(.up))) { return .echo }
+        return .turn
+    }
+
     /// Did the last sentence the person heard end in a question?
     static func endsInQuestion(_ sentences: [String]) -> Bool {
         let last = sentences.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.last ?? ""
@@ -1161,10 +1197,11 @@ nonisolated enum CallSamples {
     }
 
     static func checkBargeIn() throws -> String {
+        // The first 300 ms of a reply only teach the watch how much of the bot's own voice comes back.
         var detector = BargeInDetector()
         detector.reset(ambient: 0.002)
         var duck = false, barge = false
-        for block in blocks(level: 0.004, seconds: 0.2) + blocks(level: 0.1, seconds: 0.4) {
+        for block in blocks(level: 0.004, seconds: 0.4) + blocks(level: 0.1, seconds: 0.4) {
             switch detector.push(block).event {
             case .duck?: duck = true
             case .barge?: barge = true
@@ -1175,7 +1212,7 @@ nonisolated enum CallSamples {
         var nod = BargeInDetector()
         nod.reset(ambient: 0.002)
         var seen: [String] = []
-        for block in blocks(level: 0.004, seconds: 0.2) + blocks(level: 0.1, seconds: 0.2) + blocks(level: 0.004, seconds: 0.5) {
+        for block in blocks(level: 0.004, seconds: 0.4) + blocks(level: 0.1, seconds: 0.2) + blocks(level: 0.004, seconds: 0.5) {
             switch nod.push(block).event {
             case .duck?: seen.append("duck")
             case .clear?: seen.append("clear")

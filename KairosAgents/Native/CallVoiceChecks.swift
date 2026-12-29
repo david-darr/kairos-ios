@@ -135,8 +135,150 @@ enum CallVoiceChecks {
     }
 
     static func run() async -> [CheckOutcome] {
-        await runChecks(phrasing + approving)
+        await runChecks(hearing + phrasing + approving)
     }
+
+    // MARK: Hearing
+
+    /// A calculated voice (220 Hz, four syllables a second) and calculated noise, the same as in the script that ran them
+    /// through the desktop's own rules (speechSegments.js). The times below are the desktop's answers.
+    private enum Part { case voice(Double, Int), flat(Double, Int), none(Int) }
+
+    private static func calculated(_ parts: [Part]) -> [Double] {
+        var out: [Double] = []
+        for part in parts {
+            switch part {
+            case .none(let ms): out += [Double](repeating: 0, count: ms * 16)
+            case .flat(let level, let ms): for _ in 0..<(ms * 16) { out.append(out.count.isMultiple(of: 2) ? level : -level) }
+            case .voice(let level, let ms):
+                for at in 0..<(ms * 16) {
+                    let tone = sin(2 * Double.pi * 220 * Double(out.count) / 16000)
+                    out.append(level * tone * (0.25 + 0.75 * abs(sin(Double.pi * 4 * Double(at) / 16000))))
+                }
+            }
+        }
+        return out
+    }
+
+    /// Sounds at the same time, in the recorder's blocks.
+    private static func together(_ sounds: [Double]...) -> [[Float]] {
+        let length = sounds[0].count / 128 * 128
+        return stride(from: 0, to: length, by: 128).map { start in
+            (start..<(start + 128)).map { at in Float(sounds.reduce(0) { $0 + (at < $1.count ? $1[at] : 0) }) }
+        }
+    }
+
+    private static func clicks(_ level: Double, from: Int, length: Int) -> [Double] {
+        var out = [Double](repeating: 0, count: length * 16)
+        for ms in stride(from: from, to: length, by: 400) {
+            for at in 0..<128 { out[ms * 16 / 128 * 128 + at] = at.isMultiple(of: 2) ? level : -level }
+        }
+        return out
+    }
+
+    private static func turns(_ blocks: [[Float]]) -> [String] {
+        var segmenter = SpeechSegmenter(), out: [String] = []
+        for (at, block) in blocks.enumerated() {
+            for event in segmenter.push(block).events {
+                switch event {
+                case .started: out.append("start \(at * 8)")
+                case .segment: out.append("end \(at * 8)")
+                case .pause: break
+                }
+            }
+        }
+        return out
+    }
+
+    private static func over(_ blocks: [[Float]]) -> [String] {
+        var detector = BargeInDetector(), out: [String] = []
+        detector.reset(ambient: 0.002)
+        for (at, block) in blocks.enumerated() {
+            switch detector.push(block).event {
+            case .duck?: out.append("duck \(at * 8)")
+            case .clear?: out.append("clear \(at * 8)")
+            case .barge?: out.append("hold \(at * 8)")
+            case nil: break
+            }
+        }
+        return out
+    }
+
+    private static func piece(_ json: String) throws -> CallLineDTO { try KJSON.decode(CallLineDTO.self, from: Data(json.utf8)) }
+
+    private static var hearing: [(String, () async throws -> String)] { [
+        ("hearing.end-of-speech", {
+            let said = calculated([.none(600), .voice(0.1, 1500), .none(3000)]), room = calculated([.flat(0.001, 5100)])
+            let quiet = turns(together(said, room))
+            try expect(quiet == ["start 656", "end 2800"], "a quiet room: \(quiet)")
+            let small = turns(together(said, room, clicks(0.05, from: 2400, length: 5100)))
+            try expect(small == ["start 656", "end 2800"], "small sounds in the room: \(small)")
+            let hiss = turns(together(said, calculated([.flat(0.001, 600), .flat(0.004, 4500)])))
+            try expect(hiss == ["start 656", "end 2800", "start 2864"], "a hiss under the voice: \(hiss)")
+            return "0.7 s after the last word, also with clicks and a hiss, as on the desktop"
+        }),
+        ("hearing.over-the-voice", {
+            let room = calculated([.flat(0.001, 3000)])
+            let own = over(together(calculated([.voice(0.04, 900), .none(600), .voice(0.04, 1500)]), room))
+            try expect(own.isEmpty, "its own voice after a pause: \(own)")
+            let stop = over(together(calculated([.voice(0.003, 1200), .voice(0.1, 260), .none(1540)]), room))
+            try expect(stop == ["duck 1312", "hold 1416"], "a short \"stop\": \(stop)")
+            let nod = over(together(calculated([.voice(0.003, 1200), .voice(0.1, 170), .none(1630)]), room))
+            try expect(nod == ["duck 1312", "clear 1720"], "a nod: \(nod)")
+            return "a short word holds the voice, a nod only pauses it, its own voice does nothing"
+        }),
+        ("hearing.what-was-said-over-it", {
+            let saying = ["Good morning.", "The shop opens at nine and the van is ready."]
+            let cases: [(String, Bool, Backchannel.Over)] = [
+                ("Stop.", false, .turn), ("no", false, .turn), ("Kip?", false, .turn), ("What about Friday", false, .turn),
+                ("Mm-hm.", false, .nod), ("yeah, got it", false, .nod), ("Yeah", true, .turn), ("", false, .noise), ("[coughing]", false, .noise),
+                ("Thank you.", false, .noise), ("the van is ready", false, .echo), ("the van is red", false, .turn), ("да, хорошо", false, .turn),
+            ]
+            for (text, asked, wanted) in cases {
+                let found = Backchannel.over(text, asked: asked, spoken: saying, names: ["Kip", "Kairos"])
+                try expect(found == wanted, "\"\(text)\" is \(found), not \(wanted)")
+            }
+            return "\(cases.count) cases: only words for it stop the reply"
+        }),
+        ("hearing.goes-on-where-it-was", {
+            var written = CallReply(), phrased = CallReply()
+            _ = written.take(try piece(#"{"type":"text","delta":"The shop opens at nine. The van is ready. Bring the key."}"#))
+            try expect(written.rest(after: ["The shop opens at nine."]).text.trimmingCharacters(in: .whitespaces) == "The van is ready. Bring the key.", "written: \(written.rest(after: ["The shop opens at nine."]))")
+            try expect(written.rest(after: []).text == written.text && written.rest(after: ["Another one."]).text == written.text, "a sentence that is not there leaves words out")
+            for words in ["The shop opens at nine,", "and the van is ready.", "Bring the key."] { _ = phrased.take(try piece(#"{"type":"speech","text":"\#(words)"}"#)) }
+            try expect(phrased.rest(after: ["The shop opens at nine,"]).pieces.map(\.text) == ["and the van is ready.", "Bring the key."], "phrased pieces")
+            return "a reply held back is not said again from the start"
+        }),
+        ("hearing.captions", {
+            let long = "The shop on the corner opens at nine tomorrow and they have both tires in stock, the chain comes on Thursday, and I can book the repair for Friday morning if that still works for you after the meeting."
+            let parts = CallCaption.parts(long)
+            try expect(parts.joined(separator: " ") == long, "words are missing: \(parts)")
+            try expect(parts.count >= 2 && parts.allSatisfy { $0.count <= CallCaption.limit + 12 }, "parts of \(parts.map(\.count))")
+            try expect(CallCaption.parts("Yes. The van is ready.") == ["Yes. The van is ready."] && CallCaption.parts(" ").isEmpty, "a short one was cut")
+            try expect(KipCall.words(.speaks, clock: "0:09", caption: parts[1], isYou: false).words == parts[1], "Kip's page cuts it again")
+            let whole = parts.indices.dropFirst().reduce(0.0) { $0 + CallCaption.seconds(parts, until: $1, sound: 12, pace: nil) }
+            try expect(whole < 12 && whole > 4, "the last part comes after \(whole) of 12 s")
+            return "\(parts.count) parts, whole words, nothing left out"
+        }),
+        ("hearing.times", {
+            var times = CallTimes()
+            let start = Date(timeIntervalSince1970: 1_766_480_000)
+            try expect(!times.heard(CallTimes.Turn(), now: start) && times.line == nil, "work told on its own was counted")
+            for extra in [0.0, 2.0] {
+                let turn = CallTimes.Turn(spoken: start, decided: start + 0.7, words: start + 1.2, first: start + 2.1 + extra)
+                try expect(times.heard(turn, now: start + 2.4 + extra), "a spoken turn was not counted")
+            }
+            try expect(times.line == "Last answer after 4.4 s: 0.7 pause, 0.5 your words, 2.9 thinking, 0.3 voice. Middle of 2: 4.4 s, slowest 4.4 s.", times.line ?? "nothing")
+            return times.line ?? ""
+        }),
+        ("small-view.places", {
+            try expect(CallSpot.of(.topPill, chosen: "") == .top && CallSpot.of(.capsule, chosen: "") == .bottom, "it does not start where it was")
+            try expect(CallSpot.of(.topPill, chosen: "bottom") == .bottom && CallSpot.of(.capsule, chosen: "top") == .top, "it does not stay where it was put")
+            try expect(CallSpot.of(.ownPage, chosen: "top") == nil && CallSpot.of(.ownChatBar, chosen: "top") == nil && CallSpot.of(.none, chosen: "top") == nil, "it shows twice")
+            try expect(CallSpot.top.after(60) == .top && CallSpot.top.after(300) == .bottom && CallSpot.bottom.after(-300) == .top && CallSpot.bottom.after(200) == .bottom, "a drag ends in the wrong place")
+            return "top or bottom, the same for a chat, a bot and Kip"
+        }),
+    ] }
 
     // MARK: Natural phrasing
 

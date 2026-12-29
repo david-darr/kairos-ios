@@ -339,7 +339,9 @@ struct CallBState: Equatable {
         case .speaking, .opening:
             return CallBState(orb: .speaking, word: CallOrbState.speaking.word, caption: shown, captionIsYou: captionIsYou && shown != nil)
         case .thinking:
-            return CallBState(orb: .working, word: CallOrbState.working.word, working: chatActivity)
+            // What the person said stays in view until the chat has something to tell.
+            return CallBState(orb: .working, word: CallOrbState.working.word, caption: chatActivity == nil ? shown : nil,
+                              captionIsYou: captionIsYou && shown != nil, working: chatActivity)
         case .connecting, .idle:
             return CallBState(orb: .listening, word: live ? "CONNECTING" : "CALLING", caption: nil)
         case .paused:
@@ -468,6 +470,7 @@ struct CallBView: View {
                         .foregroundStyle(state.orb == .muted || state.captionIsYou ? Palette.inkFaint : Palette.ink)
                         .multilineTextAlignment(.center)
                         .lineLimit(approving ? 2 : 4)
+                        .minimumScaleFactor(0.7)
                         .accessibilityLabel(state.captionIsYou ? "You: \(caption)" : caption)
                 }
             }
@@ -767,6 +770,11 @@ struct CallBSettingsSheet: View {
                         Text("Until I delete it").tag(0); Text("30 days").tag(30); Text("7 days").tag(7)
                     }
                     .disabled(!saveTranscript)
+                } footer: {
+                    if let line = CallSession.shared.times.line {
+                        Text(line + " Kept on this \(Device.noun) only.").font(KFont.ui(12.5)).foregroundStyle(Palette.inkFaint)
+                            .accessibilityIdentifier("call-times")
+                    }
                 }
             }
             .font(KFont.ui(15.5))

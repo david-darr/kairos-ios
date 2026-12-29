@@ -1666,6 +1666,76 @@ extension ChatTapChecks {
         XCTAssertGreaterThanOrEqual(more.frame.minY, back.frame.maxY - 6, "The pill lies over the chat's header")
     }
 
+    /// The rules for hearing, captions, the times and the small call view, and approving by voice.
+    @MainActor
+    func testCallVoiceChecks() { allPass("native.call-voice-checks") }
+
+    @MainActor
+    private func drag(_ element: XCUIElement, by points: CGFloat) {
+        let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: points)))
+        sleep(2)
+    }
+
+    /// Kip's minimised call moves to the bottom and back with a finger; it still opens with a tap, and a small slip leaves it.
+    @MainActor
+    func testCallMovesKip() {
+        open("-kScreen", "bot")
+        let call = app.buttons["Call Kip"].firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "The chat has no Call")
+        sleep(1)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        sleep(1)
+        app.buttons["Minimize the call. It keeps going."].tap()
+        let back = app.buttons["Back to the call with Kip"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Minimised, the call has no pill")
+        sleep(1)
+        let half = app.frame.midY, top = back.frame.minY
+        XCTAssertLessThan(top, half, "It does not start at the top")
+        drag(back, by: 45)
+        XCTAssertEqual(back.frame.minY, top, accuracy: 3, "A small slip moved it")
+        drag(back, by: 420)
+        XCTAssertGreaterThan(back.frame.minY, half, "It did not go to the bottom")
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
+        XCTAssertLessThan(more.frame.minY, top + 40, "The row at the top stayed empty")
+        XCTAssertTrue(app.buttons["Mute"].firstMatch.isHittable && app.buttons["End call"].firstMatch.isHittable, "Its buttons are out of reach")
+        back.tap()
+        XCTAssertTrue(app.buttons["Minimize the call. It keeps going."].waitForExistence(timeout: 5), "A tap does not open the call")
+        app.buttons["Minimize the call. It keeps going."].tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertGreaterThan(back.frame.minY, half, "It forgot where it was put")
+        drag(back, by: -420)
+        XCTAssertLessThan(back.frame.minY, half, "It did not go back to the top")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(back, within: 5), "The call did not end")
+    }
+
+    /// A chat's minimised call starts above the tab bar and moves to the top.
+    @MainActor
+    func testCallMovesChat() {
+        open("-kScreen", "openlong", "-kChatCalls", "on")
+        let call = app.buttons["Call Kairos in this chat"]
+        XCTAssertTrue(call.waitForExistence(timeout: 25), "Call is missing")
+        sleep(2)
+        call.tap()
+        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 8), "No call screen")
+        sleep(1)
+        app.buttons["Minimise the call. It keeps going."].tap()
+        XCTAssertTrue(app.buttons["Open the call"].waitForExistence(timeout: 5), "In its own chat the call has no bar")
+        app.buttons["Back"].firstMatch.tap()
+        let back = app.buttons["Back to the call"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Outside its chat the call is not shown")
+        sleep(1)
+        let half = app.frame.midY
+        XCTAssertGreaterThan(back.frame.minY, half, "It does not start at the bottom")
+        drag(back, by: -420)
+        XCTAssertLessThan(back.frame.minY, half, "It did not go to the top")
+        app.buttons["End call"].firstMatch.tap()
+        XCTAssertTrue(gone(back, within: 5), "The call did not end")
+    }
+
     private var pill: XCUIElement { button("live-work") }
 
     /// Wait for the pill to say `words`, then tap it.
