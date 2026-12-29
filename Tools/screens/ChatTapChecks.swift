@@ -1671,7 +1671,7 @@ extension ChatTapChecks {
     func testCallVoiceChecks() { allPass("native.call-voice-checks") }
 
     @MainActor
-    private func drag(_ element: XCUIElement, by points: CGFloat) {
+    private func moveCall(_ element: XCUIElement, by points: CGFloat) {
         let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: points)))
         sleep(2)
@@ -1693,9 +1693,9 @@ extension ChatTapChecks {
         sleep(1)
         let half = app.frame.midY, top = back.frame.minY
         XCTAssertLessThan(top, half, "It does not start at the top")
-        drag(back, by: 45)
+        moveCall(back, by: 45)
         XCTAssertEqual(back.frame.minY, top, accuracy: 3, "A small slip moved it")
-        drag(back, by: 420)
+        moveCall(back, by: 420)
         XCTAssertGreaterThan(back.frame.minY, half, "It did not go to the bottom")
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
         XCTAssertLessThan(more.frame.minY, top + 40, "The row at the top stayed empty")
@@ -1706,7 +1706,7 @@ extension ChatTapChecks {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertGreaterThan(back.frame.minY, half, "It forgot where it was put")
-        drag(back, by: -420)
+        moveCall(back, by: -420)
         XCTAssertLessThan(back.frame.minY, half, "It did not go back to the top")
         app.buttons["End call"].firstMatch.tap()
         XCTAssertTrue(gone(back, within: 5), "The call did not end")
@@ -1730,7 +1730,7 @@ extension ChatTapChecks {
         sleep(1)
         let half = app.frame.midY
         XCTAssertGreaterThan(back.frame.minY, half, "It does not start at the bottom")
-        drag(back, by: -420)
+        moveCall(back, by: -420)
         XCTAssertLessThan(back.frame.minY, half, "It did not go to the top")
         app.buttons["End call"].firstMatch.tap()
         XCTAssertTrue(gone(back, within: 5), "The call did not end")
