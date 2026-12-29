@@ -37,7 +37,8 @@ final class ChatAnswerer {
         return choice
     }
     /// The waiting message's card, for the person who may act on it.
-    var hold: BotModelHoldDTO? { picks && canChange && state?.bot != nil ? held : nil }
+    /// A pause for a missing price does not need a bot that picks.
+    var hold: BotModelHoldDTO? { (picks || on && held?.reason == "price") && canChange && state?.bot != nil ? held : nil }
 
     func take(_ state: ChatAnswererDTO?, faces: [String: ChatBotFace]?) {
         if self.state != state { self.state = state }

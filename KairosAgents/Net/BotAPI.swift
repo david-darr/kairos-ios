@@ -184,8 +184,10 @@ nonisolated struct AgentDTO: Decodable, Hashable, Sendable {
     var skillSelection: JSONValue?
     var browserEnabled: Bool?
     var browserProfile: String?
-    /// "off", "needs_you", "working", "capped" or "idle".
+    /// "off", "needs_you", "working", "paused", "capped" or "idle".
     var status: String?
+    /// Why it starts nothing now (F286). Beside "working" or "needs_you" those win.
+    var paused: BotRoutineLossy<BotPausedDTO>?
     /// The running work's name, or why it cannot run ("Scout reached its 12 runs for today").
     var statusDetail: String?
     var activity: AgentActivityDTO?
@@ -220,6 +222,18 @@ nonisolated struct AgentDTO: Decodable, Hashable, Sendable {
         if status == "needs_you" || (needsYou ?? 0) > 0 { return .needsYou }
         if status == "working" { return .working }
         return .online
+    }
+
+    /// What an idle bot says in place of "Ready", or nil when it is ready. A status this app does not know is never "Ready".
+    var statusNote: String? {
+        guard botStatus == .online else { return nil }
+        if let label = paused?.value?.label, !label.isEmpty { return label }
+        switch status ?? "idle" {
+        case "idle", "": return nil
+        case "paused": return "Paused"
+        case "capped": return "At its limit"
+        default: return "Status unknown"
+        }
     }
 }
 
@@ -557,9 +571,10 @@ nonisolated struct BotChatStateDTO: Decodable, Hashable, Sendable {
     var capabilities: BotCapabilitiesDTO?
     var pinnedMessageId: String?
     var lastReadMessageId: String?
-    /// Host feature bot_model_choice: whether the bot picks its model, and the job waiting for one.
+    /// Host feature bot_model_choice: whether the bot picks its model, and the job waiting for one. A card
+    /// this app cannot read never keeps the chat from opening.
     var modelChoice: BotModelChoiceDTO?
-    var modelHold: BotModelHoldDTO?
+    var modelHold: BotRoutineLossy<BotModelHoldDTO>?
 
     /// The id of the turn that is running now, or nil.
     var runningTurnId: String? {
@@ -971,7 +986,7 @@ nonisolated struct BotInboxRowDTO: Decodable, Hashable, Sendable {
     /// What the row's text shortens, in full (bot_attention.py: _add_whole).
     var whole: [BotCardLineDTO]?
     /// Only on a row of kind "model-hold": a job that waits for one of the bot's models.
-    var modelHold: BotModelHoldDTO?
+    var modelHold: BotRoutineLossy<BotModelHoldDTO>?
 }
 
 /// GET /api/bot-attention/inbox and /needs-you (bot_attention.py: inbox, needs_you).

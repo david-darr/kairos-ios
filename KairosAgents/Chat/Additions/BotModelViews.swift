@@ -456,6 +456,10 @@ struct ModelHoldCard: View {
     let botName: String
     /// In a chat the bot answers in: Kairos can take the message, and it can always be cancelled.
     var inChat = false
+    /// A chat's own model picker, for Change model. Elsewhere the bot's page opens.
+    var pickModel: (() -> Void)? = nil
+    /// Read what the card is about again: a price was saved, or it may be over (the desktop says nothing when it ends).
+    var changed: () -> Void = {}
     /// Try again, use this model, or cancel.
     let act: (String, [String: Any]) -> Void
 
@@ -464,6 +468,12 @@ struct ModelHoldCard: View {
     @State private var more = false
     @State private var fixing = false
     @State private var connecting = false
+    @State private var step: PricePauseStep?
+
+    private var buttons: [BotModelWords.HoldButton] {
+        (inChat ? BotModelWords.chatHoldButtons(hold) : BotModelWords.holdButtons(hold))
+            .filter { $0.act != .model || pickModel != nil || hold.botId != nil && PricePauseStep.canChange }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -486,7 +496,7 @@ struct ModelHoldCard: View {
                 link("Back") { showing = false }
             } else {
                 head(BotModelWords.holdSymbol(hold), hold.title ?? "This job is waiting", hold.body ?? "", spinning: hold.state == "going")
-                ForEach(inChat ? BotModelWords.chatHoldButtons(hold) : BotModelWords.holdButtons(hold), id: \.self) { button in
+                ForEach(buttons, id: \.self) { button in
                     if button.quiet { link(button.title) { press(button.act) } } else {
                         wide(button.title, gold: button.gold, busy: button.act == .fix && fixing ) { press(button.act) }
                     }
@@ -502,6 +512,14 @@ struct ModelHoldCard: View {
         .animation(Motion.snappy, value: showing)
         .animation(Motion.snappy, value: hold)
         .sheet(isPresented: $connecting, onDismiss: { act("retry", [:]) }) { ConnectModel() }
+        .pricePause($step, changed: changed)
+        .task(id: hold.id) {
+            while hold.jobID == nil {
+                try? await Task.sleep(for: .seconds(20))
+                if Task.isCancelled { return }
+                changed()
+            }
+        }
         #if DEBUG
         .task { if ChatsStandIn.opens("hold-other") { press(.another) } }
         #endif
@@ -549,6 +567,8 @@ struct ModelHoldCard: View {
         case .kairos: act("ask-kairos", [:])
         case .connect: connecting = true
         case .back: showing = false
+        case .price: step = .price(hold.price, sentence: hold.title ?? "")
+        case .model: if let pickModel { pickModel() } else if let bot = hold.botId { step = .model(bot) }
         case .another:
             showing = true
             guard others == nil, let bot = hold.botId else { return }
@@ -699,7 +719,7 @@ struct InboxHoldCard: View {
     var body: some View {
         if !gone {
             VStack(alignment: .leading, spacing: 8) {
-                ModelHoldCard(hold: now ?? hold, busy: busy, botName: botName, act: act)
+                ModelHoldCard(hold: now ?? hold, busy: busy, botName: botName, changed: changed, act: act)
                 if let problem { Text(problem).font(KFont.ui(14, relativeTo: .footnote)).foregroundStyle(Palette.danger).padding(.horizontal, 4) }
             }
             .onChange(of: hold) { now = nil }

@@ -662,6 +662,10 @@ final class LiveBackend: ChatBackend {
         try await desk { client in try await client.botChatState(threadID).modelChoice }
     }
 
+    func botHold(threadID: String) async throws -> BotModelHoldDTO? {
+        try await desk { client in try await client.botChatState(threadID).modelHold?.value }
+    }
+
     private func botSettings(_ state: BotChatStateDTO, threadID: String) -> ChatSettings {
         let model = state.model
         var settings = ChatSettings()
@@ -865,7 +869,7 @@ final class LiveBackend: ChatBackend {
                 queuePaused: state.queue?.paused ?? false,
                 requests: (cards?.cards ?? []).filter { $0.waiting ?? ($0.status == "pending") }.compactMap(TranscriptParsing.request(card:)),
                 modelLine: state.model?.label, lastID: page.lastId,
-                choice: state.modelChoice, hold: state.modelHold, branchRevision: state.branchRevision ?? 0)
+                choice: state.modelChoice, hold: state.modelHold?.value, branchRevision: state.branchRevision ?? 0)
         }
     }
 
@@ -894,7 +898,7 @@ final class LiveBackend: ChatBackend {
             do {
                 let result = try await client.botChatSend(threadID, sendId: sendID, text: text, expectedLeafId: leafID, attachmentIds: ids)
                 return BotSendOutcome(queued: result.queued ?? false, turnID: result.turnId, leafID: result.activeLeafId)
-            } catch APIError.server(let status, _) where status == 409 {
+            } catch APIError.server(let status, let detail) where status == 409 && !PricePause.says(detail) {
                 // The conversation moved on since it was read (a reply landed, a version changed): send against where it is now.
                 let state = try await client.botChatState(threadID)
                 let result = try await client.botChatSend(threadID, sendId: UUID().uuidString, text: text, expectedLeafId: state.activeLeafId, attachmentIds: ids)

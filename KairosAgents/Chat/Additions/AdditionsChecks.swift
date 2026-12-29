@@ -332,7 +332,7 @@ nonisolated enum AdditionsDecodeChecks {
             let old = try read(BotRoutineDTO.self, #"{"id":"r","bot_id":"p"}"#)
             try same(old.models == nil && old.modelHold == nil, true)
             let row = try read(BotInboxRowDTO.self, #"{"id":"item:1","kind":"model-hold","actions":[],"bucket":"needs-you","model_hold":{"id":"h","bot_id":"p","state":"waiting","reason":"none"}}"#)
-            try same(row.modelHold?.reason, "none")
+            try same(row.modelHold?.value?.reason, "none")
             try same(BotsInboxWire.noticeLook(row.kind).needsYou, true)
             return "a routine's model, and the Inbox row"
         },

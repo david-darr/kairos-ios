@@ -819,7 +819,7 @@ struct InboxRowCard: View {
 
     var body: some View {
         if row.skill != nil { BotSkillAskCard(row: row) }
-        else if row.kind == "model-hold", let hold = row.modelHold { InboxHoldCard(hold: hold, botName: botName) }
+        else if row.kind == "model-hold", let hold = row.modelHold?.value { InboxHoldCard(hold: hold, botName: botName) }
         else { card }
     }
 

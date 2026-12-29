@@ -794,6 +794,8 @@ final class SampleBackend: ChatBackend {
 
     func botChoice(threadID: String) async throws -> BotModelChoiceDTO? { ChatsStandIn.shared.choice(bot: botID(ofThread: threadID)) }
 
+    func botHold(threadID: String) async throws -> BotModelHoldDTO? { ChatsStandIn.shared.holdNow(bot: botID(ofThread: threadID)) }
+
     func saveBotModel(threadID: String, settings: ChatSettings) async throws -> ChatSettings {
         let was = try await botModel(threadID: threadID)
         if was.modelID != settings.modelID || was.versionID != settings.versionID {

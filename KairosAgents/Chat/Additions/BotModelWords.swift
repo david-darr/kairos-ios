@@ -79,20 +79,29 @@ nonisolated struct BotModelHoldDTO: Decodable, Identifiable, Hashable, Sendable 
         var model: String?
         var why: String?
     }
-    var id: String
+    /// nil: no job waits, the chat only cannot start (`reason` "price").
+    var jobID: String?
     var kind: String?
     var botId: String?
     var botName: String?
     var sessionId: String?
     var taskId: String?
-    /// waiting, going, failed.
+    /// waiting, going, failed, paused.
     var state: String?
-    /// none, limit, lost.
+    /// none, limit, lost, spend, busy, off, price.
     var reason: String?
     var until: Double?
     var title: String?
     var body: String?
     var fix: [Fix]?
+    /// With `reason` "price": the model that has none.
+    var price: BotPriceDTO?
+
+    var id: String { jobID ?? "paused|\(botId ?? "")|\(sessionId ?? "")" }
+
+    private enum CodingKeys: String, CodingKey {
+        case jobID = "id", kind, botId, botName, sessionId, taskId, state, reason, until, title, body, fix, price
+    }
 }
 
 /// What a bot's conversation says about its model (`model_choice` of its state).
@@ -209,17 +218,20 @@ nonisolated enum BotModelWords {
 
     // MARK: A job that waits
 
-    nonisolated enum HoldAct: Hashable, Sendable { case retry, another, connect, cancel, fix, back, kairos }
+    nonisolated enum HoldAct: Hashable, Sendable { case retry, another, connect, cancel, fix, back, kairos, price, model }
     nonisolated struct HoldButton: Hashable, Sendable { var act: HoldAct; var title: String; var gold = false; var quiet = false }
 
     static func holdSymbol(_ hold: BotModelHoldDTO) -> String {
         if hold.state == "failed" || hold.reason == "off" { return "exclamationmark.circle" }
+        if hold.reason == "price" { return "pause.circle" }
         return ["limit", "spend", "busy"].contains(hold.reason) ? "clock" : "powerplug"
     }
 
     /// In a chat the bot answers in, Kairos can take the message, and it can always be given up.
     static func chatHoldButtons(_ hold: BotModelHoldDTO) -> [HoldButton] {
         guard hold.state != "going" else { return [] }
+        // Nothing waits: there is no job to give up or to hand to Kairos.
+        guard hold.jobID != nil else { return holdButtons(hold) }
         let nothingToFix = hold.state != "failed" && ["spend", "busy", "off"].contains(hold.reason)
         return (nothingToFix ? [] : holdButtons(hold).filter { $0.act != .cancel })
             + [HoldButton(act: .kairos, title: "Ask Kairos"), HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
@@ -232,6 +244,11 @@ nonisolated enum BotModelWords {
         switch hold.reason {
         case "none": return [HoldButton(act: .connect, title: "Connect a model", gold: true)]
         case "limit": return [another, HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
+        // Two ways on. A sign-in that names no model can have no price.
+        case "price":
+            return (hold.price?.takesPrice == true ? [HoldButton(act: .price, title: "Add price", gold: true)] : [])
+                + [HoldButton(act: .model, title: "Change model")]
+                + (hold.jobID == nil ? [] : [HoldButton(act: .cancel, title: "Cancel the job", quiet: true)])
         // The bot's own limit, its other work, or it is off: no model changes that, so the desktop offers none either.
         case "spend", "busy", "off": return [HoldButton(act: .cancel, title: "Cancel the job", quiet: true)]
         default:

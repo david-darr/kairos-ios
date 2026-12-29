@@ -16,6 +16,9 @@ nonisolated struct Bot: Identifiable, Hashable, Sendable {
     var model = "Claude Sonnet"
     var approval = "Ask before acting"
     var voice = "Iris"
+    /// What it says while idle in place of "Ready" ("Paused: price unknown").
+    var statusNote: String? = nil
+    var paused: BotPausedDTO? = nil
 }
 
 nonisolated enum ConversationKind: Hashable, Sendable {

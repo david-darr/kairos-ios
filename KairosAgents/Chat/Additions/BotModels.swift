@@ -115,7 +115,7 @@ enum BotReconnect {
 
 /// The holds of jobs that are not in a conversation (routines), for the Inbox and a routine's page.
 enum BotHolds {
-    static func path(_ hold: BotModelHoldDTO, _ tail: String) -> String { "/api/bot-model-holds/\(ChatsWire.part(hold.id))/\(tail)" }
+    static func path(_ hold: BotModelHoldDTO, _ tail: String) -> String { "/api/bot-model-holds/\(ChatsWire.part(hold.jobID ?? ""))/\(tail)" }
 
     nonisolated struct Answer: Decodable, Sendable { var hold: BotModelHoldDTO?; var cancelled: Bool? }
     nonisolated struct All: Decodable, Sendable { var holds: [BotModelHoldDTO]? }
