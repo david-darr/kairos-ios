@@ -649,6 +649,7 @@ final class CallSession {
     /// (agent_calls.py: schedule_summary), so the record is asked until it is there, as the desktop's own page does.
     private static func followSummary(_ id: String, client: APIClient) {
         Task {
+            var shown = false
             for look in 0..<60 {
                 // A short call's summary is there quickly, a long one's takes a slow desktop minutes.
                 try? await Task.sleep(for: .seconds(look < 5 ? 1 : look < 30 ? 3 : 6))
@@ -656,6 +657,10 @@ final class CallSession {
                 if record.summaryState == "saved" || record.summaryState == "failed" {
                     if let parent = record.parentId { ChatStore.shared.callSummarySaved(in: parent) }
                     return
+                }
+                if record.linesSaved == true, !shown, let parent = record.parentId {
+                    shown = true
+                    ChatStore.shared.callSummarySaved(in: parent)
                 }
             }
         }
@@ -1205,6 +1210,18 @@ final class CallSession {
                 say(reply)
             }
             return
+        }
+        // Stopped in the middle of a sentence: the person is thinking. What they say next joins it; if nothing comes, it goes as it is.
+        if let last = texts.last, batchSpoken, !batchTyped, let spoken = nextTimes?.spoken, Backchannel.leavesOpen(last) {
+            let left = Backchannel.openWait - Date().timeIntervalSince(spoken)
+            if left > 0 {
+                let mine = epoch
+                chore {
+                    try? await Task.sleep(for: .seconds(left))
+                    if self.current(mine) { self.scheduleFlush() }
+                }
+                return
+            }
         }
         let text = Self.clip(texts.joined(separator: " "), turnLimit)
         let work = text.isEmpty && !workUpdates.isEmpty ? workUpdates.removeFirst() : nil

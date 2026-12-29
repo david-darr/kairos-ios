@@ -91,6 +91,8 @@ nonisolated struct CallRecordDTO: Decodable, Hashable, Sendable {
     var agentId: String?
     var ended: Bool?
     var summaryState: String?
+    /// A bot's or Kip's call: what was said stands in the chat already; the summary follows.
+    @Lenient var linesSaved: Bool?
     var liveError: String?
     var jobs: [CallJobDTO]?
     /// The model that talks on this call, `{name, reason}`; null while it is not known. Read loosely: a line of its own is
@@ -692,17 +694,26 @@ nonisolated enum Backchannel {
                                               "uh", "um", "ah", "aha", "oh", "ooh", "huh"]
     private static let acks: Set<String> = ["yeah", "yep", "yup", "yes", "right", "okay", "ok", "sure", "alright", "gotcha", "cool",
                                             "nice", "interesting", "wow", "exactly", "true", "absolutely", "really", "indeed",
-                                            "totally", "definitely", "correct", "great", "good", "fine", "kay"]
-    private static let phrases = ["uh huh", "mm hm", "mm hmm", "got it", "i see", "go on", "makes sense", "fair enough", "i get it", "sounds good"]
+                                            "totally", "definitely", "correct", "great", "good", "fine", "kay", "continue"]
+    private static let phrases = ["uh huh", "mm hm", "mm hmm", "got it", "i see", "go on", "makes sense", "fair enough", "i get it", "sounds good",
+                                  "keep going", "carry on"]
     private static let takesTheFloor: Set<String> = ["no", "nope", "wait", "stop", "hold", "actually", "but", "however", "sorry", "pause",
                                                      "what", "why", "how", "when", "where", "who", "can", "could", "would", "please",
                                                      "don't", "dont", "not", "never"]
     private static let nodUnits = Set(phrases.map { $0.replacingOccurrences(of: " ", with: "-") })
     private static let noiseUnits = Set(phrases.prefix(3).map { $0.replacingOccurrences(of: " ", with: "-") })
 
+    /// Typed quotes and dashes as the plain ones the lists are written with.
+    private static func plain(_ text: String) -> String {
+        String(text.map { "\u{2018}\u{2019}".contains($0) ? "'" : "\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}".contains($0) ? "-" : $0 })
+    }
+
+    /// A letter outside a to z (accents, other scripts): the lists are English, so what is said is no nod.
+    private static func otherLanguage(_ text: String) -> Bool { text.contains { !$0.isASCII && $0.isLetter } }
+
     private static func words(_ text: String) -> [String] {
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789'- ")
-        var cleaned = String(text.lowercased().map { allowed.contains($0) ? $0 : " " })
+        var cleaned = String(plain(text).lowercased().map { allowed.contains($0) ? $0 : " " })
         cleaned = " " + cleaned.split(whereSeparator: { $0 == " " }).joined(separator: " ") + " "
         for phrase in phrases {
             cleaned = cleaned.replacingOccurrences(of: " " + phrase + " ", with: " " + phrase.replacingOccurrences(of: " ", with: "-") + " ")
@@ -712,6 +723,7 @@ nonisolated enum Backchannel {
 
     /// True when `text` is only listener noises. `asked`: the bot's last spoken sentence was a question.
     static func isBackchannel(_ text: String, asked: Bool) -> Bool {
+        if otherLanguage(text) { return false }
         let list = words(text)
         guard !list.isEmpty, list.count <= 5 else { return false }
         if list.contains(where: { takesTheFloor.contains($0) }) { return false }
@@ -737,26 +749,61 @@ nonisolated enum Backchannel {
 
     private static let noiseTexts: Set<String> = ["you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye"]
 
+    /// Letters, marks and numbers of any script are words.
     private static func spokenWords(_ text: String) -> [String] {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789' ")
-        return String(text.lowercased().map { allowed.contains($0) ? $0 : " " }).split(separator: " ")
+        String(plain(text).lowercased().map { $0.isLetter || $0.isNumber || $0 == "'" ? $0 : " " }).split(separator: " ")
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty }
+    }
+
+    /// A scrap of the bot's own voice is written down wrong ("the garden" as "the garbage"): most of its letters still follow each
+    /// other in what was being said.
+    private static func soundsLike(_ heard: [Character], _ own: [String]) -> Bool {
+        guard heard.count >= 4 else { return false }
+        return own.indices.contains { at in
+            let said = Array(own[at..<min(own.count, at + 6)].joined().prefix(heard.count + 1))
+            guard said.count >= heard.count - 1 else { return false }
+            var row = Array(0...said.count)
+            for (i, letter) in heard.enumerated() {
+                var next = [i + 1]
+                for (j, other) in said.enumerated() { next.append(min(next[j] + 1, row[j + 1] + 1, row[j] + (letter == other ? 0 : 1))) }
+                row = next
+            }
+            return Double(row.suffix(3).min() ?? heard.count) <= Double(heard.count) * 0.4
+        }
     }
 
     static func over(_ text: String, asked: Bool, spoken: [String], names: [String]) -> Over {
         let plain = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*"#, with: " ", options: .regularExpression)
-        // A script without these letters is still words: nothing here can judge it, so it counts.
-        guard plain.contains(where: \.isLetter) || plain.contains(where: \.isNumber) else { return .noise }
         let list = spokenWords(plain)
-        guard !list.isEmpty else { return .turn }
+        guard !list.isEmpty else { return .noise }
+        // The bot's own words, one after the other as it said them: its voice heard back, even with "no" or a name in them. A
+        // single word is never judged by this: "no" may well be the person's.
+        let own = spoken.suffix(2).flatMap(spokenWords)
+        if list.count > 1, own.count >= list.count, (0...(own.count - list.count)).contains(where: { Array(own[$0..<($0 + list.count)]) == list }) { return .echo }
         let named = Set(names.flatMap(spokenWords))
         if list.contains(where: { takesTheFloor.contains($0) || named.contains($0) }) { return .turn }
         if isBackchannel(plain, asked: asked) { return .nod }
         if noiseTexts.contains(list.joined(separator: " ")) { return .noise }
         // Nearly every word was in the last two sentences the bot was saying.
-        let said = Set(spoken.suffix(2).flatMap(spokenWords))
+        let said = Set(own)
         if !said.isEmpty, list.filter(said.contains).count >= max(1, Int((Double(list.count) * 0.8).rounded(.up))) { return .echo }
+        if list.count <= 4, soundsLike(Array(list.joined()), own) { return .echo }
         return .turn
+    }
+
+    private static let openEnds: Set<String> = ["and", "or", "but", "because", "the", "a", "an", "to", "of", "for", "with", "from", "my", "your", "our", "his",
+                                                "their", "if", "than", "about", "into", "by", "at", "um", "uh", "er", "erm", "like", "then", "i'm", "i"]
+    /// How long the person may be quiet after words that stop in the middle of a sentence.
+    static let openWait = 2.2
+
+    /// Did the words stop in the middle of a sentence ("... a table for")? Then the person is thinking, and the turn waits for the
+    /// rest (the desktop's turnEndpoint.js). A question mark ends it: "what is this for?".
+    static func leavesOpen(_ text: String) -> Bool {
+        let said = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        guard !said.isEmpty, said.range(of: #"[?!]["')\]]*$"#, options: .regularExpression) == nil else { return false }
+        if said.hasSuffix("...") || ",\u{2026}-\u{2013}\u{2014}".contains(said.last ?? " ") { return true }
+        let list = String(said.map { ("a"..."z").contains($0) || $0 == "'" ? $0 : " " }).split(separator: " ").map(String.init)
+        return list.count > 2 && openEnds.contains(list.last ?? "")
     }
 
     /// Did the last sentence the person heard end in a question?
@@ -1228,6 +1275,20 @@ nonisolated enum CallSamples {
         let cases: [(String, Bool, Bool)] = [
             ("Mm-hm.", false, true), ("yeah, got it", false, true), ("Yeah", true, false), ("mm", true, true),
             ("wait, no", false, false), ("yeah but what about Friday", false, false), ("okay okay okay okay okay okay", false, false),
+            // The desktop's own list (scripts/fixtures/backchannel-cases.json), so the two do not drift apart.
+            ("Continue.", false, true), ("yeah, keep going", false, true), ("Carry on.", true, false),
+            ("Continue with the second one.", false, false), ("mm-hm", false, true), ("Mm-hmm.", false, true), ("uh huh", false, true),
+            ("uh huh", true, true), ("hmm", true, true), ("Yeah.", false, true), ("yeah, yeah", false, true), ("yeah right", false, true),
+            ("Okay.", false, true), ("got it", false, true), ("I see", false, true), ("right", false, true), ("yeah", true, false),
+            ("okay", true, false), ("yes", true, false), ("no", false, false), ("wait", false, false), ("wait a second", false, false),
+            ("stop", false, false), ("yeah but what about tuesday", false, false), ("what did you say", false, false),
+            ("actually, can you make it shorter", false, false), ("it", false, false), ("go", false, false),
+            ("good fine cool nice sure", false, false), ("that sounds like a great idea, do it", false, false), ("", false, false),
+            ("Kip", false, false), ("Maya", false, false), ("yeah Kip", false, false), ("okay send it", false, false),
+            ("right, East Hall", false, false), ("ok go ahead", false, false), ("yeah the third one", false, false),
+            ("no no", false, false),
+            // The lists are English: words of another language are no nod, and nothing of them is lost.
+            ("да", false, false), ("yeah, нет", false, false), ("好的", false, false), ("oké", false, false), ("yeah \u{2014} right", false, true),
         ]
         for (text, asked, wanted) in cases where Backchannel.isBackchannel(text, asked: asked) != wanted {
             throw SampleMismatch("\"\(text)\" asked \(asked) should be \(wanted)")

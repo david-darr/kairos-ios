@@ -232,13 +232,23 @@ enum CallVoiceChecks {
             let cases: [(String, Bool, Backchannel.Over)] = [
                 ("Stop.", false, .turn), ("no", false, .turn), ("Kip?", false, .turn), ("What about Friday", false, .turn),
                 ("Mm-hm.", false, .nod), ("yeah, got it", false, .nod), ("Yeah", true, .turn), ("", false, .noise), ("[coughing]", false, .noise),
-                ("Thank you.", false, .noise), ("the van is ready", false, .echo), ("the van is red", false, .turn), ("да, хорошо", false, .turn),
+                ("Thank you.", false, .noise), ("the van is ready", false, .echo), ("is it red", false, .turn), ("да, хорошо", false, .turn),
+                ("好的", false, .turn), ("the ban is reddy", false, .echo), ("not that one", false, .turn),
             ]
             for (text, asked, wanted) in cases {
                 let found = Backchannel.over(text, asked: asked, spoken: saying, names: ["Kip", "Kairos"])
                 try expect(found == wanted, "\"\(text)\" is \(found), not \(wanted)")
             }
             return "\(cases.count) cases: only words for it stop the reply"
+        }),
+        ("hearing.an-unfinished-sentence", {
+            for text in ["Book a table for", "send it to my", "And then we, um", "First the tires,", "I was thinking…"] {
+                try expect(Backchannel.leavesOpen(text), "\"\(text)\" does not wait")
+            }
+            for text in ["What is this for?", "And", "By then", "Book a table.", "Send it to Maya", "", "Да, и"] {
+                try expect(!Backchannel.leavesOpen(text), "\"\(text)\" waits")
+            }
+            return "words that stop in the middle wait for the rest"
         }),
         ("hearing.goes-on-where-it-was", {
             var written = CallReply(), phrased = CallReply()
