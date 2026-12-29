@@ -2425,7 +2425,7 @@ extension ChatTapChecks {
 
     /// Kip's notes, Inbox, page and figure: what the desktop says, read as it is meant.
     @MainActor
-    func testKipChecks() { allPass("bots.kip-checks") }
+    func testKipChecks() { allPass("chat.kip-checks") }
     @MainActor
     func testAdditionsChecks() { allPass("chat.additions-checks") }
     @MainActor
