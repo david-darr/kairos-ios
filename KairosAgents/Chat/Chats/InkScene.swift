@@ -36,8 +36,12 @@ enum InkScene: String, CaseIterable, Identifiable {
     /// The strongest line stops at 70 percent of black or white, as on the desktop (homeScenes.js, INK_SOFTEN): words stay readable.
     nonisolated static let strongest = 0.7
 
+    /// The dark Night Watch file cuts its moon straight off 16 percent down, where the desktop's page has a bar over it. Here nothing
+    /// covers that place, so the moon comes up out of the dark instead.
+    static func rises(_ scene: InkScene, light: Bool) -> ClosedRange<Double>? { scene == .nightWatch && !light ? 0.155...0.255 : nil }
+
     /// Only the lines of a grey picture: its ground becomes clear.
-    nonisolated static func lines(_ url: URL, light: Bool) -> CGImage? {
+    nonisolated static func lines(_ url: URL, light: Bool, rises: ClosedRange<Double>? = nil) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let grey = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let width = grey.width, height = grey.height, count = width * height
         var values = [UInt8](repeating: light ? 255 : 0, count: count)
@@ -50,13 +54,18 @@ enum InkScene: String, CaseIterable, Identifiable {
         guard drawn else { return nil }
         // The last few steps beside the ground are the file's own noise, not lines.
         let strength = (0...255).map { value in UInt8((Double(max(0, (light ? 255 - value : value) - 3)) * 255 / 252 * strongest).rounded()) }
+        let lastRow = Int((rises?.upperBound ?? 0) * Double(height))
         var pixels = [UInt8](repeating: 0, count: count * 4)
         values.withUnsafeBufferPointer { from in
             pixels.withUnsafeMutableBufferPointer { to in
                 strength.withUnsafeBufferPointer { strength in
                     for at in 0..<count {
-                        let alpha = strength[Int(from[at])]
+                        var alpha = strength[Int(from[at])]
                         if alpha == 0 { continue }
+                        if let rises, at / width <= lastRow {
+                            let part = min(1, max(0, (Double(at / width) / Double(height) - rises.lowerBound) / (rises.upperBound - rises.lowerBound)))
+                            alpha = UInt8(Double(alpha) * part * part * (3 - 2 * part))
+                        }
                         // White lines carry their strength in the colour too (premultiplied); black ones only in the alpha.
                         if !light { to[at * 4] = alpha; to[at * 4 + 1] = alpha; to[at * 4 + 2] = alpha }
                         to[at * 4 + 3] = alpha
@@ -129,8 +138,8 @@ private struct InkDrawing: View {
         .ignoresSafeArea()
         .task(id: scene.rawValue + (light ? "-light" : "")) {
             guard let url = scene.file(light: light) else { picture = nil; return }
-            let light = light
-            let made = await Task.detached(priority: .userInitiated) { InkScene.lines(url, light: light) }.value
+            let light = light, rises = InkScene.rises(scene, light: light)
+            let made = await Task.detached(priority: .userInitiated) { InkScene.lines(url, light: light, rises: rises) }.value
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { picture = made }
         }
@@ -165,6 +174,16 @@ nonisolated enum InkSceneChecks {
                 try expect(data[3] == 0, "the calm part is not clear")
                 try expect((strengths.max() ?? 0) <= 179 && (strengths.max() ?? 0) > 60, "the strongest line is \(strengths.max() ?? 0) of 255")
             }
+            // The moon's first rows (16 percent down) are hardly there, and it is whole by the helmet.
+            guard let url = InkScene.nightWatch.file(light: false),
+                  let whole = InkScene.lines(url, light: false)?.dataProvider?.data as Data?,
+                  let risen = InkScene.lines(url, light: false, rises: InkScene.rises(.nightWatch, light: false))?.dataProvider?.data as Data? else { throw SampleMismatch("Night Watch") }
+            func moon(_ data: Data, _ down: Double) -> Int {
+                let row = Int(down * 1950) * 900
+                return stride(from: 250, to: 360, by: 5).reduce(0) { $0 + Int(data[(row + $1) * 4 + 3]) } / 22
+            }
+            try expect(moon(whole, 0.175) > 30 && moon(risen, 0.175) < moon(whole, 0.175) / 3, "the moon is cut off: \(moon(risen, 0.175)) of \(moon(whole, 0.175))")
+            try expect(moon(risen, 0.26) == moon(whole, 0.26), "the drawing itself is weaker")
             return "nine drawings, only their lines, none stronger than 70 percent"
         } },
         DecodeCheck("look.scene-choice") { try MainActor.assumeIsolated {
