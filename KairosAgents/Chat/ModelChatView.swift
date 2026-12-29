@@ -282,6 +282,7 @@ private struct ModelChatScreen: View {
             chat.screenChanged(open: false, visible: false)
             if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
         }
+        .background { NewChatDrawing(chat: chat) }
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
         .background {
             Apart {
@@ -835,6 +836,7 @@ private struct ModelChatScreen: View {
                 .font(KFont.display(34))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
+                .modifier(OnDrawing())
             if chat.id == nil && !store.projects.isEmpty {
                 NewChatProjectPicker(chat: chat, projects: store.projects)
             } else if let name = projectName {

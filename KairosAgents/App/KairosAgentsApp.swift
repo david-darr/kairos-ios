@@ -32,9 +32,8 @@ struct KairosAgentsApp: App {
 enum AppLook: String, CaseIterable, Identifiable {
     case night, light, black, system, ink, inkLight
 
-    /// Ink waits for David's word: it is offered once `inkOffered` is on, and to somebody who already has it.
-    static let inkOffered = false
-    static func offered(now: AppLook) -> [AppLook] { allCases.filter { !$0.isInk || inkOffered || now.isInk } }
+    /// Ink is offered once the desktop has it switched on (`ink_look`), and to somebody who already uses it.
+    static func offered(now: AppLook, ink: Bool = DeskFeatures.shared.has(.ink)) -> [AppLook] { allCases.filter { !$0.isInk || ink || now.isInk } }
 
     var id: String { rawValue }
 

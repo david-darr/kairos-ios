@@ -1,0 +1,177 @@
+import SwiftUI
+import ImageIO
+
+// The drawing behind a new chat's words in the Ink look (Designs/Colours, pictures 22 and 25): the desktop's own nine tall pictures, grey
+// on black or on white. Only the lines are kept, as one tone with a strength, so the calm part is the page's own ground. It is made once,
+// away from the main thread, stands still, and is let go when the chat begins.
+
+enum InkScene: String, CaseIterable, Identifiable {
+    case nightWatch = "night-watch", sanctuary, citadel, crossing, ascent
+
+    nonisolated var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .nightWatch: "Night Watch"
+        case .sanctuary: "Sanctuary"
+        case .citadel: "Citadel"
+        case .crossing: "Crossing"
+        case .ascent: "Ascent"
+        }
+    }
+
+    static let key = "inkScene"
+
+    /// Ascent has a light picture only.
+    static func offered(light: Bool) -> [InkScene] { allCases.filter { light || $0 != .ascent } }
+
+    /// What shows: the person's choice, and until there is one Night Watch in the dark and Sanctuary in the light, as on the desktop.
+    static func shown(_ choice: String?, light: Bool) -> InkScene {
+        if let one = choice.flatMap(InkScene.init(rawValue:)), offered(light: light).contains(one) { return one }
+        return light ? .sanctuary : .nightWatch
+    }
+
+    func file(light: Bool) -> URL? { Bundle.main.url(forResource: "scene-" + rawValue + (light ? "-light" : ""), withExtension: "webp") }
+
+    /// The strongest line stops at 70 percent of black or white, as on the desktop (homeScenes.js, INK_SOFTEN): words stay readable.
+    nonisolated static let strongest = 0.7
+
+    /// Only the lines of a grey picture: its ground becomes clear.
+    nonisolated static func lines(_ url: URL, light: Bool) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let grey = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let width = grey.width, height = grey.height, count = width * height
+        var values = [UInt8](repeating: light ? 255 : 0, count: count)
+        let drawn = values.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.draw(grey, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        // The last few steps beside the ground are the file's own noise, not lines.
+        let strength = (0...255).map { value in UInt8((Double(max(0, (light ? 255 - value : value) - 3)) * 255 / 252 * strongest).rounded()) }
+        var pixels = [UInt8](repeating: 0, count: count * 4)
+        values.withUnsafeBufferPointer { from in
+            pixels.withUnsafeMutableBufferPointer { to in
+                strength.withUnsafeBufferPointer { strength in
+                    for at in 0..<count {
+                        let alpha = strength[Int(from[at])]
+                        if alpha == 0 { continue }
+                        // White lines carry their strength in the colour too (premultiplied); black ones only in the alpha.
+                        if !light { to[at * 4] = alpha; to[at * 4 + 1] = alpha; to[at * 4 + 2] = alpha }
+                        to[at * 4 + 3] = alpha
+                    }
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil,
+                       shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    /// Whether drawings show at all: in the Ink look, on a phone, and once the desktop has them switched on.
+    static func shows(ink: Bool) -> Bool {
+        #if DEBUG
+        if ink, UserDefaults.standard.string(forKey: "kInkScene") != nil { return true }
+        #endif
+        return ink && !Device.isPad && DeskFeatures.shared.has(.inkScenes)
+    }
+
+    static var forced: String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "kInkScene")
+        #else
+        return nil
+        #endif
+    }
+}
+
+/// The drawing under a new chat. It reads the chat by itself, so the chat's own page is not drawn again for it.
+struct NewChatDrawing: View {
+    let chat: ModelChatState
+    @Environment(\.inkLook) private var ink
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage(InkScene.key) private var choice = ""
+
+    var body: some View {
+        ZStack {
+            if chat.id == nil, chat.showsEmptyState, InkScene.shows(ink: ink) {
+                InkDrawing(scene: InkScene.shown(InkScene.forced ?? choice, light: scheme == .light), light: scheme == .light)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.gentle, value: chat.showsEmptyState)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct InkDrawing: View {
+    let scene: InkScene
+    let light: Bool
+    @State private var picture: CGImage?
+
+    var body: some View {
+        GeometryReader { page in
+            if let picture {
+                let scale = max(page.size.width / CGFloat(picture.width), page.size.height / CGFloat(picture.height))
+                let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+                // On a page of another shape the helmet (27 percent down) keeps its place, and both sides are cut alike.
+                Image(decorative: picture, scale: 1)
+                    .resizable()
+                    .frame(width: size.width, height: size.height)
+                    .offset(x: (page.size.width - size.width) / 2, y: (page.size.height - size.height) * 0.27)
+                    .transition(.opacity)
+            }
+        }
+        .clipped()
+        .ignoresSafeArea()
+        .task(id: scene.rawValue + (light ? "-light" : "")) {
+            guard let url = scene.file(light: light) else { picture = nil; return }
+            let light = light
+            let made = await Task.detached(priority: .userInitiated) { InkScene.lines(url, light: light) }.value
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.gentle) { picture = made }
+        }
+    }
+}
+
+/// Words on the drawing stand on a soft patch, 90 percent of the ground, as on the desktop.
+struct OnDrawing: ViewModifier {
+    @Environment(\.inkLook) private var ink
+
+    func body(content: Content) -> some View {
+        content.background {
+            if InkScene.shows(ink: ink) { Palette.ground.opacity(0.9).padding(.horizontal, -10).padding(.vertical, -4).blur(radius: 12) }
+        }
+    }
+}
+
+nonisolated enum InkSceneChecks {
+    static let all: [DecodeCheck] = [
+        DecodeCheck("look.scenes") { try MainActor.assumeIsolated {
+            for light in [false, true] {
+                for scene in InkScene.offered(light: light) {
+                    guard let url = scene.file(light: light), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                          let has = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { throw CheckFailed("\(scene.title) is missing") }
+                    try expect(has[kCGImagePropertyPixelWidth] as? Int == 900 && has[kCGImagePropertyPixelHeight] as? Int == 1950, "\(scene.title) has another size")
+                }
+                guard let url = InkScene.shown(nil, light: light).file(light: light), let lines = InkScene.lines(url, light: light),
+                      let data = lines.dataProvider?.data as Data? else { throw CheckFailed("the lines could not be made") }
+                let strengths = stride(from: 3, to: data.count, by: 4 * 97).map { data[$0] }
+                try expect(data[3] == 0, "the calm part is not clear")
+                try expect((strengths.max() ?? 0) <= 179 && (strengths.max() ?? 0) > 60, "the strongest line is \(strengths.max() ?? 0) of 255")
+            }
+            return "nine drawings, only their lines, none stronger than 70 percent"
+        } },
+        DecodeCheck("look.scene-choice") { try MainActor.assumeIsolated {
+            try expect(InkScene.shown(nil, light: false) == .nightWatch && InkScene.shown("", light: true) == .sanctuary, "the first drawing is another")
+            try expect(InkScene.shown("ascent", light: true) == .ascent && InkScene.shown("ascent", light: false) == .nightWatch, "Ascent has no dark picture")
+            try expect(InkScene.shown("later", light: false) == .nightWatch, "an unknown choice")
+            try expect(!InkScene.shows(ink: false) && AppLook.offered(now: .night, ink: false) == [.night, .light, .black, .system], "Ink shows before the desktop has it")
+            try expect(AppLook.offered(now: .night, ink: true).contains(.ink) && AppLook.offered(now: .ink, ink: false).contains(.ink), "Ink is not offered")
+            return "Night Watch, Sanctuary, and the person's own choice"
+        } },
+    ]
+}

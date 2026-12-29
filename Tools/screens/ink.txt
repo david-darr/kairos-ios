@@ -20,3 +20,15 @@ inklight-call -kScreen call -kAppearance inkLight
 ink-inbox -kDebugView bots.inbox -kAppearance ink
 inklight-inbox -kDebugView bots.inbox -kAppearance inkLight
 inklight-newchat -kScreen newchat -kAppearance inkLight
+# The drawings behind a new chat (pictures 22 and 25), the choice, and the checks.
+scene-dark -kScreen newchat -kAppearance ink -kInkScene standard
+scene-light -kScreen newchat -kAppearance inkLight -kInkScene standard
+scene-citadel -kScreen newchat -kAppearance ink -kInkScene citadel
+scene-citadel-light -kScreen newchat -kAppearance inkLight -kInkScene citadel
+scene-crossing -kScreen newchat -kAppearance ink -kInkScene crossing
+scene-crossing-light -kScreen newchat -kAppearance inkLight -kInkScene crossing
+scene-sanctuary -kScreen newchat -kAppearance ink -kInkScene sanctuary
+scene-night-watch-light -kScreen newchat -kAppearance inkLight -kInkScene night-watch
+scene-ascent-light -kScreen newchat -kAppearance inkLight -kInkScene ascent
+scene-choice -kDebugView you.look -kAppearance ink -kInkScene citadel
+decoders -kDebugView chat.decoders
