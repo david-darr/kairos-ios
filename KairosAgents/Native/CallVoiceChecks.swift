@@ -271,6 +271,41 @@ enum CallVoiceChecks {
             try expect(times.line == "Last answer after 4.4 s: 0.7 pause, 0.5 your words, 2.9 thinking, 0.3 voice. Middle of 2: 4.4 s, slowest 4.4 s.", times.line ?? "nothing")
             return times.line ?? ""
         }),
+        ("work.in-words", {
+            func event(_ json: String) throws -> JSONValue? { try piece(json).job }
+            var work = CallWork()
+            try expect(!work.isRunning && CallWork.words(work.title, running: false) == "Thinking…", "no work, and it works")
+            work.started(try event(#"{"type":"job","job":{"task_id":"t1","title":"Order brake pads"}}"#))
+            try expect(work.title == "Order brake pads" && CallWork.words(work.title, running: true) == "Working · Order brake pads", work.title ?? "nothing")
+            // A record read just before the work began does not know it yet.
+            work.read([])
+            work.read([CallJobDTO(taskId: "t2", title: nil, status: "running")])
+            try expect(work.isRunning && work.title == nil && CallWork.words(work.title, running: true) == "Working…", "work without a name")
+            work.read([CallJobDTO(taskId: "t2", title: nil, status: "failed")])
+            try expect(work.title == "Order brake pads", "the older work was forgotten")
+            func shows(_ phase: CallSession.Phase, step: String? = nil, isYou: Bool = false) -> CallBState {
+                CallBState.derive(phase: phase, muted: false, live: true, captions: true, caption: "Until six.", captionIsYou: isYou, chatActivity: step, work: work)
+            }
+            try expect(shows(.thinking).working == "Order brake pads" && shows(.thinking, step: "Reading plan.md").working == "Reading plan.md", "the chat's call")
+            try expect(shows(.listening).working == "Order brake pads" && shows(.listening).orb == .listening, "it hides that it listens, or its work")
+            try expect(shows(.listening, isYou: true).caption == "Until six." && shows(.speaking).caption == "Until six.", "the work covers words being said")
+            let kip = KipCall.words(.listens, clock: "0:09", caption: "On it.", isYou: false, work: work)
+            try expect(kip.line == "Working · 0:09" && kip.words == "Order brake pads" && kip.mood == .listening, "\(kip)")
+            try expect(KipCall.words(.works, clock: "0:09", caption: nil, isYou: false).line == "Thinking · 0:09", "Kip thinks")
+            work.finished("t1")
+            try expect(!work.isRunning && shows(.thinking).word == "THINKING" && shows(.thinking).caption == "Until six.", "finished work stays")
+            return "the step or the work's name, until it is done"
+        }),
+        ("work.told-once", {
+            func message(_ json: String) throws -> ChatMessageDTO { try KJSON.decode(ChatMessageDTO.self, from: Data(json.utf8)) }
+            let answer = try message(#"{"role":"assistant","content":"The pads are ordered.","ts":1766480000}"#)
+            let aloud = try message(#"{"role":"assistant","content":"Done: the pads are ordered.","ts":1766480002,"call_line":true,"work_result":true}"#)
+            let failed = try message(#"{"role":"assistant","content":"That did not work.","ts":1766480004,"call_line":true}"#)
+            let listed = TranscriptParsing.entries([answer, aloud, failed], modelName: "")
+            try expect(listed.map(\.text) == ["The pads are ordered.", "That did not work."] && listed.map(\.index) == [0, 2], "\(listed.map(\.text))")
+            try expect(TranscriptParsing.callLine(aloud, call: "c1") == nil && TranscriptParsing.callLine(failed, call: "c1") != nil, "the live line")
+            return "finished work stands as its own answer; work that failed keeps its line"
+        }),
         ("small-view.places", {
             try expect(CallSpot.of(.topPill, chosen: "") == .top && CallSpot.of(.capsule, chosen: "") == .bottom, "it does not start where it was")
             try expect(CallSpot.of(.topPill, chosen: "bottom") == .bottom && CallSpot.of(.capsule, chosen: "top") == .top, "it does not stay where it was put")

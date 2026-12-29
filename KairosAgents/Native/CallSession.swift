@@ -45,6 +45,8 @@ final class CallSession {
     private(set) var modelWords: String?
     /// The microphone's level while listening, the bot's voice while it speaks. 0 to 1.
     private(set) var level: Double = 0
+    /// What the call has started and is not done with.
+    private(set) var work = CallWork()
     /// When the call was really open (the microphone listening). The call screen's timer starts here.
     private(set) var openedAt: Date?
     /// The call this voice belongs to.
@@ -625,6 +627,7 @@ final class CallSession {
         recordID = nil
         caption = nil; captionIsYou = false; speaking = nil; roomVoices = [:]
         audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; workUpdates = []; announced = []; deferredReply = nil
+        work = CallWork()
         speechActive = false; transcribing = false; dispatching = false; voiceBusy = false; flushQueued = false
         endWhenQuiet = false; openingRunning = false; turnFailures = 0; revision += 1
         failureStreak = 0; errorLine = nil; replyPending = false
@@ -687,6 +690,9 @@ final class CallSession {
                     endedByDesktop()
                     return
                 }
+                var known = self.work
+                known.read(record.jobs ?? [])
+                if self.work != known { self.work = known }
                 for job in record.jobs ?? [] where !["ready", "running"].contains(job.status ?? "") {
                     announceWork(job.taskId)
                 }
@@ -753,6 +759,7 @@ final class CallSession {
     }
 
     private func announceWork(_ taskID: String) {
+        if work.isRunning { work.finished(taskID) }
         guard active, !announced.contains(taskID), announced.count < 50 else { return }
         announced.insert(taskID)
         workUpdates.append(taskID)
@@ -1263,6 +1270,8 @@ final class CallSession {
                         speaking = bot
                         voice = roomVoices[id] ?? voice
                     }
+                case "job":
+                    self.work.started(event.job)
                 case "notice":
                     if let message = event.message, !message.isEmpty { line = message }
                 default:

@@ -53,6 +53,8 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var failureHadTools: Bool?
     var backgroundFollowup: JSONValue?
     var callSummaryId: String?
+    /// A line said in a call that only says aloud what the chat's own answer shows. It is not listed in the chat.
+    @Lenient var workResult: Bool?
     var displayOnly: Bool?
     var kind: String?
     var botCreated: JSONValue?

@@ -118,6 +118,7 @@ struct CallView: View {
             bot: shown, face: live ? voice.speaking : nil, hint: live ? room?.hint : nil, state: state, muted: calls.muted, speaker: calls.speaker,
             level: live && !calls.muted ? voice.level : nil,
             orb: orb, caption: live && captions ? voice.caption : nil, captionIsYou: voice.captionIsYou,
+            work: live ? voice.work : CallWork(),
             type: typeIn,
             approver: voice.approver,
             answer: { request, choice, failed in CallSession.answer(request, choice, session: calls.session, failed: failed) },
@@ -175,6 +176,8 @@ struct CallScreen: View {
     /// The words being said, when private captions are on.
     var caption: String? = nil
     var captionIsYou = false
+    /// What the call has started and is not done with.
+    var work = CallWork()
     /// Sends typed words into the call. nil hides the box: there is no live voice to send them to.
     var type: ((String) async -> Bool)? = nil
     /// An approval waiting in the bot's conversation, answered here with its buttons or by voice.
@@ -253,7 +256,7 @@ struct CallScreen: View {
         if failed { return "CALL FAILED" }
         if muted, state.openedAt != nil { return CallOrbState.muted.word }
         switch state.stage {
-        case .live: return state.status == nil ? "ON A CALL" : orb.word
+        case .live: return state.status == nil ? "ON A CALL" : orb == .working && !work.isRunning ? "THINKING" : orb.word
         case .onHold: return "ON HOLD"
         default: return state.headline.replacingOccurrences(of: "…", with: "").uppercased()
         }
@@ -263,6 +266,8 @@ struct CallScreen: View {
     private var line: (text: String, quiet: Bool)? {
         if let line = state.line { return (line, false) }
         if muted, state.openedAt != nil { return ("\(bot.name) can’t hear you. Type, or unmute.", true) }
+        // While it works and is not speaking, the last thing it said makes room for the work's name.
+        if work.isRunning, orb != .speaking, caption == nil || !captionIsYou { return (CallWork.words(work.title, running: true), true) }
         return caption.map { ($0, captionIsYou) } ?? hint.map { ($0, true) }
     }
 
@@ -393,85 +398,5 @@ struct CallScreen: View {
     static func timer(_ now: Date, since start: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(start)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-}
-
-/// The minimized call: a glass pill at the top with the bot's face, the timer, mute and hang up.
-struct CallPill: View {
-    let session: CallCenter.Session
-    let open: () -> Void
-    private var calls = CallCenter.shared
-    private var voice = CallSession.shared
-
-    init(session: CallCenter.Session, open: @escaping () -> Void) {
-        self.session = session
-        self.open = open
-    }
-
-    /// The same clock as the call screen: a real call counts from when its voice opened.
-    private var openedAt: Date? {
-        if voice.isLive(session.uuid) { return voice.openedAt }
-        return CallAudioBridge.hasVoice() ? nil : session.connectedAt
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: open) {
-                HStack(spacing: 10) {
-                    BotFace(bot: session.bot, size: 30)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(session.bot.name).font(KFont.ui(15, .semibold)).foregroundStyle(Palette.ink)
-                        Group {
-                            if let openedAt {
-                                Text(openedAt, style: .timer)
-                            } else {
-                                Text(voice.isLive(session.uuid) ? "Connecting" : "Calling…")
-                            }
-                        }
-                        .font(KFont.ui(12.5).monospacedDigit())
-                        .foregroundStyle(Palette.success)
-                    }
-                    LevelBars(color: Palette.success, active: !calls.muted).scaleEffect(0.8)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Back to the call with \(session.bot.name)")
-
-            Button {
-                Haptics.tap()
-                calls.toggleMute()
-            } label: {
-                Image(systemName: calls.muted ? "mic.slash.fill" : "mic.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(calls.muted ? Palette.night : Palette.ink)
-                    .frame(width: 36, height: 36)
-                    .background(calls.muted ? Palette.cream : Palette.ink.opacity(0.12), in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle(scale: 0.9))
-            .accessibilityLabel(calls.muted ? "Unmute" : "Mute")
-
-            Button {
-                Haptics.thud()
-                calls.endCall()
-            } label: {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Palette.hangUp, in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle(scale: 0.9))
-            .accessibilityLabel("End call")
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 2)
-        .frame(height: 50)
-        .kGlass(Capsule(), interactive: true)
     }
 }

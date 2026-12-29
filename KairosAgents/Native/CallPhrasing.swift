@@ -210,3 +210,41 @@ nonisolated struct CallTimes: Equatable, Sendable {
         return answers.count < 2 ? now : now + " Middle of \(answers.count): \(say(middle)) s, slowest \(say(slowest)) s."
     }
 }
+
+/// The work a call has started, by name, from the moment it starts until it is done.
+nonisolated struct CallWork: Equatable, Sendable {
+    private var titles: [String: String] = [:]
+    private var order: [String] = []
+
+    /// The call's own answer says it started, before the call's record is read again.
+    mutating func started(_ job: JSONValue?) {
+        guard let id = (job?["task_id"] ?? job?["taskId"])?.string else { return }
+        keep(id, job?["title"]?.string)
+    }
+
+    mutating func read(_ jobs: [CallJobDTO]) {
+        for job in jobs {
+            if ["ready", "running", "backlog"].contains(job.status ?? "") { keep(job.taskId, job.title) } else { finished(job.taskId) }
+        }
+    }
+
+    mutating func finished(_ id: String) {
+        titles[id] = nil
+        order.removeAll { $0 == id }
+    }
+
+    private mutating func keep(_ id: String, _ title: String?) {
+        if titles[id] == nil { order.append(id) }
+        titles[id] = title ?? ""
+    }
+
+    var isRunning: Bool { !order.isEmpty }
+    /// The newest one's name. nil: nothing runs, or it has none.
+    var title: String? { order.last.flatMap { titles[$0] }.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// "Working · Order brake pads", or "Thinking…" while only the answer is on its way. For the one-line views.
+    static func words(_ doing: String?, running: Bool) -> String {
+        if let doing, !doing.isEmpty { return "Working · " + doing }
+        return running ? "Working…" : "Thinking…"
+    }
+}

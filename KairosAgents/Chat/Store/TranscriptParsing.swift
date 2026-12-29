@@ -177,6 +177,7 @@ nonisolated enum TranscriptParsing {
     static func entries(_ messages: [ChatMessageDTO], modelName: String) -> [TranscriptEntry] {
         var result: [TranscriptEntry] = []
         for (index, message) in messages.enumerated() {
+            if message.workResult == true { continue }
             let time = message.ts.map { Date(timeIntervalSince1970: $0) }
             let content = message.content ?? ""
             if message.role == "user" {

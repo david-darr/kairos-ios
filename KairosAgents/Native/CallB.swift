@@ -332,16 +332,18 @@ struct CallBState: Equatable {
     var working: String?
 
     static func derive(phase: CallSession.Phase, muted: Bool, live: Bool, captions: Bool, caption: String?,
-                       captionIsYou: Bool, chatActivity: String?) -> CallBState {
+                       captionIsYou: Bool, chatActivity: String?, work: CallWork = CallWork()) -> CallBState {
         if muted { return CallBState(orb: .muted, word: CallOrbState.muted.word, caption: "Kairos can’t hear you. Type, or unmute.") }
         let shown = captions ? caption : nil
+        // The step running now, else the work by its name.
+        let doing = chatActivity ?? (work.isRunning ? work.title ?? "Working" : nil)
         switch phase {
         case .speaking, .opening:
             return CallBState(orb: .speaking, word: CallOrbState.speaking.word, caption: shown, captionIsYou: captionIsYou && shown != nil)
         case .thinking:
             // What the person said stays in view until the chat has something to tell.
-            return CallBState(orb: .working, word: CallOrbState.working.word, caption: chatActivity == nil ? shown : nil,
-                              captionIsYou: captionIsYou && shown != nil, working: chatActivity)
+            return CallBState(orb: .working, word: doing == nil ? "THINKING" : CallOrbState.working.word, caption: doing == nil ? shown : nil,
+                              captionIsYou: captionIsYou && shown != nil, working: doing)
         case .connecting, .idle:
             return CallBState(orb: .listening, word: live ? "CONNECTING" : "CALLING", caption: nil)
         case .paused:
@@ -349,7 +351,10 @@ struct CallBState: Equatable {
         case .ending:
             return CallBState(orb: .listening, word: "ENDING", caption: nil)
         case .listening:
-            return CallBState(orb: .listening, word: CallOrbState.listening.word, caption: shown, captionIsYou: captionIsYou && shown != nil)
+            // It listens while it works; the last thing it said makes room for what it does.
+            let yours = captionIsYou && shown != nil
+            return CallBState(orb: .listening, word: CallOrbState.listening.word, caption: work.isRunning && !yours ? nil : shown,
+                              captionIsYou: yours, working: work.isRunning && !yours ? doing : nil)
         }
     }
 }
@@ -385,7 +390,7 @@ struct CallBView: View {
 
     private var state: CallBState {
         CallBState.derive(phase: live ? voice.phase : .connecting, muted: calls.muted, live: live, captions: captions,
-                          caption: voice.caption, captionIsYou: voice.captionIsYou, chatActivity: chat?.activity)
+                          caption: voice.caption, captionIsYou: voice.captionIsYou, chatActivity: chat?.callActivity, work: voice.work)
     }
 
     var body: some View {
@@ -620,34 +625,60 @@ struct CallBBar: View {
     }
 }
 
-/// The minimised Chats call everywhere else in the app (CallB-min-home): a capsule above the tab bar with the face,
-/// the chat's name, the state and time, Mute and End. Tapping it opens the call again.
-struct CallBCapsule: View {
+/// The minimised call everywhere else in the app (CallB-min-home), the same for a chat, a bot, Kip and a room: a capsule with
+/// the face, the name, what the call does and its time, Mute and End. Tapping it opens the call again. Only the face
+/// differs: a chat has the light.
+struct CallPill: View {
     let session: CallCenter.Session
+    let open: () -> Void
     private var calls = CallCenter.shared
     private var voice = CallSession.shared
 
-    init(session: CallCenter.Session) { self.session = session }
+    init(session: CallCenter.Session, open: @escaping () -> Void) {
+        self.session = session
+        self.open = open
+    }
+
+    private var name: String {
+        guard session.chatCall else { return session.bot.name }
+        return session.chatID.flatMap { ChatStore.shared.knownModelChat($0)?.title } ?? "Kairos"
+    }
+
+    /// The same clock as the call screen: a real call counts from when its voice opened.
+    private var openedAt: Date? {
+        if voice.isLive(session.uuid) { return voice.openedAt }
+        return CallAudioBridge.hasVoice() ? nil : session.connectedAt
+    }
+
+    private var line: String {
+        if openedAt != nil, !voice.isLive(session.uuid) { return calls.muted ? "You are muted" : "On a call" }
+        return CallBMinimized.line(voice: voice, muted: calls.muted, name: session.chatCall ? "Kairos" : voice.speaking?.name ?? session.bot.name,
+                                   step: session.chatCall ? session.chatID.flatMap { ChatStore.shared.knownModelChat($0)?.callActivity } : nil)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            Button { calls.showingCall = true } label: {
+            Button(action: open) {
                 HStack(spacing: 10) {
-                    CallOrbFace(size: 38)
+                    if session.chatCall { CallOrbFace(size: 38) } else { BotFace(bot: session.bot, size: 38) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(session.chatID.flatMap { ChatStore.shared.knownModelChat($0)?.title } ?? "Kairos")
-                            .font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                        Text(name).font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
                         HStack(spacing: 0) {
-                            Text(CallBMinimized.line(voice: voice, muted: calls.muted) + " · ")
-                            CallBMinimized.time(voice: voice)
+                            Text(line).lineLimit(1)
+                            if let openedAt {
+                                // The time stays whole; long work is what is shortened.
+                                Text(" · ")
+                                Text(openedAt, style: .timer).lineLimit(1).fixedSize()
+                            }
                         }
-                        .font(KFont.ui(12.5).monospacedDigit()).foregroundStyle(Palette.inkFaint).lineLimit(1)
+                        .font(KFont.ui(12.5).monospacedDigit()).foregroundStyle(Palette.inkFaint)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("Back to the call")
+            .accessibilityLabel(session.chatCall ? "Back to the call" : "Back to the call with \(session.bot.name)")
+            .accessibilityValue(line)
             CallBMinimized.round(calls.muted ? "mic.slash" : "mic", label: calls.muted ? "Unmute" : "Mute", on: calls.muted) { calls.toggleMute() }
             CallBMinimized.hangUp()
         }
@@ -679,15 +710,15 @@ private struct CallOrbFace: View {
 
 private enum CallBMinimized {
     @MainActor
-    static func line(voice: CallSession, muted: Bool) -> String {
+    static func line(voice: CallSession, muted: Bool, name: String = "Kairos", step: String? = nil) -> String {
         if muted { return "You are muted" }
         switch voice.phase {
-        case .speaking, .opening: return "Kairos is speaking…"
-        case .thinking: return "Working…"
+        case .speaking, .opening: return "\(name) is speaking…"
+        case .thinking: return CallWork.words(step ?? voice.work.title, running: voice.work.isRunning)
         case .connecting, .idle: return "Connecting"
         case .paused: return "On hold"
         case .ending: return "Ending"
-        case .listening: return "Listening…"
+        case .listening: return voice.work.isRunning ? CallWork.words(step ?? voice.work.title, running: true) : "Listening…"
         }
     }
 

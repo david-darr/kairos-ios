@@ -317,10 +317,8 @@ private struct NativeLinksModifier: ViewModifier {
     }
 
     private func minimised(_ session: CallCenter.Session) -> some View {
-        Group {
-            if session.chatCall { CallBCapsule(session: session) } else { CallPill(session: session) { calls.showingCall = true } }
-        }
-        .modifier(CallMoves(spot: spot ?? .top) { chosen = $0.rawValue })
+        CallPill(session: session) { calls.showingCall = true }
+            .modifier(CallMoves(spot: spot ?? .top) { chosen = $0.rawValue })
     }
 
     func body(content: Content) -> some View {
