@@ -1,0 +1,3 @@
+# Night Watch alone: its moon rises out of the dark (Chat/Chats/InkScene.swift).
+dark -kScreen newchat -kAppearance ink -kInkScene standard
+decoders -kDebugView chat.decoders

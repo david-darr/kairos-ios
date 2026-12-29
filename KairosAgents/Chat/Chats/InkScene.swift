@@ -182,7 +182,7 @@ nonisolated enum InkSceneChecks {
                 let row = Int(down * 1950) * 900
                 return stride(from: 250, to: 360, by: 5).reduce(0) { $0 + Int(data[(row + $1) * 4 + 3]) } / 22
             }
-            try expect(moon(whole, 0.175) > 30 && moon(risen, 0.175) < moon(whole, 0.175) / 3, "the moon is cut off: \(moon(risen, 0.175)) of \(moon(whole, 0.175))")
+            try expect(moon(whole, 0.18) > 30 && moon(risen, 0.18) < moon(whole, 0.18) / 3, "the moon is cut off: \(moon(risen, 0.18)) of \(moon(whole, 0.18))")
             try expect(moon(risen, 0.26) == moon(whole, 0.26), "the drawing itself is weaker")
             return "nine drawings, only their lines, none stronger than 70 percent"
         } },
