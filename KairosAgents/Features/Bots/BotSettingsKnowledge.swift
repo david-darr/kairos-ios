@@ -704,7 +704,7 @@ struct BotKnowMemoryPage: View {
             }
             .kCard(radius: Radius.card)
             if let problem {
-                HintLine(text: problem, symbol: "exclamationmark.circle", color: Palette.goldText).padding(.horizontal, 4)
+                HintLine(text: problem, symbol: "exclamationmark.circle", color: Palette.needsText).padding(.horizontal, 4)
             }
             if live.addChecks[botID] != nil {
                 // The last add's answer was lost and no read has settled it: adding now could add it twice.
@@ -918,7 +918,7 @@ struct BotKnowAboutPage: View {
         switch live.aboutState {
         case .changedOnDesktop:
             VStack(alignment: .leading, spacing: 10) {
-                HintLine(text: "About you changed on your desktop since this \(Device.noun) read it. Your text is kept here and has not been saved.", symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: "About you changed on your desktop since this \(Device.noun) read it. Your text is kept here and has not been saved.", symbol: "exclamationmark.circle", color: Palette.needsText)
                 HStack(spacing: 8) {
                     PillButton(title: "Keep mine", look: .filled, wide: true) { live.keepMyAbout() }
                     PillButton(title: "Use the desktop's", wide: true) { live.useDesktopAbout() }
@@ -929,7 +929,7 @@ struct BotKnowAboutPage: View {
             .kCard(radius: Radius.card, raised: true)
         case .notSaved(let words):
             VStack(alignment: .leading, spacing: 10) {
-                HintLine(text: words, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: words, symbol: "exclamationmark.circle", color: Palette.needsText)
                 PillButton(title: "Save again", look: .filled, wide: true) { live.keepMyAbout() }
                     .disabled(live.aboutBusy)
             }
@@ -1152,7 +1152,7 @@ struct BotKnowLibraryPage: View {
             HStack {
                 Text("/\(skill.name)").font(KFont.ui(17, .semibold)).foregroundStyle(Palette.ink)
                 Spacer()
-                if skill.needsReview { StateTag(text: "Needs review", color: Palette.goldText).fixedSize() }
+                if skill.needsReview { StateTag(text: "Needs review", color: Palette.needsText).fixedSize() }
             }
             .padding(.horizontal, 14).padding(.top, 12)
             Text(skill.description ?? "").font(KFont.ui(13.5)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 14)

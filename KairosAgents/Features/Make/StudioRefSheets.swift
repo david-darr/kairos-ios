@@ -45,7 +45,7 @@ struct StudioReferencesSheet: View {
                     .padding(.horizontal, 4)
             }
             if let refusal = refs.refusal {
-                HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.needsText)
                     .padding(.horizontal, 4)
             }
         } footer: {
@@ -294,7 +294,7 @@ struct StudioTraitsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let refusal = refs.refusal {
-                HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.needsText)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
             }

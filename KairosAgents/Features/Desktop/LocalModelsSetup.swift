@@ -444,7 +444,7 @@ struct DeskModelsSetupSheet: View {
         let hold = live.hold("setup", .builtIn, rec.name)
         if let line = live.holdLine("setup", .builtIn, rec.name), hold?.phase != .sending {
             VStack(alignment: .leading, spacing: 8) {
-                HintLine(text: line, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: line, symbol: "exclamationmark.triangle", color: Palette.needsText)
                 if case .quiet(_)? = hold?.phase {
                     HStack(spacing: 8) {
                         DeskPillButton(title: "Check again", symbol: "arrow.clockwise") { live.recheck("setup", .builtIn, rec.name) }

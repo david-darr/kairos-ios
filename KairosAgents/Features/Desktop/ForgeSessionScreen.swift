@@ -350,7 +350,7 @@ struct ForgeSessionScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Circle().fill(Palette.gold).frame(width: 8, height: 8)
-                Text("Needs you").font(KFont.label).tracking(1.2).foregroundStyle(Palette.goldText)
+                Text("Needs you").font(KFont.label).tracking(1.2).foregroundStyle(Palette.needsText)
             }
             Text(ask.title).font(KFont.ui(17, .semibold)).foregroundStyle(Palette.ink)
             HStack(spacing: 6) {
@@ -375,7 +375,7 @@ struct ForgeSessionScreen: View {
         }
         .padding(16)
         .kCard(radius: 22, raised: true)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.gold.opacity(0.5), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.needs.opacity(0.5), lineWidth: 1))
     }
 
     private func answer(_ allow: Bool) {
@@ -972,7 +972,7 @@ struct DeskForgeSessionView: View {
                     .textSelection(.enabled)
             }
             if let failure = turn.failure {
-                HintLine(text: failure, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: failure, symbol: "exclamationmark.triangle", color: Palette.needsText)
             }
             reviewBar(turn, detail: detail)
         }
@@ -1120,7 +1120,7 @@ struct DeskForgeSessionView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Circle().fill(Palette.gold).frame(width: 8, height: 8)
-                Text("Needs you").font(KFont.label).tracking(1.2).foregroundStyle(Palette.goldText)
+                Text("Needs you").font(KFont.label).tracking(1.2).foregroundStyle(Palette.needsText)
             }
             if request.kind == "question" {
                 Text("The agent asked you a question.").font(KFont.ui(17, .semibold)).foregroundStyle(Palette.ink)
@@ -1165,7 +1165,7 @@ struct DeskForgeSessionView: View {
         }
         .padding(16)
         .kCard(radius: 22, raised: true)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.gold.opacity(0.5), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.needs.opacity(0.5), lineWidth: 1))
     }
 
     private func answer(_ request: ChatPermissionDTO, allow: Bool) {

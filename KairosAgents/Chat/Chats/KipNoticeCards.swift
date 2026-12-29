@@ -56,7 +56,7 @@ extension View {
         padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.gold.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.gold.opacity(0.55), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.needs.opacity(0.55), lineWidth: 1))
     }
 }
 

@@ -223,7 +223,7 @@ private struct KipTableTop: View, Animatable {
             if let lit, mood != .muted {
                 var line = Path()
                 line.move(to: at(0, 0, 0.109)); line.addLine(to: KipScene.seat(lit, turn: turn, in: size))
-                canvas.stroke(line, with: .color((amber ? Palette.gold : ink).opacity(0.45)), lineWidth: 0.8)
+                canvas.stroke(line, with: .color((amber ? Palette.needs : ink).opacity(0.45)), lineWidth: 0.8)
             }
         }
     }
@@ -259,7 +259,7 @@ private struct KipSeatMark: View {
     let amber: Bool
     let back: Bool
 
-    private var fill: Color { on ? (amber ? Palette.gold : Palette.ink) : Palette.surfaceSolid }
+    private var fill: Color { on ? (amber ? Palette.needs : Palette.ink) : Palette.surfaceSolid }
     private var mark: Color { on ? (amber ? Palette.onGold : Palette.ground) : Palette.inkDim }
 
     var body: some View {

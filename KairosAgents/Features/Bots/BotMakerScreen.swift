@@ -475,7 +475,7 @@ struct PackagePreviewSheet: View {
                         ))
                     }
                 }
-                HintLine(text: "Connections arrive switched off. Add their keys on your desktop.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: "Connections arrive switched off. Add their keys on your desktop.", symbol: "exclamationmark.triangle", color: Palette.needsText)
                 GoldButton(title: "Add \(bots.count) bots") {
                     for part in bots {
                         var draft = NewBotDraft()

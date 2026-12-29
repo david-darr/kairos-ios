@@ -162,7 +162,7 @@ struct KipTodaySection: View {
                 }
                 .frame(width: 52, height: 52)
                 .background(Palette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.gold.opacity(0.55), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.needs.opacity(0.55), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title).font(KFont.ui(16, .medium)).foregroundStyle(Palette.ink)
                     Text(event.allDay ? "All day" : event.date.formatted(date: .omitted, time: .shortened))

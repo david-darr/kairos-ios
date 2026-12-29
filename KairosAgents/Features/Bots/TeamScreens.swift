@@ -421,7 +421,7 @@ struct HandoffRow: View {
         case "Done": Palette.success
         case "Failed": Palette.danger
         case "Working": Palette.working
-        case "Waiting for you": Palette.goldText
+        case "Waiting for you": Palette.needsText
         default: Palette.inkDim
         }
     }
@@ -951,7 +951,7 @@ struct TeamReportScreen: View {
                 HintLine(text: (totals?.asked ?? 0) == 1 ? "The team asked you once." : "The team asked you \(totals?.asked ?? 0) times.", symbol: "hand.raised")
                 if let missed = totals?.couldNotAsk, missed > 0 {
                     HintLine(text: missed == 1 ? "1 step did not run because nobody was there to ask." : "\(missed) steps did not run because nobody was there to ask.",
-                             symbol: "exclamationmark.circle", color: Palette.goldText)
+                             symbol: "exclamationmark.circle", color: Palette.needsText)
                 }
                 BotsSection(title: "What the team made") {
                     if produced.isEmpty { EmptyNote(text: "Nothing made in this window.", symbol: "doc.richtext") }
@@ -1582,7 +1582,7 @@ struct BotTmInstructionsForm: View {
         let now = desk.text ?? ""
         return VStack(alignment: .leading, spacing: 10) {
             HintLine(text: "The instructions changed on your desktop after this form was filled. Your text is kept here and was not saved.",
-                     symbol: "exclamationmark.circle", color: Palette.goldText)
+                     symbol: "exclamationmark.circle", color: Palette.needsText)
             VStack(alignment: .leading, spacing: 4) {
                 SectionLabel(text: "On your desktop now")
                 Text(now.isEmpty ? "No instructions." : now).font(KFont.ui(14)).foregroundStyle(Palette.inkDim).lineLimit(8)

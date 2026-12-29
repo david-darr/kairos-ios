@@ -165,6 +165,7 @@ struct LookScreen: View {
     @State private var confirmReset = false
     @State private var photo: PhotosPickerItem?
     @State private var artQuery = ""
+    @AppStorage(InkScene.key) private var scene = ""
 
     /// Paired, only what is real on this phone stays: the look and the icon. The desktop keeps its look per window.
     private var paired: Bool { previewPaired || YouAccessLive.isPaired }
@@ -189,9 +190,18 @@ struct LookScreen: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The look").padding(.leading, 6)
-                GlassSwitch(items: AppLook.allCases, selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
-                Text("Kairos is deep brown with cream ink. Parchment is light with bistre ink. Night is black and grey.")
+                GlassSwitch(items: AppLook.offered(now: app.appearance), selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
+                Text("Kairos is deep brown with cream ink. Parchment is light with bistre ink. Night is black and grey."
+                     + (AppLook.offered(now: app.appearance).contains(.ink) ? " Ink is black and ivory, or white and black." : ""))
                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 8)
+            }
+
+            if InkScene.shows(ink: app.appearance.isInk) {
+                let light = app.appearance == .inkLight
+                SettingsGroup("New chat", footer: "The drawing behind the first words of a new chat, on this \(Device.noun).") {
+                    PickRow(title: "Drawing", selection: Binding(get: { InkScene.shown(scene, light: light) }, set: { scene = $0.rawValue }),
+                            options: InkScene.offered(light: light)) { $0.title }
+                }
             }
 
             if paired {

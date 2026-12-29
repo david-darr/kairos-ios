@@ -785,7 +785,7 @@ struct ForgeSessionRow: View {
         case .needsYou:
             HStack(spacing: 5) {
                 Circle().fill(Palette.gold).frame(width: 8, height: 8)
-                Text("Waiting for you").foregroundStyle(Palette.goldText)
+                Text("Waiting for you").foregroundStyle(Palette.needsText)
             }
             .font(KFont.ui(13, .medium, relativeTo: .footnote))
         case .working:

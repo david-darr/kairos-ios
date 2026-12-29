@@ -9,9 +9,9 @@ import SwiftUI
 /// in Night (David, 2026-12-19).
 nonisolated enum ChatsAccent {
     /// Gold in Kairos brown and Parchment; near-white in Night (dark with NeutralNightTrait), as the boards draw it.
-    static let fill = Palette.dyn(0xE2B154, 0xB8893B, night: 0xF5F5F7)
+    static let fill = Palette.dyn(0xE2B154, 0xB8893B, night: 0xF5F5F7, ink: .init(0xEFE9DB, 0x1B1C1F))
     /// The words and marks on `fill`: dark on gold, black on Night's white.
-    static let ink = Palette.dyn(0x1B1612, 0x1B1612, night: 0x000000)
+    static let ink = Palette.dyn(0x1B1612, 0x1B1612, night: 0x000000, ink: .init(0x121316, 0xFFFFFF))
 }
 
 // MARK: - Popup rows (the popup itself is in ChatGlassPopup.swift)

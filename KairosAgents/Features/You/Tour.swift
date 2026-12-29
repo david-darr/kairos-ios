@@ -28,6 +28,7 @@ enum TourPresenter {
         overlay.windowLevel = .alert
         overlay.overrideUserInterfaceStyle = style
         overlay.traitOverrides[NeutralNightTrait.self] = key?.traitCollection[NeutralNightTrait.self] ?? false
+        overlay.traitOverrides[InkTrait.self] = key?.traitCollection[InkTrait.self] ?? false
         overlay.backgroundColor = .clear
         overlay.rootViewController = host
         overlay.isHidden = false

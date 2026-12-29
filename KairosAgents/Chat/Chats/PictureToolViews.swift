@@ -46,7 +46,7 @@ struct PictureRunCard: View {
                 }
                 if !allow { HintLine(text: "Approve this one in Kairos on your desktop.") }
             case .failed(let words):
-                HintLine(text: words, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: words, symbol: "exclamationmark.circle", color: Palette.needsText)
                 HStack(spacing: 10) {
                     PillButton(title: "Close", wide: true, action: cancel)
                     PillButton(title: "Try again", look: .main, wide: true, action: again)
@@ -127,7 +127,7 @@ struct PictureToolDrawer: View {
                 .accessibilityLabel("Keep the shape")
                 .accessibilityAddTraits(linked ? .isSelected : [])
             }
-            if let refusal { HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.goldText) }
+            if let refusal { HintLine(text: refusal, symbol: "exclamationmark.circle", color: Palette.needsText) }
             HStack(spacing: 10) {
                 PillButton(title: "Cancel", wide: true) { dismiss() }
                 PillButton(title: "Make a copy", look: .main, wide: true, action: go)
@@ -306,7 +306,7 @@ struct PictureMarkPage: View {
                 PictureRunCard(tools: tools, tool: open.tool, cancel: { dismiss() }, again: go)
             } else {
                 HintLine(text: problem ?? hint, symbol: problem == nil ? nil : "exclamationmark.circle",
-                         color: problem == nil ? Palette.inkDim : Palette.goldText)
+                         color: problem == nil ? Palette.inkDim : Palette.needsText)
                 if open.tool == .comment, !marks.isEmpty {
                     TextField("What should change here?", text: $note, axis: .vertical)
                         .font(KFont.ui(16.5)).foregroundStyle(Palette.ink)

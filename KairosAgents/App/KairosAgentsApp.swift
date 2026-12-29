@@ -30,7 +30,10 @@ struct KairosAgentsApp: App {
 /// first dark look) and "light" is Parchment. "black" is Night, neutral black and grey (`NeutralNightTrait`).
 /// Match iPhone follows the device between Kairos brown and Parchment.
 enum AppLook: String, CaseIterable, Identifiable {
-    case night, light, black, system
+    case night, light, black, system, ink, inkLight
+
+    /// Ink is offered once the desktop has it switched on (`ink_look`), and to somebody who already uses it.
+    static func offered(now: AppLook, ink: Bool = DeskFeatures.shared.has(.ink)) -> [AppLook] { allCases.filter { !$0.isInk || ink || now.isInk } }
 
     var id: String { rawValue }
 
@@ -40,18 +43,21 @@ enum AppLook: String, CaseIterable, Identifiable {
         case .light: "Parchment"
         case .black: "Night"
         case .system: Device.isPad ? "Match iPad" : "Match iPhone"
+        case .ink: "Ink"
+        case .inkLight: "Ink light"
         }
     }
 
     var colorScheme: ColorScheme? {
         switch self {
-        case .night, .black: .dark
-        case .light: .light
+        case .night, .black, .ink: .dark
+        case .light, .inkLight: .light
         case .system: nil
         }
     }
 
     var neutralNight: Bool { self == .black }
+    var isInk: Bool { self == .ink || self == .inkLight }
 }
 
 /// `NeutralNightTrait` as a SwiftUI environment value, both ways: set on the window, it reaches every view and
@@ -72,6 +78,20 @@ extension EnvironmentValues {
     var neutralNight: Bool {
         get { self[NeutralNightKey.self] }
         set { self[NeutralNightKey.self] = newValue }
+    }
+}
+
+/// `InkTrait` the same way.
+nonisolated struct InkKey: UITraitBridgedEnvironmentKey {
+    static let defaultValue = false
+    static func read(from traitCollection: UITraitCollection) -> Bool { traitCollection[InkTrait.self] }
+    static func write(to mutableTraits: inout any UIMutableTraits, value: Bool) { mutableTraits[InkTrait.self] = value }
+}
+
+extension EnvironmentValues {
+    var inkLook: Bool {
+        get { self[InkKey.self] }
+        set { self[InkKey.self] = newValue }
     }
 }
 
@@ -99,6 +119,7 @@ final class AppModel {
         debugView = nil
         #endif
         appearance = look
+        if NativeSettings.inkLook != look.isInk { NativeSettings.inkLook = look.isInk }
     }
 
     func finishOnboarding() {
@@ -115,15 +136,22 @@ final class AppModel {
         appearance = value
         UserDefaults.standard.set(value.rawValue, forKey: "appearance")
         applyLook()
+        if NativeSettings.inkLook != value.isInk {
+            NativeSettings.inkLook = value.isInk
+            LiveActivities.shared.redraw()
+        }
     }
 
     /// Night's trait on every window, so sheets, covers and UIKit views resolve the same colours as the screens.
     func applyLook() {
-        let neutral = appearance.neutralNight
+        let neutral = appearance.neutralNight, ink = appearance.isInk
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             // Only set, never read: reading an override that was never set is an assertion in UIKit.
             for window in scene.windows where window.traitCollection[NeutralNightTrait.self] != neutral {
                 window.traitOverrides[NeutralNightTrait.self] = neutral
+            }
+            for window in scene.windows where window.traitCollection[InkTrait.self] != ink {
+                window.traitOverrides[InkTrait.self] = ink
             }
         }
     }

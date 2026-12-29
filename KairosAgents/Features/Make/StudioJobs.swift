@@ -432,7 +432,7 @@ struct StudioJobsSheet: View {
         StudioDrawer(title: "Jobs", detail: detail) {
             if jobs.offline { offlineCard }
             if let problem = jobs.problem {
-                HintLine(text: problem, symbol: "exclamationmark.circle", color: Palette.goldText)
+                HintLine(text: problem, symbol: "exclamationmark.circle", color: Palette.needsText)
             }
             if jobs.jobs.isEmpty {
                 if jobs.read { empty } else if !jobs.offline { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -552,7 +552,7 @@ struct StudioJobsSheet: View {
     }
 
     private func stateLabel(_ job: StudioJobDTO) -> some View {
-        let color: Color = job.needsYou || job.going || job.state == "interrupted" ? Palette.goldText
+        let color: Color = job.needsYou || job.going || job.state == "interrupted" ? Palette.needsText
             : job.state == "failed" ? Palette.danger : job.state == "ready" ? Palette.success : Palette.inkDim
         return HStack(spacing: 6) {
             if job.state == "failed" { Image(systemName: "exclamationmark.circle").font(.system(size: 12, weight: .semibold)) }

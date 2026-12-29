@@ -317,7 +317,7 @@ private struct BotSetLookScreen: View {
                 }
                 let clashed = form.clashed.intersection(edited)
                 if !clashed.isEmpty {
-                    HintLine(text: "Your desktop changed \(Self.list(clashed)) while you were editing. Your choice is kept here; saving puts it in place of your desktop's.", symbol: "exclamationmark.triangle", color: Palette.goldText)
+                    HintLine(text: "Your desktop changed \(Self.list(clashed)) while you were editing. Your choice is kept here; saving puts it in place of your desktop's.", symbol: "exclamationmark.triangle", color: Palette.needsText)
                 }
                 if !edited.isEmpty {
                     HintLine(text: "Changes are not saved yet.", symbol: "circle.dotted")

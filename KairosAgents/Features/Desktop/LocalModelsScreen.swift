@@ -762,7 +762,7 @@ struct DeskModelsScreen: View {
     private func holdFooter(_ kind: String, _ name: String) -> some View {
         if let line = live.holdLine(kind, selected, name), live.hold(kind, selected, name)?.phase != .sending {
             VStack(alignment: .leading, spacing: 6) {
-                HintLine(text: line, symbol: "exclamationmark.triangle", color: Palette.goldText)
+                HintLine(text: line, symbol: "exclamationmark.triangle", color: Palette.needsText)
                 if case .quiet(_)? = live.hold(kind, selected, name)?.phase {
                     HStack(spacing: 8) {
                         DeskPillButton(title: "Check again", symbol: "arrow.clockwise") { live.recheck(kind, selected, name) }

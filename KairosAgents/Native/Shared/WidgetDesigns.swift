@@ -65,7 +65,7 @@ enum MoodStyle {
     static func tint(_ mood: BotMood, island: Bool = false) -> Color {
         switch mood {
         case .working: island ? IslandInk.working : Palette.working
-        case .needsYou: island ? IslandInk.gold : Palette.gold
+        case .needsYou: island ? IslandInk.needs : Palette.needs
         case .done: island ? IslandInk.success : Palette.success
         case .failed: island ? IslandInk.danger : Palette.danger
         case .idle, .offline: island ? IslandInk.faint : Palette.inkFaint
@@ -699,7 +699,7 @@ struct RunningWidgetView: View {
                     .padding(.top, 2)
                     Spacer(minLength: 0)
                     TickerText(text: title(first), font: KFont.ui(15, .semibold), color: Palette.ink, dimColor: Palette.inkFaint, lines: 2)
-                    TickerText(text: step(first), font: KFont.ui(12.5), color: mood(first) == .needsYou ? Palette.goldText : Palette.inkFaint,
+                    TickerText(text: step(first), font: KFont.ui(12.5), color: mood(first) == .needsYou ? Palette.needsText : Palette.inkFaint,
                                dimColor: Palette.inkFaint)
                 } else if let ended = snapshot.ended {
                     MoodFace(color: ended.botColor, shape: ended.botShape, mood: ended.failed ? .failed : .done, size: 38)
@@ -748,7 +748,7 @@ struct RunningWidgetView: View {
                 }
                 if family == .systemLarge {
                     TickerText(text: step(item), previous: item.waiting == true ? nil : item.previousStep, font: KFont.ui(12.5),
-                               color: mood(item) == .needsYou ? Palette.goldText : Palette.inkDim, dimColor: Palette.inkFaint, dimFont: KFont.ui(11))
+                               color: mood(item) == .needsYou ? Palette.needsText : Palette.inkDim, dimColor: Palette.inkFaint, dimFont: KFont.ui(11))
                 }
                 if let progress = item.progress {
                     InkBar(value: progress, color: MoodStyle.tint(mood(item)))
@@ -944,7 +944,7 @@ struct SpendWidgetView: View {
     @ViewBuilder
     private func content(_ spend: WidgetSnapshot.Spend) -> some View {
         let share = spend.cap > 0 ? spend.spent / spend.cap : 0
-        let tint = share >= 1 ? Palette.danger : (share >= 0.8 ? Palette.goldText : Palette.gold)
+        let tint = share >= 1 ? Palette.danger : (share >= 0.8 ? Palette.needsText : Palette.gold)
         switch family {
         case .accessoryCircular:
             Gauge(value: min(1, share)) { Image(systemName: "creditcard") } currentValueLabel: {
@@ -1028,7 +1028,7 @@ struct UsageWidgetView: View {
     let snapshot: WidgetSnapshot
     let family: WidgetFamily
 
-    private func tint(_ percent: Int) -> Color { percent >= 90 ? Palette.danger : (percent >= 75 ? Palette.goldText : Palette.gold) }
+    private func tint(_ percent: Int) -> Color { percent >= 90 ? Palette.danger : (percent >= 75 ? Palette.needsText : Palette.gold) }
 
     var body: some View {
         if snapshot.usage.isEmpty {
@@ -1144,12 +1144,12 @@ struct DesktopWidgetView: View {
                                 HStack(spacing: 6) {
                                     Text("+\(session.added)").foregroundStyle(Palette.success)
                                     Text("−\(session.removed)").foregroundStyle(Palette.danger)
-                                    if session.waiting { Text("waiting for you").foregroundStyle(Palette.goldText) }
+                                    if session.waiting { Text("waiting for you").foregroundStyle(Palette.needsText) }
                                 }
                                 .font(KFont.ui(12, .medium).monospacedDigit())
                             }
                             Spacer(minLength: 0)
-                            if session.waiting { Circle().fill(Palette.gold).frame(width: 8, height: 8) }
+                            if session.waiting { Circle().fill(Palette.needs).frame(width: 8, height: 8) }
                         }
                     }
                 }
@@ -1163,7 +1163,7 @@ struct DesktopWidgetView: View {
                 Text(desktop.name).font(KFont.ui(15, .semibold)).foregroundStyle(Palette.ink)
                 onlineTag(desktop.online)
                 Text(waiting > 0 ? "\(waiting) session waiting" : "\(desktop.sessions.count) Forge sessions")
-                    .font(KFont.ui(12.5, .medium)).foregroundStyle(waiting > 0 ? Palette.goldText : Palette.inkFaint).lineLimit(1)
+                    .font(KFont.ui(12.5, .medium)).foregroundStyle(waiting > 0 ? Palette.needsText : Palette.inkFaint).lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1253,7 +1253,7 @@ struct QuickActionsWidgetView: View {
                 MoodFace(color: nil, mood: mood, size: 66).frame(maxWidth: .infinity)
                 Spacer(minLength: 0)
                 Text("Ask Kip").font(KFont.display(28)).foregroundStyle(Palette.ink)
-                TickerText(text: line, font: KFont.ui(12.5), color: mood == .needsYou ? Palette.goldText : Palette.inkFaint, dimColor: Palette.inkFaint)
+                TickerText(text: line, font: KFont.ui(12.5), color: mood == .needsYou ? Palette.needsText : Palette.inkFaint, dimColor: Palette.inkFaint)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

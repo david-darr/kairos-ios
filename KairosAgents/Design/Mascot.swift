@@ -258,12 +258,12 @@ struct Mascot: View {
         ZStack {
             if pose == .needs {
                 Path(ellipseIn: CGRect(x: 90, y: 26, width: 20, height: 20))
-                    .stroke(Palette.goldHi, lineWidth: 2)
+                    .stroke(Palette.figureGoldHi, lineWidth: 2)
                     .scaleEffect(pulse ? 2.4 : 1.6, anchor: pointSpot)
                     .opacity(pulse ? 0 : 0.6)
             }
             if colorHex == nil {
-                Path(ellipseIn: CGRect(x: 91, y: 27, width: 18, height: 18)).fill(Palette.gold)
+                Path(ellipseIn: CGRect(x: 91, y: 27, width: 18, height: 18)).fill(Palette.figureGold)
             } else {
                 Path(ellipseIn: CGRect(x: 91, y: 27, width: 18, height: 18)).fill(Color(hex: 0xB8842F))
                 Path(ellipseIn: CGRect(x: 91.2, y: 27.2, width: 14.4, height: 14.4)).fill(Color(hex: 0xEBC06A))
@@ -288,11 +288,11 @@ struct Mascot: View {
                     path.addLine(to: CGPoint(x: 70 + 62 * cos(angle), y: 76 + 62 * sin(angle)))
                 }
             }
-            .stroke(Palette.gold, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .stroke(Palette.figureGold, style: StrokeStyle(lineWidth: 4, lineCap: .round))
         }
         if accessory == .quill {
-            Self.quillVane.fill(Palette.goldHi)
-            Self.quillVane.stroke(Palette.goldDeep, lineWidth: 2)
+            Self.quillVane.fill(Palette.figureGoldHi)
+            Self.quillVane.stroke(Palette.figureGoldDeep, lineWidth: 2)
             Path { path in
                 path.move(to: CGPoint(x: 31, y: 112))
                 path.addCurve(to: CGPoint(x: 18, y: 46), control1: CGPoint(x: 24, y: 90), control2: CGPoint(x: 20, y: 66))
@@ -312,7 +312,7 @@ struct Mascot: View {
     @ViewBuilder
     private var front: some View {
         if accessory == .laurel {
-            Self.laurel.fill(Palette.goldHi)
+            Self.laurel.fill(Palette.figureGoldHi)
             Self.laurel.stroke(Palette.goldText, lineWidth: 1)
         }
     }

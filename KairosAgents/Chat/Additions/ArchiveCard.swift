@@ -42,7 +42,7 @@ struct ArchiveCard: View {
         }
         .background(Palette.surfaceRaised.opacity(0.6), in: shape)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(card.state == "preview" && read && failed == nil && !unreadable ? Palette.gold : Palette.line, lineWidth: 1))
+        .overlay(shape.strokeBorder(card.state == "preview" && read && failed == nil && !unreadable ? Palette.needs : Palette.line, lineWidth: 1))
         .animation(Motion.snappy, value: expanded)
         .animation(Motion.snappy, value: card)
         .animation(Motion.snappy, value: going)

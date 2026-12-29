@@ -613,7 +613,7 @@ struct MeterBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.ink.opacity(0.1))
                 Capsule()
-                    .fill(fraction > 0.9 ? Palette.danger : (fraction > 0.7 ? Palette.goldDeep : Palette.gold))
+                    .fill(fraction > 0.9 ? Palette.danger : (fraction > 0.7 ? Palette.needsDeep : Palette.gold))
                     .frame(width: max(height, geometry.size.width * min(1, max(0, fraction))))
             }
         }
@@ -784,7 +784,7 @@ extension Bot {
         switch status {
         case .online: Palette.success
         case .working: Palette.working
-        case .needsYou: Palette.goldText
+        case .needsYou: Palette.needsText
         case .offline: Palette.inkFaint
         }
     }

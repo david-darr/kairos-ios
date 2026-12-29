@@ -16,7 +16,7 @@ struct StatusDot: View {
         switch status {
         case .online: Palette.success
         case .working: Palette.working
-        case .needsYou: Palette.gold
+        case .needsYou: Palette.needs
         case .offline: Palette.inkFaint
         }
     }

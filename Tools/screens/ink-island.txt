@@ -1,0 +1,10 @@
+# The Lock Screen card and the Dynamic Island in Ink, and warm as before.
+ink-reply -kDebugView native.activity-reply -kAppearance ink
+ink-task -kDebugView native.activity-task -kAppearance ink
+ink-team -kDebugView native.activity-team -kAppearance ink
+ink-call -kDebugView native.activity-call -kAppearance ink
+ink-ends -kDebugView native.activity-ends -kAppearance ink
+ink-needs -kDebugView native.activity-state-needs -kAppearance ink
+ink-light-team -kDebugView native.activity-team -kAppearance inkLight
+warm-team -kDebugView native.activity-team
+warm-needs -kDebugView native.activity-state-needs

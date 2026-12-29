@@ -164,6 +164,8 @@ private struct ModelChatScreen: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+        // In front of the page's own ground, behind everything else.
+        .background { NewChatDrawing(chat: chat) }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         .sheet(isPresented: $showModel) {
             ChatModelSheet(chat: chat) {
@@ -838,6 +840,7 @@ private struct ModelChatScreen: View {
                 .font(KFont.display(34))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
+                .modifier(OnDrawing())
             if chat.id == nil && !store.projects.isEmpty {
                 NewChatProjectPicker(chat: chat, projects: store.projects)
             } else if let name = projectName {
