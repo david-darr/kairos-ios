@@ -18,6 +18,18 @@ struct CallStatePage: View {
     }
 }
 
+/// A bot's call while its work runs, and one saying a long sentence: the captions' real parts.
+struct CallWordsPage: View {
+    let working: Bool
+
+    var body: some View {
+        CallScreen(bot: SampleData.allBots.first { !$0.isKip } ?? SampleData.kip, state: CallChecks.listening, muted: false, speaker: true, level: working ? nil : 0.5,
+                   orb: working ? .listening : .speaking, caption: working ? "I will look into it." : CallCaption.parts(CallChecks.longSentence).first,
+                   work: working ? CallChecks.work : CallWork(), type: { _ in true },
+                   minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
+    }
+}
+
 /// A camera that is only a drawing.
 final class MadeUpEye: CallEye {
     var mayUse = true
@@ -104,6 +116,13 @@ enum CallChecks {
         return state
     }
     static let longModel = "Qwen 3.8 Coder 32B Instruct on the desktop in the workshop · picked for short answers"
+
+    static let longSentence = "The shop on the corner opens at nine tomorrow and they have both tires in stock, the chain comes on Thursday, and I can book the repair for Friday morning if that still works for you."
+    static var work: CallWork {
+        var work = CallWork()
+        work.read([CallJobDTO(taskId: "t1", title: "Compare the three brake pads", status: "running")])
+        return work
+    }
 
     static var failed: CallScreenState {
         CallScreenState.derive(hasSession: false, realCall: true, voiceLive: false, voiceEnding: false, onHold: false,

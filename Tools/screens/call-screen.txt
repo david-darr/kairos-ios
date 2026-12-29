@@ -1,0 +1,15 @@
+# Calls: the captions' parts, running work by its name, and the one small call view at the top and above the tab bar.
+words -kDebugView native.call-words -kAppearance night
+words-light -kDebugView native.call-words -kAppearance light
+words-large -kDebugView native.call-words -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+work -kDebugView native.call-work -kAppearance night
+work-light -kDebugView native.call-work -kAppearance light
+small-kip-top -kDebugView native.call-pill -kAppearance night
+small-kip-bottom -kDebugView native.call-pill -kairos.call.spot bottom -kAppearance light
+small-chat-bottom -kDebugView native.call-pill-chat -kAppearance night
+small-chat-top -kDebugView native.call-pill-chat -kairos.call.spot top -kAppearance black
+small-large -kDebugView native.call-pill -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+checks -kDebugView native.call-voice-checks
+checks-2 -kDebugView native.call-voice-checks-2
+checks-3 -kDebugView native.call-voice-checks-3
+decoders -kDebugView chat.decoders

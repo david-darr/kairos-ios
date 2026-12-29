@@ -29,6 +29,9 @@ enum NativeDebug {
         case "settings": return AnyView(NotificationSettingsScreen())
         case "call": return AnyView(CallView(bot: SampleData.kip))
         case "call-pill": return AnyView(CallPillPage())
+        case "call-pill-chat": return AnyView(CallPillPage(inChat: true))
+        case "call-work": return AnyView(CallWordsPage(working: true))
+        case "call-words": return AnyView(CallWordsPage(working: false))
         #if DEBUG
         case let name where name.hasPrefix("call-approve-"):
             return CallApprovePage.Look(rawValue: String(name.dropFirst("call-approve-".count))).map { AnyView(CallApprovePage(look: $0)) }
