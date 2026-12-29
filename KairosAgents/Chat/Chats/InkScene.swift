@@ -149,16 +149,18 @@ struct OnDrawing: ViewModifier {
 }
 
 nonisolated enum InkSceneChecks {
+    private static func expect(_ holds: Bool, _ what: String) throws { if !holds { throw SampleMismatch(what) } }
+
     static let all: [DecodeCheck] = [
         DecodeCheck("look.scenes") { try MainActor.assumeIsolated {
             for light in [false, true] {
                 for scene in InkScene.offered(light: light) {
                     guard let url = scene.file(light: light), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                          let has = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { throw CheckFailed("\(scene.title) is missing") }
+                          let has = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { throw SampleMismatch("\(scene.title) is missing") }
                     try expect(has[kCGImagePropertyPixelWidth] as? Int == 900 && has[kCGImagePropertyPixelHeight] as? Int == 1950, "\(scene.title) has another size")
                 }
                 guard let url = InkScene.shown(nil, light: light).file(light: light), let lines = InkScene.lines(url, light: light),
-                      let data = lines.dataProvider?.data as Data? else { throw CheckFailed("the lines could not be made") }
+                      let data = lines.dataProvider?.data as Data? else { throw SampleMismatch("the lines could not be made") }
                 let strengths = stride(from: 3, to: data.count, by: 4 * 97).map { data[$0] }
                 try expect(data[3] == 0, "the calm part is not clear")
                 try expect((strengths.max() ?? 0) <= 179 && (strengths.max() ?? 0) > 60, "the strongest line is \(strengths.max() ?? 0) of 255")
