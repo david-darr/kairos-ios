@@ -2422,6 +2422,10 @@ extension ChatTapChecks {
     /// What the desktop sends, through the real decoders: the call's record too, with and without the new fields.
     @MainActor
     func testDecoders() { allPass("chat.decoders") }
+
+    /// Kip's notes, Inbox, page and figure: what the desktop says, read as it is meant.
+    @MainActor
+    func testKipChecks() { allPass("bots.kip-checks") }
     @MainActor
     func testAdditionsChecks() { allPass("chat.additions-checks") }
     @MainActor
