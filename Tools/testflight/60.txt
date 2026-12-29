@@ -1,0 +1,21 @@
+Calls listen better and are easier to follow.
+
+New:
+- The small call view can be moved while you are in another tab: drag it to the top or the bottom. It looks the same for Kip, a bot and a chat.
+- Captions show whole words and lines. They are never cut off with dots.
+- While work is running during a call, you see what it is.
+- Call settings show how long the last answer took, step by step.
+
+Better:
+- Small sounds, a breath or an "mm-hm" should no longer stop the voice. Talking over it does.
+- A pause to think is less often taken as the end of your sentence.
+- What was said appears in the chat sooner after a call, and finished work is not told twice on the screen.
+
+Good to know:
+- Kip's new page now shows with every Kairos on your computer.
+- How well a call hears you has been tested with made-up sounds and in the simulator, not yet with real voices on a real iPhone.
+
+Please try:
+- Call Kip or a chat through the iPhone's speaker. Talk over the voice, say "mm-hm", and pause in the middle of a sentence.
+- After a call, open Call settings and send us the line about the last answer.
+- Move the small call view and switch tabs.
