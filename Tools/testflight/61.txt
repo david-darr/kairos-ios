@@ -1,0 +1,15 @@
+Calls hear you better when you talk over the voice.
+
+Better:
+- Say "stop" or "no" while the voice is talking, even if it is short. It should stop.
+- You no longer have to be much louder than the voice, and starting softly should work too.
+- After a cough or a door, the next thing you say should be heard as usual.
+- When you talk over the voice, it starts on your words sooner after you finish.
+
+Good to know:
+- This was tested with made-up sounds and in the simulator, not yet with real voices on a real iPhone.
+
+Please try:
+- Call Kip or a chat through the iPhone's speaker. Say a short "stop", talk over the voice softly, and say "mm-hm". Only the "mm-hm" should let it go on.
+- Send us one line: after a few answers, while you are still in the call, tap the button at the top right (Call settings). At the bottom it says how long the last answer took. A screenshot of it is enough. The line is gone once you close the app.
+- Tell us if the voice stops when nobody has spoken.
