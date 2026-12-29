@@ -164,6 +164,8 @@ private struct ModelChatScreen: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+        // In front of the page's own ground, behind everything else.
+        .background { NewChatDrawing(chat: chat) }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
         .sheet(isPresented: $showModel) {
             ChatModelSheet(chat: chat) {
@@ -282,9 +284,8 @@ private struct ModelChatScreen: View {
             chat.screenChanged(open: false, visible: false)
             if router.escapeStop?.tab == hostTab { router.escapeStop = nil }
         }
-        // The drawing behind a new chat's words, and: Esc stops the reply while this chat shows Stop (hardware keyboard).
+        // Esc stops the reply while this chat shows Stop (hardware keyboard).
         .background {
-            NewChatDrawing(chat: chat)
             Apart {
                 Color.clear
                     .onChange(of: showsStop, initial: true) {
