@@ -235,3 +235,32 @@ nonisolated enum LibrarySection: String, CaseIterable, Hashable, Sendable {
         }
     }
 }
+
+// The price pause (Features/Bots/PricePause.swift). Here because `Bot` carries it and the widgets draw a `Bot` too.
+
+/// A model without a price: a card's `price`, a room line's `meta.price`, one row of the limit's `unpriced`.
+nonisolated struct BotPriceDTO: Decodable, Hashable, Identifiable, Sendable {
+    var endpointId: String?
+    /// "" for a sign-in that names no model: no price can be saved for it.
+    var model: String?
+    var name: String?
+    /// The bots on it, by name (only in the limit's list).
+    var bots: [String]?
+
+    var id: String { (endpointId ?? "") + "|" + (model ?? "") }
+    var shownName: String { name?.isEmpty == false ? name! : model?.isEmpty == false ? model! : "This model" }
+    var takesPrice: Bool { model?.isEmpty == false }
+}
+
+/// `paused` of a bot (GET /api/agents).
+nonisolated struct BotPausedDTO: Decodable, Hashable, Sendable {
+    var reason: String?
+    /// "Paused: price unknown"
+    var label: String?
+    var text: String?
+    var endpointId: String?
+    var model: String?
+    var name: String?
+
+    var price: BotPriceDTO { BotPriceDTO(endpointId: endpointId, model: model, name: name) }
+}

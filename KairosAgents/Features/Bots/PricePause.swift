@@ -4,39 +4,12 @@ import SwiftUI
 // services/bot_unpriced.py, contract F286). Two ways on, everywhere the same: Add price and Change model. An older desktop
 // sends none of this, so none of it shows.
 
-/// A model without a price: a card's `price`, a room line's `meta.price`, one row of the limit's `unpriced`.
-nonisolated struct BotPriceDTO: Decodable, Hashable, Identifiable, Sendable {
-    var endpointId: String?
-    /// "" for a sign-in that names no model: no price can be saved for it.
-    var model: String?
-    var name: String?
-    /// The bots on it, by name (only in the limit's list).
-    var bots: [String]?
-
-    var id: String { (endpointId ?? "") + "|" + (model ?? "") }
-    var shownName: String { name?.isEmpty == false ? name! : model?.isEmpty == false ? model! : "This model" }
-    var takesPrice: Bool { model?.isEmpty == false }
-}
-
 nonisolated extension BotPriceDTO {
     /// From a room line's free `meta`.
     init?(_ value: JSONValue?) {
         guard let value, let name = value["name"]?.string else { return nil }
         self.init(endpointId: value["endpoint_id"]?.string, model: value["model"]?.string, name: name)
     }
-}
-
-/// `paused` of a bot (GET /api/agents).
-nonisolated struct BotPausedDTO: Decodable, Hashable, Sendable {
-    var reason: String?
-    /// "Paused: price unknown"
-    var label: String?
-    var text: String?
-    var endpointId: String?
-    var model: String?
-    var name: String?
-
-    var price: BotPriceDTO { BotPriceDTO(endpointId: endpointId, model: model, name: name) }
 }
 
 /// GET and PUT /api/bot-usage/prices: only the person's own prices are read. One odd entry fails the whole read, so a save
