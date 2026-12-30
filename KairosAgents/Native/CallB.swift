@@ -409,6 +409,7 @@ struct CallBView: View {
             bottom
         }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .actionNotice(bottom: 140, covering: true)
         .sheet(isPresented: $showSettings) { CallBSettingsSheet().presentationDetents([.medium]) }
         .callCameraNotice(voice.share)
         .onAppear {

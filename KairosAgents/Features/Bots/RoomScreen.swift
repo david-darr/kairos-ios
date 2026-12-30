@@ -788,6 +788,7 @@ struct BotRoomLiveScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { composer(room) }
         }
         .kScreen(glowAt: UnitPoint(x: 0.5, y: -0.05))
+        .actionNotice(bottom: 100)
         .botsToast()
         .overlay { if live.takesFiles { popupLayer } }
         .environment(popups)

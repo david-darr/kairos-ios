@@ -206,6 +206,7 @@ struct CallScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .actionNotice(bottom: 140, covering: true)
         .sheet(isPresented: $showSettings) { CallBSettingsSheet().presentationDetents([.medium]) }
         .animation(Motion.snappy, value: state.stage)
     }

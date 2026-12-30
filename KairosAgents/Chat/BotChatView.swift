@@ -110,6 +110,7 @@ private struct BotChatScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .kScreen(glowAt: UnitPoint(x: 0.8, y: -0.05))
+        .actionNotice(bottom: 100)
         .modifier(KipSwipe(on: isTable && thing == nil && !settings && section != .chat, section: $section))
         // Esc stops the reply while this chat shows Stop (hardware keyboard).
         .background {
