@@ -1,0 +1,13 @@
+A paused bot now says why, and you can fix it from the phone.
+
+New:
+- A bot whose model has no price is shown as paused when you have a monthly limit. Add the price or change the model right there.
+- A message such a bot turns down stays in the box.
+
+Good to know:
+- Some things in this build stay hidden until Kairos on your computer supports them: quicker turns in calls, a list of the programs you named for a team, and a note under a reply that cannot be undone.
+- This was tested in the simulator, not yet on a real iPhone against a real computer.
+
+Please try:
+- Open a chat with a bot, an ordinary chat and a call. Tell us if anything looks or sounds different from the last build when your computer has not been updated.
+- If a bot is paused for a missing price, add the price on the phone and send the message again.
