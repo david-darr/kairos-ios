@@ -54,6 +54,9 @@ enum BotsDebug {
         #if DEBUG
         case "price-pause": return AnyView(PricePauseDebug().task { await DeskFeatures.shared.refresh(force: true) })
         case "price-call": return AnyView(PricePauseDebug.call.task { await DeskFeatures.shared.refresh(force: true) })
+        case "owner-named":
+            return page(BotsPage("Access and grants", subtitle: "What it can reach", live: true) { OwnerNamedSection(botID: "quill") }
+                .task { await DeskFeatures.shared.refresh(force: true) })
         case "price-bot", "price-list":
             // This runs again on each change of the store: once is enough.
             if let index = store.bots.firstIndex(where: { $0.id == "quill" }), store.bots[index].paused == nil {

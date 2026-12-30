@@ -13,7 +13,7 @@ final class ChatsStandIn {
     private(set) var calls: [String] = []
     /// What the last write carried, for the checks.
     private(set) var lastBody: [String: Any] = [:]
-    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone"]
+    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone", "team_owner_named"]
     /// Calls in a chat: on, off, or nil for a desktop too old to say. `-kChatCalls off|old` for the pictures.
     var chatCalls: Bool? = UserDefaults.standard.string(forKey: "kChatCalls") == "old" ? nil : UserDefaults.standard.string(forKey: "kChatCalls") != "off"
     var delay = 0.12
@@ -218,6 +218,9 @@ final class ChatsStandIn {
                                  schedule: schedules[id], bot: answerers[id]?.bot), at: 0)
     }
 
+    /// Named programs turned off from the phone.
+    private var namedOff: Set<String> = []
+
     // MARK: Answering
 
     func answer(_ method: String, _ path: String, query: [String: String?] = [:], json: [String: Any]? = nil) async throws -> Data {
@@ -247,7 +250,7 @@ final class ChatsStandIn {
                 break
             }
             guard parts.last == "session" else { throw missing() }
-            let features = Dictionary(uniqueKeysWithValues: ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone"].map { ($0, on.contains($0)) })
+            let features = Dictionary(uniqueKeysWithValues: ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone", "team_owner_named"].map { ($0, on.contains($0)) })
             let server: [String: Any] = ["name": "Kairos", "version": "2.4.0", "features": features]
             made = ["account": ["username": "sample"], "device_id": "d-sample", "server": server]
         case "chat-archive":
@@ -258,6 +261,14 @@ final class ChatsStandIn {
             guard on.contains("chat_bot") else { throw missing() }
             made = try bot(method, Array(parts.dropFirst(2)), query, body)
         case "agents":
+            if parts.count >= 4, parts[3] == "owner-named" {
+                guard on.contains("team_owner_named") else { throw missing() }
+                if method == "PUT", parts.count == 5 { namedOff.insert(parts[4]) }
+                made = ["items": [["id": "n1", "kind": "program", "title": "FFmpeg", "detail": "Program", "on": !namedOff.contains("n1"), "state": "ready", "note": ""],
+                                  ["id": "n2", "kind": "program", "title": "HyperFrames", "detail": "lint, render", "on": !namedOff.contains("n2"), "state": "missing", "note": "It is not on this computer."],
+                                  ["id": "n3", "kind": "tool", "title": "roblox_publish_place", "detail": "Roblox", "on": false, "state": "ready", "note": ""]] as [[String: Any]]]
+                break
+            }
             let id = parts.last ?? ""
             if body["enabled"] as? Bool == true { offBots.remove(id) }
             if body["hidden"] as? Bool == false { archivedBots.remove(id) }

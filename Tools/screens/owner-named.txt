@@ -1,0 +1,4 @@
+# What the owner named for a team (F292).
+named -kDebugView bots.owner-named -kAppearance night
+named-light -kDebugView bots.owner-named -kAppearance light
+named-large -kDebugView bots.owner-named -kAppearance night -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL

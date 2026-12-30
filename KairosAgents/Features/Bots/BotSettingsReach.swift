@@ -771,6 +771,7 @@ struct BotKnowAccessPage: View {
             }
             if live.ready(key) {
                 HintLine(text: "Change what it can reach, and where it works, on your desktop.", symbol: "desktopcomputer").padding(.horizontal, 4)
+                OwnerNamedSection(botID: botID)
                 if apps.isEmpty {
                     EmptyNote(text: "No apps are connected yet.", symbol: "app.badge").kCard(radius: Radius.card)
                 }
