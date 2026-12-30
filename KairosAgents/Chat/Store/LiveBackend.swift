@@ -286,7 +286,8 @@ final class LiveBackend: ChatBackend {
             id: agent.id, name: agent.name ?? "Bot", role: agent.role ?? agent.blurb ?? "",
             colorHex: agent.isFrontDesk ? 0xF2E8D8 : agent.bodyColorHex, status: agent.botStatus,
             shape: agent.mascotShape, accessory: agent.mascotAccessory, isKip: agent.isFrontDesk,
-            model: agent.modelOverride ?? "Its own model", approval: approvalWord(agent.approvalMode), voice: agent.voiceId ?? "Kairos Voice")
+            model: agent.modelOverride ?? "Its own model", approval: approvalWord(agent.approvalMode), voice: agent.voiceId ?? "Kairos Voice",
+            statusNote: agent.statusNote, paused: agent.statusNote == nil ? nil : agent.paused?.value)
     }
 
     static func approvalWord(_ mode: String?) -> String {

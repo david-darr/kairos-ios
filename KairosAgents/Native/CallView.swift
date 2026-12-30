@@ -35,7 +35,7 @@ nonisolated struct CallScreenState: Equatable, Sendable {
                        voiceStatus: String?, voiceLine: String?, voiceOpenedAt: Date?, connectedAt: Date?,
                        failure: String?, model: String? = nil) -> CallScreenState {
         guard hasSession else {
-            if let failure { return CallScreenState(stage: .failed, headline: "Call failed", line: failure) }
+            if let failure { return CallScreenState(stage: .failed, headline: PricePause.says(failure) ? "Call not started" : "Call failed", line: failure) }
             return CallScreenState(stage: .ended, headline: "Call ended")
         }
         if voiceLive {

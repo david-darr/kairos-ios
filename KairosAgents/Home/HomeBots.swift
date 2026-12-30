@@ -127,7 +127,7 @@ struct PinnedFacesGrid: View {
     private func label(_ face: HomeFace) -> String {
         switch face {
         case .bot(let bot):
-            HomeFaceWords.label(bot.name, status: HomeFaceWords.status(bot.status), needs: BotsStore.shared.needsCount(bot.id))
+            HomeFaceWords.label(bot.name, status: bot.status == .online ? bot.statusNote ?? "ready" : HomeFaceWords.status(bot.status), needs: BotsStore.shared.needsCount(bot.id))
         case .allBots: "All bots. Every bot and team"
         case .team(let team): "\(team.name), a team of \(team.members.count)"
         }

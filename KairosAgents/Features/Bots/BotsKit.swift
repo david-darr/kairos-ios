@@ -773,7 +773,7 @@ extension Bot {
     /// The status in plain words.
     var statusWord: String {
         switch status {
-        case .online: "Ready"
+        case .online: statusNote ?? "Ready"
         case .working: "Working"
         case .needsYou: "Needs you"
         case .offline: "Asleep"
@@ -782,7 +782,7 @@ extension Bot {
 
     var statusColor: Color {
         switch status {
-        case .online: Palette.success
+        case .online: statusNote == nil ? Palette.success : paused == nil ? Palette.inkFaint : Palette.needsText
         case .working: Palette.working
         case .needsYou: Palette.needsText
         case .offline: Palette.inkFaint

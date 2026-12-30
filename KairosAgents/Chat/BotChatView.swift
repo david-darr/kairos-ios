@@ -226,7 +226,7 @@ private struct BotChatScreen: View {
         }
         .onChange(of: writer.notice) {
             guard let notice = writer.notice else { return }
-            chrome.say(notice)
+            if PricePause.says(notice) { ActionNotices.shared.show(notice, symbol: "pause.circle") } else { chrome.say(notice) }
             writer.notice = nil
         }
         .onChange(of: writer.restoredDraft) {
@@ -261,7 +261,7 @@ private struct BotChatScreen: View {
                 }
                 if let approver = call.approver {
                     CallApprovalPanel(approver: approver, answer: { request, choice, failed in CallSession.answer(request, choice, session: CallCenter.shared.session, failed: failed) })
-                } else if !chat.requests.isEmpty || chat.hold != nil {
+                } else if !chat.requests.isEmpty || chat.hold?.jobID != nil {
                     asks(room)
                 }
             }
@@ -272,8 +272,8 @@ private struct BotChatScreen: View {
     private func asks(_ room: CGSize) -> some View {
         ScrollView {
             VStack(spacing: 10) {
-                if let hold = chat.hold {
-                    ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }
+                if let hold = chat.hold, hold.jobID != nil {
+                    ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name, pickModel: { showModel = true }, changed: { Task { await chat.readHold() } }) { tail, body in Task { await chat.actOnHold(tail, body) } }
                 }
                 ForEach(chat.requests) { request in
                     RequestCard(request: request, onChoice: { chat.answer(request, choice: $0) }, onRespond: { chat.respond(request, answers: $0, skip: $1) })
@@ -481,7 +481,7 @@ private struct BotChatScreen: View {
             }) { row($0, $1) }
             if let line = workLine { BotStatusLine(text: line, waiting: chat.turn?.request != nil) }
             if let hold = chat.hold {
-                ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name) { tail, body in Task { await chat.actOnHold(tail, body) } }
+                ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name, pickModel: { showModel = true }, changed: { Task { await chat.readHold() } }) { tail, body in Task { await chat.actOnHold(tail, body) } }
                     .id("model-hold")
                     .transition(.opacity)
             }

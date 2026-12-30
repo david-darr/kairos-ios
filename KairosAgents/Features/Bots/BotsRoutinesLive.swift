@@ -663,7 +663,9 @@ final class BotsRoutinesLive {
                 }
                 runRequests[id] = nil
                 if status(error) == 409 {
-                    say("\(name) is already running.")
+                    // Already running, or kept back by the limit: its own sentence, once.
+                    let why = ChatsWire.refusal(error) ?? ""
+                    say(why.isEmpty || why.contains("already running") ? "\(name) is already running." : why)
                     await refreshRoutines(force: false)
                 } else {
                     say("\(name) did not start. " + error.plainWords)

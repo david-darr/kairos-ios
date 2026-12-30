@@ -368,16 +368,18 @@ struct AllBotsScreen: View {
                             }
                         }
                         // Its job and the newest message with it, as Home's chats show it.
-                        Text(line.isEmpty ? bot.role : "\(bot.role) · \(line)")
-                            .font(KFont.ui(13.5, unread ? .medium : .regular))
-                            .foregroundStyle(unread ? Palette.ink.opacity(0.9) : Palette.inkDim)
+                        // An idle bot that cannot start says why in their place.
+                        let note = bot.status == .online ? bot.statusNote : nil
+                        Text(note ?? (line.isEmpty ? bot.role : "\(bot.role) · \(line)"))
+                            .font(KFont.ui(13.5, unread || note != nil ? .medium : .regular))
+                            .foregroundStyle(note != nil ? bot.statusColor : unread ? Palette.ink.opacity(0.9) : Palette.inkDim)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     // Working or asleep says so; otherwise when they last talked.
                     let when = conversation?.time ?? ""
                     let quiet = bot.status == .online && !when.isEmpty
-                    Text(quiet ? when : bot.statusWord)
+                    Text(quiet ? when : bot.status == .online && bot.statusNote != nil ? "" : bot.statusWord)
                         .font(KFont.ui(13.5, relativeTo: .footnote))
                         .foregroundStyle(quiet ? Palette.inkFaint : bot.statusColor)
                         .lineLimit(1).fixedSize()

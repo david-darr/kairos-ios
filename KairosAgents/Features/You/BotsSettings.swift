@@ -1522,6 +1522,7 @@ struct YouBotsSkillsScreen: View {
 /// Usage and spend while paired: this month's spend against the cap, and each bot's share. The cap is changed on the desktop.
 struct YouBotsUsageScreen: View {
     private let live = YouBotsLive.shared
+    @State private var step: PricePauseStep?
 
     var body: some View {
         SettingsPage("Usage and spend", subtitle: "What your bots used this month, at list prices.") {
@@ -1535,6 +1536,11 @@ struct YouBotsUsageScreen: View {
                 }
                 .arrives(1)
                 YouBotsWhere(text: "The cap is changed in Kairos on your desktop.")
+                if let line = PricePause.limitLine(spend.unpriced, limited: spend.cap != nil) {
+                    SettingsGroup("No known price", footer: line) {
+                        ForEach(spend.unpriced) { unpriced($0) }
+                    }
+                }
                 SettingsGroup("By bot") {
                     if live.botSpend.isEmpty {
                         EmptyRow(text: "No bot has run this month.")
@@ -1552,6 +1558,19 @@ struct YouBotsUsageScreen: View {
                 .kCard(radius: 22)
         }
         .task(id: YouBotsLive.connectionKey) { await live.read(.usage) }
+        .pricePause($step) { Task { await live.read(.usage) } }
+    }
+
+    /// A model without a price and the bots on it. One without a name can have no price: only another model helps.
+    private func unpriced(_ model: BotPriceDTO) -> some View {
+        HStack(spacing: 12) {
+            RowLabel(title: model.shownName, detail: (model.bots ?? []).joined(separator: ", "))
+            if model.takesPrice {
+                PillButton(title: "Add price") { Haptics.tap(); step = .price(model, sentence: "") }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private func summary(_ spend: YouBotsSpend) -> some View {

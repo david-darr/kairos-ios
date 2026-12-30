@@ -363,7 +363,8 @@ extension BotsStore {
             accessory: agent.mascotAccessory,
             isKip: agent.isFrontDesk,
             model: liveModel(agent),
-            approval: liveApproval(agent)?.longTitle ?? "Its own approval rules"
+            approval: liveApproval(agent)?.longTitle ?? "Its own approval rules",
+            statusNote: agent.statusNote, paused: agent.statusNote == nil ? nil : agent.paused?.value
         )
     }
 

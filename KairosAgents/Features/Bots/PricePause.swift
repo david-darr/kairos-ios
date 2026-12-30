@@ -106,8 +106,8 @@ nonisolated enum PricePause {
 
     /// Why this model of a bot's list would be refused now, or nil. Asked before an old reply is given up for a new one.
     @MainActor static func keepsBack(_ model: BotListModelDTO) async -> String? {
-        guard let limit = try? await limit(), limit.monthlyUsd != nil,
-              let found = limit.unpriced?.compactMap(\.value).first(where: { $0.endpointId == model.endpointId && ($0.model ?? "") == (model.model ?? "") })
+        guard let now = try? await limit(), now.monthlyUsd != nil,
+              let found = now.unpriced?.compactMap(\.value).first(where: { $0.endpointId == model.endpointId && ($0.model ?? "") == (model.model ?? "") })
         else { return nil }
         return "Paused: \(found.shownName) has no known price, and you have a monthly limit. Add its price or pick another model."
     }

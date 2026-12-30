@@ -456,8 +456,9 @@ struct CallBView: View {
                     .foregroundStyle(Palette.inkFaint)
                 if let failure {
                     Text(failure.message).font(KFont.ui(15)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+                    if PricePause.says(failure.message) { PricePauseButtons(sentence: failure.message) }
                     HStack(spacing: 12) {
-                        Button("Try again") { calls.startChatCall(sessionID: sessionID, present: false) }
+                        if !PricePause.says(failure.message) { Button("Try again") { calls.startChatCall(sessionID: sessionID, present: false) } }
                         Button("Close") { calls.clearFailure(); calls.showingCall = false; dismiss() }
                     }
                     .font(KFont.ui(15, .medium))

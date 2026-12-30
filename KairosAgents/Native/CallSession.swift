@@ -508,13 +508,13 @@ final class CallSession {
                            start: (Talk, String?) async throws -> CallRecordDTO) async throws -> (CallRecordDTO, Bool) {
         do {
             return (try await start(talk, ring), ring != nil)
-        } catch APIError.server(let code, let detail) where code == 409 {
+        } catch APIError.server(let code, let detail) where code == 409 && !PricePause.says(detail) {
             var next = talk
             if let other = await listed() {
                 next = other
                 do {
                     return (try await start(next, ring), ring != nil)
-                } catch APIError.server(let code, _) where code == 409 && ring != nil {}
+                } catch APIError.server(let code, let detail) where code == 409 && ring != nil && !PricePause.says(detail) {}
             } else if ring == nil {
                 throw APIError.server(status: code, detail: detail)
             }

@@ -348,7 +348,9 @@ private struct ModelChatScreen: View {
         .onChange(of: chat.notice) {
             guard let notice = chat.notice else { return }
             // The short toast is drawn under the keyboard; a refused message is read with the keyboard up.
-            if chat.answerer.hold != nil || chat.answerer.choice != nil {
+            if PricePause.says(notice) {
+                ActionNotices.shared.show(notice, symbol: "pause.circle")
+            } else if chat.answerer.hold != nil || chat.answerer.choice != nil {
                 ActionNotices.shared.show(notice, failed: true)
             } else {
                 chrome.say(notice)
@@ -798,7 +800,8 @@ private struct ModelChatScreen: View {
                         .transition(.opacity)
                 }
                 if let hold = chat.answerer.hold {
-                    ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true) { tail, body in
+                    ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true,
+                                  pickModel: { showModel = true }, changed: { Task { await chat.answerer.refresh() } }) { tail, body in
                         Task { await chat.answerer.actOnHold(tail, body) }
                     }
                     .id("model-hold")

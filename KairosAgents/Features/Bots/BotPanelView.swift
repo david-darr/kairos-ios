@@ -86,6 +86,7 @@ struct BotPanelRoot: View {
                 GlassSwitch(items: tabs(bot), selection: $tab, minHeight: 44) { $0.rawValue }
                     // As wide as its words, up to the page: at a large text size it scrolls inside its own bar.
                     .fixedSize(horizontal: false, vertical: true)
+                if let paused = bot.paused, bot.statusNote != nil { pausedCard(paused) }
                 Group {
                     switch shown {
                     case .today: section(.today) { KipTodaySection(botID: botID, model: kipToday) }
@@ -225,6 +226,16 @@ struct BotPanelRoot: View {
         .padding(.top, 4)
     }
 
+    /// Why it starts nothing now, on the card a waiting job has, with the same two ways on.
+    private func pausedCard(_ paused: BotPausedDTO) -> some View {
+        let text = paused.text ?? ""
+        let hold = BotModelHoldDTO(kind: "bot", botId: botID, state: "paused", reason: "price", title: paused.label,
+                                   body: (text.hasPrefix("Paused: ") ? String(text.dropFirst(8)) : text).capitalizedFirst, price: paused.price)
+        return ModelHoldCard(hold: hold, busy: false, botName: store.bot(botID).name,
+                             pickModel: { withAnimation(Motion.snappy) { tab = store.bot(botID).isKip ? .settings : .access } },
+                             changed: { Task { await store.loadDetail(botID); await store.refreshRoster() } }) { _, _ in }
+    }
+
     /// "Research · works on your desktop".
     private func jobLine(_ bot: Bot) -> String {
         if bot.isKip { return "Your companion · sees your whole Kairos" }
@@ -240,7 +251,7 @@ struct BotPanelRoot: View {
     @ViewBuilder
     private func pills(_ bot: Bot) -> some View {
         if bot.isKip {
-            HeroPill(text: bot.status == .online ? "Here" : bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
+            HeroPill(text: bot.status == .online ? bot.statusNote ?? "Here" : bot.statusWord, dot: bot.statusColor, pulsing: bot.status == .working)
             if let count = kipToday.reminders?.count { HeroPill(text: count == 1 ? "1 reminder" : "\(count) reminders") }
             if kipLive.shownCompanion?.fullAccess == true { HeroPill(text: "Full access") }
         } else {

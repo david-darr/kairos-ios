@@ -185,6 +185,8 @@ nonisolated struct YouBotsBudgetDTO: Decodable, Sendable {
     var capped: JSONValue?
     var nearCap: JSONValue?
     var costNote: JSONValue?
+    /// The models bots use that have no known price, also without a cap (F286). An older desktop sends none.
+    var unpriced: [BotRoutineLossy<BotPriceDTO>]?
 }
 
 /// GET and PUT /api/bot-usage/housekeeping.

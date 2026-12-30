@@ -336,7 +336,7 @@ struct TeamScreen: View {
                         }
                     }
                 Text(bot.name).font(KFont.ui(14.5, .medium)).foregroundStyle(Palette.ink)
-                Text(bot.statusWord).font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(bot.statusColor)
+                Text(bot.statusWord).font(KFont.ui(12, relativeTo: .caption)).foregroundStyle(bot.statusColor).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 130)
         }

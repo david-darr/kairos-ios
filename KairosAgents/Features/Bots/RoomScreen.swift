@@ -1122,12 +1122,19 @@ struct BotRoomLiveBubble: View {
         }
     }
 
+    @ViewBuilder
     private var line: some View {
-        Text(message.text ?? "")
-            .font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(highlighted ? Palette.ink : Palette.inkFaint)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
+        let paused = message.meta?["kind_hint"]?.string == PricePause.chip
+        VStack(spacing: 10) {
+            Text(message.text ?? "")
+                .font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(highlighted || paused ? Palette.ink : Palette.inkFaint)
+                .multilineTextAlignment(.center)
+            if paused {
+                PricePauseButtons(botID: message.meta?["bot_id"]?.string ?? message.botId, price: BotPriceDTO(message.meta?["price"]), sentence: message.text ?? "")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, paused ? 8 : 2)
     }
 
     private var bot: some View {

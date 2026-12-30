@@ -1415,6 +1415,10 @@ final class ModelChatState {
             notice = "\(model.shownName): \(BotModelWords.rowLine(model))."
             return
         }
+        if let paused = await PricePause.keepsBack(model) {
+            notice = paused
+            return
+        }
         do {
             try await store.source.rewindChat(id, keep: keep)
             entries = Array(entries.prefix { $0.id != question.id })
@@ -1983,6 +1987,7 @@ final class BotChatState {
                 // The files are already on the desktop: they go back in the composer, ready to send again.
                 tray.restore(ready)
                 notice = error.plainWords
+                if PricePause.refusal(error) != nil { await readHold() }
             }
         }
     }
@@ -2128,6 +2133,12 @@ final class BotChatState {
         }
     }
 
+    /// Read the card alone: nothing comes when a pause ends.
+    func readHold() async {
+        guard let threadID, let next = try? await store.source.botHold(threadID: threadID) as BotModelHoldDTO?? else { return }
+        if next != hold { holdChanged(next) }
+    }
+
     /// Try again, use this model, or cancel the job.
     func actOnHold(_ tail: String, _ body: [String: Any] = [:]) async {
         guard let now = hold, !holdBusy else { return }
@@ -2197,6 +2208,7 @@ final class BotChatState {
                 modelLine = saved.versionName ?? saved.modelName
                 // Whether the bot picks here now, or always uses this one.
                 if choice?.on == true, let now = try? await store.source.botChoice(threadID: threadID) { choice = now }
+                if hold?.reason == "price" { await readHold() }
             } catch {
                 model = before
                 notice = error.plainWords
