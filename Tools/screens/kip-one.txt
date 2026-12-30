@@ -1,0 +1,5 @@
+details -kScreen bot -kKipTable YES -kKipOne YES -kKipSettings Details -kAppearance night
+details-light -kScreen bot -kKipTable YES -kKipOne YES -kKipSettings Details -kAppearance light
+list -kScreen bot -kKipTable YES -kKipOne YES -kKipSettings root -kAppearance night
+chat -kScreen bot -kKipTable YES -kKipSection Chat -kAppearance night
+chat-light -kScreen bot -kKipTable YES -kKipSection Chat -kAppearance light
