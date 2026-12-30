@@ -15,3 +15,6 @@ bot -kDebugView bots.price-bot -kAppearance night
 bot-light -kDebugView bots.price-bot -kAppearance light
 call -kDebugView bots.price-call -kAppearance night
 call-light -kDebugView bots.price-call -kAppearance light
+decoders -kDebugView chat.decoders
+call-checks -kDebugView native.call-checks
+call-checks-2 -kDebugView native.call-checks-2
