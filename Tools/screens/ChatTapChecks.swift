@@ -2084,6 +2084,26 @@ extension ChatTapChecks {
         XCTAssertTrue(left(add), "The card stayed after the price was saved")
     }
 
+    /// A refused message is back in the box as it was typed, and the desktop's sentence is said without a number or Try again.
+    @MainActor
+    private func refusedKeepsWords(_ screen: String, _ addition: String) {
+        open("-kScreen", screen, "-kAdditions", addition)
+        XCTAssertTrue(app.buttons["Add price"].firstMatch.waitForExistence(timeout: 25), "No card")
+        write("Plan the spring sale")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(text("and you have a monthly limit. Add its price").waitForExistence(timeout: 8), "The refusal is not said")
+        XCTAssertFalse(text("409").exists, "It says the number")
+        let back = NSPredicate(format: "value CONTAINS 'Plan the spring sale'")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: back, object: promptBox)], timeout: 8), .completed, "The words are gone")
+        XCTAssertTrue(app.buttons["Add price"].firstMatch.exists, "The card went")
+    }
+
+    @MainActor
+    func testPriceRefusedBot() { refusedKeepsWords("quill", "hold-price") }
+
+    @MainActor
+    func testPriceRefusedChat() { refusedKeepsWords("botinchat", "chat-hold-price") }
+
     /// The same in a chat a bot answers: Change model is the chat's own picker.
     @MainActor
     func testPricePauseInChat() {
@@ -2097,6 +2117,10 @@ extension ChatTapChecks {
         XCTAssertTrue(text("Quill’s models").waitForExistence(timeout: 6), "Not Quill's list")
         let opus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus 5.6'")).firstMatch
         XCTAssertTrue(opus.waitForExistence(timeout: 4), "No other model to pick")
+        XCTAssertFalse(app.buttons["Codex"].exists, "Another connection is offered")
+        sleep(1)
+        opus.tap()
+        XCTAssertTrue(left(change), "The card stayed after another model was picked")
     }
 
     @MainActor

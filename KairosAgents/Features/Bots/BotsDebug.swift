@@ -60,6 +60,8 @@ enum BotsDebug {
                 store.bots[index].status = .online
                 store.bots[index].paused = PricePauseDebug.paused
                 store.bots[index].statusNote = PricePauseDebug.paused.label
+                // The rows of the list, not the cards over it.
+                if name == "price-list" { store.needs = [] }
             }
             return name == "price-list" ? page(AllBotsScreen()) : page(BotPanelRoot(botID: "quill", presented: true))
         case "room-files": return page(BotRoomFilesDebug(.picked))

@@ -801,7 +801,7 @@ private struct ModelChatScreen: View {
                 }
                 if let hold = chat.answerer.hold {
                     ModelHoldCard(hold: hold, busy: chat.answerer.holdBusy, botName: chat.answerer.bot?.shownName ?? "the bot", inChat: true,
-                                  pickModel: { showModel = true }, changed: { Task { await chat.answerer.refresh() } }) { tail, body in
+                                  pickModel: openModel, changed: { Task { await chat.answerer.refresh() } }) { tail, body in
                         Task { await chat.answerer.actOnHold(tail, body) }
                     }
                     .id("model-hold")

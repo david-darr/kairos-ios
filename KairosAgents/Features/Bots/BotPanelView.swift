@@ -202,7 +202,7 @@ struct BotPanelRoot: View {
             BadgedFace(bot: bot, size: 104)
                 .opacity(flight?.flying == true && !reduceMotion ? 0 : 1)
                 .overlay {
-                    StatusDot(status: bot.status, size: 17).offset(x: 34, y: 36)
+                    StatusDot(bot: bot, size: 17).offset(x: 34, y: 36)
                         .opacity(flight?.flying == true && !reduceMotion ? 0 : 1)
                 }
                 .background(alignment: .bottom) { FaceGlow(bot: bot, width: 104).offset(y: 14) }
@@ -230,7 +230,7 @@ struct BotPanelRoot: View {
     private func pausedCard(_ paused: BotPausedDTO) -> some View {
         let text = paused.text ?? ""
         let hold = BotModelHoldDTO(kind: "bot", botId: botID, state: "paused", reason: "price", title: paused.label,
-                                   body: (text.hasPrefix("Paused: ") ? String(text.dropFirst(8)) : text).capitalizedFirst, price: paused.price)
+                                   body: text.hasPrefix("Paused: ") ? String(text.dropFirst(8)) : text, price: paused.price)
         return ModelHoldCard(hold: hold, busy: false, botName: store.bot(botID).name,
                              pickModel: { withAnimation(Motion.snappy) { tab = store.bot(botID).isKip ? .settings : .access } },
                              changed: { Task { await store.loadDetail(botID); await store.loadRoster() } }) { _, _ in }

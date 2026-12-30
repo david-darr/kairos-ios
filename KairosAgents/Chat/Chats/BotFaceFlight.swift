@@ -259,7 +259,7 @@ struct FaceFlightLayer: View {
         if hero.width > 0 {
             BadgedFace(bot: bot, size: hero.width)
                 .overlay {
-                    StatusDot(status: bot.status, size: hero.width * 0.163)
+                    StatusDot(bot: bot, size: hero.width * 0.163)
                         .offset(x: hero.width * 0.327, y: hero.width * 0.346)
                         .opacity(Double((flight.dotAtStart ? 1 - p : 0) + (flight.dotAtEnd ? p : 0)))
                 }

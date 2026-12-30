@@ -3,6 +3,8 @@ import SwiftUI
 struct StatusDot: View {
     let status: BotStatus
     var size: CGFloat = 13
+    /// Idle, but it starts nothing now (Bot.statusNote): not the green of a bot that is ready.
+    var held: Color? = nil
 
     var body: some View {
         Circle()
@@ -14,11 +16,17 @@ struct StatusDot: View {
 
     private var color: Color {
         switch status {
-        case .online: Palette.success
+        case .online: held ?? Palette.success
         case .working: Palette.working
         case .needsYou: Palette.needs
         case .offline: Palette.inkFaint
         }
+    }
+}
+
+extension StatusDot {
+    init(bot: Bot, size: CGFloat) {
+        self.init(status: bot.status, size: size, held: bot.statusNote == nil ? nil : bot.paused == nil ? Palette.inkFaint : Palette.needs)
     }
 }
 

@@ -546,6 +546,7 @@ final class ChatsStandIn {
             throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list. Add it in Access first.")
         }
         pins[chatID] = row["key"] as? String
+        if hold?["reason"] as? String == "price", hold?["session_id"] as? String == chatID { hold = nil }
     }
 
     /// The same in the bot's own conversation, by its thread. No model: it picks again.
@@ -559,6 +560,7 @@ final class ChatsStandIn {
             throw APIError.server(status: 409, detail: "That model is not on \(Self.face(bot).shownName)'s list. Add it in Access first.")
         }
         pins[thread] = row["key"] as? String
+        if hold?["reason"] as? String == "price", hold?["session_id"] as? String == thread { hold = nil }
     }
 
     /// The turn found no model free: its message waits. Answers whether it does.

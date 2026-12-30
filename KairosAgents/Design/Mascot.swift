@@ -425,7 +425,7 @@ struct BotFace: View {
         .frame(width: size, height: size)
         .overlay {
             if showStatus {
-                StatusDot(status: bot.status, size: max(11, size * 0.19))
+                StatusDot(bot: bot, size: max(11, size * 0.19))
                     .offset(x: size * 0.3, y: size * 0.31)
             }
         }
