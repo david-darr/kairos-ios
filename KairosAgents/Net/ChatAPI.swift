@@ -35,6 +35,12 @@ nonisolated struct ChatAttachmentDTO: Decodable, Hashable, Sendable {
 }
 
 /// One saved message (core/session_manager.py: _append_message, plus what a turn adds to it).
+/// Why a reply has no Undo (desktop 2.4.0): shown as it is, under the reply.
+nonisolated struct UndoMissingDTO: Decodable, Hashable, Sendable {
+    var line: String
+    var checkpoint: JSONValue?
+}
+
 nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     /// "user" or "assistant".
     var role: String?
@@ -46,6 +52,7 @@ nonisolated struct ChatMessageDTO: Decodable, Hashable, Sendable {
     var imageAttachmentIds: [String]?
     var references: [JSONValue]?
     var runId: String?
+    @Lenient var undoMissing: UndoMissingDTO?
     /// "rate_limited", "request_error" or "model_error" on a failed reply.
     var failureKind: String?
     var failureModelName: String?
@@ -261,6 +268,7 @@ nonisolated struct ChatRunDTO: Decodable, Hashable, Sendable {
     var providerDetail: String?
     var answeredBy: ChatAnsweredByDTO?
     var modelPick: BotModelPickDTO?
+    @Lenient var undoMissing: UndoMissingDTO?
 }
 
 /// `changes` of an update packet (services/chat_live.py: _update): only the fields that changed.
@@ -280,9 +288,11 @@ nonisolated struct ChatRunChangesDTO: Decodable, Hashable, Sendable {
     var waitingSince: Double?
     /// A command typed in words: what it did (services/chat_live.py: text_control_turn).
     var textControl: ChatTextControlDTO?
+    var hasUndoMissing = false
+    var undoMissing: UndoMissingDTO?
 
     private enum CodingKeys: String, CodingKey {
-        case status, stopping, permission, error, runId, providerDetail, waitingSince, textControl
+        case status, stopping, permission, error, runId, providerDetail, waitingSince, textControl, undoMissing
     }
 
     init() {}
@@ -291,6 +301,8 @@ nonisolated struct ChatRunChangesDTO: Decodable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(String.self, forKey: .status)
         stopping = try container.decodeIfPresent(Bool.self, forKey: .stopping)
+        hasUndoMissing = container.contains(.undoMissing)
+        undoMissing = try? container.decodeIfPresent(UndoMissingDTO.self, forKey: .undoMissing)
         hasPermission = container.contains(.permission)
         permission = try container.decodeIfPresent(ChatPermissionDTO.self, forKey: .permission)
         hasError = container.contains(.error)
@@ -346,6 +358,8 @@ nonisolated struct ChatLivePacketDTO: Decodable, Sendable {
     var run: ChatRunDTO?
     var runs: [String: ChatRunDTO]?
     var changes: ChatRunChangesDTO?
+    var checkpoint: JSONValue?
+    @Lenient var value: UndoMissingDTO?
     var step: ChatToolStepDTO?
     var items: [ChatBackgroundItemDTO]?
     var notes: [JSONValue]?

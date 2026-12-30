@@ -435,11 +435,17 @@ final class SampleBackend: ChatBackend {
         if let index = conversations.firstIndex(where: { $0.id == id }) { conversations[index].unread = false }
         // A bot that does not pick now has no model line under its replies.
         let picks = ChatsStandIn.shared.attached(id).map { ChatsStandIn.shared.choice(bot: $0.id) != nil } ?? false
-        let entries = chat.entries.map { entry in
+        var entries = chat.entries.map { entry in
             var entry = entry
             if !picks { entry.pick = nil }
             return entry
         }
+        #if DEBUG
+        // Pictures and tap checks of the quiet line under a reply that has no Undo.
+        if UserDefaults.standard.bool(forKey: "kUndoLine"), let last = entries.lastIndex(where: \.isAssistant) {
+            entries[last].undoMissing = UndoMissingDTO(line: "No Undo for this reply: the folder did not answer in time.", checkpoint: nil)
+        }
+        #endif
         return ModelChatSnapshot(title: chat.title, entries: entries, settings: chat.settings, starred: chat.starred,
                                  contextPercent: 15.8, background: chat.background,
                                  archivedAt: ChatsStandIn.shared.archivedAt(id), answerer: ChatsStandIn.shared.answerer(id))
