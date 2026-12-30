@@ -71,10 +71,13 @@ nonisolated struct CallReply {
 
     /// The body of POST .../turn. A desktop is asked for pieces only when it has them and its own voice speaks: the
     /// phone's voice takes no pace and no pauses, so it goes on as before.
-    static func turnBody(_ text: String, typed: Bool, pieces: Bool, requestID: String = UUID().uuidString) -> [String: Any] {
+    static func turnBody(_ text: String, typed: Bool, pieces: Bool, requestID: String = UUID().uuidString, open: CallOpenTurn? = nil) -> [String: Any] {
         var body: [String: Any] = ["text": text, "request_id": requestID]
         if typed { body["typed"] = true }
         if pieces { body["speech_plan"] = true }
+        if let open {
+            if open.early { body["leftover"] = true } else { body["open"] = Backchannel.saysAll(text) ? "yes" : "waits" }
+        }
         return body
     }
 }

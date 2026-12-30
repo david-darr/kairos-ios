@@ -223,6 +223,39 @@ enum CallVoiceChecks {
             try expect(hiss == ["start 656", "end 2800"], "a hiss under the voice: \(hiss)")
             return "0.7 s after the last word, also with clicks and a hiss, as on the desktop"
         }),
+        ("turn.stays-open", {
+            var quiet = CallOpenTurn(id: "a", text: "Switch it on.", early: false)
+            try expect(quiet.close() == .nothing && quiet.close() == nil, "no sound in 0.6 s is nothing, told once")
+            var noise = CallOpenTurn(id: "b", text: "Switch it on.", early: false)
+            noise.began(1)
+            try expect(noise.close() == nil, "a sound that began in time is waited for")
+            noise.began(2)
+            try expect(noise.sounds == [1], "one that began later is not")
+            try expect(noise.known(1, .nothing, please: "Please.") == .nothing && noise.extra == ["Please."], "a please is nothing and keeps its words")
+            var early = CallOpenTurn(id: "c", text: "Do it.", early: true, sounds: [3, 4])
+            try expect(early.isSlow(3) == nil && early.isSlow(4) == .late && early.isSlow(4) == nil, "late once, when every sound is slow")
+            try expect(early.known(3, .nothing) == nil && early.known(4, .nothing) == .nothing, "nothing when the last is read")
+            var lost = CallOpenTurn(id: "d", text: "Send it.", early: true, sounds: [5, 6])
+            try expect(lost.known(5, .unread) == .unread && lost.known(6, .nothing) == nil, "unread is told at once and ends it")
+            let start = Date()
+            try expect(CallOpenTurn.joins(began: start.addingTimeInterval(9), ended: start) && !CallOpenTurn.joins(began: start.addingTimeInterval(11), ended: start), "10 s apart is another sentence")
+            return "nothing after 0.6 s, a sound waited for, late, unread, 10 s apart"
+        }),
+        ("turn.words", {
+            for words in ["Please.", "Thank you so much!", "if you can", "Thanks"] { try expect(Backchannel.isCourtesy(words), "courtesy: \(words)") }
+            for words in ["Please stop.", "No thanks, the other one.", "Thank Sam"] { try expect(!Backchannel.isCourtesy(words), "more than courtesy: \(words)") }
+            for words in ["Yes.", "Go ahead, please.", "Stop, stop!", "Never mind."] { try expect(Backchannel.saysAll(words), "says all: \(words)") }
+            for words in ["Yes, but not that one.", "Switch it to dark mode."] { try expect(!Backchannel.saysAll(words), "may go on: \(words)") }
+            let open = CallOpenTurn(id: "r", text: "Yes.", early: false), early = CallOpenTurn(id: "r", text: "Yes.", early: true)
+            let waits = CallReply.turnBody("Switch it on.", typed: false, pieces: false, requestID: "r", open: open)
+            let yes = CallReply.turnBody("Yes.", typed: false, pieces: false, requestID: "r", open: open)
+            let ahead = CallReply.turnBody("Yes.", typed: false, pieces: false, requestID: "r", open: early)
+            let older = CallReply.turnBody("Yes.", typed: false, pieces: false, requestID: "r")
+            try expect(waits["open"] as? String == "waits" && yes["open"] as? String == "yes", "open: \(waits), \(yes)")
+            try expect(ahead["leftover"] as? Bool == true && ahead["open"] == nil, "early: \(ahead)")
+            try expect(older["open"] == nil && older["leftover"] == nil, "without the feature: \(older)")
+            return "courtesy, a plain yes, and what a turn carries"
+        }),
         ("hearing.whole-sentence", {
             func end(_ sound: [[Float]], sure: Bool = false, whole: Bool = true) -> String {
                 var segmenter = SpeechSegmenter(), out: [String] = []

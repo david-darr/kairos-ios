@@ -262,6 +262,16 @@ extension APIClient {
         _ = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/interrupt", json: Self.interruptBody(spoken: spoken, heard: heard, reply: reply), timeout: 10))
     }
 
+    /// POST /api/agent-calls/{id}/leftover (call_quick_turns): what the end of turn `requestID` was. False when the
+    /// desktop had begun a change already, or the turn is over.
+    func callLeftover(_ callID: String, requestID: String, was: CallOpenTurn.Answer, text: String = "", heard: [String] = []) async throws -> Bool {
+        var body: [String: Any] = ["request_id": requestID, "was": was.rawValue]
+        if !text.isEmpty { body["text"] = String(text.prefix(80)) }
+        if !heard.isEmpty { body["heard"] = Array(heard.prefix(60)).map { String($0.prefix(1600)) } }
+        let data = try await send(try callRequest("POST", "/api/agent-calls/\(callID)/leftover", json: body, timeout: 10))
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["ok"] as? Bool ?? false
+    }
+
     static func interruptBody(spoken: Bool, heard: [String]?, reply: Int?) -> [String: Any] {
         var body: [String: Any] = ["spoken": spoken]
         if let heard { body["heard"] = Array(heard.prefix(60)).map { String($0.prefix(1600)) } }
@@ -695,6 +705,85 @@ nonisolated enum CallDefaults {
     }
 }
 
+// MARK: - A turn that is still open (call_quick_turns, agentCall.js)
+
+/// The turn just sent, while its end may still change: a sound after it is being recognized (`early`), or the person may
+/// go on. The desktop changes nothing and hands nothing on until it is told what came of it (POST .../leftover).
+nonisolated struct CallOpenTurn: Equatable {
+    enum Answer: String { case nothing, words, unread, late }
+
+    /// How long a sent turn waits for the person to go on, then for a sound that is over, and at most.
+    static let window = 0.6, slowAfter = 1.5, unreadAfter = 4.0
+    /// Words that began longer than this after the ones before are a sentence of their own.
+    static let apart = 10.0
+
+    let id: String
+    var text: String
+    /// Sent with `leftover`: a sound was still being recognized. Otherwise sent with `open`.
+    let early: Bool
+    /// The sounds whose words are not known yet.
+    private(set) var sounds: Set<Int>
+    private var slow: Set<Int> = []
+    private var saidLate = false
+    /// A "please" after the sentence: it belongs to its line.
+    private(set) var extra: [String] = []
+    private(set) var listening: Bool
+    private(set) var answer: Answer?
+
+    init(id: String, text: String, early: Bool, sounds: Set<Int> = []) {
+        self.id = id
+        self.text = text
+        self.early = early
+        self.sounds = sounds
+        listening = !early
+    }
+
+    /// A sound that begins while the turn still listens is waited for.
+    mutating func began(_ sound: Int) {
+        if answer == nil, listening { sounds.insert(sound) }
+    }
+
+    /// The 0.6 s are over. Each of these returns what to tell the desktop now, nil for nothing yet.
+    mutating func close() -> Answer? {
+        guard answer == nil, listening else { return nil }
+        listening = false
+        return sounds.isEmpty ? end(.nothing) : lateNow()
+    }
+
+    /// What a sound turned out to be: `nothing` (a noise, a nod, a "please") or `unread`.
+    mutating func known(_ sound: Int, _ was: Answer, please: String? = nil) -> Answer? {
+        guard answer == nil, sounds.remove(sound) != nil else { return nil }
+        slow.remove(sound)
+        if let please { extra.append(please) }
+        if was != .unread, listening || !sounds.isEmpty { return lateNow() }
+        return end(was)
+    }
+
+    /// A sound is over and takes long to read.
+    mutating func isSlow(_ sound: Int) -> Answer? {
+        guard answer == nil, sounds.contains(sound) else { return nil }
+        slow.insert(sound)
+        return lateNow()
+    }
+
+    private mutating func lateNow() -> Answer? {
+        guard !saidLate, !sounds.isEmpty, sounds.isSubset(of: slow) else { return nil }
+        saidLate = true
+        return .late
+    }
+
+    private mutating func end(_ was: Answer) -> Answer {
+        answer = was
+        return was
+    }
+
+    /// Words that began at `began`, after a sentence that ended at `ended`, are still part of it.
+    static func joins(began: Date?, ended: Date?) -> Bool {
+        guard let began, let ended else { return true }
+        return began.timeIntervalSince(ended) <= apart
+    }
+}
+
 // MARK: - Listener noises (backchannel.js)
 
 nonisolated enum Backchannel {
@@ -714,6 +803,21 @@ nonisolated enum Backchannel {
     /// A sentence that is over, as far as its words can tell (turnEndpoint.js): an end mark, and nothing that asks for more.
     static func isWhole(_ text: String) -> Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"[.?!]["')\]]*$"#, options: .regularExpression) != nil && !leavesOpen(text)
+    }
+
+    private static func only(_ text: String) -> String {
+        let letters = String(plain(text).lowercased().map { $0.isLetter || $0 == "'" ? $0 : " " })
+        return letters.split(separator: " ").joined(separator: " ")
+    }
+
+    /// "Please", "thanks" and the like: the rest of a request, never a turn of its own after it.
+    static func isCourtesy(_ text: String) -> Bool {
+        only(text).range(of: #"^(please( thanks| thank you)?|(thanks|thank you)( very much| so much)?|if you (can|could|would|please))$"#, options: .regularExpression) != nil
+    }
+
+    /// All the person says is a yes or a stop: no change waits after it.
+    static func saysAll(_ text: String) -> Bool {
+        only(text).range(of: #"^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|do that|stop|wait|hold on|never mind|cancel|cancel that)( (please|yes|sure|go ahead|do it|do that|stop|wait))*$"#, options: .regularExpression) != nil
     }
 
     /// Typed quotes and dashes as the plain ones the lists are written with.

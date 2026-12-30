@@ -98,6 +98,9 @@ final class CallSession {
         var times = CallTimes.Turn()
         /// Its words, asked for already at its last pause.
         var early: Task<String?, Never>? = nil
+        /// Which sound it was, and when it began.
+        var sound = 0
+        var began: Date? = nil
     }
 
     /// A reply kept until the person has finished: its words, or its pieces when the desktop phrased it.
@@ -136,6 +139,19 @@ final class CallSession {
     @ObservationIgnored private var covered: Task<String?, Never>?
     @ObservationIgnored private var lastEarly = ""
     @ObservationIgnored private var turnFailures = 0
+    /// call_quick_turns: the turn just sent while its end may still change, whether any of its answer has sounded,
+    /// and when its last words ended.
+    @ObservationIgnored private var openTurn: CallOpenTurn?
+    @ObservationIgnored private var openSounded = false
+    @ObservationIgnored private var saidUntil: Date?
+    /// The sound going on, and those the desktop was told could not be read: it asks about them.
+    @ObservationIgnored private var sounds = 0
+    @ObservationIgnored private var sound: Int?
+    @ObservationIgnored private var askedAbout: Set<Int> = []
+    /// A turn taken back because the person went on: its words go again with the rest, unless the desktop had begun a change.
+    @ObservationIgnored private var takenBack: (free: Task<Bool, Never>, text: String, reply: Int?)?
+    /// After one was taken back, the next waits to hear everything.
+    @ObservationIgnored private var again = false
     /// Transcriptions and turns that failed in a row; three and the call cannot go on.
     @ObservationIgnored private var failureStreak = 0
     /// The error line a failed transcription or turn put up, cleared by the next one that works.
@@ -328,6 +344,7 @@ final class CallSession {
             utterance = (false, false)
             overVoice = false
             level = 0
+            loseSound()
             if let waiting { goOn(waiting.id) }
         }
         applyMicrophone()
@@ -631,6 +648,7 @@ final class CallSession {
         share.stop(tell: nil, client: nil)
         share.offered = false
         micOpened = nil; speechBegan = nil; voiceEnded = nil; askedLast = false
+        openTurn = nil; takenBack = nil; sound = nil; saidUntil = nil; askedAbout = []; again = false
         setupTask = nil; eventsTask = nil; pollTask = nil; watchTask = nil; approvalTask = nil; turnTask = nil; transcribeTask = nil; flushTimer = nil
         for task in chores.values { task.cancel() }
         chores = [:]
@@ -814,6 +832,7 @@ final class CallSession {
             if !utterance.during { utterance = (mode == .speaking || mode == .thinking || voiceBusy, false) }
             if mode == .speaking { overVoice = true }
             speechActive = true
+            beginSound()
             early = nil
             covered = nil
             lastEarly = ""
@@ -834,6 +853,7 @@ final class CallSession {
             talkedOver()
         case .sentenceBegan(let generation, let index):
             guard generation == playGeneration, sentences.indices.contains(index) else { return }
+            if approver.stage != .reading { openSounded = true }
             sentences[index].began = true
             if times.heard(turnTimes) { turnTimes = CallTimes.Turn() }
             showCaption(index)
@@ -884,6 +904,7 @@ final class CallSession {
         utterance = (false, false)
         overVoice = false
         guard active else { return }
+        loseSound()
         if voiceBusy || replyPending {
             sendInterrupt(spoken: false, heard: heardNow())
             voiceBusy = false
@@ -891,7 +912,7 @@ final class CallSession {
             revision += 1
             // Utterances already cut still count; only the reply is dropped.
             let next = revision
-            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, short: $0.short, said: $0.said, times: $0.times, early: $0.early) }
+            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, short: $0.short, said: $0.said, times: $0.times, early: $0.early, sound: $0.sound, began: $0.began) }
             turnTask?.cancel()
         }
         stopPlayback()
@@ -947,13 +968,24 @@ final class CallSession {
         overVoice = false
         let first = covered
         covered = nil
-        guard active, !muted, !approver.deaf else { return }
+        let number = sound
+        sound = nil
+        guard active, !muted, !approver.deaf else {
+            settle(number, .nothing)
+            return
+        }
+        // Too short to be speech.
+        if wav == nil { settle(number, .nothing) }
         // Too short to be speech: the bot goes on.
         if wav == nil, let waiting {
             audio?.notAPerson(sure: false)
             goOn(waiting.id)
         }
         if let wav {
+            // A desktop that is behind: a short sound over the voice goes first, and it is told as unread.
+            if quickTurns, audioQueue.count >= 6, let at = audioQueue.firstIndex(where: \.short) {
+                settle(audioQueue.remove(at: at).sound, .unread)
+            }
             if audioQueue.count >= 6 {
                 line = "Speech is arriving faster than your desktop can follow. The microphone is muted while it catches up."
                 if !CallCenter.shared.muted { CallCenter.shared.toggleMute() }
@@ -964,7 +996,8 @@ final class CallSession {
             audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked,
                                         approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded, asked: askedLast),
                                         over: waiting?.id, times: CallTimes.Turn(spoken: Date().addingTimeInterval(-quiet), decided: Date()),
-                                        early: first))
+                                        early: first, sound: number ?? 0, began: began))
+            if let number, openTurn?.sounds.contains(number) == true { waitFor(number) }
             if let waiting { hurry(waiting.id) }
             transcribeQueued()
         }
@@ -983,7 +1016,12 @@ final class CallSession {
             let item = audioQueue.removeFirst()
             if item.revision != revision { continue }
             reading = item
-            defer { reading = nil }
+            var failed = false
+            // Whatever it was, a turn that waits for this sound hears of it.
+            defer {
+                reading = nil
+                if current(mine) { settle(item.sound, failed ? .unread : .nothing) }
+            }
             if !voiceBusy, audioRunning, waiting == nil, !item.short { setMode(.transcribing) }
             // An approval is waiting for its answer: these words may be it. The desktop decides, and an answer never goes
             // to the bot. Anything else goes on below as usual.
@@ -1021,6 +1059,7 @@ final class CallSession {
                 else if !text.isEmpty, item.during, Backchannel.isBackchannel(text, asked: item.asked) { continue }
                 if let spoken = item.approval, approver.keeps(text, spoken) { continue }
                 if !text.isEmpty {
+                    if quickTurns, !goesWithOpenTurn(text, item) { continue }
                     texts.append(text)
                     batchSpoken = true
                     var times = item.times
@@ -1035,10 +1074,13 @@ final class CallSession {
                         stopPlayback()
                         listen()
                     }
+                    // More may still be on its way: a whole sentence goes early.
+                    if quickTurns { scheduleFlush() }
                 }
             } catch is CancellationError {
                 return
             } catch {
+                failed = true
                 if current(mine), let over = item.over { goOn(over) }
                 if active, current(mine), item.revision == revision { stepFailed(APIError.plain(error)) }
             }
@@ -1103,6 +1145,7 @@ final class CallSession {
     private func talkedOver() {
         guard active, !approver.deaf else { return }
         speechActive = true
+        beginSound()
         guard waiting == nil else { return }
         guard mode == .speaking || voiceBusy || replyPending else {
             audio?.carryOn()
@@ -1163,9 +1206,143 @@ final class CallSession {
             Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, short: item.short, said: item.said, times: item.times, early: item.early)
         }
         texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
+        openTurn = nil; takenBack = nil
         turnTask?.cancel()
         stopPlayback()
         listen()
+    }
+
+    // MARK: A turn that is still open (call_quick_turns)
+
+    private func beginSound() {
+        guard sound == nil else { return }
+        sounds += 1
+        sound = sounds
+        openTurn?.began(sounds)
+    }
+
+    /// The sound going on will never be read: the call is on hold or muted.
+    private func loseSound() {
+        let number = sound
+        sound = nil
+        settle(number, .unread)
+    }
+
+    /// What a sound was, as far as the open turn waits for it.
+    private func settle(_ number: Int?, _ was: CallOpenTurn.Answer, please: String? = nil) {
+        guard let number, var turn = openTurn, turn.sounds.contains(number) else { return }
+        let waited = turn.sounds
+        let step = turn.known(number, was, please: please)
+        openTurn = turn
+        if step == .unread { askedAbout.formUnion(waited) }
+        if let step { tell(turn, step) }
+    }
+
+    private func tell(_ turn: CallOpenTurn, _ was: CallOpenTurn.Answer) {
+        guard let client, let id = recordID else { return }
+        let please = turn.extra.joined(separator: " ")
+        chore {
+            // A lost "nothing" is sent once more: a change waits for it.
+            let told = try? await client.callLeftover(id, requestID: turn.id, was: was, text: please)
+            if told == nil, was == .nothing { _ = try? await client.callLeftover(id, requestID: turn.id, was: was, text: please) }
+        }
+    }
+
+    /// A sound that is over and not read yet: "late" after 1.5 s, "unread" after 4 s.
+    private func waitFor(_ number: Int) {
+        guard let id = openTurn?.id else { return }
+        let mine = epoch
+        chore {
+            try? await Task.sleep(for: .seconds(CallOpenTurn.slowAfter))
+            guard self.current(mine), var turn = self.openTurn, turn.id == id else { return }
+            let step = turn.isSlow(number)
+            self.openTurn = turn
+            if let step { self.tell(turn, step) }
+            try? await Task.sleep(for: .seconds(CallOpenTurn.unreadAfter - CallOpenTurn.slowAfter))
+            guard self.current(mine), self.openTurn?.id == id else { return }
+            self.settle(number, .unread)
+        }
+    }
+
+    /// The turn just sent stays open for 0.6 s: the person may go on.
+    private func listenAfter(_ id: String) {
+        let mine = epoch
+        chore {
+            try? await Task.sleep(for: .seconds(CallOpenTurn.window))
+            guard self.current(mine), var turn = self.openTurn, turn.id == id else { return }
+            let step = turn.close()
+            self.openTurn = turn
+            if let step { self.tell(turn, step) }
+        }
+    }
+
+    /// Words recognized while a turn is open. False: they are no turn of their own.
+    private func goesWithOpenTurn(_ text: String, _ item: Utterance) -> Bool {
+        let nothing = Backchannel.isCourtesy(text) || [.nod, .noise].contains(Backchannel.over(text, asked: item.asked, spoken: [], names: names, short: item.short))
+        // Read after Kairos asked for it: an "okay" or a noise is no answer to that question.
+        if nothing, askedAbout.contains(item.sound) { return false }
+        guard let turn = openTurn, item.over == nil, !item.short else { return true }
+        let waited = turn.sounds.contains(item.sound)
+        let adds = !openSounded && CallOpenTurn.joins(began: item.began, ended: saidUntil)
+        guard waited || adds else { return true }
+        // "Please" after the request starts no second turn.
+        if Backchannel.isCourtesy(text), !item.asked {
+            settle(item.sound, .nothing, please: text)
+            return false
+        }
+        if waited, nothing { return false }
+        if openSounded { goOver() } else { takeBack(turn) }
+        return true
+    }
+
+    /// Nothing of the answer has sounded and the person went on: the turn is taken back, and both halves go as one.
+    private func takeBack(_ turn: CallOpenTurn) {
+        guard let client, let id = recordID else { return }
+        openTurn = nil
+        again = true
+        let old = turnTask, heard = heardNow()
+        let free = Task {
+            let ok = (try? await client.callLeftover(id, requestID: turn.id, was: .words, heard: heard)) ?? false
+            old?.cancel()
+            return ok
+        }
+        let returned = ([turn.text] + turn.extra).joined(separator: " ")
+        takenBack = (free, returned, replyNumber)
+        dropReply()
+        texts.insert(returned, at: 0)
+        batchSpoken = true
+        deferredReply = nil
+    }
+
+    /// Some of the answer was heard: what they say now is a turn of its own, and a change that still waits is not made.
+    private func goOver() {
+        sendInterrupt(spoken: true, heard: heardNow())
+        openTurn = nil
+        deferredReply = nil
+        turnTask?.cancel()
+        dropReply()
+    }
+
+    private func dropReply() {
+        voiceBusy = false
+        revision += 1
+        let next = revision
+        audioQueue = audioQueue.map { item in
+            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, short: item.short, said: item.said, times: item.times, early: item.early, sound: item.sound, began: item.began)
+        }
+        stopPlayback()
+        listen()
+    }
+
+    /// The sounds a whole sentence may go ahead of: each over, none over the bot's voice or answering an approval.
+    private func soundsToGoAheadOf() -> Set<Int>? {
+        guard quickTurns, !again, !speechActive, !batchTyped, CallCenter.shared.session?.room == nil,
+              let last = texts.last, Backchannel.isWhole(last) else { return nil }
+        let behind = audioQueue + (reading.map { [$0] } ?? [])
+        // What has been read is in `texts` already, its item still being closed.
+        let unread = behind.filter { $0.revision == revision }
+        guard !unread.isEmpty, unread.allSatisfy({ $0.over == nil && !$0.short && $0.approval == nil && CallOpenTurn.joins(began: $0.began, ended: saidUntil) }) else { return nil }
+        return Set(unread.map(\.sound))
     }
 
     /// Who the call is with: a name said over the voice always counts.
@@ -1181,6 +1358,7 @@ final class CallSession {
         voiceBusy = false
         revision += 1
         audioQueue = []; texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
+        openTurn = nil; takenBack = nil
         turnTask?.cancel()
         stopPlayback()
         listen()
@@ -1287,7 +1465,13 @@ final class CallSession {
         // On hold nothing is sent: it waits until the audio is back.
         guard active, audioRunning else { return }
         if texts.isEmpty, workUpdates.isEmpty, deferredReply == nil, !transcribing, audioQueue.isEmpty { return }
-        if speechActive || transcribing || !audioQueue.isEmpty || dispatching || voiceBusy || mode == .speaking { return }
+        if dispatching || voiceBusy || mode == .speaking { return }
+        var ahead: Set<Int>?
+        if speechActive || transcribing || !audioQueue.isEmpty {
+            // call_quick_turns: a whole sentence goes while the sound after it is still being recognized.
+            ahead = soundsToGoAheadOf()
+            if ahead == nil { return }
+        }
         // An approval is being read out: nothing else starts. While its answer is awaited, only the person's words do.
         if approver.deaf || (texts.isEmpty && approver.expectsAnswer()) { return }
         if texts.isEmpty, workUpdates.isEmpty {
@@ -1327,9 +1511,33 @@ final class CallSession {
         setMode(.thinking)
         voiceBusy = true
         resetSpeech()
+        // Every spoken turn stays open for a moment; typed lines, finished work and rooms do not.
+        let spokenTurn = quickTurns && !text.isEmpty && !typed && CallCenter.shared.session?.room == nil
+        openTurn = spokenTurn ? CallOpenTurn(id: UUID().uuidString, text: text, early: ahead != nil, sounds: ahead ?? []) : nil
+        openSounded = false
+        if !text.isEmpty {
+            again = false
+            saidUntil = typed ? nil : turnTimes.spoken
+        }
+        let back = text.isEmpty ? nil : takenBack
+        if back != nil { takenBack = nil }
         turnTask = Task {
+            var words = text
+            // The desktop had begun a change for the first half: it stands, and only what came after it is new.
+            if let back, await !back.free.value, words.hasPrefix(back.text + " ") {
+                words = String(words.dropFirst(back.text.count + 1))
+                self.openTurn?.text = words
+                await self.tellUnheard([], reply: back.reply)
+            }
             if let unheard { await self.tellUnheard(unheard.heard, reply: unheardNumber) }
-            await self.runTurn(text: text, work: work, mine: mine, turn: turn, typed: typed)
+            guard !Task.isCancelled else {
+                if self.current(mine) { self.dispatching = false; self.scheduleFlush() }
+                return
+            }
+            if let open = self.openTurn {
+                if open.early { open.sounds.forEach(self.waitFor) } else { self.listenAfter(open.id) }
+            }
+            await self.runTurn(text: words, work: work, mine: mine, turn: turn, typed: typed)
         }
     }
 
@@ -1353,7 +1561,7 @@ final class CallSession {
         case let task?: path = "/api/agent-calls/\(id)/work/\(task)/update"
         case nil:
             path = "/api/agent-calls/\(id)/turn"
-            body = CallReply.turnBody(text, typed: typed, pieces: phrased)
+            body = CallReply.turnBody(text, typed: typed, pieces: phrased, requestID: openTurn?.id ?? UUID().uuidString, open: openTurn)
         }
         var reply = CallReply()
         var deferred = false
