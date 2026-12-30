@@ -1624,6 +1624,8 @@ final class CallSession {
             if active, current(mine), revision == turn {
                 voiceBusy = false
                 openingRunning = false
+                // A turn that failed is not one to add to.
+                openTurn = nil
                 stopPlayback()
                 listen()
                 if !(error is CancellationError) { stepFailed(APIError.plain(error)) }
