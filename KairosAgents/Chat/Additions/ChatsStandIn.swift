@@ -13,7 +13,7 @@ final class ChatsStandIn {
     private(set) var calls: [String] = []
     /// What the last write carried, for the checks.
     private(set) var lastBody: [String: Any] = [:]
-    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone"]
+    var on: Set<String> = ["chat_archive", "chat_archive_from_chat", "chat_bot", "bot_model_choice", "connector_grants_on_phone", "team_owner_named"]
     /// Calls in a chat: on, off, or nil for a desktop too old to say. `-kChatCalls off|old` for the pictures.
     var chatCalls: Bool? = UserDefaults.standard.string(forKey: "kChatCalls") == "old" ? nil : UserDefaults.standard.string(forKey: "kChatCalls") != "off"
     var delay = 0.12
