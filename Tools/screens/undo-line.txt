@@ -1,3 +1,3 @@
 # The line under a reply that cannot be undone (F281).
-line -kScreen chat -kUndoLine YES -kAppearance night
-line-light -kScreen chat -kUndoLine YES -kAppearance light
+line -kScreen sentchips -kUndoLine YES -kAppearance night
+line-light -kScreen sentchips -kUndoLine YES -kAppearance light

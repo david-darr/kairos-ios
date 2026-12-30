@@ -2087,7 +2087,7 @@ extension ChatTapChecks {
     /// A reply the desktop could not copy its folder for says so under it.
     @MainActor
     func testUndoLine() {
-        open("-kScreen", "chat", "-kUndoLine", "YES")
+        open("-kScreen", "sentchips", "-kUndoLine", "YES")
         let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No Undo for this reply'")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 25), "No line under the reply")
     }
