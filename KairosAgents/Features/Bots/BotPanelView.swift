@@ -233,7 +233,7 @@ struct BotPanelRoot: View {
                                    body: (text.hasPrefix("Paused: ") ? String(text.dropFirst(8)) : text).capitalizedFirst, price: paused.price)
         return ModelHoldCard(hold: hold, busy: false, botName: store.bot(botID).name,
                              pickModel: { withAnimation(Motion.snappy) { tab = store.bot(botID).isKip ? .settings : .access } },
-                             changed: { Task { await store.loadDetail(botID); await store.refreshRoster() } }) { _, _ in }
+                             changed: { Task { await store.loadDetail(botID); await store.loadRoster() } }) { _, _ in }
     }
 
     /// "Research · works on your desktop".

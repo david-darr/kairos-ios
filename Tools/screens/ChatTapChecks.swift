@@ -2059,6 +2059,44 @@ extension ChatTapChecks {
         sleep(1)
     }
 
+    /// A bot whose model has no price: the words stay, the price is typed, the card goes and the message can be sent.
+    @MainActor
+    func testPricePause() {
+        open("-kScreen", "quill", "-kAdditions", "hold-price")
+        let add = app.buttons["Add price"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 25), "No Add price on the card")
+        XCTAssertTrue(app.buttons["Change model"].firstMatch.exists, "No Change model on the card")
+        XCTAssertFalse(app.buttons["Cancel the job"].exists, "Cancel without a job")
+        sleep(1)
+        add.tap()
+        let save = app.buttons["Save price"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "No price sheet")
+        for (index, value) in ["1", "2", "0", "0"].enumerated() {
+            XCTAssertFalse(save.isEnabled, "It can be saved with an open number")
+            let field = app.textFields["price-\(index)"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 3), "No field \(index)")
+            field.tap()
+            field.typeText(value)
+        }
+        XCTAssertTrue(save.isEnabled, "Four numbers cannot be saved")
+        save.tap()
+        XCTAssertTrue(left(save), "The sheet stayed")
+        XCTAssertTrue(left(add), "The card stayed after the price was saved")
+    }
+
+    /// The same in a chat a bot answers: Change model is the chat's own picker.
+    @MainActor
+    func testPricePauseInChat() {
+        open("-kScreen", "botinchat", "-kAdditions", "chat-hold-price")
+        let change = app.buttons["Change model"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 25), "No Change model on the card")
+        XCTAssertTrue(app.buttons["Add price"].firstMatch.exists, "No Add price on the card")
+        XCTAssertFalse(app.buttons["Ask Kairos"].firstMatch.exists, "Ask Kairos without a job")
+        sleep(1)
+        change.tap()
+        XCTAssertTrue(text("Haiku 5.5").waitForExistence(timeout: 6) || text("Opus 5.6").exists, "No model picker")
+    }
+
     @MainActor
     func testBotChatWaitsFix() {
         open("-kScreen", "botinchat", "-kAdditions", "chat-hold-lost")

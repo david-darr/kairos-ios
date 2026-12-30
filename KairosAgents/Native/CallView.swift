@@ -253,7 +253,7 @@ struct CallScreen: View {
 
     /// "SPEAKING", or where the call stands before its voice is there.
     private var word: String {
-        if failed { return "CALL FAILED" }
+        if failed { return PricePause.says(state.line) ? "CALL NOT STARTED" : "CALL FAILED" }
         if muted, state.openedAt != nil { return CallOrbState.muted.word }
         switch state.stage {
         case .live: return state.status == nil ? "ON A CALL" : orb == .working && !work.isRunning ? "THINKING" : orb.word
@@ -367,9 +367,14 @@ struct CallScreen: View {
 
     private var failedButtons: some View {
         VStack(spacing: 6) {
-            GoldButton(title: "Try again") {
-                Haptics.tap()
-                tryAgain()
+            if let line = state.line, PricePause.says(line) {
+                // Dialling again would only be refused again.
+                PricePauseButtons(botID: bot.id, sentence: line).padding(.bottom, 6)
+            } else {
+                GoldButton(title: "Try again") {
+                    Haptics.tap()
+                    tryAgain()
+                }
             }
             Button {
                 Haptics.tap()

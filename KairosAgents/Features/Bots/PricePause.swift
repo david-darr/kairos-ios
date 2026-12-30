@@ -161,6 +161,33 @@ struct PricePauseButtons: View {
     }
 }
 
+/// Under the monthly limit: the models without a price and the bots on them. Nothing without any.
+struct UnpricedModels: View {
+    let list: [BotPriceDTO]
+    let limited: Bool
+    var changed: () -> Void = {}
+    @State private var step: PricePauseStep?
+
+    var body: some View {
+        if let line = PricePause.limitLine(list, limited: limited) {
+            SettingsGroup("No known price", footer: line) {
+                ForEach(list) { model in
+                    HStack(spacing: 12) {
+                        RowLabel(title: model.shownName, detail: (model.bots ?? []).joined(separator: ", "))
+                        // One that names no model can have no price: only another model helps.
+                        if model.takesPrice {
+                            PillButton(title: "Add price") { Haptics.tap(); step = .price(model, sentence: "") }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                }
+            }
+            .pricePause($step, changed: changed)
+        }
+    }
+}
+
 /// The four numbers of one model. None is filled in: 0 counts as free, so only the person may write it.
 struct AddPriceSheet: View {
     var price: BotPriceDTO?
@@ -235,3 +262,37 @@ struct AddPriceSheet: View {
         }
     }
 }
+
+#if DEBUG
+/// The pause where the sample has no such screen: a room's line and the limit's list. Made-up names and amounts.
+struct PricePauseDebug: View {
+    static let paused = BotPausedDTO(reason: "price_unknown", label: "Paused: price unknown", text: ChatsStandIn.pricePause,
+                                     endpointId: "e1", model: "gpt-mini", name: "gpt-mini")
+
+    static var call: some View {
+        CallScreen(bot: SampleData.bot("quill"),
+                   state: CallScreenState.derive(hasSession: false, realCall: true, voiceLive: false, voiceEnding: false, onHold: false,
+                                                 voiceStatus: nil, voiceLine: nil, voiceOpenedAt: nil, connectedAt: nil, failure: ChatsStandIn.pricePause),
+                   muted: false, speaker: false, level: nil, minimize: {}, toggleSpeaker: {}, toggleMute: {}, hangUp: {}, tryAgain: {}, close: {})
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+                BotRoomLiveBubble(message: BotRmMessageDTO(id: "m1", role: "system", text: ChatsStandIn.pricePause, meta: .object([
+                    "kind_hint": .string(PricePause.chip), "bot_id": .string("quill"),
+                    "price": .object(["endpoint_id": .string("e1"), "model": .string("gpt-mini"), "name": .string("gpt-mini")]),
+                ])), roomID: "launch") { _ in }
+                BotRoomLiveBubble(message: BotRmMessageDTO(id: "m2", role: "system", text: "Pia joined the room."), roomID: "launch") { _ in }
+                ForEach([true, false], id: \.self) { limited in
+                    UnpricedModels(list: [BotPriceDTO(endpointId: "e1", model: "gpt-mini", name: "gpt-mini", bots: ["Quill", "Pia"]),
+                                          BotPriceDTO(endpointId: "e2", model: "", name: "Codex sign-in", bots: ["Scout"])], limited: limited)
+                }
+                UnpricedModels(list: [], limited: true)
+            }
+            .padding(16)
+        }
+        .background { Ground() }
+    }
+}
+#endif

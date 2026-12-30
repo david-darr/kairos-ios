@@ -931,6 +931,7 @@ final class SampleBackend: ChatBackend {
     }
 
     private func sendBot(threadID: String, text: String, attachments: [StagedAttachment], sendID: String, leafID: String?, reply: String) async throws -> BotSendOutcome {
+        try ChatsStandIn.shared.refusePrice(threadID)
         let botID = self.botID(ofThread: threadID)
         var thread = self.thread(botID)
         if runs[threadID]?.isRunning == true {

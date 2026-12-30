@@ -487,7 +487,8 @@ nonisolated enum YouBotsSamples {
 
     static let budget = #"""
     {"monthly_usd": 40.0, "warn_percent": 80, "month": "2027-01", "spent_usd": 31.6, "spend_unknown": false,
-     "unknown_cost_runs": 0, "capped": false, "near_cap": false, "cost_note": "List-price equivalent, not billed"}
+     "unknown_cost_runs": 0, "capped": false, "near_cap": false, "cost_note": "List-price equivalent, not billed",
+     "unpriced": [{"endpoint_id": "e1", "model": "gpt-mini", "name": "gpt-mini", "bots": ["Quill", "Pia"]}, {"endpoint_id": "e2", "model": "", "name": "Codex sign-in", "bots": ["Scout"]}, 7]}
     """#
 
     static let usage = #"""
@@ -604,6 +605,7 @@ nonisolated enum YouBotsSamples {
                   budget.month?.string == "2027-01", budget.capped?.bool == false, YouBotsWire.monthName("2027-01") == "January 2027",
                   groups.items.count == 2, groups.skipped == 1, groups.items[0].key == "a1b2c3d4e5", groups.items[1].costUsd == nil,
                   hk.eventRetentionDays?.int == 30, hk.eventSizeCapMb?.double == 50 else { throw SampleMismatch("spend") }
+            guard (budget.unpriced ?? []).compactMap(\.value).map(\.takesPrice) == [true, false] else { throw SampleMismatch("unpriced") }
             return "budget, 2 bots, housekeeping"
         },
         DecodeCheck("youbots.templates") {

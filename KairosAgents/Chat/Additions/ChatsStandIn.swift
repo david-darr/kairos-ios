@@ -48,6 +48,7 @@ final class ChatsStandIn {
     private var choosing: Set<String> = ["quill"]
     private var nothingConnected = false
     private var hold: [String: Any]?
+    private var prices: [String: Any] = ["mini-old": ["input": 1.5, "output": 6.0, "cache_read": 0.15, "cache_write": 1.875]]
     private var settings: [String: [String: Any]] = [:]
     private var grants: [String: [String: Any]] = [:]
     /// The model a person set in a chat, by its id (`pinned` of model_choice).
@@ -168,8 +169,8 @@ final class ChatsStandIn {
             case "models-some": lose(all: false)
             case "models-none": nothingConnected = true
             case "models-refused": failing["POST /api/bots"] = 0
-            case "hold-lost", "hold-limit", "hold-none", "hold-failed": hold = Self.holdRow(String(name.dropFirst(5)))
-            case "chat-hold-lost", "chat-hold-limit", "chat-hold-none", "chat-hold-failed": hold = Self.holdRow(String(name.dropFirst(10)), chat: "c-garden")
+            case "hold-lost", "hold-limit", "hold-none", "hold-failed", "hold-price": hold = Self.holdRow(String(name.dropFirst(5)))
+            case "chat-hold-lost", "chat-hold-limit", "chat-hold-none", "chat-hold-failed", "chat-hold-price": hold = Self.holdRow(String(name.dropFirst(10)), chat: "c-garden")
             case "chat-waits-next": nextWaits = "limit"
             case "chat-hold-elsewhere": hold?["id"] = "hold-other"
             case "garden-answered": gardenAnswered = true
@@ -283,6 +284,19 @@ final class ChatsStandIn {
         case "bot-model-holds":
             guard on.contains("bot_model_choice") else { throw missing() }
             made = try holds(method, Array(parts.dropFirst(2)), body)
+        case "bot-usage":
+            // The person's own prices: one is saved already, and a save replaces them all.
+            if parts.last == "budget" {
+                let open = hold?["reason"] as? String == "price"
+                made = ["monthly_usd": 40.0, "unpriced": open ? [["endpoint_id": "ep-metered", "model": "gpt-mini", "name": "gpt-mini", "bots": ["Quill"]]] : []] as [String: Any]
+                break
+            }
+            guard parts.last == "prices" else { throw missing() }
+            if method == "PUT", let sent = body["prices_override"] as? [String: Any] {
+                prices = sent
+                if sent["gpt-mini"] != nil, hold?["reason"] as? String == "price" { hold = nil }
+            }
+            made = ["prices_override": prices]
         case "runs": made = ["run": ["started_at": 1000.0, "ended_at": 1250.0, "cost_usd": 0.12]]
         case "sample":
             for (bot, rows) in lists {
@@ -474,7 +488,7 @@ final class ChatsStandIn {
             if let busy = now.busy { out["waiting"] = ["index": 1, "busy": busy] }
             if on.contains("bot_model_choice"), choosing.contains(bot) {
                 let rows = list(bot)
-                out["model_hold"] = isWaiting(chatID) ? (hold ?? [:]) as Any : NSNull() as Any
+                out["model_hold"] = holds(chatID) ? (hold ?? [:]) as Any : NSNull() as Any
                 out["model_choice"] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows,
                                        "pinned": pins[chatID] ?? NSNull()] as [String: Any]
             }
@@ -497,11 +511,22 @@ final class ChatsStandIn {
     }
 
     /// A message here waits for one of the bot's models.
-    func isWaiting(_ chatID: String) -> Bool { chooser(chatID) != nil && hold?["session_id"] as? String == chatID }
+    func isWaiting(_ chatID: String) -> Bool { holds(chatID) && !(hold?["id"] is NSNull) }
+
+    /// A card stands here, for a waiting message or for a model without a price.
+    private func holds(_ chatID: String) -> Bool { chooser(chatID) != nil && hold?["session_id"] as? String == chatID }
+
+    static let pricePause = "Paused: gpt-mini has no known price, and you have a monthly limit. Add its price or pick another model."
+
+    /// Nothing starts while the bot's model has no price (409, nothing stored).
+    func refusePrice(_ chatID: String) throws {
+        if hold?["session_id"] as? String == chatID, hold?["reason"] as? String == "price" { throw APIError.server(status: 409, detail: Self.pricePause) }
+    }
 
     /// What the desktop checks before it takes a message.
     func vet(_ chatID: String, modelKey: String?) throws {
         guard let bot = chooser(chatID) else { return }
+        try refusePrice(chatID)
         if isWaiting(chatID) {
             throw APIError.server(status: 409, detail: "Your last message is still waiting for a model. Cancel it to send another.")
         }
@@ -555,7 +580,7 @@ final class ChatsStandIn {
     }
 
     func holdNow(chat: String) -> BotModelHoldDTO? {
-        guard isWaiting(chat), let hold else { return nil }
+        guard holds(chat), let hold else { return nil }
         return (try? JSONSerialization.data(withJSONObject: hold)).flatMap { try? KJSON.decode(BotModelHoldDTO.self, from: $0) }
     }
 
@@ -755,10 +780,15 @@ final class ChatsStandIn {
     static func holdRow(_ reason: String, chat: String = "t-quill") -> [String: Any] {
         let words: (String, String)
         switch reason {
+        case "price": words = ("Paused: gpt-mini has no known price", "You have a monthly limit. Add its price or pick another model.")
         case "none": words = ("Connect a model", "Quill needs one to work. Any one will do. The job starts after.")
         case "limit": words = ("Quill’s models are used up until 16:00", "This job starts then by itself.")
         case "failed": words = ("Still not connected", "Claude did not answer. Nothing was run.")
         default: words = ("None of Quill’s models is connected", "This job is waiting. Claude needs you to sign in again.")
+        }
+        if reason == "price" {
+            return ["id": NSNull(), "kind": "chat", "bot_id": "quill", "bot_name": "Quill", "session_id": chat, "state": "paused", "reason": "price",
+                    "title": words.0, "body": words.1, "price": ["endpoint_id": "ep-metered", "model": "gpt-mini", "name": "gpt-mini"], "fix": [Any]()]
         }
         return ["id": "hold-1", "kind": "chat", "bot_id": "quill", "bot_name": "Quill", "session_id": chat, "index": 2,
                 "state": reason == "failed" ? "failed" : "waiting", "reason": reason == "failed" ? "lost" : reason, "title": words.0, "body": words.1,

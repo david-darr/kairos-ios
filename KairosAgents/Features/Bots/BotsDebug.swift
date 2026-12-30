@@ -52,6 +52,15 @@ enum BotsDebug {
         case "all-bots-reorder": return page(AllBotsScreen(startEditing: true))
         case "room": return page(RoomScreen(roomID: "launch"))
         #if DEBUG
+        case "price-pause": return AnyView(PricePauseDebug())
+        case "price-call": return AnyView(PricePauseDebug.call)
+        case "price-bot", "price-list":
+            if let index = store.bots.firstIndex(where: { $0.id == "quill" }) {
+                store.bots[index].status = .online
+                store.bots[index].paused = PricePauseDebug.paused
+                store.bots[index].statusNote = PricePauseDebug.paused.label
+            }
+            return name == "price-list" ? page(AllBotsScreen()) : page(BotPanelRoot(botID: "quill", presented: true))
         case "room-files": return page(BotRoomFilesDebug(.picked))
         case "room-files-refused": return page(BotRoomFilesDebug(.refused))
         case "room-files-lost": return page(BotRoomFilesDebug(.lost))

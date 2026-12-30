@@ -521,7 +521,10 @@ struct ModelHoldCard: View {
             }
         }
         #if DEBUG
-        .task { if ChatsStandIn.opens("hold-other") { press(.another) } }
+        .task {
+            if ChatsStandIn.opens("hold-other") { press(.another) }
+            if ChatsStandIn.opens("add-price") { press(.price) }
+        }
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("model-hold")

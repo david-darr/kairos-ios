@@ -1,0 +1,17 @@
+# A bot whose model has no known price, with a monthly limit set (F286): chat, chat with a bot, room, limit, list, page, call.
+checks -kDebugView chat.additions-checks
+chat -kScreen quill -kAppearance night -kAdditions hold-price
+chat-black -kScreen quill -kAppearance black -kAdditions hold-price
+chat-light -kScreen quill -kAppearance light -kAdditions hold-price
+chat-large -kScreen quill -kAppearance night -kAdditions hold-price -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+sheet -kScreen quill -kAppearance night -kAdditions hold-price -kAdditionsOpen add-price
+sheet-light -kScreen quill -kAppearance light -kAdditions hold-price -kAdditionsOpen add-price
+bot-in-chat -kScreen botinchat -kAppearance night -kAdditions chat-hold-price
+room-limit -kDebugView bots.price-pause -kAppearance night
+room-limit-light -kDebugView bots.price-pause -kAppearance light
+list -kDebugView bots.price-list -kAppearance night
+list-light -kDebugView bots.price-list -kAppearance light
+bot -kDebugView bots.price-bot -kAppearance night
+bot-light -kDebugView bots.price-bot -kAppearance light
+call -kDebugView bots.price-call -kAppearance night
+call-light -kDebugView bots.price-call -kAppearance light

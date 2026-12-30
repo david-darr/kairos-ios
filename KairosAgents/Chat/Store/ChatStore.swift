@@ -2135,8 +2135,13 @@ final class BotChatState {
 
     /// Read the card alone: nothing comes when a pause ends.
     func readHold() async {
-        guard let threadID, let next = try? await store.source.botHold(threadID: threadID) as BotModelHoldDTO?? else { return }
-        if next != hold { holdChanged(next) }
+        guard let threadID else { return }
+        do {
+            let next = try await store.source.botHold(threadID: threadID)
+            if next != hold { holdChanged(next) }
+        } catch {
+            // Not read: the card stays as it was, and is read again.
+        }
     }
 
     /// Try again, use this model, or cancel the job.

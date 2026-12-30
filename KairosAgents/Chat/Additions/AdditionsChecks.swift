@@ -8,6 +8,50 @@ nonisolated enum AdditionsDecodeChecks {
     private static func same<V: Equatable>(_ got: V, _ want: V) throws { if got != want { throw SampleMismatch("got \(got), want \(want)") } }
 
     static let all: [DecodeCheck] = [
+        DecodeCheck("price.pause") {
+            // A bot whose model has no price: nothing waits, so the card has no id, no Cancel and no Ask Kairos.
+            let card = #"{"id":null,"kind":"chat","bot_id":"b1","bot_name":"Quill","session_id":"s1","state":"paused","reason":"price","title":"Paused: gpt-mini has no known price","body":"You have a monthly limit.","price":{"endpoint_id":"e1","model":"gpt-mini","name":"gpt-mini"}}"#
+            let hold = try read(BotModelHoldDTO.self, card)
+            try same([hold.jobID, hold.price?.model], [nil, "gpt-mini"])
+            try same(BotModelWords.chatHoldButtons(hold).map(\.title), ["Add price", "Change model"])
+            var job = hold
+            job.jobID = "h1"
+            try same(BotModelWords.holdButtons(job).map(\.title), ["Add price", "Change model", "Cancel the job"])
+            // A sign-in that names no model can have no price.
+            var signIn = hold
+            signIn.price?.model = ""
+            try same(BotModelWords.holdButtons(signIn).map(\.title), ["Change model"])
+            // A chat opens with such a card, and with one this app cannot read.
+            for (sent, kept) in [(card, true), (#"{"id":7,"state":[]}"#, false), ("null", false)] {
+                let state = try read(BotChatStateDTO.self, #"{"messages":[],"running":false,"model_hold":\#(sent)}"#)
+                try same(state.modelHold?.value != nil, kept)
+            }
+            // The list: idle says the label, work wins, an older desktop changes nothing, an unknown status is not Ready.
+            func note(_ rest: String) throws -> String? { try read(AgentDTO.self, #"{"id":"b1","name":"Quill",\#(rest)}"#).statusNote }
+            let paused = #""paused":{"reason":"price_unknown","label":"Paused: price unknown","text":"Paused: gpt-mini","endpoint_id":"e1","model":"gpt-mini","name":"gpt-mini"}"#
+            try same([try note(#""status":"paused",\#(paused)"#), try note(#""status":"working",\#(paused)"#), try note(#""status":"idle""#), try note(#""status":"later""#)],
+                     ["Paused: price unknown", nil, nil, "Status unknown"])
+            return "no job, two ways on, the list's words"
+        },
+        DecodeCheck("price.save") {
+            let sentence = "Paused: gpt-mini has no known price, and you have a monthly limit. Add its price or pick another model."
+            try same([PricePause.refusal(APIError.server(status: 409, detail: sentence)), PricePause.refusal(APIError.server(status: 409, detail: "This routine is already running."))], [sentence, nil])
+            // Four numbers or nothing: an open field is never 0, a thousands mark is never guessed.
+            try same(["", " ", "0", "1.25", ".5", "1,250", "1.2.3", "-1", "1e3", "1000001"].map { PricePause.number($0, mark: ".") }, [nil, nil, 0, 1.25, 0.5, nil, nil, nil, nil, nil])
+            try same([PricePause.number("1,25", mark: ","), PricePause.number("1.250", mark: ",")], [1.25, nil])
+            try same(PricePause.rate(["1", "2", "", "0"], mark: ".") == nil, true)
+            guard let rate = PricePause.rate(["1", "2", "0.1", "0"], mark: ".") else { throw SampleMismatch("no rate") }
+            // The saved prices go along, and a list with one that cannot be read is not saved over.
+            let saved = try read(BotPricesDTO.self, #"{"prices_override":{"mini-old":{"input":1.5,"output":6,"cache_read":0.15,"cache_write":1.875}}}"#)
+            let body = PricePause.body(saved.pricesOverride, model: "gpt-mini", rate: rate)["prices_override"] as? [String: [String: Double]]
+            try same(body?["mini-old"], ["input": 1.5, "output": 6, "cache_read": 0.15, "cache_write": 1.875])
+            try same(body?["gpt-mini"], ["input": 1, "output": 2, "cache_read": 0.1, "cache_write": 0])
+            try same((try? read(BotPricesDTO.self, #"{"prices_override":{"mini-old":{"input":1.5}}}"#)) == nil, true)
+            let list = [BotPriceDTO(model: "a", name: "gpt"), BotPriceDTO(model: "b", name: "gpt-mini")]
+            try same(PricePause.named(in: sentence, list)?.model, "b")
+            try same([PricePause.limitLine([], limited: true) == nil, PricePause.limitLine(list, limited: true) != PricePause.limitLine(list, limited: false)], [true, true])
+            return "refusal, four numbers, the others kept"
+        },
         DecodeCheck("archive.list") {
             let list = try read(ArchiveListDTO.self, """
             {"total": 3, "projects": [{"id": "p1", "name": "Bike shop", "count": 2}], "items": [
