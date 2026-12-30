@@ -62,6 +62,8 @@ nonisolated struct YouBotsSpend: Hashable, Sendable {
     var nearCap: Bool
     var note: String?
     var unpriced: [BotPriceDTO] = []
+    /// nil on a computer that has no such switch.
+    var stops: Bool? = nil
 
     var ratio: Double { (cap ?? 0) > 0 ? spent / (cap ?? 1) : 0 }
 }
@@ -524,7 +526,7 @@ final class YouBotsLive {
         guard let spent = dto.spentUsd?.double else { return nil }
         return YouBotsSpend(cap: dto.monthlyUsd?.double, spent: spent, warnPercent: dto.warnPercent?.int ?? 80, month: dto.month?.string,
                             unknown: dto.spendUnknown?.bool ?? false, capped: dto.capped?.bool ?? false, nearCap: dto.nearCap?.bool ?? false,
-                            note: dto.costNote?.string, unpriced: (dto.unpriced ?? []).compactMap(\.value))
+                            note: dto.costNote?.string, unpriced: (dto.unpriced ?? []).compactMap(\.value), stops: dto.stopAtLimit?.bool)
     }
 
     nonisolated static func botSpendRows(_ dto: BotKnowUsageSummaryDTO) -> (rows: [YouBotsBotSpend], skipped: Int) {

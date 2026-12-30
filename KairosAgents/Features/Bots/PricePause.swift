@@ -66,20 +66,30 @@ nonisolated enum PricePause {
             .max { ($0.name ?? "").count < ($1.name ?? "").count }
     }
 
-    /// What the limit's page says over the models, or nil without any.
-    static func limitLine(_ list: [BotPriceDTO], limited: Bool) -> String? {
+    /// What the limit's page says over the models, or nil without any. `informs`: this computer stops nothing for a price.
+    static func limitLine(_ list: [BotPriceDTO], limited: Bool, informs: Bool = false) -> String? {
         if list.isEmpty { return nil }
+        if informs { return "No price is known for: \(list.map(\.shownName).joined(separator: ", ")). What it costs is not counted. Add a price to count it." }
         return limited ? "Bots are paused on these models. Add a price or pick another model." : "With a cap, bots pause on these models."
     }
 
-    nonisolated struct Limit: Decodable, Sendable { var monthlyUsd: Double?; var unpriced: [BotRoutineLossy<BotPriceDTO>]? }
+    /// `stopAtLimit` is sent only by a computer on which a price or a monthly amount never pauses anything, it only informs.
+    nonisolated struct Limit: Decodable, Sendable {
+        var monthlyUsd: Double?
+        var stopAtLimit: Bool?
+        var unpriced: [BotRoutineLossy<BotPriceDTO>]?
+        var informs: Bool { stopAtLimit != nil }
+    }
 
     /// The models without a price, as the desktop has them now.
     @MainActor static func limit() async throws -> Limit { try await ChatsWire.ask("GET", "/api/bot-usage/budget") }
 
+    /// Whether this computer only informs about a price. Unknown counts as no.
+    @MainActor static func informsOnly() async -> Bool { (try? await limit())?.informs == true }
+
     /// Why this model of a bot's list would be refused now, or nil. Asked before an old reply is given up for a new one.
     @MainActor static func keepsBack(_ model: BotListModelDTO) async -> String? {
-        guard let now = try? await limit(), now.monthlyUsd != nil,
+        guard let now = try? await limit(), !now.informs, now.monthlyUsd != nil,
               let found = now.unpriced?.compactMap(\.value).first(where: { $0.endpointId == model.endpointId && ($0.model ?? "") == (model.model ?? "") })
         else { return nil }
         return "Paused: \(found.shownName) has no known price, and you have a monthly limit. Add its price or pick another model."
@@ -120,17 +130,20 @@ struct PricePauseButtons: View {
     let sentence: String
     var changed: () -> Void = {}
     @State private var step: PricePauseStep?
+    @State private var pauses = false
 
     var body: some View {
         HStack(spacing: 8) {
-            if price?.takesPrice != false {
+            if pauses, price?.takesPrice != false {
                 PillButton(title: "Add price", look: .filled) { Haptics.tap(); step = .price(price, sentence: sentence) }
             }
-            if let botID, PricePauseStep.canChange {
+            if pauses, let botID, PricePauseStep.canChange {
                 PillButton(title: "Change model") { Haptics.tap(); step = .model(botID) }
             }
         }
         .pricePause($step, changed: changed)
+        // A line saved earlier can still stand under a computer that pauses nothing now: then it is a plain line.
+        .task { pauses = !(await PricePause.informsOnly()) }
     }
 }
 
@@ -138,11 +151,12 @@ struct PricePauseButtons: View {
 struct UnpricedModels: View {
     let list: [BotPriceDTO]
     let limited: Bool
+    var informs = false
     var changed: () -> Void = {}
     @State private var step: PricePauseStep?
 
     var body: some View {
-        if let line = PricePause.limitLine(list, limited: limited) {
+        if let line = PricePause.limitLine(list, limited: limited, informs: informs) {
             SettingsGroup("No known price", footer: line) {
                 ForEach(list) { model in
                     HStack(spacing: 12) {

@@ -49,6 +49,10 @@ nonisolated enum AdditionsDecodeChecks {
             try same((try? read(BotPricesDTO.self, #"{"prices_override":{"mini-old":{"input":1.5}}}"#)) == nil, true)
             let list = [BotPriceDTO(model: "a", name: "gpt"), BotPriceDTO(model: "b", name: "gpt-mini")]
             try same(PricePause.named(in: sentence, list)?.model, "b")
+            // A computer that sends stop_at_limit pauses nothing: its line says what is not counted, and never "paused".
+            let now = try read(PricePause.Limit.self, #"{"monthly_usd":40,"stop_at_limit":false}"#), before = try read(PricePause.Limit.self, #"{"monthly_usd":40}"#)
+            try same([now.informs, before.informs], [true, false])
+            try same(PricePause.limitLine(list, limited: true, informs: true), "No price is known for: gpt, gpt-mini. What it costs is not counted. Add a price to count it.")
             try same([PricePause.limitLine([], limited: true) == nil, PricePause.limitLine(list, limited: true) != PricePause.limitLine(list, limited: false)], [true, true])
             return "refusal, four numbers, the others kept"
         },

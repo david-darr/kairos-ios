@@ -182,6 +182,8 @@ nonisolated struct YouBotsBudgetDTO: Decodable, Sendable {
     var spentUsd: JSONValue?
     var spendUnknown: JSONValue?
     var unknownCostRuns: JSONValue?
+    /// "Stop bots at this amount". A computer that sends it pauses nothing otherwise.
+    var stopAtLimit: JSONValue?
     var capped: JSONValue?
     var nearCap: JSONValue?
     var costNote: JSONValue?

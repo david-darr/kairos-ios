@@ -469,10 +469,13 @@ struct ModelHoldCard: View {
     @State private var fixing = false
     @State private var connecting = false
     @State private var step: PricePauseStep?
+    /// A kept job waiting for a price on a computer that pauses nothing for one: it starts by itself, so only Cancel stays.
+    @State private var informs = false
 
     private var buttons: [BotModelWords.HoldButton] {
         (inChat ? BotModelWords.chatHoldButtons(hold) : BotModelWords.holdButtons(hold))
             .filter { $0.act != .model || pickModel != nil || hold.botId != nil && PricePauseStep.canChange }
+            .filter { !(informs && hold.reason == "price" && ($0.act == .price || $0.act == .model)) }
     }
 
     var body: some View {
@@ -513,6 +516,7 @@ struct ModelHoldCard: View {
         .animation(Motion.snappy, value: hold)
         .sheet(isPresented: $connecting, onDismiss: { act("retry", [:]) }) { ConnectModel() }
         .pricePause($step, changed: changed)
+        .task(id: hold.reason) { if hold.reason == "price" { informs = await PricePause.informsOnly() } }
         .task(id: hold.id) {
             while hold.jobID == nil {
                 try? await Task.sleep(for: .seconds(20))

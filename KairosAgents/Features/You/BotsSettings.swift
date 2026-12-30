@@ -1529,13 +1529,15 @@ struct YouBotsUsageScreen: View {
             if let spend = live.spend {
                 summary(spend)
                     .arrives(0)
-                SettingsGroup("Monthly spend cap", footer: spend.note.map { $0 + ". Unknown costs are excluded." } ?? "List-price equivalent, not billed. Unknown costs are excluded.") {
-                    ValueRow(title: "Cap in US dollars", value: spend.cap.map { String(format: "$%.0f", $0) } ?? "No cap")
+                SettingsGroup(spend.stops == nil ? "Monthly spend cap" : "Monthly amount", footer: spend.note.map { $0 + ". Unknown costs are excluded." } ?? "List-price equivalent, not billed. Unknown costs are excluded.") {
+                    ValueRow(title: spend.stops == nil ? "Cap in US dollars" : "Tell me when bots pass this much a month",
+                             value: spend.cap.map { String(format: "$%.0f", $0) } ?? (spend.stops == nil ? "No cap" : "Not set"))
                     ValueRow(title: "Warns at", value: "\(spend.warnPercent)%")
+                    if let stops = spend.stops { ValueRow(title: "Stop bots at this amount", value: stops ? "On" : "Off") }
                 }
                 .arrives(1)
-                YouBotsWhere(text: "The cap is changed in Kairos on your desktop.")
-                UnpricedModels(list: spend.unpriced, limited: spend.cap != nil) { Task { await live.read(.usage) } }
+                YouBotsWhere(text: spend.stops == nil ? "The cap is changed in Kairos on your desktop." : "This is changed in Kairos on your desktop.")
+                UnpricedModels(list: spend.unpriced, limited: spend.cap != nil, informs: spend.stops != nil) { Task { await live.read(.usage) } }
                 SettingsGroup("By bot") {
                     if live.botSpend.isEmpty {
                         EmptyRow(text: "No bot has run this month.")
@@ -1581,7 +1583,7 @@ struct YouBotsUsageScreen: View {
     }
 
     private func words(_ spend: YouBotsSpend) -> String {
-        if spend.capped { return "Monthly spend cap reached. Raise it in Kairos on your desktop." }
+        if spend.capped { return spend.stops == nil ? "Monthly spend cap reached. Raise it in Kairos on your desktop." : "Bots are stopped at this month’s amount. Change it in Kairos on your desktop." }
         if spend.nearCap { return "Bot usage is near the monthly spend cap." }
         if spend.unknown { return "Some runs have no known price, so this month's spend is not fully known." }
         guard let cap = spend.cap else { return "No cap is set." }
