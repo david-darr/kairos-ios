@@ -1561,6 +1561,8 @@ final class CallSession {
         case let task?: path = "/api/agent-calls/\(id)/work/\(task)/update"
         case nil:
             path = "/api/agent-calls/\(id)/turn"
+            // Said or typed here: Kip's page on this phone gets the panel (nothing happens without that page in front).
+            KipHands.shared.claim(again: true)
             body = CallReply.turnBody(text, typed: typed, pieces: phrased, requestID: openTurn?.id ?? UUID().uuidString, open: openTurn)
         }
         var reply = CallReply()

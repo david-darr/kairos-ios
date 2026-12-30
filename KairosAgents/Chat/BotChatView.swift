@@ -86,8 +86,6 @@ private struct BotChatScreen: View {
     @State private var settings = false
     @State private var settingsPage = KipSettingsPage.root
     @State private var thingDay: Date?
-    /// When the person last sent or called from Kip's page here.
-    @State private var spokeHere = Date.distantPast
     @State private var usage: Double?
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
 
@@ -214,12 +212,6 @@ private struct BotChatScreen: View {
         // Kip opens things beside himself on the device where the person speaks or types, never only because the page is in sight.
         .onChange(of: isTable, initial: true) { if isTable { KipHands.shared.attach(kipScreen) } }
         .onChange(of: writer.draft) { if isTable, !writer.draft.isEmpty { KipHands.shared.claim() } }
-        .onChange(of: chat.isBusy) {
-            guard isTable, chat.isBusy, call.isOn || Date().timeIntervalSince(spokeHere) < 15 else { return }
-            KipHands.shared.claim(again: true)
-            // A computer's page takes the panel when it sees the turn begin: said once more after that.
-            Task { try? await Task.sleep(for: .seconds(2)); KipHands.shared.claim(again: true) }
-        }
         .onAppear {
             switch router.debugScreen {
             case "botmodel":
@@ -955,7 +947,6 @@ private struct BotChatScreen: View {
         Haptics.tap()
         guard isTable, writer === chat else { return showCall = true }
         typing = false
-        spokeHere = Date()
         KipHands.shared.claim(again: true)
         CallCenter.shared.kipPage = bot.id
         CallCenter.shared.startCall(with: bot, present: false, chatID: chat.isSample ? nil : chat.threadID)
@@ -970,10 +961,7 @@ private struct BotChatScreen: View {
         Haptics.tap()
         selection.range = nil
         writer.draft = ""
-        if isTable {
-            spokeHere = Date()
-            KipHands.shared.claim(again: true)
-        }
+        if isTable { KipHands.shared.claim(again: true) }
         // Words typed in a call go into it, as on the call screen. A file goes to the conversation.
         if isTable, writer === chat, call.isLive, chat.tray.isEmpty {
             Task { if await !CallSession.shared.type(text), chat.draft.isEmpty { chat.draft = text } }

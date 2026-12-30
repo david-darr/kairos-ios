@@ -157,7 +157,8 @@ final class KipHands {
         say(client, open: false)
     }
 
-    /// The person typed or spoke here. `again` sends it though it was just sent: a computer's page may have taken the panel since.
+    /// The person typed or spoke here. `again` sends it though it was just sent: words were sent, and a computer may have taken the
+    /// panel since.
     func claim(again: Bool = false) {
         guard screen != nil, let client, again || Date().timeIntervalSince(saidHere) > 5 else { return }
         saidHere = Date()
