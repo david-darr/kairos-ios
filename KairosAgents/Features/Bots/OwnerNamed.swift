@@ -22,6 +22,7 @@ struct OwnerNamedSection: View {
     @State private var items: [OwnerNamedDTO.Item] = []
     @State private var busy: String?
     @State private var said: String?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var path: String { "/api/agents/\(ChatsWire.part(botID))/owner-named" }
 
@@ -48,7 +49,9 @@ struct OwnerNamedSection: View {
     }
 
     private func row(_ item: OwnerNamedDTO.Item) -> some View {
-        HStack(spacing: 12) {
+        // At the large text sizes the word and the button go under the name, which keeps the whole width.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(KFont.ui(16)).foregroundStyle(Palette.ink)
                 if !item.line.isEmpty {
@@ -56,12 +59,13 @@ struct OwnerNamedSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 8)
+            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
             Text(item.on ? "Allowed" : "Off").font(KFont.ui(15)).foregroundStyle(Palette.inkDim)
             if item.on {
                 Button("Turn off") { Task { await turnOff(item) } }
                     .font(KFont.ui(14.5, .semibold, relativeTo: .subheadline))
                     .foregroundStyle(Palette.ink)
+                    .fixedSize()
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
                     .background(Palette.ink.opacity(0.1), in: Capsule())
@@ -72,7 +76,7 @@ struct OwnerNamedSection: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: 52)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 
     private func load() async {
