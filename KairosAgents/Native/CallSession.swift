@@ -96,12 +96,16 @@ final class CallSession {
         /// What the bot was saying then.
         var said: [String] = []
         var times = CallTimes.Turn()
+        /// Its words, asked for already at its last pause.
+        var early: Task<String?, Never>? = nil
     }
 
     /// A reply kept until the person has finished: its words, or its pieces when the desktop phrased it.
     private struct KeptReply {
         let text: String
         let pieces: [CallPiece]
+        /// What had been heard of it before the person began again.
+        var heard: [String] = []
     }
 
     /// Answering an approval by voice (the desktop's voice_approval). Idle on a desktop without it.
@@ -126,6 +130,11 @@ final class CallSession {
     /// The desktop phrases its replies for its own voice, and that voice speaks this call (voice_natural).
     @ObservationIgnored private var phrased = false
     @ObservationIgnored private var smartTurn = false
+    /// The desktop's quicker turns: the words are heard at the first short pause, and a whole sentence ends the turn sooner.
+    private var quickTurns: Bool { DeskFeatures.shared.has("call_quick_turns") }
+    @ObservationIgnored private var early: (id: Int, words: Task<String?, Never>)?
+    @ObservationIgnored private var covered: Task<String?, Never>?
+    @ObservationIgnored private var lastEarly = ""
     @ObservationIgnored private var turnFailures = 0
     /// Transcriptions and turns that failed in a row; three and the call cannot go on.
     @ObservationIgnored private var failureStreak = 0
@@ -286,6 +295,8 @@ final class CallSession {
         guard active, !text.isEmpty, recordID != nil else { return false }
         texts.append(Self.clip(text, turnLimit))
         batchTyped = true
+        // A typed line ends a hold on the voice.
+        if quickTurns, let waiting { goOn(waiting.id) }
         captionTask?.cancel()
         caption = CallCaption.parts(text).last; captionIsYou = true
         scheduleFlush()
@@ -472,6 +483,7 @@ final class CallSession {
             }
             guard current(mine) else { return }
             audio.setSmartTurn(smartTurn)
+            audio.setQuickTurns(quickTurns)
             active = true
             openedAt = Date()
             lastActivity = Date()
@@ -802,6 +814,13 @@ final class CallSession {
             if !utterance.during { utterance = (mode == .speaking || mode == .thinking || voiceBusy, false) }
             if mode == .speaking { overVoice = true }
             speechActive = true
+            early = nil
+            covered = nil
+            lastEarly = ""
+        case .hearEarly(let id, let wav):
+            hearEarly(id, wav: wav)
+        case .covered(let id):
+            covered = early?.id == id ? early?.words : nil
         case .utterance(let wav, let endpointMs):
             segmentEnded(wav, quiet: Double(endpointMs) / 1000)
         case .askTurn(let id, let wav):
@@ -872,7 +891,7 @@ final class CallSession {
             revision += 1
             // Utterances already cut still count; only the reply is dropped.
             let next = revision
-            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, short: $0.short, said: $0.said, times: $0.times) }
+            audioQueue = audioQueue.map { Utterance(wav: $0.wav, revision: next, during: false, asked: false, approval: $0.approval, short: $0.short, said: $0.said, times: $0.times, early: $0.early) }
             turnTask?.cancel()
         }
         stopPlayback()
@@ -926,6 +945,8 @@ final class CallSession {
         utterance = (false, false)
         speechBegan = nil
         overVoice = false
+        let first = covered
+        covered = nil
         guard active, !muted, !approver.deaf else { return }
         // Too short to be speech: the bot goes on.
         if wav == nil, let waiting {
@@ -942,7 +963,8 @@ final class CallSession {
             let from = began.map { max($0.addingTimeInterval(-0.46), micOpened ?? .distantPast) }
             audioQueue.append(Utterance(wav: wav, revision: revision, during: spoke.during, asked: spoke.asked,
                                         approval: approver.spoken(from: from, over: over, voiceEnded: voiceEnded, asked: askedLast),
-                                        over: waiting?.id, times: CallTimes.Turn(spoken: Date().addingTimeInterval(-quiet), decided: Date())))
+                                        over: waiting?.id, times: CallTimes.Turn(spoken: Date().addingTimeInterval(-quiet), decided: Date()),
+                                        early: first))
             if let waiting { hurry(waiting.id) }
             transcribeQueued()
         }
@@ -973,10 +995,15 @@ final class CallSession {
             guard active, current(mine) else { return }
             if item.revision != revision { continue }
             do {
-                let heard = try await client.speechTranscribe(wav: item.wav, model: speechModel, backend: "auto")
+                // Never asked twice about the same sound; no words the first time, and the whole of it is heard once more.
+                var words = await item.early?.value ?? ""
+                if words.isEmpty {
+                    let heard = try await client.speechTranscribe(wav: item.wav, model: speechModel, backend: "auto")
+                    words = (heard.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                }
                 guard active, current(mine), revision == item.revision else { continue }
                 stepWorked()
-                let text = (heard.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = words
                 // A short sound over the bot's voice, which went on meanwhile: "no" or "stop" ends it now, the rest changes nothing.
                 if item.short {
                     guard isWords(text, item, over: item.said) else { continue }
@@ -1022,6 +1049,25 @@ final class CallSession {
             if !voiceBusy, !speechActive, mode != .speaking { listen() }
             scheduleFlush()
         }
+    }
+
+    /// Quick turns: the words up to a short pause. A whole sentence ends the turn sooner, and at once when a later
+    /// pause finds the same words. A failure says nothing: the utterance is then heard when it ends, as before.
+    private func hearEarly(_ id: Int, wav: Data) {
+        guard quickTurns, active, let client else { return }
+        let mine = epoch, model = speechModel
+        let words = Task<String?, Never> {
+            let heard = try? await client.speechTranscribe(wav: wav, model: model, backend: "auto")
+            let text = (heard?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            if self.current(mine), self.early?.id == id {
+                let same = text == self.lastEarly && !Backchannel.leavesOpen(text)
+                self.lastEarly = text
+                if same || Backchannel.isWhole(text) { self.audio?.whole(id, sure: same) }
+            }
+            return text
+        }
+        early = (id, words)
     }
 
     /// Smart Turn: ask the desktop whether a pause ends the sentence. No answer within 700 ms is no opinion, and
@@ -1114,7 +1160,7 @@ final class CallSession {
         revision += 1
         let next = revision
         audioQueue = audioQueue.map { item in
-            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, short: item.short, said: item.said, times: item.times)
+            Utterance(wav: item.wav, revision: next, during: item.during, asked: item.asked, approval: item.approval, short: item.short, said: item.said, times: item.times, early: item.early)
         }
         texts = []; batchTyped = false; batchSpoken = false; deferredReply = nil
         turnTask?.cancel()
@@ -1268,6 +1314,9 @@ final class CallSession {
         let typed = batchTyped && !batchSpoken
         texts = []; batchTyped = false; batchSpoken = false
         guard !text.isEmpty || work != nil else { return }
+        // A new turn before the ready answer sounded: the desktop hears first that nobody heard it.
+        let unheard = quickTurns ? deferredReply : nil
+        let unheardNumber = replyNumber
         deferredReply = nil
         turnTimes = text.isEmpty ? CallTimes.Turn() : nextTimes ?? CallTimes.Turn()
         nextTimes = nil
@@ -1278,7 +1327,21 @@ final class CallSession {
         setMode(.thinking)
         voiceBusy = true
         resetSpeech()
-        turnTask = Task { await self.runTurn(text: text, work: work, mine: mine, turn: turn, typed: typed) }
+        turnTask = Task {
+            if let unheard { await self.tellUnheard(unheard.heard, reply: unheardNumber) }
+            await self.runTurn(text: text, work: work, mine: mine, turn: turn, typed: typed)
+        }
+    }
+
+    /// Waited for 400 ms at most: a slow desktop must not hold the next turn back.
+    private func tellUnheard(_ heard: [String], reply: Int?) async {
+        guard let client, let id = recordID else { return }
+        var told = false
+        chore {
+            try? await client.callInterrupt(id, spoken: true, heard: heard, reply: reply)
+            told = true
+        }
+        for _ in 0..<8 where !told { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     private func runTurn(text: String, work: String?, mine: Int, turn: Int, typed: Bool = false) async {
@@ -1342,7 +1405,7 @@ final class CallSession {
                 stepWorked()
                 if deferred {
                     let rest = reply.rest(after: heard)
-                    deferredReply = KeptReply(text: rest.text, pieces: rest.pieces)
+                    deferredReply = KeptReply(text: rest.text, pieces: rest.pieces, heard: heard)
                     openingRunning = false
                     listen()
                 } else {

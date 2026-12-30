@@ -711,6 +711,11 @@ nonisolated enum Backchannel {
     private static let nodUnits = Set(phrases.map { $0.replacingOccurrences(of: " ", with: "-") })
     private static let noiseUnits = Set(phrases.prefix(4).map { $0.replacingOccurrences(of: " ", with: "-") })
 
+    /// A sentence that is over, as far as its words can tell (turnEndpoint.js): an end mark, and nothing that asks for more.
+    static func isWhole(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"[.?!]["')\]]*$"#, options: .regularExpression) != nil && !leavesOpen(text)
+    }
+
     /// Typed quotes and dashes as the plain ones the lists are written with.
     private static func plain(_ text: String) -> String {
         String(text.map { "\u{2018}\u{2019}".contains($0) ? "'" : "\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}".contains($0) ? "-" : $0 })

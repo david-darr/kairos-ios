@@ -23,6 +23,10 @@ nonisolated struct SpeechSegmenter {
         case segment(pcm: [Float], endpointMs: Int)
         /// A short pause: is the sentence finished? Answer with `answer(_:complete:)`.
         case pause(id: Int, pcm: [Float])
+        /// Quick turns: a short pause, so the desktop may hear the words now. `whole(_:sure:)` says what they were.
+        case hear(id: Int, pcm: [Float])
+        /// The words of that hearing are the whole utterance that ends next: it need not be heard again.
+        case covered(id: Int)
     }
 
     static let rate = 16_000
@@ -39,6 +43,12 @@ nonisolated struct SpeechSegmenter {
 
     /// Said over the bot's voice, which waits paused: its words are looked at after this much quiet.
     static let overVoiceSilenceMs = 400.0
+    // The desktop's speechSegments.js: a whole sentence needs less quiet; after it a click or a breath (shorter than a
+    // word), or a rustle well under the person's own voice that does not last, leaves the turn closing.
+    static let wholeSilenceMs = 600.0
+    static let afterWordMs = 120.0
+    static let afterSoftMs = 600.0
+    static let afterSoftLevel: Float = 0.35
 
     var silenceMs = 700.0
     /// This utterance began over the bot's voice.
@@ -64,6 +74,15 @@ nonisolated struct SpeechSegmenter {
     private var pauseID = 0
     private var asked = 0
     private var verdict: Bool?
+    private(set) var quickTurns = false
+    private var hearingID = 0
+    /// The hearing handed out in the pause still running, 0 when there is none or the person has gone on since.
+    private var heard = 0
+    /// Where the last word ended when that hearing was handed out.
+    private var heardAt = 0
+    private var isWhole = false
+    private var after = 0
+    private var afterEnergy: Float = 0
 
     private var rate: Double { Double(Self.rate) }
     private var trailing: Int { Int((rate * Self.trailingKeepMs / 1000).rounded()) }
@@ -73,6 +92,7 @@ nonisolated struct SpeechSegmenter {
         ring = []; ringSize = 0; parts = []; length = 0
         active = false; quick = false; attack = 0; voiced = 0; quiet = 0; loud = 0; voiceLevel = 0
         asked = 0; verdict = nil
+        forgetHearing()
         noise = 0.002; calibration = []; calibrated = 0; lastVoice = 0
         if keepNoise && wasCalibrated >= Int(rate * 0.2) {
             noise = previousNoise
@@ -83,6 +103,41 @@ nonisolated struct SpeechSegmenter {
     mutating func setSmartTurn(_ value: Bool) {
         smart = value
         verdict = nil
+    }
+
+    mutating func setQuickTurns(_ value: Bool) {
+        quickTurns = value
+        forgetHearing()
+    }
+
+    private mutating func forgetHearing() {
+        heard = 0; isWhole = false; after = 0; afterEnergy = 0
+    }
+
+    /// What the words of a hearing were: a whole sentence (`sure` when a second hearing found the same words). Ignored
+    /// for an older hearing, and when Smart Turn says the sentence goes on.
+    mutating func whole(_ id: Int, sure: Bool) -> [Event] {
+        guard active, quickTurns, id == heard, !(smart && verdict == false) else { return [] }
+        isWhole = true
+        var events: [Event] = []
+        if sure || Double(length - heardAt) >= rate * Self.wholeSilenceMs / 1000 { finishSentence(&events) }
+        return events
+    }
+
+    /// The turn ends with the last word of the sentence. What sounded after it is kept for what comes next.
+    private mutating func finishSentence(_ events: inout [Event]) {
+        let from = heardAt + trailing
+        var tail: [[Float]] = []
+        var at = 0
+        for part in parts {
+            if at + part.count > from { tail.append(Array(part.dropFirst(max(0, from - at)))) }
+            at += part.count
+        }
+        quiet = length - heardAt
+        lastVoice = heardAt
+        finish(&events)
+        ring = tail
+        ringSize = tail.reduce(0) { $0 + $1.count }
     }
 
     /// The verdict for a pause question (ignored when it is for an older pause).
@@ -121,16 +176,19 @@ nonisolated struct SpeechSegmenter {
                 active = true; parts = ring; length = ringSize
                 ring = []; ringSize = 0; voiced = Int(attack); quiet = 0; loud = 0; voiceLevel = 0; lastVoice = length
                 asked = 0; verdict = nil
+                forgetHearing()
                 events.append(.started)
             }
         } else {
             parts.append(samples); length += count
             if level > max(0.0025, noise * 1.6, voiceLevel * Self.levelFloor) {
                 voiced += count; loud += count
+                if isWhole { after += count; afterEnergy += level * Float(count) }
                 if Double(loud) >= rate * Self.resumeMs / 1000 {
                     voiceLevel += (level - voiceLevel) * (level > voiceLevel ? 0.2 : 0.01)
                     lastVoice = length; quiet = 0
                     asked = 0; verdict = nil
+                    if !isWhole { heard = 0 }
                 } else {
                     quiet += count
                 }
@@ -138,9 +196,24 @@ nonisolated struct SpeechSegmenter {
                 loud = 0
                 quiet += count
             }
+            // As long as a word, or long and as loud as the person: they have gone on.
+            if isWhole {
+                let ms = Double(after) / rate * 1000
+                if ms >= Self.afterSoftMs || ms >= Self.afterWordMs && afterEnergy / Float(after) >= voiceLevel * Self.afterSoftLevel {
+                    forgetHearing()
+                }
+            }
             if length >= maxLength {
                 finish(&events)
+            } else if isWhole, loud == 0, Double(length - heardAt) >= rate * Self.wholeSilenceMs / 1000 {
+                finishSentence(&events)
             } else {
+                if quickTurns, heard == 0, Double(quiet) >= rate * Self.smartPauseMs / 1000, Double(voiced) >= rate * 0.12 {
+                    hearingID += 1
+                    heard = hearingID
+                    heardAt = lastVoice
+                    events.append(.hear(id: hearingID, pcm: spoken(smartWindow: false)))
+                }
                 if smart, asked == 0, Double(quiet) >= rate * Self.smartPauseMs / 1000, Double(voiced) >= rate * 0.12 {
                     ask(&events)
                 }
@@ -164,6 +237,7 @@ nonisolated struct SpeechSegmenter {
         ring = []; ringSize = 0; active = true; attack = 0
         self.voiced = voiced; quiet = 0; loud = 0; voiceLevel = 0; lastVoice = length
         asked = 0; verdict = nil
+        forgetHearing()
         return [.started]
     }
 
@@ -179,8 +253,9 @@ nonisolated struct SpeechSegmenter {
         if ends { finish(&events) }
     }
 
-    private mutating func ask(_ events: inout [Event]) {
-        let keep = Int(rate * Self.smartWindowMs / 1000)
+    /// The utterance so far, up to just after its last word.
+    private func spoken(smartWindow: Bool) -> [Float] {
+        let keep = smartWindow ? Int(rate * Self.smartWindowMs / 1000) : maxLength
         let end = min(length, lastVoice + trailing)
         let skip = max(0, end - keep)
         var out: [Float] = []
@@ -192,6 +267,11 @@ nonisolated struct SpeechSegmenter {
             if to > from { out.append(contentsOf: part[from..<to]) }
             taken += part.count
         }
+        return out
+    }
+
+    private mutating func ask(_ events: inout [Event]) {
+        let out = spoken(smartWindow: true)
         pauseID += 1
         asked = pauseID
         verdict = nil
@@ -217,6 +297,8 @@ nonisolated struct SpeechSegmenter {
         asked = 0; verdict = nil
         ring = []; ringSize = 0
         if let tail { ring = [tail]; ringSize = tail.count }
+        if accepted, heard != 0 { events.append(.covered(id: heard)) }
+        forgetHearing()
         events.append(.segment(pcm: pcm, endpointMs: endpointMs))
     }
 }
@@ -374,6 +456,10 @@ nonisolated enum CallAudioEvent: Sendable {
     case utterance(wav: Data?, endpointMs: Int)
     /// A short pause: ask the desktop whether the sentence is finished.
     case askTurn(id: Int, wav: Data)
+    /// Quick turns: the words so far, to be heard now.
+    case hearEarly(id: Int, wav: Data)
+    /// The utterance that ends next is the one of this hearing.
+    case covered(id: Int)
     case bargeDuck
     /// It was short, and the voice has gone on. Its words may still be "no" or "stop".
     case bargeClear(wav: Data)
@@ -772,6 +858,17 @@ nonisolated final class CallAudio: @unchecked Sendable {
         queue.async { self.segmenter.setSmartTurn(value) }
     }
 
+    func setQuickTurns(_ value: Bool) {
+        queue.async { self.segmenter.setQuickTurns(value) }
+    }
+
+    func whole(_ id: Int, sure: Bool) {
+        queue.async {
+            guard self.capturing else { return }
+            self.send(self.segmenter.whole(id, sure: sure))
+        }
+    }
+
     func verdict(_ id: Int, complete: Bool) {
         queue.async {
             guard self.capturing else { return }
@@ -853,6 +950,11 @@ nonisolated final class CallAudio: @unchecked Sendable {
             case .pause(let id, let pcm):
                 guard !pcm.isEmpty else { continue }
                 continuation.yield(.askTurn(id: id, wav: CallWAV.encode(pcm, rate: SpeechSegmenter.rate)))
+            case .hear(let id, let pcm):
+                guard !pcm.isEmpty else { continue }
+                continuation.yield(.hearEarly(id: id, wav: CallWAV.encode(pcm, rate: SpeechSegmenter.rate)))
+            case .covered(let id):
+                continuation.yield(.covered(id: id))
             }
         }
     }

@@ -185,7 +185,7 @@ enum CallVoiceChecks {
                 switch event {
                 case .started: out.append("start \(at * 8)")
                 case .segment: out.append("end \(at * 8)")
-                case .pause: break
+                case .pause, .hear, .covered: break
                 }
             }
         }
@@ -222,6 +222,37 @@ enum CallVoiceChecks {
             let hiss = turns(together(said, calculated([.flat(0.001, 600), .flat(0.0038, 4500)])))
             try expect(hiss == ["start 656", "end 2800"], "a hiss under the voice: \(hiss)")
             return "0.7 s after the last word, also with clicks and a hiss, as on the desktop"
+        }),
+        ("hearing.whole-sentence", {
+            func end(_ sound: [[Float]], sure: Bool = false, whole: Bool = true) -> String {
+                var segmenter = SpeechSegmenter(), out: [String] = []
+                segmenter.setQuickTurns(true)
+                for (at, block) in sound.enumerated() {
+                    var events = segmenter.push(block).events
+                    var next = 0
+                    while next < events.count {
+                        switch events[next] {
+                        case .hear(let id, _): out.append("hear \(at * 8)"); if whole { events += segmenter.whole(id, sure: sure) }
+                        case .covered: out.append("covered")
+                        case .segment: out.append("end \(at * 8)")
+                        default: break
+                        }
+                        next += 1
+                    }
+                }
+                return out.joined(separator: ", ")
+            }
+            let said = calculated([.none(600), .voice(0.1, 1500), .none(3000)]), room = calculated([.flat(0.001, 5100)])
+            let quiet = together(said, room)
+            let cases: [(String, String, String)] = [
+                ("words that are whole", end(quiet), "hear 2296, covered, end 2696"),
+                ("found the same a second time", end(quiet, sure: true), "hear 2296, covered, end 2296"),
+                ("words that are not whole", end(quiet, whole: false), "hear 2296, covered, end 2800"),
+            ]
+            for (name, found, wanted) in cases { try expect(found == wanted, "\(name): \(found)") }
+            let on = end(together(calculated([.none(600), .voice(0.1, 1500), .none(400), .voice(0.1, 600), .none(2500)]), calculated([.flat(0.001, 5600)])))
+            try expect(on.components(separatedBy: "end").count == 2 && on.hasPrefix("hear 2296, hear "), "the person goes on: \(on)")
+            return "0.6 s after a whole sentence, at once when heard the same twice, and not while the person goes on"
         }),
         ("hearing.over-the-voice", {
             func heard(_ parts: [Part], sure: Bool? = nil) -> String {
