@@ -131,7 +131,7 @@ final class CallSession {
     @ObservationIgnored private var phrased = false
     @ObservationIgnored private var smartTurn = false
     /// The desktop's quicker turns: the words are heard at the first short pause, and a whole sentence ends the turn sooner.
-    private var quickTurns: Bool { DeskFeatures.shared.has("call_quick_turns") }
+    private var quickTurns: Bool { DeskFeatures.shared.has(.quickTurns) }
     @ObservationIgnored private var early: (id: Int, words: Task<String?, Never>)?
     @ObservationIgnored private var covered: Task<String?, Never>?
     @ObservationIgnored private var lastEarly = ""
