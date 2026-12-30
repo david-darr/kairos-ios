@@ -2508,6 +2508,7 @@ extension ChatTapChecks {
     func testDecoders() { allPass("chat.decoders") }
     @MainActor
     func testAdditionsChecks() { allPass("chat.additions-checks") }
+    func testKipChecks() { allPass("chat.kip-checks") }
     @MainActor
     func testApprovalChecks() { allPass("chat.approval-checks") }
     @MainActor
