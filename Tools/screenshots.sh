@@ -83,6 +83,10 @@ if [ "$DEVICE" = "ipad" ]; then
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b
   xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+  # A new simulator is busy with itself at first, and now and then it does not start or end an
+  # app in time then: 12 of 38 rounds red without this wait, 0 of 16 with it. What exactly it
+  # is busy with is not known. The check itself is the same, and nothing is repeated.
+  sleep 600
   TEST_STATUS=0
   xcodebuild test \
     -project KairosAgents.xcodeproj \
