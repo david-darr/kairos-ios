@@ -69,7 +69,7 @@ nonisolated enum PricePause {
     /// What the limit's page says over the models, or nil without any.
     static func limitLine(_ list: [BotPriceDTO], limited: Bool) -> String? {
         if list.isEmpty { return nil }
-        return limited ? "Bots are paused on these models until they have a price." : "With a cap, bots pause on these models."
+        return limited ? "Bots are paused on these models. Add a price or pick another model." : "With a cap, bots pause on these models."
     }
 
     nonisolated struct Limit: Decodable, Sendable { var monthlyUsd: Double?; var unpriced: [BotRoutineLossy<BotPriceDTO>]? }

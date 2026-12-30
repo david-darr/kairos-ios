@@ -2094,7 +2094,9 @@ extension ChatTapChecks {
         XCTAssertFalse(app.buttons["Ask Kairos"].firstMatch.exists, "Ask Kairos without a job")
         sleep(1)
         change.tap()
-        XCTAssertTrue(text("Haiku 5.5").waitForExistence(timeout: 6) || text("Opus 5.6").exists, "No model picker")
+        XCTAssertTrue(text("Quill’s models").waitForExistence(timeout: 6), "Not Quill's list")
+        let opus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus 5.6'")).firstMatch
+        XCTAssertTrue(opus.waitForExistence(timeout: 4), "No other model to pick")
     }
 
     @MainActor

@@ -52,10 +52,11 @@ enum BotsDebug {
         case "all-bots-reorder": return page(AllBotsScreen(startEditing: true))
         case "room": return page(RoomScreen(roomID: "launch"))
         #if DEBUG
-        case "price-pause": return AnyView(PricePauseDebug())
-        case "price-call": return AnyView(PricePauseDebug.call)
+        case "price-pause": return AnyView(PricePauseDebug().task { await DeskFeatures.shared.refresh(force: true) })
+        case "price-call": return AnyView(PricePauseDebug.call.task { await DeskFeatures.shared.refresh(force: true) })
         case "price-bot", "price-list":
-            if let index = store.bots.firstIndex(where: { $0.id == "quill" }) {
+            // This runs again on each change of the store: once is enough.
+            if let index = store.bots.firstIndex(where: { $0.id == "quill" }), store.bots[index].paused == nil {
                 store.bots[index].status = .online
                 store.bots[index].paused = PricePauseDebug.paused
                 store.bots[index].statusNote = PricePauseDebug.paused.label

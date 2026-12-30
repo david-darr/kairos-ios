@@ -8,6 +8,7 @@ sheet -kScreen quill -kAppearance night -kAdditions hold-price -kAdditionsOpen a
 sheet-light -kScreen quill -kAppearance light -kAdditions hold-price -kAdditionsOpen add-price
 bot-in-chat -kScreen botinchat -kAppearance night -kAdditions chat-hold-price
 room-limit -kDebugView bots.price-pause -kAppearance night
+room-old -kDebugView bots.price-pause -kAppearance night -kAdditions models-gone
 room-limit-light -kDebugView bots.price-pause -kAppearance light
 list -kDebugView bots.price-list -kAppearance night
 list-light -kDebugView bots.price-list -kAppearance light
@@ -15,6 +16,6 @@ bot -kDebugView bots.price-bot -kAppearance night
 bot-light -kDebugView bots.price-bot -kAppearance light
 call -kDebugView bots.price-call -kAppearance night
 call-light -kDebugView bots.price-call -kAppearance light
-decoders -kDebugView chat.decoders
+decoders -kDebugView chat.decoders -kWait 20
 call-checks -kDebugView native.call-checks
 call-checks-2 -kDebugView native.call-checks-2
