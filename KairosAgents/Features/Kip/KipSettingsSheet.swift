@@ -7,7 +7,7 @@ import SwiftUI
 // The phone never gives Kip more. A stricter choice is saved at once; a looser one says to do it on the computer.
 
 nonisolated enum KipSettingsPage: String, Hashable, Sendable {
-    case root = "Kip's settings", behavior = "Behavior", rules = "Your own choice", notices = "Notices", data = "Memory and data", safety = "Safety"
+    case root = "Kip's settings", details = "Details", behavior = "Behavior", rules = "Your own choice", notices = "Notices", data = "Memory and data", safety = "Safety"
 }
 
 /// GET and PATCH /api/front-desk/rules and /safety (services/kip_settings.py). 404 on a desktop without them.
@@ -175,6 +175,7 @@ struct KipSettingsSheet: View {
     /// Today's own settings page of Kip, where his accounts are.
     let openAccounts: () -> Void
     let openModel: () -> Void
+    var call: () -> Void = {}
     let say: (String) -> Void
 
     @State private var working = false
@@ -202,6 +203,7 @@ struct KipSettingsSheet: View {
                 Palette.line.frame(height: 1)
                 switch page {
                 case .root: root
+                case .details: KipDetails(bot: bot, open: open, call: call, say: say)
                 case .behavior: behavior
                 case .rules: choices
                 case .notices: notices
@@ -256,6 +258,7 @@ struct KipSettingsSheet: View {
             Task { say(await BotSwitch.set(bot, on: on)); working = false }
         }
         Palette.line.frame(height: 1)
+        if KipDetailsWords.oneButton(kip.shownCompanion) || KipPageModel.shared.oneSettings { line("Details", nil) { page = .details } }
         line("Look", nil) { open(.settings(bot.id, .look)) }
         line("Model", BotSettingsList.liveModelLine(agent)) { openModel() }
         line("Voice and calls", BotSettingsList.liveVoiceLine(agent, voices: live.voices)) { open(.settings(bot.id, .voice)) }

@@ -45,10 +45,13 @@ extension APIClient {
 final class KipPageModel {
     static let shared = KipPageModel()
     nonisolated static let kept = "kipPhonePageByDesktop"
+    nonisolated static let keptOne = "kipOneSettingsByDesktop"
 
     /// Every desktop that answers for Kip has what the page shows (2.3.5 and 2.4.0-beta.2 were tried), and what one lacks stays
     /// away: notices, reminders, rules, safety, export. Only one that says so by name keeps the page as it was (`shows`).
     private(set) var offered = false
+    /// This computer's Kip page is the round table (`page.table`): one Settings button, Details first.
+    private(set) var oneSettings = false
     private(set) var work: KipWorkDTO?
     @ObservationIgnored private var owner: String?
 
@@ -57,6 +60,7 @@ final class KipPageModel {
     /// The last answer of this desktop, before it has answered now: the page does not change under the person's eyes.
     func recall() {
         #if DEBUG
+        if UserDefaults.standard.bool(forKey: "kKipOne") { oneSettings = true }
         if let said = UserDefaults.standard.string(forKey: "kKipTable") {
             if offered != (said == "YES") { offered = said == "YES" }
             return
@@ -68,6 +72,7 @@ final class KipPageModel {
             work = nil
         }
         offered = !sample && (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] != false
+        oneSettings = !sample && (UserDefaults.standard.dictionary(forKey: Self.keptOne) as? [String: Bool])?[account] == true
     }
 
     /// The desktop's own round table (`page.table`) says nothing about the phone: the page works with what every desktop answers. A desktop
@@ -81,6 +86,10 @@ final class KipPageModel {
         var all = UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool] ?? [:]
         all[account] = Self.shows(companion)
         UserDefaults.standard.set(all, forKey: Self.kept)
+        var one = UserDefaults.standard.dictionary(forKey: Self.keptOne) as? [String: Bool] ?? [:]
+        one[account] = KipDetailsWords.oneButton(companion)
+        UserDefaults.standard.set(one, forKey: Self.keptOne)
+        oneSettings = one[account] == true
     }
 
     func load() async {

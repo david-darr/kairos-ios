@@ -198,6 +198,17 @@ enum KipChecks {
                 try expect(!KipPageModel.shared.offered, "the new page shows without a desktop")
                 return "only kip_phone_page false keeps the page as it was"
             }),
+            ("page.one-settings", {
+                func companion(_ json: String) throws -> KipCompanionDTO { try KJSON.decode(KipCompanionDTO.self, from: json) }
+                try expect(try KipDetailsWords.oneButton(companion(#"{"page":{"table":true}}"#)) && !KipDetailsWords.oneButton(companion(#"{"page":{"designed":true}}"#))
+                           && !KipDetailsWords.oneButton(companion(#"{"page":{"table":false}}"#)) && !KipDetailsWords.oneButton(companion(#"{"bot_id":"kip"}"#)), "page.table is read wrongly")
+                let now = Date(timeIntervalSince1970: 1_800_000_000)
+                try expect(KipDetailsWords.status("needs", needs: 1, checked: nil) == "One thing needs you" && KipDetailsWords.status("idle", needs: 0, checked: nil) == ""
+                           && KipDetailsWords.status("idle", needs: 0, checked: now.addingTimeInterval(-300), now: now) == "Checked your day 5 minutes ago", "the status line")
+                try expect(KipDetailsWords.prep(nil) == [] && KipDetailsWords.prep(.init(checkedAt: 1_800_000_000 - 7200, paused: "No model"), now: now) == ["Last checked 2 hours ago", "No model"]
+                           && KipDetailsWords.prep(.init(), now: now) == ["Not checked yet"], "the last check")
+                return "only a round table computer gets Details first"
+            }),
             ("page.work", {
                 let work = try KJSON.decode(KipWorkDTO.self, from: """
                 {"groups": {"needs_input": [{"id": "t1", "title": "Packing list", "next_step": "Which bag?", "state": "needs_input", "thread_id": "m1", "updated_at": 1766480000}],

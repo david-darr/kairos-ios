@@ -2565,6 +2565,21 @@ extension ChatTapChecks {
 
     /// The five sections show only after a press on his name; one of them, or a tap beside the list, closes it.
     @MainActor
+    /// A round table computer: one Settings button, it opens on Details, and Back shows the list with Details first.
+    func testKipOneSettings() {
+        open("-kScreen", "bot", "-kKipTable", "YES", "-kKipOne", "YES")
+        XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 25), "His page is not the new one")
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More'")).firstMatch.tap()
+        let settings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kip’s settings' OR label BEGINSWITH %@", "Kip's settings")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "No Settings in the menu")
+        settings.tap()
+        XCTAssertTrue(app.buttons["Email"].firstMatch.waitForExistence(timeout: 8), "Settings did not open on Details")
+        XCTAssertTrue(app.buttons["Call"].firstMatch.exists && app.staticTexts["What I can see"].firstMatch.exists, "Details is not whole")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Details'")).firstMatch.waitForExistence(timeout: 5), "The list has no Details line")
+    }
+
     func testKipSections() {
         open("-kScreen", "bot", "-kKipTable", "YES", "-kKipWork", "needs")
         XCTAssertTrue(kipName("Overview").waitForExistence(timeout: 25), "His page is not the new one")

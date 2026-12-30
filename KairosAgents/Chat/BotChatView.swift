@@ -251,7 +251,7 @@ private struct BotChatScreen: View {
                 if settings {
                     KipSheet(size: .constant(.whole), above: 0, close: { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = false } }) {
                         KipSettingsSheet(bot: bot, page: $settingsPage, open: { openPage(.settings, route: $0) }, openAccounts: { openPage(.settings) },
-                                         openModel: { if chat.phase == .loaded { showModel = true } }, say: { chrome.say($0) })
+                                         openModel: { if chat.phase == .loaded { showModel = true } }, call: startCall, say: { chrome.say($0) })
                     }
                 } else if let thing {
                     // Half open, Kip and his words stay above it.
@@ -325,7 +325,11 @@ private struct BotChatScreen: View {
                 KipMemory(bot: bot, words: words, small: small, face: face) { openPage(.settings, route: $0) }
             case .connections:
                 KipConnections(bot: bot, words: words, small: small, model: modelName, face: face,
-                               openModel: { if chat.phase == .loaded { showModel = true } }, openAccess: { openPage(.settings) })
+                               openModel: { if chat.phase == .loaded { showModel = true } }, openAccess: {
+                                   guard KipPageModel.shared.oneSettings else { return openPage(.settings) }
+                                   settingsPage = .details
+                                   withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true }
+                               })
             case .activity:
                 KipActivity(bot: bot, words: words, small: small, model: model, face: face, open: { openPage(.details, route: $0) }, openLine: openLine) { show($0) }
             }
@@ -757,7 +761,7 @@ private struct BotChatScreen: View {
         case .inbox: openPage(bot.isKip ? .details : .inbox)
         case .routines: openPage(.routines)
         case .access where isTable:
-            settingsPage = .root
+            settingsPage = KipPageModel.shared.oneSettings ? .details : .root
             withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true }
         case .access: openPage(.access)
         case .look: openPage(bot.isKip ? .look : .access, route: bot.isKip ? nil : .settings(bot.id, .look))

@@ -45,6 +45,9 @@ nonisolated struct KipDailyDTO: Decodable, Sendable {
     var morningTime: String?
     var zone: String?
     var costLine: String?
+    /// When Kip last looked and why he could not go on; a computer without it says nothing.
+    struct Status: Decodable, Sendable { var checkedAt: Double?; var paused: String? }
+    var status: Status?
 }
 
 /// One button of an open suggestion: "do-it", "not-now" or "dont-suggest", with the desktop's own label.
