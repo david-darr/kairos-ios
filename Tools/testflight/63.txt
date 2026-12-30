@@ -1,0 +1,14 @@
+You can pause in the middle of a sentence in a call.
+
+New, once Kairos on your computer supports it:
+- A sentence can be sent while the last bit is still being worked out, so answers can start sooner.
+- If you carry on after a short pause, the rest is added to what you were saying.
+- If something you said could not be made out, Kip asks before changing anything.
+
+Good to know:
+- With a computer that has not been updated, calls work as they did in the last build.
+- This was tested in the simulator, not yet on a real iPhone, with a real voice or against a real computer.
+
+Please try:
+- Make a call, say a sentence with a pause in the middle, and see whether it is taken as one.
+- Tell us if anything sounds or behaves differently from the last build.
