@@ -349,7 +349,7 @@ private struct ModelChatScreen: View {
             guard let notice = chat.notice else { return }
             // The short toast is drawn under the keyboard; a refused message is read with the keyboard up.
             if PricePause.says(notice) {
-                ActionNotices.shared.show(notice, symbol: "pause.circle")
+                ActionNotices.shared.show(notice, symbol: "pause.circle", seconds: 4)
             } else if chat.answerer.hold != nil || chat.answerer.choice != nil {
                 ActionNotices.shared.show(notice, failed: true)
             } else {

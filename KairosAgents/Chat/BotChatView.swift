@@ -227,7 +227,7 @@ private struct BotChatScreen: View {
         }
         .onChange(of: writer.notice) {
             guard let notice = writer.notice else { return }
-            if PricePause.says(notice) { ActionNotices.shared.show(notice, symbol: "pause.circle") } else { chrome.say(notice) }
+            if PricePause.says(notice) { ActionNotices.shared.show(notice, symbol: "pause.circle", seconds: 4) } else { chrome.say(notice) }
             writer.notice = nil
         }
         .onChange(of: writer.restoredDraft) {
