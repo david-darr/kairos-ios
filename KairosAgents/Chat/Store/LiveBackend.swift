@@ -348,6 +348,9 @@ final class LiveBackend: ChatBackend {
                 sessionsDirty = true
             }
             onEvent?(.changed(chatID: chatID, turnID: turnID, change: change))
+        case "undo_notice":
+            guard let chatID = packet.sessionId, let checkpoint = packet.checkpoint else { return }
+            onEvent?(.undoNotice(chatID: chatID, checkpoint: checkpoint, value: packet.value))
         case "bg_tasks":
             guard let chatID = packet.sessionId else { return }
             onEvent?(.background(chatID: chatID, items: (packet.items ?? []).map(TranscriptParsing.background),

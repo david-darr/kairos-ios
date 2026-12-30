@@ -976,6 +976,10 @@ private struct ModelChatScreen: View {
             } else if !entry.streaming && !entry.text.isEmpty {
                 ReplyFooter(text: entry.text)
             }
+            if let line = entry.undoMissing?.line, !line.isEmpty {
+                Text(line).font(KFont.ui(13, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu { messageMenu(entry, mine: false, state) }

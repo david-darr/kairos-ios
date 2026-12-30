@@ -579,6 +579,7 @@ final class ChatStore {
             if let stopping = change.stopping { run.stopping = stopping }
             if change.requestChanged { run.request = change.request }
             if change.errorChanged { run.error = change.error }
+            if change.undoChanged { run.undoMissing = change.undoMissing }
             if change.providerDetailChanged { run.providerDetail = change.providerDetail }
             if let control = change.textControl {
                 // A command typed in words: its line, and (for a raise to Full access) the button's offer.
@@ -591,6 +592,9 @@ final class ChatStore {
             } else {
                 ConnectionSeam.runChanged(info(chatID, run))
             }
+        case .undoNotice(let chatID, let checkpoint, let value):
+            modelChats[chatID]?.undoNotice(checkpoint, value)
+            if runs[chatID]?.undoMissing?.checkpoint == checkpoint { runs[chatID]?.undoMissing = value }
         case .background(let chatID, let items, let notes):
             modelChats[chatID]?.background = items
             if let notes { modelChats[chatID]?.heard(notes) }
@@ -980,6 +984,7 @@ final class ModelChatState {
         live.control = run.control
         live.answeredBy = run.answeredBy
         live.pick = run.pick
+        live.undoMissing = run.undoMissing
         switch run.status {
         case .failed: live.failure = run.error ?? "The reply failed. Check the model's connection, or pick another model."
         case .stopped: live.failure = run.text.isEmpty ? "Stopped before a response started." : "Stopped. The partial reply was saved."
@@ -1341,6 +1346,12 @@ final class ModelChatState {
     }
 
     /// A line said in a call. A chat read just before it arrived may hold it already, as a saved message.
+    fileprivate func undoNotice(_ checkpoint: JSONValue, _ value: UndoMissingDTO?) {
+        for index in entries.indices where entries[index].undoMissing?.checkpoint == checkpoint {
+            entries[index].undoMissing = value
+        }
+    }
+
     fileprivate func said(_ line: TranscriptEntry) {
         let known = entries.suffix(6).contains { entry in
             entry.role == line.role && entry.text == line.text && abs((entry.time ?? .distantPast).timeIntervalSince(line.time ?? .distantFuture)) < 3

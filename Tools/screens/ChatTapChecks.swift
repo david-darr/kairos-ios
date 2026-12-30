@@ -2096,6 +2096,14 @@ extension ChatTapChecks {
         XCTAssertTrue(app.buttons["Turn off HyperFrames"].exists, "The other line lost its button")
     }
 
+    /// A reply the desktop could not copy its folder for says so under it.
+    @MainActor
+    func testUndoLine() {
+        open("-kScreen", "sentchips", "-kUndoLine", "YES")
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No Undo for this reply'")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 25), "No line under the reply")
+    }
+
     /// A refused message is back in the box as it was typed, and the desktop's sentence is said without a number or Try again.
     @MainActor
     private func refusedKeepsWords(_ screen: String, _ addition: String) {

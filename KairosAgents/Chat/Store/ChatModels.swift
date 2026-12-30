@@ -266,6 +266,8 @@ nonisolated struct TranscriptEntry: Identifiable, Hashable, Sendable {
     var failure: String?
     /// The reply is still being written.
     var streaming = false
+    /// This reply cannot be undone, and the desktop's sentence says why.
+    var undoMissing: UndoMissingDTO?
     /// Where the message sits in the saved chat, for fork and edit. nil for anything not saved yet.
     var index: Int?
     /// "After background work", above a follow-up.
@@ -417,6 +419,7 @@ nonisolated struct RunState: Hashable, Sendable {
     var answeredBy: ChatAnsweredByDTO?
     /// The model a bot picked for this job.
     var pick: BotModelPickDTO?
+    var undoMissing: UndoMissingDTO?
 
     var isRunning: Bool { status == .processing }
 
@@ -442,6 +445,8 @@ nonisolated struct RunChange: Hashable, Sendable {
     var providerDetailChanged = false
     var providerDetail: String?
     var textControl: ApprovalTextControl?
+    var undoChanged = false
+    var undoMissing: UndoMissingDTO?
 }
 
 /// A message typed while a reply runs, waiting its turn.
@@ -730,6 +735,8 @@ nonisolated enum StoreEvent: Sendable {
     case interim(chatID: String, turnID: String)
     case step(chatID: String, turnID: String, id: String, name: String, text: String, finished: Bool, failed: Bool)
     case changed(chatID: String, turnID: String, change: RunChange)
+    /// A saved reply's folder answered later: its line now says this, or goes.
+    case undoNotice(chatID: String, checkpoint: JSONValue, value: UndoMissingDTO?)
     case background(chatID: String, items: [BackgroundItem], notes: [BackgroundNote]?)
     case followup(chatID: String, entry: TranscriptEntry)
     /// Something said in a call in this chat.

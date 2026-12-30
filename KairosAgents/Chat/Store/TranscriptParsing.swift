@@ -239,6 +239,7 @@ nonisolated enum TranscriptParsing {
             entry.answeredBy = message.answeredBy
             entry.pick = message.modelPick?.value
             entry.runID = message.runId
+            entry.undoMissing = message.undoMissing
             if message.type == "connector_grant" { entry.connectorGrant = ConnectorGrantWords.id(message.connectorGrant) }
             if let followup = message.backgroundFollowup, !followup.isNull, followup.bool != false {
                 entry.caption = "After background work"
@@ -335,6 +336,7 @@ nonisolated enum TranscriptParsing {
         run.revision = dto.revision ?? 0
         run.answeredBy = dto.answeredBy
         run.pick = dto.modelPick
+        run.undoMissing = dto.undoMissing
         for step in dto.toolSteps ?? [] {
             apply(step: step, to: &run.steps)
         }
@@ -395,6 +397,8 @@ nonisolated enum TranscriptParsing {
         change.providerDetailChanged = dto.hasProviderDetail
         change.providerDetail = dto.providerDetail
         change.textControl = ApprovalTextControl(dto.textControl)
+        change.undoChanged = dto.hasUndoMissing
+        change.undoMissing = dto.undoMissing
         return change
     }
 
