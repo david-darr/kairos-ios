@@ -148,7 +148,7 @@ nonisolated struct AnyAnswer: Decodable, Sendable {
 final class DeskFeatures {
     static let shared = DeskFeatures()
 
-    enum Feature: String { case archive = "chat_archive", archiveFromChat = "chat_archive_from_chat", chatBot = "chat_bot", modelChoice = "bot_model_choice", chatVideos = "studio_chat_videos", connectorGrants = "connector_grants_on_phone", ink = "ink_look", inkScenes = "home_ink_scenes" }
+    enum Feature: String { case archive = "chat_archive", archiveFromChat = "chat_archive_from_chat", chatBot = "chat_bot", modelChoice = "bot_model_choice", chatVideos = "studio_chat_videos", connectorGrants = "connector_grants_on_phone", ink = "ink_look", inkScenes = "home_ink_scenes", ownerNamed = "team_owner_named" }
 
     private(set) var on: Set<String> = []
     @ObservationIgnored private var asked = 0

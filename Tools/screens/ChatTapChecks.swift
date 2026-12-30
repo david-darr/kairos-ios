@@ -2084,6 +2084,18 @@ extension ChatTapChecks {
         XCTAssertTrue(left(add), "The card stayed after the price was saved")
     }
 
+    /// What was named for a team: one is turned off here; turning on is only on the computer, so there is no button.
+    @MainActor
+    func testOwnerNamed() {
+        open("-kDebugView", "bots.owner-named")
+        let off = app.buttons["Turn off FFmpeg"].firstMatch
+        XCTAssertTrue(off.waitForExistence(timeout: 25), "No Turn off for FFmpeg")
+        XCTAssertFalse(app.buttons["Turn off roblox_publish_place"].exists, "A line that is off has a button")
+        off.tap()
+        XCTAssertTrue(left(off), "The button stayed after turning it off")
+        XCTAssertTrue(app.buttons["Turn off HyperFrames"].exists, "The other line lost its button")
+    }
+
     /// A refused message is back in the box as it was typed, and the desktop's sentence is said without a number or Try again.
     @MainActor
     private func refusedKeepsWords(_ screen: String, _ addition: String) {
