@@ -24,8 +24,6 @@ nonisolated struct BotRoutineLossy<T: Decodable & Sendable>: Decodable, Sendable
 }
 
 nonisolated extension BotRoutineLossy: Equatable where T: Equatable {}
-nonisolated extension BotRoutineLossy: Hashable where T: Hashable {}
-nonisolated extension BotRoutineLossy: Hashable where T: Hashable {}
 
 // MARK: - Routines
 

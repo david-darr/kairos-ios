@@ -488,7 +488,7 @@ final class ChatsStandIn {
             if let busy = now.busy { out["waiting"] = ["index": 1, "busy": busy] }
             if on.contains("bot_model_choice"), choosing.contains(bot) {
                 let rows = list(bot)
-                out["model_hold"] = holds(chatID) ? (hold ?? [:]) as Any : NSNull() as Any
+                out["model_hold"] = cardStands(chatID) ? (hold ?? [:]) as Any : NSNull() as Any
                 out["model_choice"] = ["on": true, "count": rows.count, "usable": rows.filter { $0["ok"] as? Bool == true }.count, "models": rows,
                                        "pinned": pins[chatID] ?? NSNull()] as [String: Any]
             }
@@ -511,10 +511,10 @@ final class ChatsStandIn {
     }
 
     /// A message here waits for one of the bot's models.
-    func isWaiting(_ chatID: String) -> Bool { holds(chatID) && !(hold?["id"] is NSNull) }
+    func isWaiting(_ chatID: String) -> Bool { cardStands(chatID) && !(hold?["id"] is NSNull) }
 
     /// A card stands here, for a waiting message or for a model without a price.
-    private func holds(_ chatID: String) -> Bool { chooser(chatID) != nil && hold?["session_id"] as? String == chatID }
+    private func cardStands(_ chatID: String) -> Bool { chooser(chatID) != nil && hold?["session_id"] as? String == chatID }
 
     static let pricePause = "Paused: gpt-mini has no known price, and you have a monthly limit. Add its price or pick another model."
 
@@ -580,7 +580,7 @@ final class ChatsStandIn {
     }
 
     func holdNow(chat: String) -> BotModelHoldDTO? {
-        guard holds(chat), let hold else { return nil }
+        guard cardStands(chat), let hold else { return nil }
         return (try? JSONSerialization.data(withJSONObject: hold)).flatMap { try? KJSON.decode(BotModelHoldDTO.self, from: $0) }
     }
 
