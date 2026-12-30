@@ -166,6 +166,8 @@ enum KipThingSamples {
 /// The thing in the sheet.
 struct KipThingView: View {
     let thing: KipThing
+    /// The day Kip asked for.
+    var startDay: Date? = nil
     let open: (KipThing) -> Void
     @State private var content: KipContent?
     @State private var problem: String?
@@ -200,6 +202,7 @@ struct KipThingView: View {
             // More than fits fades at the lower edge.
             .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
         }
+        .task(id: startDay) { if let startDay { day = startDay } }
         .task(id: Asked(thing: thing, day: day, tries: tries)) {
             guard !isBot else { return }
             problem = nil

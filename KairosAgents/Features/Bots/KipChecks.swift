@@ -209,6 +209,20 @@ enum KipChecks {
                            && KipDetailsWords.prep(.init(), now: now) == ["Not checked yet"], "the last check")
                 return "only a round table computer gets Details first"
             }),
+            ("page.hands", {
+                func move(_ json: String) throws -> KipMove { KipMoves.of(try KJSON.decode(KipStep.self, from: json)) }
+                try expect(try move(#"{"do":"open","what":"mail"}"#) == .show(.mail, day: nil) && move(#"{"do":"open","what":"day","id":"2026-12-31"}"#) == .show(.calendar, day: "2026-12-31")
+                           && move(#"{"do":"open","what":"note","find":"garden"}"#) == .pick(.vault, words: "garden") && move(#"{"do":"open","what":"automation","id":"7"}"#) == .show(.task("7"), day: nil), "open is read wrongly")
+                try expect(try move(#"{"do":"open","what":"browser","id":"https://example.com"}"#) == .no(KipMoves.elsewhere) && move(#"{"do":"write","body":"Hi"}"#) == .no(KipMoves.cannot)
+                           && move(#"{"do":"later"}"#) == .no(KipMoves.cannot), "what the phone cannot do is not refused")
+                try expect(try move(#"{"do":"section","what":"activity"}"#) == .section(.activity) && move(#"{"do":"section","what":"settings"}"#) == .settings(.details) && move(#"{"do":"back"}"#) == .back, "moves")
+                let lines = [KipContent.Line(id: "1", title: "Garden"), .init(id: "2", title: "Garden wall"), .init(id: "3", title: "Ride", note: "the garden way")]
+                try expect(KipMoves.match(lines, "garden") == [0] && KipMoves.match(lines, "wall") == [1] && KipMoves.match(lines, "way ride") == [2] && KipMoves.match(lines, "boat") == [] && KipMoves.match(lines, " ") == [], "names are matched wrongly")
+                let open = KipMoves.open(.mailItem("2"), content: KipContent(title: "Saturday", text: "Still on?"), big: false, section: "overview")
+                try expect(open["kind"] as? String == "mail" && open["back"] as? Bool == true && open["title"] as? String == "Saturday" && open["text"] as? String == "Still on?", "\(open)")
+                try expect(KipMoves.open(nil, content: nil, big: false, section: "memory")["section"] as? String == "memory", "nothing open")
+                return "steps are read, names matched and the answer says what stands there"
+            }),
             ("page.work", {
                 let work = try KJSON.decode(KipWorkDTO.self, from: """
                 {"groups": {"needs_input": [{"id": "t1", "title": "Packing list", "next_step": "Which bag?", "state": "needs_input", "thread_id": "m1", "updated_at": 1766480000}],

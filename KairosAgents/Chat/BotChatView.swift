@@ -85,6 +85,9 @@ private struct BotChatScreen: View {
     /// Kip's settings, in the same sheet; it wins over a thing.
     @State private var settings = false
     @State private var settingsPage = KipSettingsPage.root
+    @State private var thingDay: Date?
+    /// When the person last sent or called from Kip's page here.
+    @State private var spokeHere = Date.distantPast
     @State private var usage: Double?
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
 
@@ -129,6 +132,8 @@ private struct BotChatScreen: View {
         .onChange(of: isTable && page == nil, initial: true) { if isTable { CallCenter.shared.kipPage = page == nil ? bot.id : nil } }
         .onAppear { if isTable, page == nil { CallCenter.shared.kipPage = bot.id } }
         .onDisappear { if isTable, CallCenter.shared.kipPage == bot.id { CallCenter.shared.kipPage = nil } }
+        .onDisappear { if isTable { KipHands.shared.leave() } }
+        .onAppear { if isTable { KipHands.shared.attach(kipScreen) } }
         .fullScreenCover(item: $page) { opening in
             BotPanelView(bot: bot, tab: opening.tab, route: opening.route, flight: opening.flight)
                 .environment(router)
@@ -206,6 +211,15 @@ private struct BotChatScreen: View {
         }
         // What waits for the person may have been answered in the sheet or the chat meanwhile.
         .onChange(of: chat.isBusy) { if isTable, !chat.isBusy { Task { await KipPageModel.shared.load() } } }
+        // Kip opens things beside himself on the device where the person speaks or types, never only because the page is in sight.
+        .onChange(of: isTable, initial: true) { if isTable { KipHands.shared.attach(kipScreen) } }
+        .onChange(of: writer.draft) { if isTable, !writer.draft.isEmpty { KipHands.shared.claim() } }
+        .onChange(of: chat.isBusy) {
+            guard isTable, chat.isBusy, call.isOn || Date().timeIntervalSince(spokeHere) < 15 else { return }
+            KipHands.shared.claim(again: true)
+            // A computer's page takes the panel when it sees the turn begin: said once more after that.
+            Task { try? await Task.sleep(for: .seconds(2)); KipHands.shared.claim(again: true) }
+        }
         .onAppear {
             switch router.debugScreen {
             case "botmodel":
@@ -256,7 +270,7 @@ private struct BotChatScreen: View {
                 } else if let thing {
                     // Half open, Kip and his words stay above it.
                     KipSheet(size: $thingSize, above: min(272, room.height * 0.42), close: closeThing) {
-                        KipThingView(thing: thing) { next in withAnimation(Motion.gentle) { self.thing = next } }
+                        KipThingView(thing: thing, startDay: thingDay, open: { next in withAnimation(Motion.gentle) { self.thing = next } })
                             .id(thing)
                     }
                 }
@@ -337,12 +351,22 @@ private struct BotChatScreen: View {
         .opacity(arrival?.flying == true && !reduceMotion ? 0 : 1)
     }
 
+    private var kipScreen: KipScreen {
+        KipScreen(shows: { (thing, thingSize == .whole, section.rawValue.lowercased()) },
+                  show: { next, day in thingDay = day; settings = false; show(next) },
+                  close: { settings = false; closeThing() },
+                  size: { big in withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thingSize = big ? .whole : .half } },
+                  section: go,
+                  settings: { page in settingsPage = page; thing = nil; withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true } })
+    }
+
     private func openSeat(_ seat: KipSeat) {
         guard let thing = KipThing.of(seat) else {
             if seat.id == "browser" { chrome.say("The browser is on your computer.") }
             return
         }
         Haptics.thud()
+        thingDay = nil
         show(thing)
     }
 
@@ -931,6 +955,8 @@ private struct BotChatScreen: View {
         Haptics.tap()
         guard isTable, writer === chat else { return showCall = true }
         typing = false
+        spokeHere = Date()
+        KipHands.shared.claim(again: true)
         CallCenter.shared.kipPage = bot.id
         CallCenter.shared.startCall(with: bot, present: false, chatID: chat.isSample ? nil : chat.threadID)
     }
@@ -944,6 +970,10 @@ private struct BotChatScreen: View {
         Haptics.tap()
         selection.range = nil
         writer.draft = ""
+        if isTable {
+            spokeHere = Date()
+            KipHands.shared.claim(again: true)
+        }
         // Words typed in a call go into it, as on the call screen. A file goes to the conversation.
         if isTable, writer === chat, call.isLive, chat.tray.isEmpty {
             Task { if await !CallSession.shared.type(text), chat.draft.isEmpty { chat.draft = text } }

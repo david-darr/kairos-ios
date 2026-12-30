@@ -62,7 +62,10 @@ final class ChatStore {
         pinnedTeamIDs = ChatStore.sampleTeamPins
         attach()
         connection.onChange = { [weak self] in self?.connectionChanged() }
-        connection.onPacket = { [weak self] data in (self?.backend as? LiveBackend)?.handle(packet: data) }
+        connection.onPacket = { [weak self] data in
+            KipHands.shared.heard(data)
+            (self?.backend as? LiveBackend)?.handle(packet: data)
+        }
         connection.onStreamOpen = { [weak self] in
             guard let self, !self.isSample else { return }
             Task { await self.refreshHome() }
