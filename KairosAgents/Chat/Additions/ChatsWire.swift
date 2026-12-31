@@ -155,7 +155,13 @@ final class DeskFeatures {
     @ObservationIgnored private var owner = ""
     @ObservationIgnored private var readAt = Date.distantPast
 
-    func has(_ feature: Feature) -> Bool { (feature == .ink || feature == .inkScenes ? look : on).contains(feature.rawValue) }
+    func has(_ feature: Feature) -> Bool {
+        #if DEBUG
+        // Pictures of the look as a desktop would switch it on.
+        if let said = UserDefaults.standard.string(forKey: "kDeskLook"), said.split(separator: ",").contains(Substring(feature.rawValue)) { return true }
+        #endif
+        return (feature == .ink || feature == .inkScenes ? look : on).contains(feature.rawValue)
+    }
 
     /// The look follows the last real answer, kept on this phone for each desktop, so the first screen is drawn right and a read that
     /// fails changes nothing.

@@ -1,0 +1,20 @@
+# The looks that go on with the desktop's: Ink dark and light with black Kip, a look nobody picked, and an older computer.
+ink-newchat -kScreen newchat -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+ink-chat -kScreen chat -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+ink-kip -kScreen bot -kKipTable YES -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+ink-kipchat -kScreen bot -kKipTable YES -kKipSection Chat -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+ink-call -kScreen call -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+ink-look -kDebugView you.look -kAppearance ink -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-newchat -kScreen newchat -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-chat -kScreen chat -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-kip -kScreen bot -kKipTable YES -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-kipchat -kScreen bot -kKipTable YES -kKipSection Chat -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-call -kScreen call -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+light-look -kDebugView you.look -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes,kip_knight -kKipFigure knight
+unpicked-newchat -kScreen newchat -kDeskLook ink_look,home_ink_scenes
+unpicked-chat -kScreen chat -kDeskLook ink_look,home_ink_scenes
+old-newchat -kScreen newchat
+old-chat -kScreen chat
+old-kip -kScreen bot
+old-call -kScreen call
+old-look -kDebugView you.look
