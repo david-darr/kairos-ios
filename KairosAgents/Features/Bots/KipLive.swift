@@ -109,12 +109,14 @@ final class KipLive {
             guard same(key) else { return }
             companion = fresh
             KipPageModel.shared.heard(fresh)
+            KipFigureStore.heard(fresh.figure?.string)
             missing = false
             companionLoad = .loaded
         } catch {
             guard same(key) else { return }
             if Self.noKip(error) {
                 companion = nil
+                KipFigureStore.heard(nil)
                 missing = true
                 companionLoad = .loaded
             } else if companion == nil {

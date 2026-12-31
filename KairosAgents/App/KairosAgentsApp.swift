@@ -120,6 +120,10 @@ final class AppModel {
         #endif
         appearance = look
         if NativeSettings.inkLook != look.isInk { NativeSettings.inkLook = look.isInk }
+        #if DEBUG
+        // A page opened for a picture or a check starts with the Kip it names, not with what the one before left behind.
+        if debugScreen != nil || debugView != nil || defaults.string(forKey: "kKipFigure") != nil { KipFigureStore.apply() }
+        #endif
     }
 
     func finishOnboarding() {

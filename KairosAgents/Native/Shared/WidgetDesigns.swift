@@ -110,7 +110,10 @@ struct MoodFace: View {
 
     var body: some View {
         ZStack {
-            if let news {
+            if isKnight {
+                // The font pictures that move are the round Kip's, so the knight stands still.
+                KnightKip(look: knightLook, size: size)
+            } else if let news {
                 LiveFigure(drawing: FigureDrawing(color: color, shape: shape, pose: MoodStyle.pose(mood), stage: stage),
                            news: news, size: size, beat: beat)
             } else {
@@ -121,7 +124,7 @@ struct MoodFace: View {
         }
         .frame(width: size, height: size)
         .background {
-            if glow {
+            if glow, !isKnight {
             Circle()
                 .fill(MoodStyle.tint(mood, island: island).opacity(mood == .idle || mood == .offline ? 0.18 : (island ? 0.42 : 0.3)))
                 .frame(width: size * 1.2, height: size * 1.2)
@@ -131,7 +134,7 @@ struct MoodFace: View {
         }
         .overlay(alignment: .bottomTrailing) {
             ZStack {
-                if showsMark, mood != .idle {
+                if showsMark, mood != .idle, !isKnight {
                     MoodMark(mood: mood, size: max(11, size * 0.34), island: island)
                         .offset(x: size * 0.06, y: size * 0.02)
                         .transition(.opacity)
@@ -142,6 +145,19 @@ struct MoodFace: View {
         // A figure in motion has a time of its own for each move; this one would cut it short.
         .animation(news == nil ? MoodStyle.animation(reduceMotion) : nil, value: mood)
         .accessibilityHidden(true)
+    }
+}
+
+extension MoodFace {
+    /// The state is in his pose: no mark on him, no glow behind him.
+    private var isKnight: Bool { color == nil && KipFigure.shared.isKnight }
+
+    private var knightLook: KipFigure.Look {
+        switch mood {
+        case .done: .success
+        case .failed: .error
+        default: .init(MoodStyle.pose(mood))
+        }
     }
 }
 
@@ -1209,20 +1225,26 @@ struct QuickActionsWidgetView: View {
             .animation(MoodStyle.animation(reduceMotion), value: mood)
     }
 
+    /// The Lock Screen gives its widgets one colour, so the knight is his one-colour helmet there.
+    @ViewBuilder
+    private func markOrFace(_ size: CGFloat) -> some View {
+        if KipFigure.shared.isKnight { KipMark(size: size * 0.8) } else { Mascot(pose: MoodStyle.pose(mood), size: size, stage: .clear) }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch family {
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
-                Mascot(pose: MoodStyle.pose(mood), size: 44, stage: .clear)
+                markOrFace(44)
                     .id(mood)
                     .transition(MoodStyle.swap(reduceMotion))
             }
             .accessibilityLabel("Ask Kip")
         case .accessoryRectangular:
             HStack(spacing: 8) {
-                Mascot(pose: MoodStyle.pose(mood), size: 38, stage: .clear)
+                markOrFace(38)
                     .id(mood)
                     .transition(MoodStyle.swap(reduceMotion))
                 VStack(alignment: .leading, spacing: 1) {

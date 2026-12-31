@@ -44,6 +44,8 @@ struct Mascot: View {
     var movesSince: Date? = nil
     /// Degrees the gold point has gone around the body, beyond where its pose puts it.
     var turned = 0.0
+    /// The round Kip even where he is the knight: the app's own icon, and the looks that belong to the round one.
+    var classic = false
 
     @State private var eyesShut = false
     @State private var breathing = false
@@ -60,8 +62,12 @@ struct Mascot: View {
     private let pointSpot = UnitPoint(x: 100.0 / 140.0, y: 36.0 / 140.0)
 
     var body: some View {
+        if colorHex == nil, !classic, KipFigure.shared.isKnight { KnightKip(look: .init(pose), size: size) } else { drawn }
+    }
+
+    private var drawn: some View {
         let scale = size / 108
-        ZStack {
+        return ZStack {
             if part != .eyes {
                 Path(ellipseIn: CGRect(x: 34, y: 124, width: 72, height: 10)).fill(Palette.mascotShadow)
                 back
@@ -400,7 +406,9 @@ struct BotFace: View {
 
     var body: some View {
         Group {
-            if bot.members.isEmpty {
+            if isKnight {
+                KnightKip(look: .init(blinks || showStatus ? pose : .idle), size: size)
+            } else if bot.members.isEmpty {
                 Mascot(
                     shape: bot.shape,
                     colorHex: bot.isKip ? nil : bot.colorHex,
@@ -424,13 +432,16 @@ struct BotFace: View {
         }
         .frame(width: size, height: size)
         .overlay {
-            if showStatus {
+            if showStatus, !isKnight {
                 StatusDot(bot: bot, size: max(11, size * 0.19))
                     .offset(x: size * 0.3, y: size * 0.31)
             }
         }
         .accessibilityHidden(true)
     }
+
+    /// The black knight shows his state in his pose, so no dot is laid on him.
+    private var isKnight: Bool { bot.isKip && bot.members.isEmpty && KipFigure.shared.isKnight }
 
     private var pose: MascotPose {
         switch bot.status {

@@ -148,7 +148,7 @@ nonisolated struct AnyAnswer: Decodable, Sendable {
 final class DeskFeatures {
     static let shared = DeskFeatures()
 
-    enum Feature: String { case archive = "chat_archive", archiveFromChat = "chat_archive_from_chat", chatBot = "chat_bot", modelChoice = "bot_model_choice", chatVideos = "studio_chat_videos", connectorGrants = "connector_grants_on_phone", ink = "ink_look", inkScenes = "home_ink_scenes", quickTurns = "call_quick_turns", ownerNamed = "team_owner_named" }
+    enum Feature: String { case archive = "chat_archive", archiveFromChat = "chat_archive_from_chat", chatBot = "chat_bot", modelChoice = "bot_model_choice", chatVideos = "studio_chat_videos", connectorGrants = "connector_grants_on_phone", ink = "ink_look", inkScenes = "home_ink_scenes", quickTurns = "call_quick_turns", ownerNamed = "team_owner_named", kipKnight = "kip_knight" }
 
     private(set) var on: Set<String> = []
     @ObservationIgnored private var asked = 0
@@ -156,6 +156,8 @@ final class DeskFeatures {
     @ObservationIgnored private var readAt = Date.distantPast
 
     func has(_ feature: Feature) -> Bool { on.contains(feature.rawValue) }
+    /// This desktop has said what it has.
+    private(set) var isRead = false
 
     /// Read again on each load of Home and each reconnect. Another desktop's answer is dropped at once.
     func refresh(force: Bool = false) async {
@@ -163,6 +165,7 @@ final class DeskFeatures {
         if account != owner {
             owner = account
             on = []
+            isRead = false
             readAt = .distantPast
         }
         guard force || Date().timeIntervalSince(readAt) > 45 else { return }
@@ -174,6 +177,7 @@ final class DeskFeatures {
             guard mine == asked, owner == SearchLiveModel.accountKey else { return }
             let now = read.server?.features?.on ?? []
             if on != now { on = now }
+            isRead = true
         } catch {
             guard mine == asked else { return }
             readAt = .distantPast

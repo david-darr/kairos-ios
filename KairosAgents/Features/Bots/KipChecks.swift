@@ -1,3 +1,4 @@
+import UIKit
 #if DEBUG
 import Foundation
 
@@ -222,6 +223,29 @@ enum KipChecks {
                 try expect(open["kind"] as? String == "mail" && open["back"] as? Bool == true && open["title"] as? String == "Saturday" && open["text"] as? String == "Still on?", "\(open)")
                 try expect(KipMoves.open(nil, content: nil, big: false, section: "memory")["section"] as? String == "memory", "nothing open")
                 return "steps are read, names matched and the answer says what stands there"
+            }),
+            ("figure.word", {
+                func said(_ json: String) throws -> Bool { KipFigureStore.isKnight(try KJSON.decode(KipCompanionDTO.self, from: json).figure?.string) }
+                try expect(try said(#"{"figure":"knight"}"#), "the desktop's knight is not taken")
+                try expect(try !said(#"{"bot_id":"kip"}"#) && !said(#"{"figure":"classic"}"#) && !said(#"{"figure":"later"}"#) && !said(#"{"figure":7}"#) && !said(#"{"figure":null}"#),
+                           "he is the knight without the desktop's word")
+                return "only the desktop's own word makes him the knight"
+            }),
+            ("figure.pictures", {
+                var seen = Set<String>()
+                for look in KipFigure.Look.allCases {
+                    for size in [12, 16, 20, 21.9, 22, 24, 28, 32, 40, 44, 47.9, 48, 50, 64, 72, 96, 184] as [CGFloat] {
+                        let name = KipFigure.picture(look, size: size)
+                        try expect(UIImage(named: name) != nil, "\(name) is missing")
+                        try expect(name.hasSuffix(look.rawValue) == (size >= 22), "\(name) at \(size)")
+                        seen.insert(name)
+                    }
+                }
+                try expect(UIImage(named: "kip-mark") != nil, "the one-colour helmet is missing")
+                let dark = UIImage(named: "kip-48-idle", in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))?.pngData()
+                let light = UIImage(named: "kip-48-idle", in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .light))?.pngData()
+                try expect(dark != nil && light != nil && dark != light, "one picture for dark and light")
+                return "\(seen.count) pictures, each for dark and light"
             }),
             ("page.work", {
                 let work = try KJSON.decode(KipWorkDTO.self, from: """

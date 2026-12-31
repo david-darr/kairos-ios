@@ -173,7 +173,9 @@ final class CallCenter {
 
     /// Kip's silhouette for the call screen's app button (CallKit tints it).
     private static func templateIcon() -> Data? {
-        let renderer = ImageRenderer(content: Mascot(size: 40, stage: .clear).environment(\.colorScheme, .dark))
+        let renderer = ImageRenderer(content: Group {
+            if KipFigure.shared.isKnight { KipMark(size: 40).foregroundStyle(.white) } else { Mascot(size: 40, stage: .clear) }
+        }.environment(\.colorScheme, .dark))
         renderer.scale = 3
         return renderer.uiImage?.pngData()
     }

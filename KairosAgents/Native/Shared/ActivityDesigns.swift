@@ -100,7 +100,9 @@ struct ActivityFace: View {
         let news: FigureNews? = state.news(for: attributes.kind)
         #endif
         Group {
-            if attributes.kind == .call {
+            if attributes.kind == .call, attributes.botColor == nil, KipFigure.shared.isKnight {
+                KnightKip(look: state.mood == .offline ? .sleeping : .idle, size: size)
+            } else if attributes.kind == .call {
                 LiveFigure(drawing: FigureDrawing(color: attributes.botColor, shape: attributes.botShape,
                                                   pose: state.mood == .offline ? .sleeping : .idle, stage: stage),
                            news: news ?? FigureNews(), size: size, beat: beat)

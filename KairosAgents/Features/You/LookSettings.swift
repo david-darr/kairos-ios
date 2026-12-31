@@ -754,12 +754,12 @@ struct KipPreview: View {
     var body: some View {
         switch style {
         case .flat:
-            Mascot(size: size)
+            Mascot(size: size, classic: true)
         case .halftone:
-            Mascot(size: size)
+            Mascot(size: size, classic: true)
                 .mask { KipDotMask(cell: max(3, size / 14), round: true) }
         case .pixel:
-            Mascot(size: size)
+            Mascot(size: size, classic: true)
                 .mask { KipDotMask(cell: max(3, size / 10), round: false) }
         case .hidden:
             Circle().fill(Palette.gold).frame(width: size * 0.22, height: size * 0.22)
@@ -796,7 +796,7 @@ private struct AppIconPreview: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 15, style: .continuous).fill(background)
-            Mascot(size: 40, stage: background)
+            Mascot(size: 40, stage: background, classic: true)
                 .environment(\.colorScheme, icon == .parchment || icon == .gold ? .light : .dark)
         }
         .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
