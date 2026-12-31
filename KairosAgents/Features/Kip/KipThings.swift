@@ -223,6 +223,7 @@ enum KipThingSamples {
         }
     }
 
+#if DEBUG
     /// The made-up held step as a desktop sends it once allowed.
     static func allowed(_ state: String) -> PendingRequest? {
         let text = ["running": "It is being done now.", "waiting": "It waits for an open window, which makes the change.", "done": "Done once, as you allowed.",
@@ -233,6 +234,7 @@ enum KipThingSamples {
         card.became = BotCardBecameDTO(state: state, text: text)
         return TranscriptParsing.request(card: card)
     }
+#endif
 }
 
 /// The thing in the sheet.
