@@ -1,8 +1,8 @@
 import SwiftUI
 import ImageIO
 
-// The drawing behind a new chat's words in the Ink look (Designs/Colours, pictures 22 and 25): the desktop's own nine tall pictures, grey
-// on black or on white. Only the lines are kept, as one tone with a strength, so the calm part is the page's own ground. It is made once,
+// The drawing behind a new chat's words in the Ink look (Designs/Colours, pictures 22 and 25): the desktop's own tall paintings, grey
+// on black or on white. Only what is drawn is kept, as one tone with a strength, so the calm part is the page's own ground. It is made once,
 // away from the main thread, stands still, and is let go when the chat begins.
 
 enum InkScene: String, CaseIterable, Identifiable {
@@ -22,12 +22,9 @@ enum InkScene: String, CaseIterable, Identifiable {
 
     static let key = "inkScene"
 
-    /// Ascent has a light picture only.
-    static func offered(light: Bool) -> [InkScene] { allCases.filter { light || $0 != .ascent } }
-
     /// What shows: the person's choice, and until there is one Night Watch in the dark and Sanctuary in the light, as on the desktop.
     static func shown(_ choice: String?, light: Bool) -> InkScene {
-        if let one = choice.flatMap(InkScene.init(rawValue:)), offered(light: light).contains(one) { return one }
+        if let one = choice.flatMap(InkScene.init(rawValue:)) { return one }
         return light ? .sanctuary : .nightWatch
     }
 
@@ -36,12 +33,8 @@ enum InkScene: String, CaseIterable, Identifiable {
     /// The strongest line stops at 70 percent of black or white, as on the desktop (homeScenes.js, INK_SOFTEN): words stay readable.
     nonisolated static let strongest = 0.7
 
-    /// The dark Night Watch file cuts its moon straight off 16 percent down, where the desktop's page has a bar over it. Here nothing
-    /// covers that place, so the moon comes up out of the dark instead.
-    static func rises(_ scene: InkScene, light: Bool) -> ClosedRange<Double>? { scene == .nightWatch && !light ? 0.155...0.255 : nil }
-
     /// Only the lines of a grey picture: its ground becomes clear.
-    nonisolated static func lines(_ url: URL, light: Bool, rises: ClosedRange<Double>? = nil) -> CGImage? {
+    nonisolated static func lines(_ url: URL, light: Bool) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let grey = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let width = grey.width, height = grey.height, count = width * height
         var values = [UInt8](repeating: light ? 255 : 0, count: count)
@@ -54,18 +47,13 @@ enum InkScene: String, CaseIterable, Identifiable {
         guard drawn else { return nil }
         // The last few steps beside the ground are the file's own noise, not lines.
         let strength = (0...255).map { value in UInt8((Double(max(0, (light ? 255 - value : value) - 3)) * 255 / 252 * strongest).rounded()) }
-        let lastRow = Int((rises?.upperBound ?? 0) * Double(height))
         var pixels = [UInt8](repeating: 0, count: count * 4)
         values.withUnsafeBufferPointer { from in
             pixels.withUnsafeMutableBufferPointer { to in
                 strength.withUnsafeBufferPointer { strength in
                     for at in 0..<count {
-                        var alpha = strength[Int(from[at])]
+                        let alpha = strength[Int(from[at])]
                         if alpha == 0 { continue }
-                        if let rises, at / width <= lastRow {
-                            let part = min(1, max(0, (Double(at / width) / Double(height) - rises.lowerBound) / (rises.upperBound - rises.lowerBound)))
-                            alpha = UInt8(Double(alpha) * part * part * (3 - 2 * part))
-                        }
                         // White lines carry their strength in the colour too (premultiplied); black ones only in the alpha.
                         if !light { to[at * 4] = alpha; to[at * 4 + 1] = alpha; to[at * 4 + 2] = alpha }
                         to[at * 4 + 3] = alpha
@@ -105,9 +93,12 @@ extension InkScene {
     nonisolated static let washMiddle = 0.6, washAll = 0.16
     nonisolated private static let bayer: [Double] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { Double($0) / 16 + 1.0 / 32 }
 
+    /// Where a tall picture is held when it is wider or taller than the page: at the knight's helmet, on the right, as on the desktop.
+    nonisolated static let focus = CGPoint(x: 0.82, y: 0.27)
+
     /// The drawing as round dots, the desktop's rule (dither.js, homeScenes.js inkDots): a 4 point cell, a 4x4 ordered dither, ten tones
-    /// of the look's line tone over the ground, and the drawing's empty part left empty. `lines` is what `lines(_:light:rises:)` made;
-    /// it covers a page of `page` points as before, the helmet 27 percent down.
+    /// of the look's line tone over the ground, and the drawing's empty part left empty. `lines` is what `lines(_:light:)` made;
+    /// it covers a page of `page` points, held at `focus`.
     nonisolated static func dots(_ lines: CGImage, light: Bool, page: CGSize, scale: CGFloat) -> CGImage? {
         let cell = max(2, Int((4 * scale).rounded()))
         let wide = Int((page.width * scale / CGFloat(cell)).rounded(.up)), tall = Int((page.height * scale / CGFloat(cell)).rounded(.up))
@@ -118,7 +109,7 @@ extension InkScene {
         let size = CGSize(width: CGFloat(lines.width) * cover, height: CGFloat(lines.height) * cover)
         small.interpolationQuality = .high
         // A bitmap counts from the bottom.
-        small.draw(lines, in: CGRect(x: (CGFloat(wide) - size.width) / 2, y: CGFloat(tall) - (CGFloat(tall) - size.height) * 0.27 - size.height,
+        small.draw(lines, in: CGRect(x: (CGFloat(wide) - size.width) * focus.x, y: CGFloat(tall) - (CGFloat(tall) - size.height) * focus.y - size.height,
                                      width: size.width, height: size.height))
         guard let data = small.data, let out = CGContext(data: nil, width: wide * cell, height: tall * cell, bitsPerComponent: 8, bytesPerRow: 0,
                                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -192,9 +183,9 @@ private struct InkDrawing: View {
             .frame(width: page.size.width, height: page.size.height, alignment: .topLeading)
             .task(id: Ask(scene: scene, light: light, size: page.size, scale: scale)) {
                 guard let url = scene.file(light: light) else { picture = nil; return }
-                let light = light, rises = InkScene.rises(scene, light: light), size = page.size, scale = scale
+                let light = light, size = page.size, scale = scale
                 let made = await Task.detached(priority: .userInitiated) {
-                    InkScene.lines(url, light: light, rises: rises).flatMap { InkScene.dots($0, light: light, page: size, scale: scale) }
+                    InkScene.lines(url, light: light).flatMap { InkScene.dots($0, light: light, page: size, scale: scale) }
                 }.value
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.gentle) { picture = made }
@@ -243,7 +234,7 @@ nonisolated enum InkSceneChecks {
         },
         DecodeCheck("look.scenes") { try MainActor.assumeIsolated {
             for light in [false, true] {
-                for scene in InkScene.offered(light: light) {
+                for scene in InkScene.allCases {
                     guard let url = scene.file(light: light), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                           let has = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { throw SampleMismatch("\(scene.title) is missing") }
                     try expect(has[kCGImagePropertyPixelWidth] as? Int == 900 && has[kCGImagePropertyPixelHeight] as? Int == 1950, "\(scene.title) has another size")
@@ -254,17 +245,7 @@ nonisolated enum InkSceneChecks {
                 try expect(data[3] == 0, "the calm part is not clear")
                 try expect((strengths.max() ?? 0) <= 179 && (strengths.max() ?? 0) > 60, "the strongest line is \(strengths.max() ?? 0) of 255")
             }
-            // The moon's first rows (16 percent down) are hardly there, and it is whole by the helmet.
-            guard let url = InkScene.nightWatch.file(light: false),
-                  let whole = InkScene.lines(url, light: false)?.dataProvider?.data as Data?,
-                  let risen = InkScene.lines(url, light: false, rises: InkScene.rises(.nightWatch, light: false))?.dataProvider?.data as Data? else { throw SampleMismatch("Night Watch") }
-            func moon(_ data: Data, _ down: Double) -> Int {
-                let row = Int(down * 1950) * 900
-                return stride(from: 250, to: 360, by: 5).reduce(0) { $0 + Int(data[(row + $1) * 4 + 3]) } / 22
-            }
-            try expect(moon(whole, 0.18) > 30 && moon(risen, 0.18) < moon(whole, 0.18) / 3, "the moon is cut off: \(moon(risen, 0.18)) of \(moon(whole, 0.18))")
-            try expect(moon(risen, 0.26) == moon(whole, 0.26), "the drawing itself is weaker")
-            return "nine drawings, only their lines, none stronger than 70 percent"
+            return "ten paintings, their ground clear, nothing stronger than 70 percent"
         } },
         DecodeCheck("look.dots") { try MainActor.assumeIsolated {
             for light in [false, true] {
@@ -297,7 +278,8 @@ nonisolated enum InkSceneChecks {
         } },
         DecodeCheck("look.scene-choice") { try MainActor.assumeIsolated {
             try expect(InkScene.shown(nil, light: false) == .nightWatch && InkScene.shown("", light: true) == .sanctuary, "the first drawing is another")
-            try expect(InkScene.shown("ascent", light: true) == .ascent && InkScene.shown("ascent", light: false) == .nightWatch, "Ascent has no dark picture")
+            try expect(InkScene.shown("ascent", light: true) == .ascent && InkScene.shown("ascent", light: false) == .ascent, "a choice does not hold in both")
+            try expect(InkScene.focus == CGPoint(x: 0.82, y: 0.27), "the knight is not held on the right")
             try expect(InkScene.shown("later", light: false) == .nightWatch, "an unknown choice")
             try expect(!InkScene.shows(ink: false) && AppLook.offered(now: .night, ink: false) == [.night, .light, .black, .system], "Ink shows before the desktop has it")
             try expect(AppLook.offered(now: .night, ink: true).contains(.ink) && AppLook.offered(now: .ink, ink: false).contains(.ink), "Ink is not offered")

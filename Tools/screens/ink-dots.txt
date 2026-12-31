@@ -1,5 +1,11 @@
-# New chat's ink drawings as dots, the words bare on them.
-dark -kScreen newchat -kAppearance ink -kDeskLook ink_look,home_ink_scenes
-light -kScreen newchat -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes
+# New chat's ten paintings as dots, by night and by day.
+dark-night-watch -kScreen newchat -kAppearance ink -kInkScene night-watch -kDeskLook ink_look,home_ink_scenes
+light-night-watch -kScreen newchat -kAppearance inkLight -kInkScene night-watch -kDeskLook ink_look,home_ink_scenes
+dark-sanctuary -kScreen newchat -kAppearance ink -kInkScene sanctuary -kDeskLook ink_look,home_ink_scenes
+light-sanctuary -kScreen newchat -kAppearance inkLight -kInkScene sanctuary -kDeskLook ink_look,home_ink_scenes
 dark-citadel -kScreen newchat -kAppearance ink -kInkScene citadel -kDeskLook ink_look,home_ink_scenes
+light-citadel -kScreen newchat -kAppearance inkLight -kInkScene citadel -kDeskLook ink_look,home_ink_scenes
+dark-crossing -kScreen newchat -kAppearance ink -kInkScene crossing -kDeskLook ink_look,home_ink_scenes
 light-crossing -kScreen newchat -kAppearance inkLight -kInkScene crossing -kDeskLook ink_look,home_ink_scenes
+dark-ascent -kScreen newchat -kAppearance ink -kInkScene ascent -kDeskLook ink_look,home_ink_scenes
+light-ascent -kScreen newchat -kAppearance inkLight -kInkScene ascent -kDeskLook ink_look,home_ink_scenes

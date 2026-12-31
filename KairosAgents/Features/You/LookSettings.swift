@@ -204,7 +204,7 @@ struct LookScreen: View {
                 let light = app.shownLook(dark: scheme == .dark) == .inkLight
                 SettingsGroup("New chat", footer: "The drawing behind the first words of a new chat, on this \(Device.noun).") {
                     PickRow(title: "Drawing", selection: Binding(get: { InkScene.shown(scene, light: light) }, set: { scene = $0.rawValue }),
-                            options: InkScene.offered(light: light)) { $0.title }
+                            options: InkScene.allCases) { $0.title }
                 }
             }
 
