@@ -97,8 +97,10 @@ enum InkScene: String, CaseIterable, Identifiable {
 }
 
 extension InkScene {
-    /// The dots' own strength over the page, as on the desktop.
-    nonisolated static let dotsStrength = 0.42
+    /// The dots' own strength over the page: the desktop's .42 in the light; in the dark more, where .42 was hardly seen on a phone.
+    nonisolated static func dotsStrength(light: Bool) -> Double { light ? 0.42 : 0.6 }
+    /// What is left of the middle wash where the greeting ends.
+    nonisolated static let washEdge = 0.2
     /// The soft wash of the ground behind the words, and over the whole picture.
     nonisolated static let washMiddle = 0.6, washAll = 0.16
     nonisolated private static let bayer: [Double] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { Double($0) / 16 + 1.0 / 32 }
@@ -179,7 +181,7 @@ private struct InkDrawing: View {
                 if let picture {
                     // Drawn at the screen's own pixels and never resized: a resized dot grid shimmers.
                     Image(decorative: picture, scale: scale)
-                        .opacity(InkScene.dotsStrength)
+                        .opacity(InkScene.dotsStrength(light: light))
                         .transition(.opacity)
                     Palette.ground.opacity(InkScene.washAll)
                     EllipticalGradient(stops: [.init(color: Palette.ground.opacity(InkScene.washMiddle), location: 0),
@@ -273,7 +275,7 @@ nonisolated enum InkSceneChecks {
                 let alphas = stride(from: 3, to: data.count, by: 4 * 101).map { data[$0] }
                 try expect(data[3] == 0 && alphas.contains(0), "the calm part is not left empty")
                 try expect((alphas.max() ?? 0) > 100, "no dot is strong")
-                // The greeting reads even where a full dot lies behind it, under the wash.
+                // The greeting reads even where a full dot lies behind its ends, where the wash is thinnest.
                 let style = UITraitCollection(userInterfaceStyle: light ? .light : .dark).modifyingTraits { $0[InkTrait.self] = true }
                 func rgb(_ color: Color) -> [Double] {
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -281,7 +283,7 @@ nonisolated enum InkSceneChecks {
                     return [r, g, b].map { Double($0) }
                 }
                 let ground = rgb(Palette.ground), line = light ? 20.0 / 255 : 1
-                let over = InkScene.dotsStrength * (1 - InkScene.washAll) * (1 - InkScene.washMiddle)
+                let over = InkScene.dotsStrength(light: light) * (1 - InkScene.washAll) * (1 - InkScene.washEdge)
                 let behind = ground.map { $0 + (line - $0) * over }
                 func lightness(_ c: [Double]) -> Double {
                     let v = c.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
