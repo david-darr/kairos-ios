@@ -155,7 +155,25 @@ final class DeskFeatures {
     @ObservationIgnored private var owner = ""
     @ObservationIgnored private var readAt = Date.distantPast
 
-    func has(_ feature: Feature) -> Bool { on.contains(feature.rawValue) }
+    func has(_ feature: Feature) -> Bool { (feature == .ink || feature == .inkScenes ? look : on).contains(feature.rawValue) }
+
+    /// The look follows the last real answer, kept on this phone for each desktop, so the first screen is drawn right and a read that
+    /// fails changes nothing.
+    static let keptLook = "lookByDesktop"
+    private(set) var look: Set<String> = DeskFeatures.kept(SearchLiveModel.accountKey)
+
+    static func kept(_ account: String) -> Set<String> {
+        Set((UserDefaults.standard.dictionary(forKey: keptLook) as? [String: [String]])?[account] ?? [])
+    }
+
+    /// A real answer: what this desktop says of the look now, and nothing when it says nothing.
+    func keepLook(_ answer: [String], account: String) {
+        let now = Set(answer).intersection([Feature.ink.rawValue, Feature.inkScenes.rawValue])
+        if look != now { look = now }
+        var all = UserDefaults.standard.dictionary(forKey: Self.keptLook) as? [String: [String]] ?? [:]
+        all[account] = now.sorted()
+        UserDefaults.standard.set(all, forKey: Self.keptLook)
+    }
     /// This desktop has said what it has.
     private(set) var isRead = false
 
@@ -165,6 +183,7 @@ final class DeskFeatures {
         if account != owner {
             owner = account
             on = []
+            look = Self.kept(account)
             isRead = false
             readAt = .distantPast
         }
@@ -177,10 +196,13 @@ final class DeskFeatures {
             guard mine == asked, owner == SearchLiveModel.accountKey else { return }
             let now = read.server?.features?.on ?? []
             if on != now { on = now }
+            keepLook(Array(now), account: account)
             isRead = true
         } catch {
             guard mine == asked else { return }
             readAt = .distantPast
+            // A desktop without the list is a real answer.
+            if ChatsWire.isMissing(error) { keepLook([], account: account) }
             if ChatsWire.isMissing(error) || (error as? APIError)?.isOffline != true { on = [] }
         }
     }

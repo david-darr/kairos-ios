@@ -231,6 +231,12 @@ enum KipChecks {
                            "he is the knight without the desktop's word")
                 return "only the desktop's own word makes him the knight"
             }),
+            ("figure.picked-style", {
+                try expect(KipFigureStore.drawn("knight", chosen: false, style: "pixel") == "classic" && KipFigureStore.drawn("knight", chosen: false, style: "flat") == "knight"
+                           && KipFigureStore.drawn("knight", chosen: false, style: "hidden") == "knight" && KipFigureStore.drawn("knight", chosen: true, style: "pixel") == "knight"
+                           && KipFigureStore.drawn("knight", chosen: nil, style: "pixel") == "knight" && KipFigureStore.drawn(nil, chosen: false, style: "pixel") == "classic", "the figure drawn")
+                return "a picked style keeps him classic until a figure is chosen"
+            }),
             ("figure.pictures", {
                 var seen = Set<String>()
                 for look in KipFigure.Look.allCases {

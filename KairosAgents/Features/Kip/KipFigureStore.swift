@@ -8,6 +8,24 @@ enum KipFigureStore {
     /// Only the desktop's own word makes him the knight. No field, another word or no Kip at all: the round one.
     nonisolated static func isKnight(_ figure: String?) -> Bool { figure == "knight" }
 
+    static let styleKey = "kipStyle"
+
+    /// What is drawn: with no figure chosen in the account, a style picked here (not the standard, not Hidden) keeps him classic.
+    nonisolated static func drawn(_ figure: String?, chosen: Bool?, style: String?) -> String? {
+        chosen == false && (style == "halftone" || style == "pixel") ? "classic" : figure
+    }
+
+    /// Picking a style here says Classic to the account, where the desktop draws figures at all.
+    static func picked(_ style: KipStyle) {
+        guard style != .hidden, DeskFeatures.shared.has(.kipKnight), KipLive.shared.companion?.figure != nil, !Connection.shared.usesSampleData,
+              let client = Connection.shared.client else { return }
+        heard("classic")
+        Task {
+            try? await client.call("POST", "/api/front-desk/companion", json: ["figure": "classic"])
+            await KipLive.shared.loadCompanion()
+        }
+    }
+
     /// This account's desktop has answered.
     static func heard(_ figure: String?) {
         let defaults = UserDefaults.standard

@@ -73,8 +73,12 @@ nonisolated struct TabWebPolicy: Sendable {
         slug.range(of: #"^[A-Za-z][A-Za-z0-9_]*$"#, options: .regularExpression) == (slug.startIndex..<slug.endIndex)
     }
 
+    static let looks = ["night", "light", "ink", "ink-light"]
+    /// Ink is asked for only where the desktop has it; an older one would not know the word.
+    static func look(dark: Bool, ink: Bool) -> String { ink ? (dark ? "ink" : "ink-light") : (dark ? "night" : "light") }
+
     func pageURL(look: String) -> URL? {
-        guard Self.validSlug(slug), look == "night" || look == "light" else { return nil }
+        guard Self.validSlug(slug), Self.looks.contains(look) else { return nil }
         return URL(string: Self.origin + pagePath + "?look=" + look)
     }
 
@@ -92,7 +96,7 @@ nonisolated struct TabWebPolicy: Sendable {
         let scope: Scope
         if path == pagePath {
             guard method == "GET", let query = parts.percentEncodedQuery,
-                  ["look=night", "look=light"].contains(query) else { return nil }
+                  Self.looks.map({ "look=" + $0 }).contains(query) else { return nil }
             scope = .page
         } else if read && (path == "/tab-files/\(slug)/view.js" || path == "/tab-files/\(slug)/view.css"
                            || path == "/custom-views/\(slug).js") {

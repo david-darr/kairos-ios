@@ -231,5 +231,17 @@ nonisolated enum InkSceneChecks {
             try expect(AppLook.offered(now: .night, ink: true).contains(.ink) && AppLook.offered(now: .ink, ink: false).contains(.ink), "Ink is not offered")
             return "Night Watch, Sanctuary, and the person's own choice"
         } },
+        DecodeCheck("look.ink-as-standard") { try MainActor.assumeIsolated {
+            try expect(AppLook.standsInk(saved: .night, picked: false, desk: true), "nothing picked is not Ink")
+            try expect(!AppLook.standsInk(saved: .night, picked: true, desk: true) && !AppLook.standsInk(saved: .light, picked: false, desk: true)
+                       && !AppLook.standsInk(saved: .black, picked: false, desk: true) && !AppLook.standsInk(saved: .night, picked: false, desk: false), "a picked or saved look is replaced")
+            let account = "check-look"
+            DeskFeatures.shared.keepLook(["ink_look", "call_quick_turns"], account: account)
+            try expect(DeskFeatures.kept(account) == ["ink_look"], "the answer is not kept")
+            DeskFeatures.shared.keepLook([], account: account)
+            try expect(DeskFeatures.kept(account).isEmpty, "a desktop without it does not turn it off")
+            DeskFeatures.shared.keepLook(Array(DeskFeatures.kept(SearchLiveModel.accountKey)), account: SearchLiveModel.accountKey)   // as it was
+            return "Ink stands in only for a look nobody picked, and the desktop's last answer is kept"
+        } },
     ]
 }

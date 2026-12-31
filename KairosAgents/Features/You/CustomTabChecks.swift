@@ -61,6 +61,9 @@ enum CustomTabChecks {
 
     private static func paths() throws -> String {
         try expect(target("/api/phone/tabs/crm/page?look=light")?.scope == .page, "Page")
+        try expect(target("/api/phone/tabs/crm/page?look=ink-light")?.scope == .page, "Ink page")
+        try expect(TabWebPolicy.look(dark: true, ink: true) == "ink" && TabWebPolicy.look(dark: false, ink: true) == "ink-light"
+                   && TabWebPolicy.look(dark: true, ink: false) == "night" && TabWebPolicy.look(dark: false, ink: false) == "light", "the look asked for")
         try expect(target("/static/js/sessionChat.js")?.scope == .shared, "Static")
         try expect(target("/tab-files/crm/view.js")?.scope == .asset, "View script")
         try expect(target("/tab-files/crm/view.css")?.scope == .asset, "View style")

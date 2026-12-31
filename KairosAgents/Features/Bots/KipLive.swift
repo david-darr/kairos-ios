@@ -109,7 +109,8 @@ final class KipLive {
             guard same(key) else { return }
             companion = fresh
             KipPageModel.shared.heard(fresh)
-            KipFigureStore.heard(fresh.figure?.string)
+            KipFigureStore.heard(KipFigureStore.drawn(fresh.figure?.string, chosen: fresh.figureChosen?.bool,
+                                                    style: UserDefaults.standard.string(forKey: KipFigureStore.styleKey)))
             missing = false
             companionLoad = .loaded
         } catch {

@@ -17,9 +17,11 @@ struct KairosAgentsApp: App {
         WindowGroup {
             RootView()
                 .environment(app)
-                .preferredColorScheme(app.appearance.colorScheme)
+                .preferredColorScheme(app.colorScheme)
                 .environment(\.neutralNight, app.appearance.neutralNight)
                 .onAppear { app.applyLook() }
+                // The desktop switched its look on or off.
+                .onChange(of: app.isInk) { app.followLook() }
                 .tint(Palette.gold)
         }
         .commands { ShellCommands() }
@@ -55,6 +57,9 @@ enum AppLook: String, CaseIterable, Identifiable {
         case .system: nil
         }
     }
+
+    /// Ink stands in for the first dark look where the desktop has it and nobody has picked a look here. What is saved stays.
+    static func standsInk(saved: AppLook, picked: Bool, desk: Bool) -> Bool { desk && !picked && saved == .night }
 
     var neutralNight: Bool { self == .black }
     var isInk: Bool { self == .ink || self == .inkLight }
@@ -100,6 +105,15 @@ extension EnvironmentValues {
 final class AppModel {
     private(set) var onboarded: Bool
     private(set) var appearance: AppLook
+    /// Set only when somebody picks a look. A saved "night" without it counts as not picked.
+    private(set) var picked: Bool
+    private static let pickedKey = "appearancePicked"
+
+    /// Ink that nobody picked follows the iPhone's light or dark.
+    var unpickedInk: Bool { AppLook.standsInk(saved: appearance, picked: picked, desk: DeskFeatures.shared.has(.ink)) }
+    var isInk: Bool { unpickedInk || appearance.isInk }
+    var colorScheme: ColorScheme? { unpickedInk ? nil : appearance.colorScheme }
+    func shownLook(dark: Bool) -> AppLook { unpickedInk ? (dark ? .ink : .inkLight) : appearance }
     /// Debug builds can open straight onto one screen ("-kScreen home"), for the build's screenshots.
     let debugScreen: String?
     /// Debug builds can also open one named view on its own ("-kDebugView library.vault").
@@ -110,16 +124,18 @@ final class AppModel {
         let defaults = UserDefaults.standard
         onboarded = defaults.bool(forKey: "onboarded")
         var look = AppLook(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .night
+        var chosen = defaults.bool(forKey: Self.pickedKey)
         #if DEBUG
         debugScreen = defaults.string(forKey: "kScreen")
         debugView = defaults.string(forKey: "kDebugView")
-        if let forced = defaults.string(forKey: "kAppearance"), let value = AppLook(rawValue: forced) { look = value }
+        if let forced = defaults.string(forKey: "kAppearance"), let value = AppLook(rawValue: forced) { look = value; chosen = true }
         #else
         debugScreen = nil
         debugView = nil
         #endif
         appearance = look
-        if NativeSettings.inkLook != look.isInk { NativeSettings.inkLook = look.isInk }
+        picked = chosen
+        if NativeSettings.inkLook != isInk { NativeSettings.inkLook = isInk }
         #if DEBUG
         // A page opened for a picture or a check starts with the Kip it names, not with what the one before left behind.
         if debugScreen != nil || debugView != nil || defaults.string(forKey: "kKipFigure") != nil { KipFigureStore.apply() }
@@ -138,17 +154,34 @@ final class AppModel {
 
     func setAppearance(_ value: AppLook) {
         appearance = value
+        picked = true
         UserDefaults.standard.set(value.rawValue, forKey: "appearance")
+        UserDefaults.standard.set(true, forKey: Self.pickedKey)
+        followLook()
+    }
+
+    /// Reset: nobody has picked. Only where the desktop has Ink; elsewhere the look stays as it is.
+    func unpickAppearance() {
+        guard DeskFeatures.shared.has(.ink) else { return }
+        appearance = .night
+        picked = false
+        UserDefaults.standard.set(AppLook.night.rawValue, forKey: "appearance")
+        UserDefaults.standard.removeObject(forKey: Self.pickedKey)
+        followLook()
+    }
+
+    /// The windows, the Live Activities and the widgets after the look changed.
+    func followLook() {
         applyLook()
-        if NativeSettings.inkLook != value.isInk {
-            NativeSettings.inkLook = value.isInk
+        if NativeSettings.inkLook != isInk {
+            NativeSettings.inkLook = isInk
             LiveActivities.shared.redraw()
         }
     }
 
     /// Night's trait on every window, so sheets, covers and UIKit views resolve the same colours as the screens.
     func applyLook() {
-        let neutral = appearance.neutralNight, ink = appearance.isInk
+        let neutral = appearance.neutralNight, ink = isInk
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             // Only set, never read: reading an override that was never set is an assertion in UIKit.
             for window in scene.windows where window.traitCollection[NeutralNightTrait.self] != neutral {

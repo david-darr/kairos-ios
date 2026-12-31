@@ -36,6 +36,7 @@ nonisolated struct KipCompanionDTO: Decodable, Sendable {
     var page: JSONValue?
     /// "knight" or "classic". Missing where the desktop has only the round one.
     var figure: JSONValue?
+    var figureChosen: JSONValue?
 }
 
 // MARK: - Daily notes

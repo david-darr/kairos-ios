@@ -423,7 +423,7 @@ struct YouHome: View {
     private func value(for route: YouRoute) -> String? {
         switch route {
         case .knowHow: KnowHowStore.shared.status?.on == false ? "Off" : nil
-        case .look: app.appearance.title
+        case .look: app.unpickedInk ? AppLook.ink.title : app.appearance.title
         case .layout: (router.pinnedTab?.name ?? router.pinned.first?.title).map { "\($0) on the bar" }
         default: nil
         }

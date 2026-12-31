@@ -47,7 +47,7 @@ enum TabWebFixture: Equatable {
             case .noScreen: return (404, "text/plain", "This tab has no screen of its own.")
             case .failed: return (500, "text/plain", "")
             default:
-                return (200, "text/html; charset=utf-8", html(light: target.parts.percentEncodedQuery == "look=light"))
+                return (200, "text/html; charset=utf-8", html(light: target.parts.percentEncodedQuery?.hasSuffix("light") == true))
             }
         }
 

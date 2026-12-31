@@ -117,7 +117,10 @@ final class LookSample {
     var density = 8.0
     var effectTint = "Theme accent"
     var animateEffect = true
-    var kip: KipStyle = .flat
+    /// Kept: a style somebody picked holds him classic until a figure is chosen in the account.
+    var kip = KipStyle(rawValue: UserDefaults.standard.string(forKey: KipFigureStore.styleKey) ?? "") ?? .flat {
+        didSet { UserDefaults.standard.set(kip.rawValue, forKey: KipFigureStore.styleKey) }
+    }
     var chatStyle = "Standard"
     var chatMessages = "Plain"
     var icon: LookAppIcon = .kairos
@@ -166,6 +169,7 @@ struct LookScreen: View {
     @State private var photo: PhotosPickerItem?
     @State private var artQuery = ""
     @AppStorage(InkScene.key) private var scene = ""
+    @Environment(\.colorScheme) private var scheme
 
     /// Paired, only what is real on this phone stays: the look and the icon. The desktop keeps its look per window.
     private var paired: Bool { previewPaired || YouAccessLive.isPaired }
@@ -190,14 +194,14 @@ struct LookScreen: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "The look").padding(.leading, 6)
-                GlassSwitch(items: AppLook.offered(now: app.appearance), selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) { $0.title }
+                GlassSwitch(items: AppLook.offered(now: app.appearance), selection: Binding(get: { app.shownLook(dark: scheme == .dark) }, set: { app.setAppearance($0) })) { $0.title }
                 Text("Kairos is deep brown with cream ink. Parchment is light with bistre ink. Night is black and grey."
                      + (AppLook.offered(now: app.appearance).contains(.ink) ? " Ink is black and ivory, or white and black." : ""))
                     .font(KFont.ui(13.5, relativeTo: .footnote)).foregroundStyle(Palette.inkFaint).padding(.horizontal, 8)
             }
 
-            if InkScene.shows(ink: app.appearance.isInk) {
-                let light = app.appearance == .inkLight
+            if InkScene.shows(ink: app.isInk) {
+                let light = app.shownLook(dark: scheme == .dark) == .inkLight
                 SettingsGroup("New chat", footer: "The drawing behind the first words of a new chat, on this \(Device.noun).") {
                     PickRow(title: "Drawing", selection: Binding(get: { InkScene.shown(scene, light: light) }, set: { scene = $0.rawValue }),
                             options: InkScene.offered(light: light)) { $0.title }
@@ -234,7 +238,7 @@ struct LookScreen: View {
         .environment(\.youShowsLive, true)
         .confirmationDialog("Reset appearance?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) {
-                withAnimation(Motion.sheet) { look.reset() }
+                withAnimation(Motion.sheet) { look.reset(); app.unpickAppearance() }
                 YouStore.shared.say("Appearance reset")
             }
             Button("Cancel", role: .cancel) {}
@@ -549,6 +553,7 @@ struct LookScreen: View {
         return Button {
             Haptics.select()
             withAnimation(Motion.bouncy) { look.kip = style }
+            KipFigureStore.picked(style)
         } label: {
             VStack(spacing: 6) {
                 KipPreview(style: style, size: 50)

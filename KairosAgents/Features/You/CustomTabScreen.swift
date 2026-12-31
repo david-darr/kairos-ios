@@ -5,6 +5,7 @@ struct CustomTabScreen: View {
     var fixture: TabWebFixture?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.inkLook) private var inkLook
     @Environment(AppRouter.self) private var router
 
     @State private var state = TabPageState.loading
@@ -35,7 +36,7 @@ struct CustomTabScreen: View {
 
     private var loadID: LoadID {
         LoadID(client: connection.client.map { ObjectIdentifier($0) }, account: TabsStore.account,
-               state: connection.state, look: scheme == .dark ? "night" : "light", reloads: reloads)
+               state: connection.state, look: TabWebPolicy.look(dark: scheme == .dark, ink: inkLook && DeskFeatures.shared.has(.ink)), reloads: reloads)
     }
 
     private var label: PhoneTabLabel {
