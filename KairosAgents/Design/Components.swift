@@ -611,9 +611,14 @@ struct GlassSwitch<Item: Hashable>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row.kGlass(Capsule())
-            ScrollView(.horizontal) { row }
-                .scrollIndicators(.hidden)
-                .kGlass(Capsule())
+            // Too many to show at once: the chosen one is brought into view.
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) { row }
+                    .scrollIndicators(.hidden)
+                    .onAppear { scroll.scrollTo(selection, anchor: .center) }
+                    .onChange(of: selection) { scroll.scrollTo(selection) }
+            }
+            .kGlass(Capsule())
         }
     }
 
