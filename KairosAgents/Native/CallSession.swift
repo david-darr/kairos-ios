@@ -182,7 +182,12 @@ final class CallSession {
     @ObservationIgnored private var deferredReply: KeptReply?
     @ObservationIgnored private var utterance: (during: Bool, asked: Bool) = (false, false)
     /// Somebody talks over the bot: its voice waits, nothing is cancelled yet. What was said decides (Backchannel.over).
-    @ObservationIgnored private var waiting: (id: Int, heard: [String])?
+    @ObservationIgnored private var waiting: (id: Int, heard: [String])? { didSet { quietChanged() } }
+    /// The voice has played all it had, and the reply goes on.
+    @ObservationIgnored private var voiceDry = false { didSet { quietChanged() } }
+    /// The silence has lasted 0.4 s: the screen stops saying "speaking". Only what is shown, never the mode (agentCall.js shownState).
+    @ObservationIgnored private var quietLong = false
+    @ObservationIgnored private var quietTick = 0
     @ObservationIgnored private var waitings = 0
     /// The number of the reply being taken in or said. nil until its first event, and on a desktop that gives it none.
     @ObservationIgnored private var replyNumber: Int?
@@ -860,6 +865,9 @@ final class CallSession {
             if active, mode != .speaking {
                 setMode(.speaking)
             }
+        case .voiceDry(let generation, let dry):
+            guard generation == playGeneration else { return }
+            voiceDry = dry
         case .replyPlayed(let generation):
             guard generation == playGeneration else { return }
             replyEnded()
@@ -943,12 +951,35 @@ final class CallSession {
         case .preparing: phase = .connecting
         case .listening: phase = .listening
         case .transcribing, .thinking: phase = openingRunning ? .opening : .thinking
-        case .speaking: phase = openingRunning ? .opening : .speaking
+        case .speaking: phase = openingRunning ? .opening : Self.shownSpeaking(long: quietLong, held: waiting != nil, dry: voiceDry)
         case .paused: phase = .paused
         }
         // A Chats call's Live Activity follows its state (Call B). Bot calls keep "On a call" as before.
         if CallCenter.shared.session?.chatCall == true, let step = status(botName: "Kairos", muted: muted) {
             LiveActivities.shared.updateCall(step: step)
+        }
+    }
+
+    /// What the screen says inside an answer: held for a sound it listens, with nothing left to say it thinks.
+    static func shownSpeaking(long: Bool, held: Bool, dry: Bool) -> Phase {
+        !long ? .speaking : held ? .listening : dry ? .thinking : .speaking
+    }
+
+    /// A gap under 0.4 s between sentences keeps "speaking".
+    private func quietChanged() {
+        guard waiting != nil || voiceDry else {
+            quietTick += 1
+            if quietLong { quietLong = false; updatePhase() }
+            return
+        }
+        if quietLong { updatePhase(); return }
+        quietTick += 1
+        let mine = epoch, tick = quietTick
+        chore {
+            try? await Task.sleep(for: .seconds(0.4))
+            guard self.current(mine), self.quietTick == tick else { return }
+            self.quietLong = true
+            self.updatePhase()
         }
     }
 
@@ -1656,6 +1687,7 @@ final class CallSession {
         openingRunning = false
         replyPending = false
         waiting = nil
+        voiceDry = false
         voiceEnded = Date()
         askedLast = Backchannel.endsInQuestion(sentences.last(where: \.began).map { [$0.raw] } ?? [])
         if approver.stage == .reading {
@@ -1689,6 +1721,7 @@ final class CallSession {
         if mode == .speaking || mode == .paused { voiceEnded = Date() }
         replyPending = false
         waiting = nil
+        voiceDry = false
         captionTask?.cancel()
         playGeneration += 1
         audio?.cancelPlayback(generation: playGeneration)

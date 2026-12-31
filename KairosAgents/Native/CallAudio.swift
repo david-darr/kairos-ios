@@ -470,6 +470,8 @@ nonisolated enum CallAudioEvent: Sendable {
     case sentenceBegan(generation: Int, sentence: Int)
     /// Everything of this reply has played.
     case replyPlayed(generation: Int)
+    /// The voice has nothing left to play though the reply goes on (`dry`), or has sound again.
+    case voiceDry(generation: Int, dry: Bool)
     /// The phone's own voice finished making a sentence (`ok` false: it failed).
     case deviceSentenceDone(generation: Int, sentence: Int, ok: Bool)
     /// The audio route or the engine changed under a reply; what was queued is gone.
@@ -1063,6 +1065,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
         guard queuedSeconds + seconds <= playbackCap else { return }
         queuedSeconds += seconds
         outstanding += 1
+        if outstanding == 1 { continuation.yield(.voiceDry(generation: generation, dry: false)) }
         line.append(sentence)
         // Somebody already talking keeps the floor: the call holds this reply back.
         if !segmenter.active { setWatch() }
@@ -1081,6 +1084,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
         if !line.isEmpty { line.removeFirst() }
         queuedSeconds = max(0, queuedSeconds - seconds)
         announce()
+        if outstanding == 0, !replyEnding { continuation.yield(.voiceDry(generation: generation, dry: true)) }
         settle()
     }
 

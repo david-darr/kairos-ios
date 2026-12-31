@@ -351,6 +351,17 @@ enum CallVoiceChecks {
             }
             return "\(cases.count) cases: only words for it stop the reply"
         }),
+        ("screen.speaking-only-with-sound", {
+            let cases: [(Bool, Bool, Bool, CallSession.Phase)] = [
+                (false, true, false, .speaking), (false, false, true, .speaking), (true, true, false, .listening),
+                (true, false, true, .thinking), (true, true, true, .listening), (true, false, false, .speaking),
+            ]
+            for (long, held, dry, wanted) in cases {
+                let found = CallSession.shownSpeaking(long: long, held: held, dry: dry)
+                try expect(found == wanted, "long \(long), held \(held), dry \(dry) shows \(found), not \(wanted)")
+            }
+            return "held shows listening, nothing left shows thinking, a short gap stays speaking"
+        }),
         ("hearing.an-unfinished-sentence", {
             for text in ["Book a table for", "send it to my", "And then we, um", "First the tires,", "I was thinking…"] {
                 try expect(Backchannel.leavesOpen(text), "\"\(text)\" does not wait")
