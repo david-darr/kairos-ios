@@ -18,6 +18,9 @@ nonisolated struct KipPanelPacket: Decodable, Sendable {
     var page: String?
     var id: String?
     var step: KipStep?
+    /// What the talk came to, with the call it is from; no `id`, no `step`.
+    var shows: KipShows?
+    var callId: String?
 }
 
 /// What a step asks of the phone.
@@ -71,6 +74,7 @@ nonisolated enum KipMoves {
         case .task: .tasks
         case .note: .vault
         case .document: .files
+        case .chat: .chats("")
         default: nil
         }
     }
@@ -87,6 +91,11 @@ nonisolated enum KipMoves {
         case .note(let id): ("note", id, "Note")
         case .document(let id): ("document", id, "Document")
         case .bot(let id): ("bot", id, "Bot")
+        case .week(let start): ("week", start, "This week")
+        case .chats: ("chats", "", "Chats")
+        case .chat(let id): ("chat", id, "Chat")
+        case .todo: ("todo", "", "To do")
+        case .bots: ("bots", "", "Bots")
         }
     }
 
@@ -130,6 +139,7 @@ struct KipScreen {
     var size: (Bool) -> Void
     var section: (KipSection) -> Void
     var settings: (KipSettingsPage) -> Void
+    var talk: (KipShows, String) -> Void
 }
 
 @MainActor
@@ -175,7 +185,12 @@ final class KipHands {
     func heard(_ data: Data) {
         guard screen != nil, data.range(of: Data("kip_panel".utf8)) != nil,
               let packet = try? KJSON.decode(KipPanelPacket.self, from: data), packet.type == "kip_panel",
-              packet.page == page, let ident = packet.id, let step = packet.step, let client else { return }
+              packet.page == page else { return }
+        if let shows = packet.shows, let call = packet.callId {
+            if KipPageModel.shared.panels { screen?.talk(shows, call) }
+            return
+        }
+        guard let ident = packet.id, let step = packet.step, let client else { return }
         Task {
             let result = await perform(step)
             try? await client.call("POST", "/api/front-desk/round-table/answer", json: ["page": page, "id": ident, "result": result])

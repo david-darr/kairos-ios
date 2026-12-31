@@ -474,11 +474,18 @@ struct RequestCard: View {
             }
 
             let whole = WholeText.parts(request)
-            if !sent, !whole.isEmpty { WholeStep(parts: whole).id(request.id) }
+            if !sent, request.became == nil, !whole.isEmpty { WholeStep(parts: whole).id(request.id) }
 
             if let voice, !sent, voice.settled == nil { spoken(voice) }
 
-            if sent {
+            if let became = request.became {
+                Label(became.line, systemImage: became.state == "failed" ? "xmark.circle.fill" : became.state == "done" ? "checkmark.circle.fill"
+                      : became.state == "waiting" ? "clock" : "arrow.triangle.2.circlepath")
+                    .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(became.state == "done" ? Palette.success : became.state == "failed" ? Palette.ink : Palette.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.updatesFrequently)
+            } else if sent {
                 Label(refused ? "Declined" : "Sent", systemImage: refused ? "xmark.circle.fill" : "checkmark.circle.fill")
                     .font(KFont.ui(14.5, .medium, relativeTo: .subheadline))
                     .foregroundStyle(refused ? Palette.inkDim : Palette.success)

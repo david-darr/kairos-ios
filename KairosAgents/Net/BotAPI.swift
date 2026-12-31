@@ -896,6 +896,14 @@ nonisolated struct BotCardDTO: Decodable, Hashable, Sendable {
     /// A step held for the person while the rest of the work goes on (parked_steps.py: as_card). It has no revision and no
     /// choices: it is allowed once or denied.
     var parked: Bool?
+    /// What became of a held step the person allowed (parked_steps.py: became_of). Older desktops send none.
+    var became: BotCardBecameDTO?
+}
+
+/// `state` is "running", "waiting", "done" or "failed"; `text` is one line for the person.
+nonisolated struct BotCardBecameDTO: Decodable, Hashable, Sendable {
+    var state: String?
+    var text: String?
 }
 
 /// GET /api/bot-cards (bot_card_routes.py: list_cards). Oldest first.

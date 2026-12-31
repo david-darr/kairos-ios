@@ -1,0 +1,13 @@
+# Kip's sheet following the talk, and the card of an allowed step, with made-up things. Ink dark and light.
+dark-chats -kScreen bot -kKipTable YES -kKipThing chats -kAppearance ink -kDeskLook ink_look
+dark-chat -kScreen bot -kKipTable YES -kKipThing chat -kAppearance ink -kDeskLook ink_look
+dark-week -kScreen bot -kKipTable YES -kKipThing week -kAppearance ink -kDeskLook ink_look
+dark-bots -kScreen bot -kKipTable YES -kKipThing bots -kAppearance ink -kDeskLook ink_look
+dark-offer -kScreen bot -kKipTable YES -kKipThing offer -kAppearance ink -kDeskLook ink_look
+dark-running -kScreen bot -kKipTable YES -kKipCard running -kAppearance ink -kDeskLook ink_look
+dark-failed -kScreen bot -kKipTable YES -kKipCard failed -kAppearance ink -kDeskLook ink_look
+light-chats -kScreen bot -kKipTable YES -kKipThing chats -kAppearance inkLight -kDeskLook ink_look
+light-chat -kScreen bot -kKipTable YES -kKipThing chat -kAppearance inkLight -kDeskLook ink_look
+light-todo -kScreen bot -kKipTable YES -kKipThing todo -kAppearance inkLight -kDeskLook ink_look
+light-offer -kScreen bot -kKipTable YES -kKipThing offer -kAppearance inkLight -kDeskLook ink_look
+light-running -kScreen bot -kKipTable YES -kKipCard running -kAppearance inkLight -kDeskLook ink_look

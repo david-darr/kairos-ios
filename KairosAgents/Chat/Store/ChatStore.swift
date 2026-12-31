@@ -1696,6 +1696,9 @@ final class BotChatState {
     private(set) var queue: [QueuedMessage] = []
     private(set) var queuePaused = false
     private(set) var cardRequests: [PendingRequest] = []
+    /// Held steps the person allowed, while their card still says what became of them.
+    private(set) var told: [PendingRequest] = []
+    @ObservationIgnored private var toldLeaving: [String: Task<Void, Never>] = [:]
     /// Photos, videos and files picked for the next message, each uploading as soon as it is picked.
     let tray: AttachmentTray
     private(set) var sending = false
@@ -1747,6 +1750,12 @@ final class BotChatState {
     var requests: [PendingRequest] {
         if let turn, turn.isRunning, let request = turn.request { return [request] }
         return cardRequests
+    }
+
+    /// The cards on the screen: those that wait, then those that say what became of a yes. Only `requests` waits for anything.
+    var cards: [PendingRequest] {
+        let waiting = requests
+        return waiting + told.filter { done in !waiting.contains { $0.id == done.id } }
     }
 
     /// The saved messages, then the reply being written.
@@ -1836,6 +1845,7 @@ final class BotChatState {
         if !loadedOnce || wanted != nil { phase = .loading }
         do {
             let snapshot = try await store.source.openBotChat(botID: botID, threadID: wanted ?? threadID)
+            if let threadID, threadID != snapshot.threadID { told = [] }
             threadID = snapshot.threadID
             store.own(thread: snapshot.threadID, botID: botID)
             threads = snapshot.threads
@@ -2016,6 +2026,21 @@ final class BotChatState {
     fileprivate func requestChanged(_ request: PendingRequest, open: Bool) {
         cardRequests.removeAll { $0.id == request.id }
         if open { cardRequests.append(request) }
+        tell(request, open: open)
+    }
+
+    /// Keeps the card of an allowed step for as long as its outcome stands.
+    func tell(_ request: PendingRequest, open: Bool) {
+        toldLeaving.removeValue(forKey: request.id)?.cancel()
+        guard !open, let became = request.became else { return told.removeAll { $0.id == request.id } }
+        withAnimation(Motion.snappy) {
+            if let at = told.firstIndex(where: { $0.id == request.id }) { told[at] = request } else { told.append(request) }
+        }
+        guard let seconds = became.stands else { return }
+        toldLeaving[request.id] = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { withAnimation(Motion.snappy) { self.told.removeAll { $0.id == request.id } } }
+        }
     }
 
     /// A new conversation with this bot, and it is the one shown. The one before stays under Conversations.

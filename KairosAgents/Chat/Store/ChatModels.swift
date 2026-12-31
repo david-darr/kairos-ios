@@ -360,6 +360,18 @@ nonisolated struct PendingRequest: Identifiable, Hashable, Sendable {
 
     /// A step the desktop holds while the rest of the work goes on, so nothing else waits for its answer.
     var held = false
+    /// Set once a held step was allowed: the card says what became of it, with nothing left to press.
+    var became: Became?
+
+    nonisolated struct Became: Hashable, Sendable {
+        var state: String
+        var text: String
+
+        /// The desktop's words (static/js/stepOutcome.js outcomeLine).
+        var line: String { state == "done" && !text.isEmpty ? text : text.isEmpty ? "Allowed." : "Allowed. " + text }
+        /// How long the card stays with it, in seconds; nil: until it changes.
+        var stands: Double? { state == "running" ? nil : state == "done" ? 8 : 30 }
+    }
     /// What its text shortens, for Show all.
     var whole: [Part] = []
 

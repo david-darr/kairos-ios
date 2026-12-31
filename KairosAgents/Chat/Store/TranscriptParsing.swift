@@ -565,6 +565,9 @@ nonisolated enum TranscriptParsing {
                                      title: card.title ?? "Waiting for you", detail: detail,
                                      target: lines.isEmpty ? nil : lines.joined(separator: "\n"), choices: heldChoices)
         request.held = true
+        if card.status == "allowed", let state = card.became?.state, ["running", "waiting", "done", "failed"].contains(state) {
+            request.became = PendingRequest.Became(state: state, text: card.became?.text ?? "")
+        }
         request.whole = whole(card.details?.whole)
         return request
     }

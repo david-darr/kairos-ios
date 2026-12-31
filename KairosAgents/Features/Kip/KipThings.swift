@@ -8,6 +8,8 @@ nonisolated enum KipThing: Hashable, Sendable {
     case mailItem(String), task(String), note(String), document(String)
     /// A bot's own conversation. The prompt bar writes to it while it is open.
     case bot(String)
+    /// What only the talk opens: a week from its first day ("" is this one), the chats with these words, one chat, the to-do list, the bots.
+    case week(String), chats(String), chat(String), todo, bots
 
     /// The seat it belongs to.
     var seat: String {
@@ -18,6 +20,10 @@ nonisolated enum KipThing: Hashable, Sendable {
         case .vault, .note: "vault"
         case .files, .document: "files"
         case .bot(let id): "bot:" + id
+        case .week: "calendar"
+        case .chats, .chat: "chats"
+        case .todo: "tasks"
+        case .bots: "bots"
         }
     }
 
@@ -41,6 +47,8 @@ nonisolated struct KipContent: Sendable, Equatable {
         var note = ""
         var tail = ""
         var opens: KipThing?
+        /// A bot's own character beside its name.
+        var face: String?
     }
 
     var title = ""
@@ -82,7 +90,55 @@ enum KipReads {
             let document = try await client.docsGet(id)
             return KipContent(title: document.title?.string ?? "Untitled", text: document.content?.string ?? "")
         case .bot: return KipContent()
+        case .week(let start):
+            let first = CalendarWire.localDay(start) ?? Calendar.current.startOfDay(for: day)
+            let end = Calendar.current.date(byAdding: .day, value: 7, to: first) ?? first
+            return weekContent(try await client.calendarEvents(start: first, end: end), from: first)
+        case .chats(let find):
+            return chatsContent(try await client.chatSessions(), find: find)
+        case .chat(let id):
+            let chat = try await client.chatSession(id)
+            return chatContent(chat.title, (chat.messages ?? []).map { ($0.role, $0.content, $0.displayOnly == true || $0.workResult == true || $0.kind != nil) })
+        case .todo:
+            return todoContent(try await client.calendarNotes())
+        case .bots:
+            return botsContent(ChatStore.shared.bots)
         }
+    }
+
+    static func weekContent(_ events: [CalEventDTO], from first: Date) -> KipContent {
+        let lines = (0..<7).flatMap { offset -> [KipContent.Line] in
+            guard let day = Calendar.current.date(byAdding: .day, value: offset, to: first) else { return [] }
+            let name = day.formatted(.dateTime.weekday(.abbreviated).day())
+            return dayLines(events, day: day).map { var line = $0; line.id += "-\(offset)"; line.note = [name, line.note].joined(separator: " · "); return line }
+        }
+        return KipContent(title: "This week", lines: lines, none: "Nothing in these seven days.")
+    }
+
+    static func chatsContent(_ rows: [ChatSessionRowDTO], find: String) -> KipContent {
+        let wanted = find.trimmingCharacters(in: .whitespaces).lowercased()
+        let lines = rows.filter { $0.agentId == nil && (wanted.isEmpty || ($0.title ?? "").lowercased().contains(wanted)) }
+            .sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }.prefix(60)
+            .map { row in KipContent.Line(id: row.id, title: row.title ?? "New chat", tail: row.updatedAt.map { ChatFormat.listTime(Date(timeIntervalSince1970: $0)) } ?? "", opens: .chat(row.id)) }
+        return KipContent(title: "Chats", lines: lines, none: wanted.isEmpty ? "No chats yet." : "No chat has those words in its name.")
+    }
+
+    /// What was said, never the steps between.
+    static func chatContent(_ title: String?, _ messages: [(role: String?, text: String?, hidden: Bool)]) -> KipContent {
+        let said = messages.compactMap { message -> String? in
+            guard !message.hidden, message.role == "user" || message.role == "assistant", let text = message.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return message.role == "user" ? "**You:** " + text : text
+        }
+        return KipContent(title: title ?? "Chat", text: said.suffix(20).joined(separator: "\n\n"), none: "Nothing said here yet.")
+    }
+
+    static func todoContent(_ notes: [CalNoteDTO]) -> KipContent {
+        let lines = notes.filter { $0.completed != true }.prefix(60).map { KipContent.Line(id: $0.id, title: $0.text ?? "Untitled", tail: String(($0.dueDate ?? "").prefix(10))) }
+        return KipContent(title: "To do", lines: Array(lines), none: "Nothing left to do.")
+    }
+
+    static func botsContent(_ bots: [Bot]) -> KipContent {
+        KipContent(title: "Bots", lines: bots.filter { !$0.isKip && $0.members.isEmpty }.map { .init(id: $0.id, title: $0.name, opens: .bot($0.id), face: $0.id) }, none: "No bots yet.")
     }
 
     static func dayLines(_ events: [CalEventDTO], day: Date) -> [KipContent.Line] {
@@ -159,7 +215,23 @@ enum KipThingSamples {
         case .files: KipContent(lines: [.init(id: "1", title: "Ride plan", note: "Document", opens: .document("1")), .init(id: "2", title: "Packing list", note: "Document", opens: .document("1"))])
         case .document: KipContent(title: "Ride plan", text: "Meet at **nine** by the bridge.\n\n- Spare tubes\n- Water\n- The long way back")
         case .bot: KipContent()
+        case .week: KipContent(title: "This week", lines: [.init(id: "1", title: "Route check", note: "Mon 4 · 3:00 PM to 3:45 PM"), .init(id: "2", title: "Dinner with Sam", note: "Sat 9 · 7:00 PM")])
+        case .chats: KipContent(title: "Chats", lines: [.init(id: "1", title: "Raised beds plan", tail: "2:10", opens: .chat("1")), .init(id: "2", title: "Route for Saturday", tail: "Mon", opens: .chat("2"))])
+        case .chat: KipContent(title: "Raised beds plan", text: "**You:** What goes in the west bed?\n\nSeedlings on Wednesday, after the compost.")
+        case .todo: KipContent(title: "To do", lines: [.init(id: "1", title: "Buy seed potatoes"), .init(id: "2", title: "Call about the pear tree", tail: "2027-01-08")])
+        case .bots: KipReads.botsContent(ChatStore.shared.bots)
         }
+    }
+
+    /// The made-up held step as a desktop sends it once allowed.
+    static func allowed(_ state: String) -> PendingRequest? {
+        let text = ["running": "It is being done now.", "waiting": "It waits for an open window, which makes the change.", "done": "Done once, as you allowed.",
+                    "failed": "It was not sent: the address was refused."][state] ?? ""
+        guard var card = try? KJSON.decode(BotCardDTO.self, from: SampleBackend.heldStep) else { return nil }
+        card.status = "allowed"
+        card.waiting = false
+        card.became = BotCardBecameDTO(state: state, text: text)
+        return TranscriptParsing.request(card: card)
     }
 }
 
@@ -169,6 +241,8 @@ struct KipThingView: View {
     /// The day Kip asked for.
     var startDay: Date? = nil
     let open: (KipThing) -> Void
+    /// The person scrolled or pressed here: the talk does not put something else in its place.
+    var touched: () -> Void = {}
     @State private var content: KipContent?
     @State private var problem: String?
     @State private var day = Calendar.current.startOfDay(for: Date())
@@ -199,6 +273,7 @@ struct KipThingView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .defaultScrollAnchor(isBot ? .bottom : .top)
+            .onScrollPhaseChange { _, phase in if phase == .interacting { touched() } }
             // More than fits fades at the lower edge.
             .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
         }
@@ -233,7 +308,10 @@ struct KipThingView: View {
             if !content.text.isEmpty { MarkdownText(text: content.text, streaming: false).padding(.top, 12) }
             if content.title.isEmpty, content.lines.isEmpty { Text(content.none).font(KFont.ui(15)).foregroundStyle(Palette.inkDim).padding(.top, 8) }
             KipLines(rows: content.lines) { line in
-                KipLineView(title: line.title, note: line.note, tail: line.tail, press: line.opens.map { next in { open(next) } })
+                HStack(spacing: 10) {
+                    if let id = line.face { BotFace(bot: ChatStore.shared.bot(id), size: 26).accessibilityHidden(true) }
+                    KipLineView(title: line.title, note: line.note, tail: line.tail, press: line.opens.map { next in { open(next) } })
+                }
             }
         } else {
             ProgressView().tint(Palette.inkDim).frame(maxWidth: .infinity).padding(.top, 30)
@@ -295,7 +373,7 @@ private struct KipBotLines: View {
             }
             if chat.phase == .loaded, chat.transcript.isEmpty { Text("Nothing said here yet.").font(KFont.ui(15)).foregroundStyle(Palette.inkDim) }
             // An approval or a question of this bot is answered here, on the chat's own card.
-            ForEach(chat.requests) { request in
+            ForEach(chat.cards) { request in
                 RequestCard(request: request, onChoice: { chat.answer(request, choice: $0) }, onRespond: { chat.respond(request, answers: $0, skip: $1) }).id(request.id)
             }
             if chat.isBusy { BotStatusLine(text: chat.turn?.request != nil ? "Waiting for your yes" : chat.statusLine ?? "Working", waiting: chat.turn?.request != nil) }

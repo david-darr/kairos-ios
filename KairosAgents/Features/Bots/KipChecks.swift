@@ -319,6 +319,36 @@ enum KipChecks {
                 try expect(String(line.characters) == "return 5  # five" && line.runs.count > 3, "\(line.runs.count) colours")
                 return "keywords, numbers and comments each in their own colour"
             }),
+            ("kip.talk", {
+                func shows(_ kind: String, id: String? = nil, title: String? = nil) -> KipShows { KipShows(kind: kind, id: id, title: title) }
+                var talk = KipTalk()
+                guard case .open(let list) = talk.heard(shows("chats"), call: "c1", busy: false, current: nil), list.thing == .chats("") else { throw SampleMismatch("a list did not open") }
+                guard case .offer(let note) = talk.heard(shows("note", id: "a.md", title: "Garden"), call: "c1", busy: true, current: .chats("")), note.title == "Garden", note.thing == .note("a.md")
+                else { throw SampleMismatch("something replaced what the person was using") }
+                try expect(talk.heard(shows("chats"), call: "c1", busy: false, current: .chats("")) == .nothing, "the same thing opened twice")
+                _ = talk.heard(shows("mail"), call: "c1", busy: false, current: nil)
+                talk.pulledDown(.mail)
+                try expect(talk.heard(shows("mail"), call: "c1", busy: false, current: nil) == .nothing, "a closed thing came back in the same call")
+                guard case .open = talk.heard(shows("mail"), call: "c2", busy: false, current: nil) else { throw SampleMismatch("a new call did not open it again") }
+                for unknown in [shows("tab", id: "1"), shows("design", id: "1"), shows("draft"), shows("tasks"), shows("chat"), shows("bot"), shows("automation", id: "")] {
+                    try expect(talk.heard(unknown, call: "c2", busy: false, current: nil) == .nothing, "\(unknown.kind) opened")
+                }
+                let day = try KJSON.decode(KipPanelPacket.self, from: Data(#"{"type":"kip_panel","owner":"o","page":"p","sessionId":"s","callId":"c","shows":{"kind":"day","id":"2027-01-08"}}"#.utf8))
+                try expect(day.callId == "c" && day.id == nil && day.step == nil && KipTalk.offer(day.shows!)?.day == "2027-01-08", "the packet reads otherwise")
+                return "a list, then the one thing; nothing over what is in use; closed stays closed for the call"
+            }),
+            ("kip.allowed", {
+                guard let running = KipThingSamples.allowed("running"), let done = KipThingSamples.allowed("done"), let failed = KipThingSamples.allowed("failed") else { throw SampleMismatch("no card") }
+                try expect(running.became?.line == "Allowed. It is being done now." && running.became?.stands == nil, "\(running.became?.line ?? "")")
+                try expect(done.became?.line == "Done once, as you allowed." && done.became?.stands == 8, "\(done.became?.line ?? "")")
+                try expect(failed.became?.line == "Allowed. It was not sent: the address was refused." && failed.became?.stands == 30, "\(failed.became?.line ?? "")")
+                // As an older desktop sends it: nothing is added.
+                let older = try KJSON.decode(BotCardDTO.self, from: SampleBackend.heldStep)
+                try expect(TranscriptParsing.request(card: older)?.became == nil && KipThingSamples.allowed("odd")?.became == nil, "a card without an outcome got one")
+                let chats = KipReads.chatContent("Plan", [("user", "Hi", false), ("assistant", "step", true), ("system", "x", false), ("assistant", "Hello", false)])
+                try expect(chats.text == "**You:** Hi\n\nHello", chats.text)
+                return "allowed, then running, done or failed, on the card"
+            }),
             ("steps.times", {
                 func steps(_ json: String) throws -> [StepLine] { TranscriptParsing.savedSteps(try KJSON.decode(ChatWorkDTO.self, from: json)) }
                 let older = try steps(#"{"steps":[{"name":"Read","ok":true,"seconds":12.4,"at":1000},{"name":"Bash","ok":null,"seconds":null,"at":1020}]}"#)

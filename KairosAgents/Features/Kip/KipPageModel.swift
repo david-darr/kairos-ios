@@ -46,12 +46,15 @@ final class KipPageModel {
     static let shared = KipPageModel()
     nonisolated static let kept = "kipPhonePageByDesktop"
     nonisolated static let keptOne = "kipOneSettingsByDesktop"
+    nonisolated static let keptPanels = "kipPanelsByDesktop"
 
     /// Every desktop that answers for Kip has what the page shows (2.3.5 and 2.4.0-beta.2 were tried), and what one lacks stays
     /// away: notices, reminders, rules, safety, export. Only one that says so by name keeps the page as it was (`shows`).
     private(set) var offered = false
     /// This computer's Kip page is the round table (`page.table`): one Settings button, Details first.
     private(set) var oneSettings = false
+    /// What a call is about opens by itself (`page.panels`).
+    private(set) var panels = false
     private(set) var work: KipWorkDTO?
     @ObservationIgnored private var owner: String?
 
@@ -61,6 +64,7 @@ final class KipPageModel {
     func recall() {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "kKipOne") { oneSettings = true }
+        if UserDefaults.standard.string(forKey: "kKipTalk") != nil { panels = true }
         if let said = UserDefaults.standard.string(forKey: "kKipTable") {
             if offered != (said == "YES") { offered = said == "YES" }
             return
@@ -73,6 +77,7 @@ final class KipPageModel {
         }
         offered = !sample && (UserDefaults.standard.dictionary(forKey: Self.kept) as? [String: Bool])?[account] != false
         oneSettings = !sample && (UserDefaults.standard.dictionary(forKey: Self.keptOne) as? [String: Bool])?[account] == true
+        panels = !sample && (UserDefaults.standard.dictionary(forKey: Self.keptPanels) as? [String: Bool])?[account] == true
     }
 
     /// The desktop's own round table (`page.table`) says nothing about the phone: the page works with what every desktop answers. A desktop
@@ -90,6 +95,10 @@ final class KipPageModel {
         one[account] = KipDetailsWords.oneButton(companion)
         UserDefaults.standard.set(one, forKey: Self.keptOne)
         oneSettings = one[account] == true
+        var side = UserDefaults.standard.dictionary(forKey: Self.keptPanels) as? [String: Bool] ?? [:]
+        side[account] = companion.page?["panels"]?.bool == true
+        UserDefaults.standard.set(side, forKey: Self.keptPanels)
+        panels = side[account] == true
     }
 
     func load() async {

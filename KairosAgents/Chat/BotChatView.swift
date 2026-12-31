@@ -86,6 +86,11 @@ private struct BotChatScreen: View {
     @State private var settings = false
     @State private var settingsPage = KipSettingsPage.root
     @State private var thingDay: Date?
+    /// The talk's way through the sheet: what it has shown, what the person is doing there, and what waits as a line.
+    @State private var talk = KipTalk()
+    @State private var before: [KipThing] = []
+    @State private var touched = false
+    @State private var offered: KipOffer?
     @State private var usage: Double?
     @AppStorage(CallBPrefs.captionsKey) private var captions = true
 
@@ -261,14 +266,19 @@ private struct BotChatScreen: View {
                     }
                 } else if let thing {
                     // Half open, Kip and his words stay above it.
-                    KipSheet(size: $thingSize, above: min(272, room.height * 0.42), close: closeThing) {
-                        KipThingView(thing: thing, startDay: thingDay, open: { next in withAnimation(Motion.gentle) { self.thing = next } })
-                            .id(thing)
+                    KipSheet(size: $thingSize, above: min(272, room.height * 0.42), close: pullDown) {
+                        VStack(spacing: 0) {
+                            if !before.isEmpty || offered != nil { talkRow }
+                            KipThingView(thing: thing, startDay: thingDay, open: { next in touched = true; step(to: next) }, touched: { touched = true })
+                                .id(thing)
+                                .simultaneousGesture(TapGesture().onEnded { touched = true })
+                        }
                     }
                 }
+                if let offered, thing == nil || settings { talkLine(offered).padding(.bottom, 8) }
                 if let approver = call.approver {
                     CallApprovalPanel(approver: approver, answer: { request, choice, failed in CallSession.answer(request, choice, session: CallCenter.shared.session, failed: failed) })
-                } else if !chat.requests.isEmpty || chat.hold?.jobID != nil {
+                } else if !chat.cards.isEmpty || chat.hold?.jobID != nil {
                     asks(room)
                 }
             }
@@ -282,7 +292,7 @@ private struct BotChatScreen: View {
                 if let hold = chat.hold, hold.jobID != nil {
                     ModelHoldCard(hold: hold, busy: chat.holdBusy, botName: bot.name, pickModel: { showModel = true }, changed: { Task { await chat.readHold() } }) { tail, body in Task { await chat.actOnHold(tail, body) } }
                 }
-                ForEach(chat.requests) { request in
+                ForEach(chat.cards) { request in
                     RequestCard(request: request, onChoice: { chat.answer(request, choice: $0) }, onRespond: { chat.respond(request, answers: $0, skip: $1) })
                         .id(request.id)
                 }
@@ -349,7 +359,8 @@ private struct BotChatScreen: View {
                   close: { settings = false; closeThing() },
                   size: { big in withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thingSize = big ? .whole : .half } },
                   section: go,
-                  settings: { page in settingsPage = page; thing = nil; withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true } })
+                  settings: { page in settingsPage = page; thing = nil; withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { settings = true } },
+                  talk: heardTalk)
     }
 
     private func openSeat(_ seat: KipSeat) {
@@ -371,10 +382,74 @@ private struct BotChatScreen: View {
     private func show(_ next: KipThing) {
         typing = false
         thingSize = .half
+        before = []
+        touched = false
+        offered = nil
         withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = next }
     }
 
-    private func closeThing() { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = nil } }
+    private func closeThing() {
+        before = []
+        touched = false
+        withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = nil }
+    }
+
+    /// The person closed the sheet themselves.
+    private func pullDown() {
+        if let thing { talk.pulledDown(thing) }
+        closeThing()
+    }
+
+    /// One thing on from the one in the sheet; Back returns.
+    private func step(to next: KipThing) {
+        if let thing, thing != next { before = before.suffix(7) + [thing] }
+        withAnimation(Motion.gentle) { thing = next }
+    }
+
+    private func heardTalk(_ shows: KipShows, _ call: String) {
+        let busy = typing || !writer.draft.isEmpty || settings || section == .chat || (thing != nil && (touched || thingSize == .whole))
+        let day = thingDay.map { $0.formatted(.iso8601.year().month().day().dateSeparator(.dash)) }
+        switch talk.heard(shows, call: call, busy: busy, current: thing, day: day) {
+        case .open(let offer): put(offer)
+        case .offer(let offer): withAnimation(Motion.gentle) { offered = offer }
+        case .nothing: break
+        }
+    }
+
+    /// Into the sheet, never the keyboard's place: what was there stays one Back away.
+    private func put(_ offer: KipOffer) {
+        offered = nil
+        thingDay = offer.day.flatMap { CalendarWire.localDay($0) }
+        if thing == nil { thingSize = .half; before = [] }
+        settings = false
+        touched = false
+        if thing == nil { withAnimation(reduceMotion ? Motion.gentle : Motion.sheet) { thing = offer.thing } } else { step(to: offer.thing) }
+    }
+
+    private var talkRow: some View {
+        HStack(spacing: 10) {
+            if !before.isEmpty {
+                Button { Haptics.tap(); touched = true; withAnimation(Motion.gentle) { thing = before.popLast() } } label: {
+                    Label("Back", systemImage: "chevron.left").font(KFont.ui(15, .medium)).foregroundStyle(Palette.ink)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle(scale: 0.97))
+            }
+            Spacer(minLength: 0)
+            if let offered { talkLine(offered) }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func talkLine(_ offer: KipOffer) -> some View {
+        Button { Haptics.tap(); put(offer) } label: {
+            Text(offer.title).font(KFont.ui(14.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .kGlass(Capsule(), interactive: true)
+        .accessibilityLabel("Open \(offer.title)")
+    }
 
     private func go(_ next: KipSection) {
         popups.open = nil
@@ -408,7 +483,21 @@ private struct BotChatScreen: View {
         case "call": Task { try? await Task.sleep(for: .seconds(1)); startCall() }
         case "call-calendar": thing = .calendar; Task { try? await Task.sleep(for: .seconds(1)); startCall() }
         case "sections": Task { try? await Task.sleep(for: .seconds(1)); popups.open = .sections }
+        case "chats": thing = .chats("")
+        case "chat": thing = .chat("1"); before = [.chats("")]
+        case "week": thing = .week("")
+        case "todo": thing = .todo
+        case "bots": thing = .bots
+        // A thing the talk came to while the person was using the sheet.
+        case "offer": thing = .calendar; offered = KipTalk.offer(KipShows(kind: "mail", title: "Mail from Sam"))
         default: break
+        }
+        // An allowed step's card: `-kKipCard running|failed|waiting`.
+        if let state = said.string(forKey: "kKipCard") {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if let request = KipThingSamples.allowed(state) { chat.tell(request, open: false) }
+            }
         }
         if let name = said.string(forKey: "kKipSettings") {
             settings = true
@@ -506,7 +595,7 @@ private struct BotChatScreen: View {
                     .id("model-hold")
                     .transition(.opacity)
             }
-            ForEach(chat.requests) { request in
+            ForEach(chat.cards) { request in
                 RequestCard(
                     request: request,
                     onChoice: { chat.answer(request, choice: $0) },
