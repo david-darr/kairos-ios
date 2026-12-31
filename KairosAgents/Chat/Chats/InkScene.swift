@@ -96,6 +96,54 @@ enum InkScene: String, CaseIterable, Identifiable {
     }
 }
 
+extension InkScene {
+    /// The dots' own strength over the page, as on the desktop.
+    nonisolated static let dotsStrength = 0.42
+    /// The soft wash of the ground behind the words, and over the whole picture.
+    nonisolated static let washMiddle = 0.6, washAll = 0.16
+    nonisolated private static let bayer: [Double] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { Double($0) / 16 + 1.0 / 32 }
+
+    /// The drawing as round dots, the desktop's rule (dither.js, homeScenes.js inkDots): a 4 point cell, a 4x4 ordered dither, ten tones
+    /// of the look's line tone over the ground, and the drawing's empty part left empty. `lines` is what `lines(_:light:rises:)` made;
+    /// it covers a page of `page` points as before, the helmet 27 percent down.
+    nonisolated static func dots(_ lines: CGImage, light: Bool, page: CGSize, scale: CGFloat) -> CGImage? {
+        let cell = max(2, Int((4 * scale).rounded()))
+        let wide = Int((page.width * scale / CGFloat(cell)).rounded(.up)), tall = Int((page.height * scale / CGFloat(cell)).rounded(.up))
+        guard wide > 0, tall > 0, let small = CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let cover = max(CGFloat(wide) / CGFloat(lines.width), CGFloat(tall) / CGFloat(lines.height))
+        let size = CGSize(width: CGFloat(lines.width) * cover, height: CGFloat(lines.height) * cover)
+        small.interpolationQuality = .high
+        // A bitmap counts from the bottom.
+        small.draw(lines, in: CGRect(x: (CGFloat(wide) - size.width) / 2, y: CGFloat(tall) - (CGFloat(tall) - size.height) * 0.27 - size.height,
+                                     width: size.width, height: size.height))
+        guard let data = small.data, let out = CGContext(data: nil, width: wide * cell, height: tall * cell, bitsPerComponent: 8, bytesPerRow: 0,
+                                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let pixels = data.bindMemory(to: UInt8.self, capacity: wide * tall * 4)
+        let tone: CGFloat = light ? 20.0 / 255 : 1, side = CGFloat(cell), radius = 0.4 * side
+        for y in 0..<tall {
+            for x in 0..<wide {
+                let strength = min(1, Double(pixels[(y * wide + x) * 4 + 3]) / 255 / strongest)
+                let off = max(0, strength - 0.06) / 0.94   // the share of grey a drawing's grain has on its empty part
+                let t = bayer[(y % 4) * 4 + (x % 4)]
+                // In the light look the calm end is white, so the same threshold counts from the other side.
+                let shown = light ? 1 - (((1 - off) * 9 + t).rounded(.down) / 9) : (off * 9 + t).rounded(.down) / 9
+                if shown <= 0 { continue }
+                let at = CGRect(x: CGFloat(x * cell), y: CGFloat((tall - 1 - y) * cell), width: side, height: side)
+                let gap = light ? shown + (1 - shown) * 0.12 : shown * 0.88
+                out.setFillColor(red: tone, green: tone, blue: tone, alpha: CGFloat(gap))
+                out.setBlendMode(.copy)
+                out.fill(at)
+                out.setFillColor(red: tone, green: tone, blue: tone, alpha: CGFloat(shown))
+                out.fillEllipse(in: at.insetBy(dx: side / 2 - radius, dy: side / 2 - radius))
+            }
+        }
+        return out.makeImage()
+    }
+}
+
 /// The drawing under a new chat. It reads the chat by itself, so the chat's own page is not drawn again for it.
 struct NewChatDrawing: View {
     let chat: ModelChatState
@@ -119,46 +167,39 @@ struct NewChatDrawing: View {
 private struct InkDrawing: View {
     let scene: InkScene
     let light: Bool
+    @Environment(\.displayScale) private var scale
     @State private var picture: CGImage?
+
+    private struct Ask: Equatable { let scene: InkScene; let light: Bool; let size: CGSize; let scale: CGFloat }
 
     var body: some View {
         GeometryReader { page in
-            if let picture {
-                let scale = max(page.size.width / CGFloat(picture.width), page.size.height / CGFloat(picture.height))
-                let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
-                // On a page of another shape the helmet (27 percent down) keeps its place, and both sides are cut alike.
-                Image(decorative: picture, scale: 1)
-                    .resizable()
-                    .frame(width: size.width, height: size.height)
-                    .offset(x: (page.size.width - size.width) / 2, y: (page.size.height - size.height) * 0.27)
-                    .transition(.opacity)
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if let picture {
+                    // Drawn at the screen's own pixels and never resized: a resized dot grid shimmers.
+                    Image(decorative: picture, scale: scale)
+                        .opacity(InkScene.dotsStrength)
+                        .transition(.opacity)
+                    Palette.ground.opacity(InkScene.washAll)
+                    EllipticalGradient(stops: [.init(color: Palette.ground.opacity(InkScene.washMiddle), location: 0),
+                                               .init(color: Palette.ground.opacity(0.35), location: 0.6), .init(color: Palette.ground.opacity(0), location: 1)],
+                                       center: UnitPoint(x: 0.5, y: 0.38), endRadiusFraction: 0.5)
+                }
+            }
+            .frame(width: page.size.width, height: page.size.height, alignment: .topLeading)
+            .task(id: Ask(scene: scene, light: light, size: page.size, scale: scale)) {
+                guard let url = scene.file(light: light) else { picture = nil; return }
+                let light = light, rises = InkScene.rises(scene, light: light), size = page.size, scale = scale
+                let made = await Task.detached(priority: .userInitiated) {
+                    InkScene.lines(url, light: light, rises: rises).flatMap { InkScene.dots($0, light: light, page: size, scale: scale) }
+                }.value
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.gentle) { picture = made }
             }
         }
         .clipped()
         .ignoresSafeArea()
-        .task(id: scene.rawValue + (light ? "-light" : "")) {
-            guard let url = scene.file(light: light) else { picture = nil; return }
-            let light = light, rises = InkScene.rises(scene, light: light)
-            let made = await Task.detached(priority: .userInitiated) { InkScene.lines(url, light: light, rises: rises) }.value
-            guard !Task.isCancelled else { return }
-            withAnimation(Motion.gentle) { picture = made }
-        }
-    }
-}
-
-/// Words on the drawing stand on a soft patch, 90 percent of the ground, as on the desktop.
-struct OnDrawing: ViewModifier {
-    @Environment(\.inkLook) private var ink
-
-    func body(content: Content) -> some View {
-        content.background {
-            // A gradient, not a blur: measured on a page that scrolls, a blur was worked out again in each frame.
-            if InkScene.shows(ink: ink) {
-                EllipticalGradient(stops: [.init(color: Palette.ground.opacity(0.92), location: 0), .init(color: Palette.ground.opacity(0.88), location: 0.55),
-                                           .init(color: Palette.ground.opacity(0), location: 1)])
-                    .padding(.horizontal, -26).padding(.vertical, -14)
-            }
-        }
     }
 }
 
@@ -222,6 +263,35 @@ nonisolated enum InkSceneChecks {
             try expect(moon(whole, 0.18) > 30 && moon(risen, 0.18) < moon(whole, 0.18) / 3, "the moon is cut off: \(moon(risen, 0.18)) of \(moon(whole, 0.18))")
             try expect(moon(risen, 0.26) == moon(whole, 0.26), "the drawing itself is weaker")
             return "nine drawings, only their lines, none stronger than 70 percent"
+        } },
+        DecodeCheck("look.dots") { try MainActor.assumeIsolated {
+            for light in [false, true] {
+                guard let url = InkScene.shown(nil, light: light).file(light: light), let lines = InkScene.lines(url, light: light),
+                      let dots = InkScene.dots(lines, light: light, page: CGSize(width: 390, height: 844), scale: 3),
+                      let data = dots.dataProvider?.data as Data? else { throw SampleMismatch("the dots could not be made") }
+                try expect(dots.width == 1176 && dots.height == 2532, "cells of \(dots.width) by \(dots.height) pixels")
+                let alphas = stride(from: 3, to: data.count, by: 4 * 101).map { data[$0] }
+                try expect(data[3] == 0 && alphas.contains(0), "the calm part is not left empty")
+                try expect((alphas.max() ?? 0) > 100, "no dot is strong")
+                // The greeting reads even where a full dot lies behind it, under the wash.
+                let style = UITraitCollection(userInterfaceStyle: light ? .light : .dark).modifyingTraits { $0[InkTrait.self] = true }
+                func rgb(_ color: Color) -> [Double] {
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                    UIColor(color).resolvedColor(with: style).getRed(&r, green: &g, blue: &b, alpha: &a)
+                    return [r, g, b].map { Double($0) }
+                }
+                let ground = rgb(Palette.ground), line = light ? 20.0 / 255 : 1
+                let over = InkScene.dotsStrength * (1 - InkScene.washAll) * (1 - InkScene.washMiddle)
+                let behind = ground.map { $0 + (line - $0) * over }
+                func lightness(_ c: [Double]) -> Double {
+                    let v = c.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+                    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+                }
+                let words = lightness(rgb(Palette.ink)), under = lightness(behind)
+                let apart = (max(words, under) + 0.05) / (min(words, under) + 0.05)
+                try expect(apart >= 4.5, "the greeting over a dot: only \(apart)")
+            }
+            return "4 point dots, the calm part empty, the greeting reads"
         } },
         DecodeCheck("look.scene-choice") { try MainActor.assumeIsolated {
             try expect(InkScene.shown(nil, light: false) == .nightWatch && InkScene.shown("", light: true) == .sanctuary, "the first drawing is another")

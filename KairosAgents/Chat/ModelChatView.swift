@@ -843,7 +843,6 @@ private struct ModelChatScreen: View {
                 .font(KFont.display(34))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
-                .modifier(OnDrawing())
             if chat.id == nil && !store.projects.isEmpty {
                 NewChatProjectPicker(chat: chat, projects: store.projects)
             } else if let name = projectName {

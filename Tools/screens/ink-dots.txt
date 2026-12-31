@@ -1,0 +1,5 @@
+# New chat's ink drawings as dots, the words bare on them.
+dark -kScreen newchat -kAppearance ink -kDeskLook ink_look,home_ink_scenes
+light -kScreen newchat -kAppearance inkLight -kDeskLook ink_look,home_ink_scenes
+dark-citadel -kScreen newchat -kAppearance ink -kInkScene citadel -kDeskLook ink_look,home_ink_scenes
+light-crossing -kScreen newchat -kAppearance inkLight -kInkScene crossing -kDeskLook ink_look,home_ink_scenes
