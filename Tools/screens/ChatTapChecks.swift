@@ -2512,8 +2512,6 @@ extension ChatTapChecks {
     func testKipChecks() { allPass("chat.kip-checks") }
     @MainActor
     func testAdditionsChecks() { allPass("chat.additions-checks") }
-    func testKipChecks() { allPass("chat.kip-checks") }
-    @MainActor
     func testApprovalChecks() { allPass("chat.approval-checks") }
     @MainActor
     func testCallChecks() { allPass("native.call-checks") }
