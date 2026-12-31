@@ -1,5 +1,5 @@
 name: TestFlight text
-# Puts "What to Test" on build 63, once Apple has processed it. Only from this branch, and only that text.
+# Puts "What to Test" on build 64, once Apple has processed it. Only from this branch, and only that text.
 on:
   push:
     branches: [area/testflight-text]
@@ -17,4 +17,4 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: '"$RUNNER_TEMP/v/bin/python" Tools/testflight/text.py app.kairos-agents.mobile 63 Tools/testflight/63.txt'
+        run: '"$RUNNER_TEMP/v/bin/python" Tools/testflight/text.py app.kairos-agents.mobile 64 Tools/testflight/64.txt'

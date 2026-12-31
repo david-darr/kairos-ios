@@ -1,0 +1,17 @@
+In a call, a sentence that ends on "then." no longer makes you wait.
+
+New, once Kairos on your computer supports it, with the new Kip page turned on:
+- One Settings button on Kip's page, with Details first.
+- Ask Kip to open something beside you, on the phone.
+
+Also once your computer supports it:
+- Model prices and a monthly amount only tell you. They stop nothing.
+
+Good to know:
+- With a computer that has not been updated, everything works as in the last build.
+- This was tested in the simulator, not yet on a real iPhone or against a real computer.
+
+Please try:
+- In a call, say "See you on Friday then." and see that the answer starts as usual.
+- On Kip's page, tap Settings and look through Details.
+- On Kip's page, type or say "open my mail beside you".
