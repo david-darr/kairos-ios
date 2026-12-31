@@ -1,0 +1,9 @@
+New chat has new drawings in the Ink look: painted knights, shown as dots, with the knight on the right. Ascent can now be picked in the dark too.
+
+These show once Kairos on your computer switches the new look on. With a computer that has not been updated, the app looks as it did before.
+
+This was tested in the simulator, not yet on a real iPhone or against a real computer.
+
+Please try:
+- After updating your computer, open New chat in light and in dark.
+- In Settings, Appearance, under New chat, try each drawing.
