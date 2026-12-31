@@ -916,6 +916,10 @@ nonisolated enum Backchannel {
 
     private static let openEnds: Set<String> = ["and", "or", "but", "because", "the", "a", "an", "to", "of", "for", "with", "from", "my", "your", "our", "his",
                                                 "their", "if", "than", "about", "into", "by", "at", "um", "uh", "er", "erm", "like", "then", "i'm", "i"]
+    // A sentence may end on "then." ("... dripping by then."). "and then." and a condition ("If ..., then.") break off there.
+    private static let overThen = #"(^|[.?!]\s+)(?!(?:(?:and|but|or|so|well|okay|even|um|uh)\W+)*(?:if|when|once|unless)\b)[^.?!]*\bthen\.["')\]]*$"#
+    private static let goesOnThen = #"\b(and|but|or|so)\W+(?:(?:only|right|just|um|uh)\W+)?then\W*$|\b(and|but|or|so)\W+(?:if|when|once|unless)\b[^.?!]*\bthen\W*$"#
+    private static let nameDot = #"\b(mr|mrs|ms|dr|prof|st|[a-z])\.(?=\s)"#   // "Mr. Brown": no end of a sentence
     /// How long the person may be quiet after words that stop in the middle of a sentence.
     static let openWait = 2.2
 
@@ -925,6 +929,8 @@ nonisolated enum Backchannel {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
         guard !said.isEmpty, said.range(of: #"[?!]["')\]]*$"#, options: .regularExpression) == nil else { return false }
         if said.hasSuffix("...") || ",\u{2026}-\u{2013}\u{2014}".contains(said.last ?? " ") { return true }
+        let flowing = said.replacingOccurrences(of: nameDot, with: "$1", options: .regularExpression)
+        if flowing.range(of: overThen, options: .regularExpression) != nil, flowing.range(of: goesOnThen, options: .regularExpression) == nil { return false }
         let list = String(said.map { ("a"..."z").contains($0) || $0 == "'" ? $0 : " " }).split(separator: " ").map(String.init)
         return list.count > 2 && openEnds.contains(list.last ?? "")
     }

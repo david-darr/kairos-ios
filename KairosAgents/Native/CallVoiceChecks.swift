@@ -358,6 +358,14 @@ enum CallVoiceChecks {
             for text in ["What is this for?", "And", "By then", "Book a table.", "Send it to Maya", "", "Да, и"] {
                 try expect(!Backchannel.leavesOpen(text), "\"\(text)\" waits")
             }
+            for text in ["Call me if the tap still drips by then.", "See you on Friday then.", "I will see Mr. Brown on Friday then.",
+                         "She said \"by then.\"", "But it was a lot easier back then."] {
+                try expect(!Backchannel.leavesOpen(text), "\"\(text)\" waits")
+            }
+            for text in ["I will be home by then", "Open the window first and then.", "If the bus is late, then.", "So if it rains, then.",
+                         "Unless it rains, then.", "If you see Mr. Brown, then.", "And only then."] {
+                try expect(Backchannel.leavesOpen(text), "\"\(text)\" does not wait")
+            }
             return "words that stop in the middle wait for the rest"
         }),
         ("hearing.goes-on-where-it-was", {
