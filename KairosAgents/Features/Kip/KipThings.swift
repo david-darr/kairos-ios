@@ -10,6 +10,8 @@ nonisolated enum KipThing: Hashable, Sendable {
     case bot(String)
     /// What only the talk opens: a week from its first day ("" is this one), the chats with these words, one chat, the to-do list, the bots.
     case week(String), chats(String), chat(String), todo, bots
+    /// Just what a look-up found ("mail", "notes" or "chats"), and one mail as the talk names it.
+    case found(String, [KipRow]), letter(KipLetter)
 
     /// The seat it belongs to.
     var seat: String {
@@ -24,6 +26,8 @@ nonisolated enum KipThing: Hashable, Sendable {
         case .chats, .chat: "chats"
         case .todo: "tasks"
         case .bots: "bots"
+        case .found(let kind, _): kind == "notes" ? "vault" : kind
+        case .letter: "mail"
         }
     }
 
@@ -103,7 +107,25 @@ enum KipReads {
             return todoContent(try await client.calendarNotes())
         case .bots:
             return botsContent(ChatStore.shared.bots)
+        case .found(let kind, let rows):
+            return foundContent(kind, rows)
+        case .letter(let mail):
+            return letterContent(mail)
         }
+    }
+
+    /// The rows as they came: a note or a chat opens, a mail is read on its own line.
+    static func foundContent(_ kind: String, _ rows: [KipRow]) -> KipContent {
+        let lines = rows.map { row in
+            KipContent.Line(id: row.id, title: kind == "mail" ? sender(row.mail?.from) : row.title ?? "Untitled",
+                            note: kind == "mail" ? row.mail?.subject ?? row.title ?? "" : row.note ?? "",
+                            opens: kind == "notes" ? .note(row.id) : kind == "chats" ? .chat(row.id) : row.mail.map { .letter($0) })
+        }
+        return KipContent(title: kind.capitalized, lines: lines, none: "Nothing was found.")
+    }
+
+    static func letterContent(_ mail: KipLetter) -> KipContent {
+        KipContent(title: mail.subject ?? "No subject", under: [sender(mail.from), mail.date ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     static func weekContent(_ events: [CalEventDTO], from first: Date) -> KipContent {
@@ -220,6 +242,8 @@ enum KipThingSamples {
         case .chat: KipContent(title: "Raised beds plan", text: "**You:** What goes in the west bed?\n\nSeedlings on Wednesday, after the compost.")
         case .todo: KipContent(title: "To do", lines: [.init(id: "1", title: "Buy seed potatoes"), .init(id: "2", title: "Call about the pear tree", tail: "2027-01-08")])
         case .bots: KipReads.botsContent(ChatStore.shared.bots)
+        case .found(let kind, let rows): KipReads.foundContent(kind, rows)
+        case .letter(let mail): KipReads.letterContent(mail)
         }
     }
 

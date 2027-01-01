@@ -369,6 +369,7 @@ private struct BotChatScreen: View {
             return
         }
         Haptics.thud()
+        talk.pressed()
         thingDay = nil
         show(thing)
     }
@@ -488,6 +489,9 @@ private struct BotChatScreen: View {
         case "week": thing = .week("")
         case "todo": thing = .todo
         case "bots": thing = .bots
+        case "found": thing = .found("mail", [KipRow(id: "1", mail: KipLetter(subject: "Saturday, still on?", from: "Sam Lee", date: "2:10")),
+                                              KipRow(id: "2", mail: KipLetter(subject: "Route for Saturday", from: "Alex Reed", date: "Mon"))])
+        case "letter": thing = .letter(KipLetter(subject: "Saturday, still on?", from: "Sam Lee <sam@garden.example>", date: "2:10"))
         // A thing the talk came to while the person was using the sheet.
         case "offer": thing = .calendar; offered = KipTalk.offer(KipShows(kind: "mail", title: "Mail from Sam"))
         default: break

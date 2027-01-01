@@ -337,6 +337,27 @@ enum KipChecks {
                 try expect(day.callId == "c" && day.id == nil && day.step == nil && KipTalk.offer(day.shows!)?.day == "2027-01-08", "the packet reads otherwise")
                 return "a list, then the one thing; nothing over what is in use; closed stays closed for the call"
             }),
+            ("kip.talk-rows", {
+                func packet(_ shows: String) throws -> KipShows {
+                    let read = try KJSON.decode(KipPanelPacket.self, from: Data((#"{"type":"kip_panel","owner":"o","page":"p","sessionId":"s","callId":"c","later":true,"shows":"# + shows + "}").utf8))
+                    guard let shows = read.shows else { throw SampleMismatch("no shows") }
+                    return shows
+                }
+                let mails = try packet(#"{"kind":"mail","rows":[{"id":"m1","title":"Hello","mail":{"subject":"Hello","from":"Sam","date":"2:10","account":"a","new":1}}],"within":2.5}"#)
+                guard let list = KipTalk.offer(mails), case .found("mail", let rows) = list.thing else { throw SampleMismatch("the found mails did not show") }
+                try expect(KipReads.foundContent("mail", rows).lines.first?.title == "Sam" && mails.within == 2.5, "the row reads otherwise")
+                // Fields in a form this phone does not know leave the list as it was.
+                let odd = try packet(#"{"kind":"notes","rows":"none","within":"soon","more":{"a":1}}"#)
+                try expect(KipTalk.offer(odd)?.thing == .vault, "unknown fields broke the event")
+                let letter = try packet(#"{"kind":"letter","id":"7","title":"Hello","mail":{"subject":"Hello","from":"Sam"}}"#)
+                try expect(KipTalk.offer(letter)?.title == "Hello" && KipTalk.offer(try packet(#"{"kind":"letter","mail":{"subject":"x"}}"#)) == nil, "a named mail")
+                var talk = KipTalk()
+                talk.pulledDown(.mail, now: Date(timeIntervalSince1970: 100))
+                let named = KipShows(kind: "note", id: "a.md", within: 5)
+                guard case .offer = talk.heard(named, call: "", busy: false, current: nil, now: Date(timeIntervalSince1970: 103)) else { throw SampleMismatch("a late pick reopened the sheet") }
+                guard case .open = talk.heard(named, call: "", busy: false, current: nil, now: Date(timeIntervalSince1970: 120)) else { throw SampleMismatch("a later one did not open") }
+                return "found rows and a named mail show; newer fields do no harm"
+            }),
             ("kip.allowed", {
                 guard let running = KipThingSamples.allowed("running"), let done = KipThingSamples.allowed("done"), let failed = KipThingSamples.allowed("failed") else { throw SampleMismatch("no card") }
                 try expect(running.became?.line == "Allowed. It is being done now." && running.became?.stands == nil, "\(running.became?.line ?? "")")

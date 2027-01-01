@@ -96,6 +96,8 @@ nonisolated enum KipMoves {
         case .chat(let id): ("chat", id, "Chat")
         case .todo: ("todo", "", "To do")
         case .bots: ("bots", "", "Bots")
+        case .found(let kind, _): (kind, "", kind.capitalized)
+        case .letter: ("mail", "", "Mail")
         }
     }
 

@@ -11,3 +11,5 @@ light-chat -kScreen bot -kKipTable YES -kKipThing chat -kAppearance inkLight -kD
 light-todo -kScreen bot -kKipTable YES -kKipThing todo -kAppearance inkLight -kDeskLook ink_look
 light-offer -kScreen bot -kKipTable YES -kKipThing offer -kAppearance inkLight -kDeskLook ink_look
 light-running -kScreen bot -kKipTable YES -kKipCard running -kAppearance inkLight -kDeskLook ink_look
+dark-found -kScreen bot -kKipTable YES -kKipThing found -kAppearance ink -kDeskLook ink_look
+light-letter -kScreen bot -kKipTable YES -kKipThing letter -kAppearance inkLight -kDeskLook ink_look
