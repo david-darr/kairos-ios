@@ -1,0 +1,14 @@
+In a call with Kip, what you talk about now opens by itself under him: your week, mail, chats, notes, files or bots, and then the one thing. Back returns to what was there.
+
+While you type or use that sheet, the new thing waits as a small button instead. Pull the sheet down and it stays closed for that call.
+
+After you allow a step that was waiting, its card says whether it is running, done or failed.
+
+These need a Kairos on your computer that has them. With an older one the app looks as it did before.
+
+This was tested in the simulator, not yet on a real iPhone or against a real computer.
+
+Please try:
+- Call Kip and ask what is in your week, then ask about one chat or note.
+- Ask about a mail, then scroll the sheet and ask about something else.
+- Allow a waiting step and watch its card.
